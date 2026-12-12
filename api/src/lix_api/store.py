@@ -29,6 +29,27 @@ def to_bng(lon: float, lat: float) -> tuple[float, float]:
     return float(x[0]), float(y[0])
 
 
+class SchemaMismatch(RuntimeError):
+    """The data pack is from another layout than this release reads."""
+
+
+def schema_problem(found, needed: int) -> str:
+    """What to do about a pack of schema ``found`` when ``needed`` is read: the remedy
+    depends on which of the two is newer. ``make data-download`` follows the checkout's
+    schema, so for a pack newer than the app it would fetch the same pack again (#326)."""
+    if isinstance(found, int) and found > needed:
+        return (
+            f"Data pack schema v{found} is newer than this release reads (v{needed}): update "
+            "the app (git pull, then make up), or take a pack of schema "
+            f"v{needed} (make data-download DATA_TAG=<a data release of schema {needed}>, "
+            "listed in docs/data-releases.md)"
+        )
+    return (
+        f"Data pack schema v{found} is older than this release reads (v{needed}): make down, "
+        "make data-download, make up"
+    )
+
+
 @dataclass
 class Store:
     serve_dir: Path = field(default_factory=lambda: data_dir("serve"))
@@ -41,10 +62,7 @@ class Store:
         manifest = json.loads((self.serve_dir / "manifest.json").read_text())
         version = manifest.get("schema_version", 1)
         if version != SERVE_SCHEMA_VERSION:
-            raise RuntimeError(
-                f"Data pack schema v{version} but this API needs v{SERVE_SCHEMA_VERSION}: "
-                "run make data-download"
-            )
+            raise SchemaMismatch(schema_problem(version, SERVE_SCHEMA_VERSION))
         return manifest
 
     @property

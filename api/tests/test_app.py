@@ -1120,3 +1120,29 @@ def test_a_language_tag_on_a_get_is_as_short_as_a_bodys(client):
         client.get("/api/v1/search", params={"q": "Leeds", "locale": "x" * 11}).status_code == 422
     )
     assert client.get("/api/v1/search", params={"q": "Leeds", "locale": "cy-GB"}).status_code == 200
+
+
+@pytest.mark.parametrize("offset", [-1, 1])
+def test_a_pack_of_another_schema_names_the_direction(tmp_path, offset, caplog, monkeypatch):
+    """#326: "run make data-download" was the one remedy, and for a pack newer than the
+    app it fetches the same pack again; the start says so in one line, not a traceback."""
+    from lix_api import main
+    from lix_api.store import SchemaMismatch, Store
+    from lix_core.config import SERVE_SCHEMA_VERSION
+
+    found = SERVE_SCHEMA_VERSION + offset
+    (tmp_path / "manifest.json").write_text(json.dumps({"schema_version": found}))
+    store = Store(serve_dir=tmp_path)
+    with pytest.raises(SchemaMismatch) as e:
+        store.manifest
+    words = str(e.value)
+    assert f"v{found}" in words and f"v{SERVE_SCHEMA_VERSION}" in words
+    if offset < 0:
+        assert "older" in words and "make data-download" in words
+    else:
+        assert "newer" in words and "git pull" in words
+    monkeypatch.setattr(main, "get_store", lambda: store)
+    with pytest.raises(SystemExit) as exit_:
+        main.run()
+    assert exit_.value.code == 3
+    assert [r.getMessage() for r in caplog.records if r.levelname == "ERROR"] == [words]

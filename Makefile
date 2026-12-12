@@ -107,11 +107,31 @@ format:
 
 # Docker: everything at http://localhost:3000 (LIX_PORT), data from ./data/serve. Uses the
 # release's images from GitHub's registry, building any that aren't published; BUILD=1
-# builds from this checkout instead
+# builds from this checkout instead. Before anything is started, the pack's schema must be
+# the one this release reads; the containers that mount the pack carry its build stamp
+# (LIX_PACK, a label), so a pack unpacked under a running app recreates them, and the
+# app must then serve the stamp on disk (#326)
+SERVE := $(or $(LIX_SERVE_DIR),data/serve)
+manifest_field = $(shell sed -n 's/.*"$(1)": *"\{0,1\}\([^",]*\)"\{0,1\},\{0,1\}$$/\1/p' $(2) 2>/dev/null | head -1)
 up:
-	@test -f $(or $(LIX_SERVE_DIR),data/serve)/manifest.json || { echo "No data in $(or $(LIX_SERVE_DIR),data/serve): make quickstart downloads the full pack, make up-demo runs on the six-city demo"; exit 1; }
+	@test -f $(SERVE)/manifest.json || { echo "No data in $(SERVE): make quickstart downloads the full pack, make up-demo runs on the six-city demo"; exit 1; }
+	@found="$(or $(call manifest_field,schema_version,$(SERVE)/manifest.json),1)"; \
+	if [ "$$found" != "$(SCHEMA)" ]; then \
+	  if [ "$$found" -gt "$(SCHEMA)" ] 2>/dev/null; then \
+	    echo "The data in $(SERVE) has serve schema $$found, newer than this release reads ($(SCHEMA)): update the app (git pull, then make up), or take a pack of schema $(SCHEMA) (make data-download DATA_TAG=<a data release of schema $(SCHEMA)>, listed in docs/data-releases.md)"; \
+	  else \
+	    echo "The data in $(SERVE) has serve schema $$found, older than this release reads ($(SCHEMA)): make down, make data-download, make up"; \
+	  fi; exit 1; \
+	fi
 	$(if $(BUILD),,docker compose pull --quiet --ignore-pull-failures api web proxy)
-	docker compose up -d $(if $(BUILD),--build,) --remove-orphans --wait
+	@LIX_PACK="$(call manifest_field,generated_at,$(SERVE)/manifest.json)" docker compose up -d $(if $(BUILD),--build,) --remove-orphans --wait || { \
+	  echo "The app did not start. The API's last lines:"; docker compose logs --no-log-prefix --tail 5 api; exit 1; }
+	@stamp="$(call manifest_field,generated_at,$(SERVE)/manifest.json)"; \
+	served="$$(curl -fsS $(APP_URL)/data/manifest.json | sed -n 's/.*"generated_at": *"\([^"]*\)".*/\1/p' | head -1)"; \
+	built="$$(curl -fsS $(APP_URL)/health | sed -n 's/.*"built": *"\([^"]*\)".*/\1/p' | head -1)"; \
+	if [ "$$served" != "$$stamp" ] || [ "$$built" != "$$stamp" ]; then \
+	  echo "The app is serving another pack than $(SERVE) (on disk: $$stamp; data files: $${served:-none}; API: $${built:-none}): make down, then make up"; exit 1; \
+	fi
 	@echo "Running at $(APP_URL); stop with make down"
 
 # The same on the small committed demo dataset (Leeds, Brighton, Cardiff, Edinburgh, Belfast, Dublin)

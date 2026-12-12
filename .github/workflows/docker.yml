@@ -88,6 +88,30 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test smoke security --reporter=line
 
+      # A pack unpacked under the running app (`make data-unpack` replaces data/serve with
+      # a new folder of that name) left the containers on the removed one while `make up`
+      # printed "Running at" (#326). Start on one pack, unpack another with a different
+      # build stamp, `make up` again (BUILD=1: the images built above, not the registry's),
+      # and both the data files and the API must give the new stamp; `make up` itself
+      # fails if they do not
+      - name: A pack unpacked under the running app is served after make up
+        run: |
+          # Docker made ./data (for ./data/logs) as root when the demo started
+          sudo chown "$(id -u):$(id -g)" data
+          mkdir -p dist
+          cp -R fixtures/demo/serve data/serve
+          make up BUILD=1
+          mkdir -p "$RUNNER_TEMP/next"
+          cp -R fixtures/demo/serve "$RUNNER_TEMP/next/serve"
+          stamp="2099-01-01T00:00:00+00:00"
+          sed -i "s/\"generated_at\": *\"[^\"]*\"/\"generated_at\": \"$stamp\"/" "$RUNNER_TEMP/next/serve/manifest.json"
+          tar -czf dist/lix-serve.tar.gz -C "$RUNNER_TEMP/next" serve
+          (cd dist && sha256sum lix-serve.tar.gz > lix-serve.tar.gz.sha256)
+          make data-unpack
+          make up BUILD=1
+          curl -fsS http://localhost:3000/data/manifest.json | grep -F "\"generated_at\": \"$stamp\""
+          curl -fsS http://localhost:3000/health | grep -F "\"built\":\"$stamp\""
+
       # Not part of the stack (the `build` profile) and not published by a release: a
       # lockfile or uv update that breaks it would otherwise wait for someone to need it
       - name: The pipeline image builds and runs
