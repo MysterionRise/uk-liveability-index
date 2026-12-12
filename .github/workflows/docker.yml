@@ -96,7 +96,9 @@ jobs:
       # fails if they do not
       - name: A pack unpacked under the running app is served after make up
         run: |
-          mkdir -p data dist
+          # Docker made ./data (for ./data/logs) as root when the demo started
+          sudo chown "$(id -u):$(id -g)" data
+          mkdir -p dist
           cp -R fixtures/demo/serve data/serve
           make up BUILD=1
           mkdir -p "$RUNNER_TEMP/next"
