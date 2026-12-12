@@ -452,3 +452,24 @@ def test_lix_docs_check_passes_when_nothing_is_stale(monkeypatch, capsys):
     monkeypatch.setattr("lix_pipeline.docs.stale_docs", lambda: [])
     assert _docs(argparse.Namespace(check=True)) == 0
     assert "the counts the docs state match the repository" in capsys.readouterr().out
+
+
+def test_the_readme_clones_and_compose_pulls_the_release_in_pyproject(tmp_path):
+    """#327: the quickstart's clone and the compose file's images follow the version."""
+    from lix_pipeline.claims import check_versions
+
+    assert check_versions() == []
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion = "0.8.0"\n')
+    (tmp_path / "README.md").write_text(
+        "Intro\n\n    git clone --depth 1 --branch v0.7.9 https://example.org/x.git\n"
+    )
+    (tmp_path / "docker-compose.yml").write_text(
+        "image: a:${LIX_VERSION:-0.8.0}\nimage: b:${LIX_VERSION:-0.7.9}\n"
+    )
+    assert check_versions(tmp_path) == [
+        'README.md:3: says "git clone --depth 1 --branch v0.7.9", the release is 0.8.0 '
+        "(pyproject.toml)",
+        'docker-compose.yml:2: says "${LIX_VERSION:-0.7.9}", the release is 0.8.0 (pyproject.toml)',
+    ]
+    (tmp_path / "README.md").write_text("git clone https://example.org/x.git\n")
+    assert check_versions(tmp_path)[0].startswith("README.md: names no release")

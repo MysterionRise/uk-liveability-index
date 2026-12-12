@@ -9,6 +9,40 @@ release reads the newest pack with the serve schema it understands:
 that. Cutting one: `make refresh`, commit the lockfile, `make data-release`
 ([scripts/data-release.sh](../scripts/data-release.sh)).
 
+## Taking a new data release
+
+```bash
+make down
+make data-download     # or DATA_TAG=data-YYYY-MM for a given release
+make up
+```
+
+Stop the app first. Unpacking replaces `data/serve` with a new folder of the same name,
+and a running container keeps the folder it started with: it would go on serving the
+removed one. `make up` recreates the containers when the pack on disk is not the one they
+started on, and fails if the app does not then serve it, so `make up` after an unpack
+puts it right; `make down` first avoids the minutes in between.
+
+A code release reads one serve schema only, and `make up` refuses a pack of another one
+before starting anything, naming both. The releases per schema:
+
+| Serve schema | Code releases |
+|---|---|
+| 2 | v0.3.0 to v0.3.3 |
+| 3 | v0.4.0 and v0.4.1 |
+| 4 | v0.5.0 and v0.5.1 |
+| 5 | v0.6.0 to v0.7.2 |
+| 6 | from v0.7.3 |
+
+`make data-download` fetches the newest pack of the checkout's schema. To go back to an
+older release's data, name its pack: on v0.7.2, `make data-download DATA_TAG=data-2026-11`
+(the last of schema 5). Upgrading the code as well: `make down`, take the new release's
+code (`git fetch --depth 1 origin tag vX.Y.Z && git checkout vX.Y.Z`, or `git pull` on a
+clone of `master`), `make data-download`, `make up`.
+
+## Releases
+
+
 | Release | Built | Data to | Serve schema |
 |---|---|---|---|
 | [data-2026-10](https://github.com/MysterionRise/uk-liveability-index/releases/tag/data-2026-10) | 2026-10-11 | 2026-10-11 | 2 |

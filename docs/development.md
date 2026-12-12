@@ -175,9 +175,8 @@ With a model key in `.env`, `make dev` uses the real model from `.env`.
 
 ## Planned
 
-- More open datasets: private rents, overcrowding, students and the age mix, and
-  rankings by ceremonial county (v0.7.3); jobs density, energy use and energy performance
-  certificates, mobile coverage (later)
+- More open datasets: jobs density, energy use and energy performance certificates,
+  mobile coverage
 - Answers composed as a page of cards rather than a chat reply (v0.8.0)
 - Walking-network travel times instead of straight-line distances (v0.8.x), built on the
   OpenStreetMap ways table (`osm_ways`) that v0.7.0 stages
@@ -258,6 +257,12 @@ code release that changes the serve layout.
 Changelog policy: data releases carry their generated notes and `CHANGELOG.md` stays
 code-only; a serve schema bump names the first data release of the new schema, which must
 exist before the code is tagged (`release.yml` refuses otherwise).
+
+A version bump changes the version in every `pyproject.toml`, `web/package.json` and
+the lockfiles, the images `docker-compose.yml` names by default, and the tag the README's
+quickstart clones: `lix docs --check` fails until the last two match `pyproject.toml`.
+A release that changes the serve schema also says, at the top of its changelog section,
+how to upgrade (`make down`, the new code, `make data-download`, `make up`).
 
 ## Layout
 

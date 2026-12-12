@@ -645,3 +645,30 @@ def check_claims(root: Path | None = None, known: dict | None = None) -> list[st
         for path in scanned_files(root)
         for mismatch in scan(path.read_text(), known, path.relative_to(root).as_posix())
     ]
+
+
+def check_versions(root: Path | None = None) -> list[str]:
+    """The release the README's quickstart clones and the images ``docker-compose.yml``
+    pulls by default must be the version in ``pyproject.toml`` (#327): a clone of
+    ``master`` ran the last release's images on data they could not read, and the v0.7.2
+    bump touched 13 files and not the README. One line for each that differs."""
+    root = root or get_project_root()
+    found = re.search(r'(?m)^version = "([^"]+)"', (root / "pyproject.toml").read_text())
+    version = found[1] if found else "?"
+    out = []
+    checked = {
+        "README.md": r"git clone\b[^\n]*?--branch v([\w.+-]+)",
+        "docker-compose.yml": r"\$\{LIX_VERSION:-([\w.+-]+)\}",
+    }
+    for name, pattern in checked.items():
+        text = (root / name).read_text()
+        matches = list(re.finditer(pattern, text))
+        if not matches:
+            out.append(f"{name}: names no release (expected {version}, from pyproject.toml)")
+        for m in matches:
+            if m[1] != version:
+                line = text.count("\n", 0, m.start()) + 1
+                out.append(
+                    f'{name}:{line}: says "{m[0]}", the release is {version} (pyproject.toml)'
+                )
+    return out
