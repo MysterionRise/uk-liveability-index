@@ -78,7 +78,7 @@ jobs:
         run: |
           schema="$(sed -n 's/^SERVE_SCHEMA_VERSION = //p' core/src/lix_core/config.py)"
           data_tag="$(python3 scripts/data_release.py latest --schema "$schema")"
-          printf '\n### Data\n\nReads data release [%s](https://github.com/%s/releases/tag/%s) (serve schema %s): `make data-download` fetches it.\n' \
+          printf '\n### Data\n\nReads data release [%s](https://github.com/%s/releases/tag/%s) (serve schema %s). To take it on an existing install: `make down`, `make data-download`, `make up`.\n' \
             "$data_tag" "$GITHUB_REPOSITORY" "$data_tag" "$schema" >> notes.md
 
       - uses: actions/upload-artifact@v7

@@ -46,12 +46,13 @@ On Windows, use WSL (not tested yet).
 **Two minutes, no data download:**
 
 ```bash
-git clone --depth 1 https://github.com/MysterionRise/uk-liveability-index.git
+git clone --depth 1 --branch v0.7.2 https://github.com/MysterionRise/uk-liveability-index.git
 cd uk-liveability-index
 make up-demo
 ```
 
-That runs the small dataset in the repo (Leeds, Brighton, Cardiff, Edinburgh, Belfast and
+That clones the latest release (`master` may already need data the release's images
+cannot read) and runs the small dataset in the repo (Leeds, Brighton, Cardiff, Edinburgh, Belfast and
 Dublin) at http://localhost:3000, with the assistant answering its suggested questions from
 recordings. The first run pulls the app's images (about 0.6 GB); give Docker about 4 GB of
 memory. Stop it with `make down`. Port 3000 taken? `LIX_PORT=3100 make up-demo`. The app
@@ -67,6 +68,20 @@ make quickstart
 
 That downloads the newest data release's pack (about 250 MB) and the app's images. Irish
 areas are found by place name (Eircode is licensed, so there is no postcode search there).
+
+**Upgrading** an install to a new release: stop the app before its data is replaced, then
+take the release's code, its data pack and its images:
+
+```bash
+make down
+git fetch --depth 1 origin tag vX.Y.Z && git checkout vX.Y.Z   # the release you move to
+make data-download
+make up
+```
+
+On a clone of `master`, `git pull` takes the code instead. `make up` says what to do if
+the data and the release do not match; see
+[Taking a new data release](docs/data-releases.md#taking-a-new-data-release).
 
 **The assistant** needs a model key to answer anything you ask. Put an
 [OpenRouter](https://openrouter.ai) key in `.env` (`make quickstart` creates it from

@@ -151,7 +151,7 @@ def check_docs() -> list[str]:
     """What `lix docs --check` fails on, one line each: a generated file that is out of
     date, and a number the hand-written docs state that the repository contradicts
     (lix_pipeline.claims). Empty when the docs are current."""
-    from lix_pipeline.claims import check_claims
+    from lix_pipeline.claims import check_claims, check_versions
 
     stale = [f"{path} is out of date: run make docs and commit it" for path in stale_docs()]
-    return stale + check_claims()
+    return stale + check_claims() + check_versions()

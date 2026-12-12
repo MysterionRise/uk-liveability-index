@@ -6,6 +6,15 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+**Upgrading from v0.7.2 or earlier.** This release reads a new data pack (serve schema 6),
+and the app must be stopped before the pack is replaced: `make down`, take the code (`git
+pull`, or `git fetch --depth 1 origin tag v0.7.3 && git checkout v0.7.3` on a clone of a
+release), `make data-download` (data-2026-11.1, about 270 MB), `make up`. On the demo
+alone: take the code, then `make up-demo`. `make up` now refuses a pack of another schema
+before starting, saying which to fetch, and puts right a pack replaced while the app ran
+(#326, #327). [docs/data-releases.md](docs/data-releases.md#taking-a-new-data-release)
+has the details and the way back.
+
 ### Added
 
 - Seven context measures, scored by no preset. Rent, crowding, students and the 20-to-34s
@@ -41,6 +50,13 @@ All notable changes to this project. The format follows
 
 ### Fixed
 
+- No document gave the upgrade steps, and the README's two-minute path cloned `master`
+  while `make up` pulled the last release's images: after a schema change on `master` the
+  first run failed. The README clones the release now (a docs check holds its tag, and the
+  images `docker-compose.yml` names, to the version in `pyproject.toml`), the README,
+  `docs/data-releases.md` and each release's notes give the upgrade as commands in an
+  order that works, and `docs/development.md` no longer lists as planned what this
+  release ships (#327).
 - A data pack unpacked while the app ran left its containers on the removed folder (the
   map's files answered 404, the API kept the old pack in memory) and `make up` printed
   "Running at" without recreating them. The containers that mount the pack now carry its
