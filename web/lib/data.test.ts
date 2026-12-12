@@ -21,7 +21,12 @@ describe("data pack schema check", () => {
 
   it("names the versions and the fix for an old or newer pack", () => {
     expect(() => assertSchema({})).toThrow(
-      `Data pack schema v1 but this app needs v${SCHEMA_VERSION}: run make data-download`,
+      `Data pack schema v1 is older than this app reads (v${SCHEMA_VERSION}): ` +
+        "make down, make data-download, make up",
+    );
+    // A pack newer than the app: data-download would fetch it again, so not that (#326)
+    expect(() => assertSchema({ schema_version: SCHEMA_VERSION + 1 })).toThrow(
+      `is newer than this app reads (v${SCHEMA_VERSION}): update the app`,
     );
     expect(() => assertSchema({ schema_version: SCHEMA_VERSION + 1 })).toThrow(
       `schema v${SCHEMA_VERSION + 1}`,

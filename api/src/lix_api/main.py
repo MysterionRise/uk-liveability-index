@@ -54,7 +54,7 @@ from lix_api.models import (
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
 from lix_api.services.sql import SqlError, get_guard
-from lix_api.store import get_store
+from lix_api.store import SchemaMismatch, get_store
 from lix_core.paths import data_dir
 
 VERSION = version("lix-api")
@@ -466,6 +466,18 @@ if os.environ.get("LIX_SERVE_DATA", "1") == "1":
 
 def run() -> None:
     import uvicorn
+
+    # A pack of another schema can never start: say so in one line and stop, rather than
+    # under the start-up's traceback (#326)
+    try:
+        get_store().manifest
+    except SchemaMismatch as e:
+        from lix_core.log import setup_logging
+
+        setup_logging("api").error(str(e))
+        raise SystemExit(3) from None
+    except FileNotFoundError:
+        pass  # no pack at all: the start-up says so as before
 
     uvicorn.run(
         "lix_api.main:app",

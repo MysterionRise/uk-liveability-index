@@ -168,14 +168,25 @@ export interface ScoreData {
   index: Map<string, number>;
 }
 
-/** Throws a message that says what to do when the data pack is from another layout. */
+/**
+ * Throws a message that says what to do when the data pack is from another layout: the
+ * remedy depends on which is newer, since `make data-download` follows the checkout's
+ * schema and would fetch the same newer pack again (#326).
+ */
 export function assertSchema(manifest: { schema_version?: number }): void {
   const found = manifest.schema_version ?? 1;
-  if (found !== SCHEMA_VERSION) {
+  if (found === SCHEMA_VERSION) return;
+  if (found > SCHEMA_VERSION) {
     throw new Error(
-      `Data pack schema v${found} but this app needs v${SCHEMA_VERSION}: run make data-download`,
+      `Data pack schema v${found} is newer than this app reads (v${SCHEMA_VERSION}): ` +
+        `update the app (git pull, then make up), or take a pack of schema v${SCHEMA_VERSION} ` +
+        `(make data-download DATA_TAG=<a data release of schema ${SCHEMA_VERSION}>)`,
     );
   }
+  throw new Error(
+    `Data pack schema v${found} is older than this app reads (v${SCHEMA_VERSION}): ` +
+      "make down, make data-download, make up",
+  );
 }
 
 export async function loadManifest(): Promise<Manifest> {

@@ -41,6 +41,16 @@ All notable changes to this project. The format follows
 
 ### Fixed
 
+- A data pack unpacked while the app ran left its containers on the removed folder (the
+  map's files answered 404, the API kept the old pack in memory) and `make up` printed
+  "Running at" without recreating them. The containers that mount the pack now carry its
+  build stamp, so `make up` recreates them, and it fails unless the data files and the
+  API both serve the pack on disk. A pack of another schema is refused before anything
+  starts, with the remedy for its direction: `make data-download` for an older pack, a
+  newer app (or an older pack) for a newer one, where `make data-download` would fetch
+  the same pack again. The API's and the page's messages say the same, the API stops on
+  one line rather than a traceback, and a failed start prints the API's last lines
+  (#326).
 - The assistant refused ordinary conversations on a default install ($1.00 a day,
   Claude Haiku): the check before a question priced the conversation the page sends
   back, tool results included, at an Opus-class rate, four characters a token and three

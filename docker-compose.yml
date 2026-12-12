@@ -33,6 +33,11 @@ services:
     volumes:
       - ${LIX_SERVE_DIR:-./data/serve}:/data/serve:ro
       - ./data/logs:/data/logs
+    # The build stamp of the pack it started on (make up sets it from the manifest): a
+    # container keeps the folder it was given, so a pack unpacked under a running app
+    # (a new folder under the old name) must recreate it (#326)
+    labels:
+      lix.pack: ${LIX_PACK:-}
     # The pack in memory, the score cache and the SQL views: about 2 GiB in use; a cap so
     # a laptop running the demo never swaps (#179); a crash (an analyst query past the cap,
     # #208) is a 30-second blip, not an outage
@@ -65,6 +70,8 @@ services:
     volumes:
       - ${LIX_SERVE_DIR:-./data/serve}:/srv:ro
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+    labels:
+      lix.pack: ${LIX_PACK:-}  # as the api's (#326)
     # Loopback by default: on a shared Wi-Fi, 0.0.0.0 hands the assistant (and your key's
     # budget) to everyone on it (v0.7.1 hardening pass)
     ports: ["${LIX_BIND:-127.0.0.1}:${LIX_PORT:-3000}:8080"]
