@@ -1002,13 +1002,75 @@ def test_one_message_longer_than_the_assistant_reads_is_refused_in_words(client)
 def test_a_request_that_would_overshoot_the_budget_is_refused_before_the_run():
     from lix_api.agent.limits import Limits
 
+    # A model with no list price keeps the cautious rate: 85,000 characters are about
+    # $1.20 a run, refused, in words that name the conversation and the way out
     limits = Limits(session_turns=30, rate_per_minute=20, daily_budget=1.0)
-    # About $0.94 a run at the cautious rate (three requests): refused when $0.10 is
-    # already spent, in words that do not claim the day is over
     limits.spent = 0.10
     refusal = limits.admit(1, "en", input_chars=85_000)
-    assert refusal is not None and "shorter" in refusal
+    assert refusal is not None and "too long" in refusal and "new conversation" in refusal
     assert limits.admit(1, "en", input_chars=2_000) is None
+    # When even a new conversation would not fit, it is the day that is nearly over
+    limits.spent = 0.90
+    refusal = limits.admit(1, "en", input_chars=2_000)
+    assert refusal is not None and "nearly used" in refusal
+
+
+def _conversation_as_the_page_holds_it(client, chars: int) -> list[dict]:
+    """The messages the page sends back after a few answered questions: each question,
+    the tool call, the tool's result and the reply, repeated to ``chars`` characters."""
+    questions = [
+        "Why does Headingley in Leeds score so well?",
+        "Tell me about Headingley, Leeds",
+        "Best areas in Leeds",
+    ]
+    turns = []
+    for q in questions:
+        events = _agui(client, q)
+        call = next(e for e in events if e["type"] == "TOOL_CALL_START")
+        args = "".join(e["delta"] for e in events if e["type"] == "TOOL_CALL_ARGS")
+        result = next(e for e in events if e["type"] == "TOOL_CALL_RESULT")["content"]
+        reply = "".join(e["delta"] for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+        turns.append((q, call["toolCallName"], args, result, reply))
+    messages: list[dict] = []
+    while sum(len(m.get("content") or "") for m in messages) < chars:
+        for q, name, args, result, reply in turns:
+            n = len(messages)
+            messages += [
+                {"id": f"u{n}", "role": "user", "content": q},
+                {"id": f"a{n}", "role": "assistant", "content": "", "toolCalls": [
+                    {"id": f"c{n}", "type": "function",
+                     "function": {"name": name, "arguments": args or "{}"}}]},
+                {"id": f"t{n}", "role": "tool", "content": result, "toolCallId": f"c{n}"},
+                {"id": f"r{n}", "role": "assistant", "content": reply or "Done."},
+            ]  # fmt: skip
+    return messages
+
+
+def test_a_long_conversation_on_a_default_install_is_answered(client, monkeypatch):
+    """#325: on $1.00 a day with Claude Haiku and nothing spent, a conversation of 110,000
+    characters (explanations, profiles and rankings, as the page holds them) was refused
+    at the second question after a "why"; the estimate is the model's own price now."""
+    from lix_api import main
+    from lix_api.agent.limits import Limits, input_price
+
+    haiku = input_price("openrouter:anthropic/claude-haiku-5.5")
+    assert haiku is not None and haiku < 2 / 1_000_000
+    monkeypatch.setattr(main, "limits", Limits(daily_budget=1.0, input_price=haiku))
+    messages = _conversation_as_the_page_holds_it(client, 110_000)
+    assert sum(1 for m in messages if m["role"] == "tool") >= 3
+    messages.append({"id": "q", "role": "user", "content": "Use family weights please"})
+    body = {
+        "threadId": "t", "runId": "r", "state": {"preset": "balanced"},
+        "messages": messages, "tools": [], "context": [], "forwardedProps": {},
+    }  # fmt: skip
+    events = []
+    with client.stream("POST", "/agent", json=body, headers={"accept": "text/event-stream"}) as r:
+        for line in r.iter_lines():
+            if line.startswith("data:"):
+                events.append(json.loads(line[5:]))
+    text = "".join(e.get("delta", "") for e in events if e["type"] == "TEXT_MESSAGE_CONTENT")
+    assert "budget" not in text
+    assert any(e["type"] == "TOOL_CALL_START" for e in events)
 
 
 def test_head_and_docs_through_the_api_prefix(client):

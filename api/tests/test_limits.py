@@ -227,3 +227,35 @@ def test_a_log_that_cannot_be_opened_counts_nothing(tmp_path, caplog, problem):
     assert limits.spent == 0.0
     said = [r.getMessage() for r in caplog.records if "agent.jsonl" in r.getMessage()]
     assert len(said) == 1 and "could not be read" in said[0]
+
+
+def test_the_size_check_prices_a_conversation_at_the_models_own_rate(monkeypatch):
+    """#325: 90,000 characters on a Haiku-priced model are a few cents, not a dollar; a
+    model with no list price keeps the cautious figure; a free model is not estimated."""
+    from lix_api.agent.limits import configured_input_price, input_price
+
+    haiku = Limits(
+        daily_budget=1.0, input_price=input_price("openrouter:anthropic/claude-haiku-5.5")
+    )
+    assert 0 < haiku.estimate(90_000) < 0.05
+    nothing_listed = input_price("openrouter:acme/no-such-model")
+    unpriced = Limits(daily_budget=1.0, input_price=nothing_listed)
+    assert unpriced.input_price is None
+    assert unpriced.estimate(90_000) > 1.0
+    assert input_price("ollama:llama3.1") == 0.0 and input_price("test") == 0.0
+    # A run cannot use more than its token limit, so neither can the estimate
+    monkeypatch.setenv("LIX_TOKEN_LIMIT", "10000")
+    assert unpriced.estimate(10_000_000) == pytest.approx(10_000 * INPUT_PRICE_PER_TOKEN)
+    # The dearest of the model and its fallbacks; any unpriced one means the cautious rate
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-4-5")
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "anthropic:claude-opus-4-1")
+    assert configured_input_price() == pytest.approx(15 / 1_000_000)
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "openrouter:acme/no-such-model")
+    assert configured_input_price() is None
+
+
+def test_a_refusal_for_size_is_logged_with_its_reason(caplog):
+    limits = Limits(daily_budget=1.0)
+    with caplog.at_level(logging.INFO, logger="lix.agent.limits"):
+        assert limits.admit(1, "cy", input_chars=500_000) is not None
+    assert any("budget_short" in r.getMessage() for r in caplog.records)

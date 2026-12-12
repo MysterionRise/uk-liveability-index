@@ -42,6 +42,7 @@ class Limits:
         daily_budget: float = 1.0,
         clock: Callable[[], float] = time.monotonic,
         today: Callable[[], str] = _today,
+        input_price: float | None = None,
     ) -> None:
         self.session_turns = session_turns
         self.rate_per_minute = rate_per_minute
@@ -52,6 +53,9 @@ class Limits:
         self.day = today()
         self.spent = 0.0
         self._warned_unpriced = False
+        # What an input token of the configured model lists at (the dearest of the model
+        # and its fallbacks): 0 for a free model, None where nothing lists a price
+        self.input_price = input_price
 
     # Models that cost nothing: the scripted answers of the tests and the recorded
     # conversations of the demo. They are never held back by a budget real models spent
@@ -66,6 +70,7 @@ class Limits:
             session_turns=int(os.environ.get("LIX_SESSION_TURNS", 30)),
             rate_per_minute=int(os.environ.get("LIX_RATE_PER_MINUTE", 20)),
             daily_budget=0.0 if free else float(os.environ.get("LIX_DAILY_BUDGET") or 1.0),
+            input_price=configured_input_price(),
         )
 
     def _roll(self) -> None:
@@ -83,16 +88,26 @@ class Limits:
 
         ``user_turns`` is the number of user messages in the conversation so far,
         including this one: AG-UI clients send the whole conversation each time.
-        ``input_chars`` is the conversation's text, priced at a cautious rate so that one
-        enormous request cannot overshoot what is left of the day's budget (#214).
+        ``input_chars`` is the conversation's text (questions, replies and tool results),
+        estimated at the configured model's price so that one enormous request cannot
+        overshoot what is left of the day's budget (#214, #325).
         """
         if self.budget_spent():
             return message("budget", locale)
-        if self.daily_budget > 0 and input_chars:
+        if self.daily_budget > 0 and input_chars and self.input_price != 0:
             self._roll()
-            estimate = input_chars / CHARS_PER_TOKEN * INPUT_PRICE_PER_TOKEN * REQUESTS_PER_RUN
+            estimate = self.estimate(input_chars)
             if self.spent + estimate > self.daily_budget:
-                return message("budget_short", locale)
+                # The conversation is the reason when a new one would still be answered;
+                # otherwise it is what is left of the day
+                fresh = self.estimate(0)
+                key = "budget_short" if self.spent + fresh <= self.daily_budget else "budget_nearly"
+                logger.info(
+                    f"Refused a question ({key}): a conversation of {input_chars:,} characters "
+                    f"estimated at {estimate:.4f}, with {self.spent:.4f} of "
+                    f"{self.daily_budget:.2f} spent today"
+                )
+                return message(key, locale)
         now = self.clock()
         while self.recent and now - self.recent[0] > 60:
             self.recent.popleft()
@@ -102,6 +117,16 @@ class Limits:
             return message("session_limit", locale, turns=str(self.session_turns))
         self.recent.append(now)
         return None
+
+    def estimate(self, input_chars: int) -> float:
+        """What a run on a conversation of ``input_chars`` characters can cost, at most:
+        the conversation and the fixed prefix, sent once per request, at the model's list
+        price (a cautious one where it has none), and never more tokens than a run may use
+        (``LIX_TOKEN_LIMIT``). Before #325 it took four characters a token, three requests
+        and an Opus-class price for every model: 130 times what the turns cost."""
+        price = INPUT_PRICE_PER_TOKEN if self.input_price is None else self.input_price
+        tokens = (input_chars / CHARS_PER_TOKEN + PREFIX_TOKENS) * REQUESTS_PER_RUN
+        return min(tokens, token_limit()) * price
 
     def spend(self, cost: float | None) -> None:
         if cost:
@@ -245,15 +270,58 @@ def user_turns(body: dict) -> int:
 
 # The longest message the assistant reads; the chat box stops typing at the same length
 MAX_USER_MESSAGE_CHARS = 4_000
-# A cautious price for the budget check before a run: about four characters a token and
-# $15 per million input tokens (Opus-class; cheaper models only make it stricter)
-CHARS_PER_TOKEN = 4.0
+# The budget check before a run (#325). The conversation's tool results (JSON, figures,
+# names) run at about 2.5 characters a token
+CHARS_PER_TOKEN = 2.5
+# The instructions and the tools' schemas, sent with every request (about 13,000
+# characters), rounded up
+PREFIX_TOKENS = 6_000
+# A cautious price for a paid model nothing lists a price for: $15 per million input
+# tokens (Opus-class)
 INPUT_PRICE_PER_TOKEN = 15.0 / 1_000_000
 # What an answer's tokens count for when a paid model reports no cost: Opus-class output
 OUTPUT_PRICE_PER_TOKEN = 75.0 / 1_000_000
 # A run sends the conversation to the model once per step (a tool call and the answer
-# after it): three is typical, the usage limit allows eight
-REQUESTS_PER_RUN = 3
+# after it): runs averaged 1.77 requests over the v0.7.3 pass's long conversations, and
+# the token limit bounds the rest
+REQUESTS_PER_RUN = 2
+
+
+def token_limit() -> int:
+    """The tokens one run may use (``LIX_TOKEN_LIMIT``, as ``runlog.usage_limits``)."""
+    return int(os.environ.get("LIX_TOKEN_LIMIT", 150_000))
+
+
+def input_price(model: str) -> float | None:
+    """The list price of one input token of ``model`` (``provider:name``): 0 for a free
+    model, None where no price is listed (genai-prices, which Pydantic AI prices runs
+    with)."""
+    if is_free(model):
+        return 0.0
+    provider, _, name = model.partition(":")
+    if not name:
+        return None
+    try:
+        from genai_prices import Usage, calc_price
+    except ImportError:
+        return None
+    for kwargs in ({"provider_id": provider}, {}):
+        try:
+            price = calc_price(Usage(input_tokens=1_000_000), model_ref=name, **kwargs)
+        except Exception:  # LookupError for an unknown model; anything else is no price too
+            continue
+        return float(price.input_price) / 1_000_000
+    return None
+
+
+def configured_input_price() -> float | None:
+    """The input price of the dearest of ``LIX_MODEL`` and ``LIX_FALLBACK_MODELS``; None
+    (the cautious price) if any of them has none listed."""
+    from lix_api.agent.models import model_name
+
+    fallbacks = os.environ.get("LIX_FALLBACK_MODELS", "").split(",")
+    prices = [input_price(m.strip()) for m in [model_name(), *fallbacks] if m.strip()]
+    return None if None in prices else max(prices, default=None)
 
 
 def _text(content) -> str:

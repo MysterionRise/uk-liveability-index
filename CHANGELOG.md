@@ -41,6 +41,17 @@ All notable changes to this project. The format follows
 
 ### Fixed
 
+- The assistant refused ordinary conversations on a default install ($1.00 a day,
+  Claude Haiku): the check before a question priced the conversation the page sends
+  back, tool results included, at an Opus-class rate, four characters a token and three
+  requests, about 130 times what the turns cost, and refused the second question after
+  a "why". It now prices at the configured model's list price (the dearest of the model
+  and its fallbacks; the cautious rate only where none is listed; nothing for a free
+  model), at 2.5 characters a token with the fixed prompt, and never above the tokens a
+  run may use. When it does refuse, the reply says the conversation is long and that a
+  new one will be answered, or that the day's budget is nearly used, and the API logs
+  the refusal with its reason (#325).
+
 - On Anthropic's own API (`LIX_MODEL=anthropic:…`), a follow-up question had its first
   request refused and sent again. A thinking block is tied to the system prompt it was
   written under, and ours ends with a line about the page's state (the preset, the open
