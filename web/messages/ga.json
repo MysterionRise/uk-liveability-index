@@ -361,6 +361,7 @@
     "typicalPrice": "praghas tipiciúil {price}",
     "note": "Cliceáil ar cheantar lena thaispeáint ar an léarscáil.",
     "closeCallNote": "“An-ghar”: d'fhéadfadh athruithe beaga ar na hualaí é a chur as an liosta seo.",
+    "tie": "Ar an liosta seo: {listed, number} den {tied, number} ceantar atá ar comhscór ag {value}.",
     "titleWorst": "{tier} {where}: na {count, number} is measa",
     "withinKm": "laistigh de {km, number} km ó {place}"
   },

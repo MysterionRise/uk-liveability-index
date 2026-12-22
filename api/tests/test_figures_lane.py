@@ -9,7 +9,9 @@ import pytest
 
 from lix_api.services import areas, compare, explain, ranking
 from lix_api.services.scoring import figure, resolve_weights, scores_for
+from lix_api.store import Store
 from lix_core.config import load_indicators, load_registry
+from lix_core.paths import get_project_root
 
 # Scores and percentiles a hair under a rounding step: rounded to two decimals first,
 # each went up to the next one
@@ -313,3 +315,83 @@ class TestAges:
             assert all(a.indicators[i] is not None for a in c.areas), i
             # Ages are counted alike in every nation's census: nothing to flag
             assert i not in c.across_nations
+
+
+@pytest.fixture(scope="module")
+def demo():
+    """The committed six-city pack: real ties at every level (Edinburgh's green space,
+    a council's one rate of council tax)."""
+    return Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve")
+
+
+class TestTies:
+    """#334: a ranking by one measure is one list, and says when it is cut inside a tie."""
+
+    @pytest.mark.parametrize("level", ["lsoa", "msoa", "lad"])
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    @pytest.mark.parametrize(
+        ("within", "sort_by"),
+        [
+            ("Edinburgh", "indicator:green_space_access"),
+            ("Leeds", "indicator:flood_risk"),
+            (None, "indicator:council_tax"),
+            (None, "theme:safety"),
+        ],
+    )
+    def test_the_same_question_gives_the_same_list(self, demo, within, sort_by, level, direction):
+        lists = {
+            tuple(
+                r.code
+                for r in ranking.rank_areas(
+                    demo, within=within, level=level, sort_by=sort_by, direction=direction, limit=8
+                ).results
+            )
+            for _ in range(5)
+        }
+        assert len(lists) == 1
+
+    @pytest.mark.parametrize(
+        ("within", "indicator"),
+        [
+            ("Leeds", "council_tax"),
+            # Averaged over Cardiff's small areas, one value comes out as three floats
+            ("Cardiff", "council_tax"),
+            ("Cardiff", "secondary_school_quality"),
+        ],
+    )
+    @pytest.mark.parametrize("level", ["lsoa", "msoa"])
+    def test_a_councils_one_figure_is_refused_at_every_level(self, demo, within, indicator, level):
+        with pytest.raises(ValueError, match="has the same .* cannot rank the areas"):
+            ranking.rank_areas(
+                demo, within=within, level=level, sort_by=f"indicator:{indicator}", limit=8
+            )
+
+    def test_a_list_cut_inside_a_tie_says_how_many_tie(self, demo):
+        def rank(limit):
+            return ranking.rank_areas(
+                demo,
+                within="Edinburgh",
+                level="msoa",
+                sort_by="indicator:green_space_access",
+                limit=limit,
+            )
+
+        everything = rank(999).results
+        full = sum(r.sort_value == 1.0 for r in everything)
+        assert full > 8
+        cut = rank(8)
+        assert {r.sort_value for r in cut.results} == {1.0}
+        assert cut.tied_with_last == full
+        assert f"{full} of the {cut.candidates} areas have the last row's figure" in cut.note
+        assert "8 of them are listed" in cut.note
+        # The whole tie listed, or no tie at the cut: nothing to say
+        assert (rank(full).tied_with_last, rank(full).note) == (None, None)
+        assert rank(999).tied_with_last is None
+        # A list that ends one row into a tie counts that tie, not the one above it
+        first_below = everything[full].sort_value
+        below = sum(r.sort_value == first_below for r in everything)
+        assert rank(full + 1).tied_with_last == (below if below > 1 else None)
+
+    def test_a_ranking_by_the_weighted_score_has_no_tie_to_report(self, demo):
+        r = ranking.rank_areas(demo, within="Leeds", level="msoa", limit=8)
+        assert (r.tied_with_last, r.note) == (None, None)

@@ -361,6 +361,7 @@
     "typicalPrice": "typical price {price}",
     "note": "Click an area to show it on the map.",
     "closeCallNote": "“Close call”: small changes to the weights could swap it out of this list.",
+    "tie": "Listed here: {listed, number} of the {tied, number} areas that tie at {value}.",
     "titleWorst": "Bottom {count, number} {tier} {where}",
     "withinKm": "within {km, number} km of {place}"
   },

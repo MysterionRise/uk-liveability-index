@@ -4,8 +4,10 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
+import { tieAtTheCut } from "@/lib/cards";
 import type { RankResult } from "@/lib/contracts.gen";
 import { useCoverageIn } from "@/lib/copy";
+import { unitSuffix } from "@/lib/format";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
@@ -50,6 +52,14 @@ export function RankedList({ result }: { result: RankResult }) {
       ? labels.theme(measureId ?? "")
       : labels.indicator(measureId ?? "")
     : null;
+  // The list stops inside a tie: which of the tied areas are on it says nothing of them
+  const tie = tieAtTheCut(result);
+  const unit = result.sort_unit ?? "";
+  const tiedAt = !tie
+    ? ""
+    : measureKind === "theme"
+      ? tie.value.toFixed(0)
+      : `${formatValue(tie.value, unit, locale)} ${unitSuffix(unit, labels.unit(measureId ?? ""))}`.trim();
   const subtitle = measureLabel
     ? t("rankedBy", { label: measureLabel, count: result.candidates })
     : t("subtitle", { count: result.candidates, preset: presetName(result.preset) });
@@ -149,6 +159,11 @@ export function RankedList({ result }: { result: RankResult }) {
           </li>
         ))}
       </ol>
+      {tie && (
+        <p className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="tie-note">
+          {t("tie", { listed: tie.listed, tied: tie.tied, value: tiedAt })}
+        </p>
+      )}
       <Muted>
         {t("note")}
         {result.results.some(

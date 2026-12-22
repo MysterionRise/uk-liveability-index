@@ -1334,6 +1334,19 @@
           "title": "Level",
           "type": "string"
         },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to speak of a list that is cut inside a tie (English)",
+          "title": "Note"
+        },
         "place": {
           "anyOf": [
             {
@@ -1409,6 +1422,19 @@
           },
           "title": "Theme Weights",
           "type": "object"
+        },
+        "tied_with_last": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ranked by one measure: how many of the candidates have the last listed row's figure, set when only some of them are listed",
+          "title": "Tied With Last"
         },
         "within": {
           "anyOf": [

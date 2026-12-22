@@ -361,6 +361,7 @@
     "typicalPrice": "pris arferol {price}",
     "note": "Cliciwch ar ardal i'w dangos ar y map.",
     "closeCallNote": "“Agos iawn”: gallai newidiadau bach i'r pwysau ei symud allan o'r rhestr hon.",
+    "tie": "Wedi'u rhestru yma: {listed, number} o'r {tied, number} ardal sy'n gyfartal ar {value}.",
     "titleWorst": "{tier} {where}: y {count, number} gwaethaf",
     "withinKm": "o fewn {km, number} km i {place}"
   },

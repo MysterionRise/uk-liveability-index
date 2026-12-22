@@ -340,6 +340,10 @@ export type Covers = string[] | null;
 export type Direction1 = "best" | "worst";
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
+ * How to speak of a list that is cut inside a tie (English)
+ */
+export type Note2 = string | null;
+/**
  * The area or place the ranking was limited to, named on its own
  */
 export type Place1 = string | null;
@@ -393,6 +397,10 @@ export type SortLabel = string | null;
  * Unit of sort_value for an indicator
  */
 export type SortUnit = string | null;
+/**
+ * Ranked by one measure: how many of the candidates have the last listed row's figure, set when only some of them are listed
+ */
+export type TiedWithLast = number | null;
 /**
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
@@ -765,6 +773,7 @@ export interface RankResult {
   covers?: Covers;
   direction?: Direction1;
   level: Level1;
+  note?: Note2;
   place?: Place1;
   preset: Preset4;
   radius_km?: RadiusKm;
@@ -773,6 +782,7 @@ export interface RankResult {
   sort_label?: SortLabel;
   sort_unit?: SortUnit;
   theme_weights: ThemeWeights1;
+  tied_with_last?: TiedWithLast;
   within?: Within;
 }
 /**

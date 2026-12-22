@@ -259,6 +259,14 @@ class RankResult(BaseModel):
     )
     candidates: int = Field(description="Areas that passed the filters and have the measure")
     results: list[RankedArea]
+    tied_with_last: int | None = Field(
+        None,
+        description="Ranked by one measure: how many of the candidates have the last listed "
+        "row's figure, set when only some of them are listed",
+    )
+    note: str | None = Field(
+        None, description="How to speak of a list that is cut inside a tie (English)"
+    )
     bbox: tuple[float, float, float, float] | None = None
 
 
