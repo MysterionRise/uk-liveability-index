@@ -34,7 +34,7 @@ READ_ONLY = {
     "idempotentHint": True,
     "openWorldHint": False,
 }
-Ref = Annotated[str, Field(min_length=1, max_length=200)]
+Ref = Annotated[str, Field(min_length=1, max_length=search.MAX_REF)]
 Preset = Annotated[str, Field(max_length=40)] | None
 # The model on the client's side reads every character of a reply, and the catalogue's
 # longest caveats run past 500: the detail cards carry the start of each (REST's
@@ -71,7 +71,7 @@ def get_area_profile(area: Ref, preset: Preset = None) -> AreaProfile:
 
 @mcp.tool(annotations=READ_ONLY)
 def rank_areas(
-    within: Annotated[str, Field(max_length=200)] | None = None,
+    within: Annotated[str, Field(max_length=search.MAX_REF)] | None = None,
     radius_km: Annotated[float, Field(gt=0, le=200)] | None = None,
     level: Level = "msoa",
     preset: Preset = None,

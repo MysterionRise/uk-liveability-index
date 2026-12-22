@@ -74,7 +74,7 @@ class TestSearch:
         assert names.count("p8") == 1
 
     def test_a_long_reference_is_refused(self, store):
-        with pytest.raises(ValueError, match="200"):
+        with pytest.raises(LookupError, match=f"^Couldn't find '{'x' * 40}…'$"):
             search.search_place(store, "x" * 201)
 
     def test_a_neighbourhood_or_council_resolves_to_an_area_inside_it(self, store):

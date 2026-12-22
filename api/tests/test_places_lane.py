@@ -6,10 +6,17 @@ named; the services' own fixture is too small to hold two places of one name.
 """
 
 import json
+import re
+import time
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
+from pydantic_ai import ModelRetry
+from pydantic_ai.ui import StateDeps
 
+from lix_api.agent import agent as assistant
+from lix_api.agent.state import LiveabilityState
 from lix_api.services import ranking, search
 from lix_api.store import Store, to_bng
 
@@ -609,3 +616,115 @@ class TestPlacesOfTheSameName:
         backwards = Store(serve_dir=gazetteer_dir)
         backwards.places = backwards.places.reverse()
         assert first(backwards, "Hyde Park") == ("Hyde Park", "Leeds")
+
+
+# What a pattern or a scan can go over again and again, each about LONG characters of it
+LONG = 20_000
+REPEATED = (
+    " ", "\t", "\u00a0", ",", " ,", "x", "6 ", "LS6 ", "and ", "& ", "the ", "of ", "in ", "co ",
+    "county ", "city ", "council ", "royal ", "city of ", "Leeds ", "Leeds, ",
+)  # fmt: skip
+LONG_NAMES = [
+    f"{start}{repeated * (LONG // len(repeated))}{end}"
+    for repeated in REPEATED
+    for start, end in (("", ""), ("Leeds ", "x"), ("county ", "\n"))
+]
+# Processor time, which other work on the machine does not add to. Read once, each of these
+# takes a few thousandths of a second; read again from every space, they took 2 to 150 s
+SECONDS = 1.0
+
+
+def quickly(call, *args):
+    """What the call gives, or the error it raises, with the time it may take checked."""
+    start = time.process_time()
+    try:
+        result = call(*args)
+    except (LookupError, ValueError, ModelRetry) as e:
+        result = e
+    took = time.process_time() - start
+    assert took < SECONDS, f"{took:.1f} s on {str(args[-1])[:30]!r}…"
+    return result
+
+
+class TestVeryLongNames:
+    """REST refuses a name over MAX_REF characters, but the assistant's tools hand over
+    what the model wrote: 4,000 spaces in a name took over a second."""
+
+    @pytest.mark.parametrize(
+        "name", [name for name, value in vars(search).items() if isinstance(value, re.Pattern)]
+    )
+    def test_no_pattern_reads_the_same_characters_again_and_again(self, name):
+        pattern = getattr(search, name)
+        for text in LONG_NAMES:
+            quickly(pattern.match, text)
+            quickly(pattern.search, text)
+            quickly(pattern.sub, "", text)
+
+    @pytest.mark.parametrize(
+        "read",
+        [
+            search.search_place, search.scope_councils, search.county_scope, search.bare_scope,
+            search.not_found, search.resolve_point, search.resolve_area, within,
+        ],
+    )  # fmt: skip
+    def test_the_search_and_the_scopes_refuse_one_in_a_short_sentence(self, places, read):
+        for text in LONG_NAMES:
+            result = quickly(read, places, text)
+            if len(" ".join(text.split())) > search.MAX_REF:
+                assert isinstance(result, LookupError), text[:30]
+                assert re.match(r"Couldn't find .*…'$", str(result)), str(result)[:200]
+                assert len(str(result)) < 100
+
+    def test_the_assistants_tools_refuse_one_in_a_short_sentence(self, store):
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        tools = {
+            "search_place": lambda text: assistant.search_place(ctx, text),
+            "get_area_profile": lambda text: assistant.get_area_profile(ctx, text),
+            "rank_areas": lambda text: assistant.rank_areas(ctx, within=text),
+            "compare_areas": lambda text: assistant.compare_areas(ctx, ["Leeds", text]),
+            "nearest_pois": lambda text: assistant.nearest_pois(ctx, "pub", text),
+            "explain_score": lambda text: assistant.explain_score(ctx, text),
+            "show_on_map": lambda text: assistant.show_on_map(ctx, text),
+            "add_to_shortlist": lambda text: assistant.add_to_shortlist(ctx, text),
+        }
+        for tool, call in tools.items():
+            for text in LONG_NAMES:
+                result = quickly(call, text)
+                if len(" ".join(text.split())) > search.MAX_REF:
+                    assert isinstance(result, ModelRetry), (tool, text[:30])
+                    assert len(str(result)) < 100, tool
+
+    async def test_the_mcp_tools_refuse_one(self, store):
+        from fastmcp import Client
+        from fastmcp.exceptions import ToolError
+
+        from lix_api.mcp_server import mcp
+
+        async with Client(mcp) as c:
+            for tool, args in (
+                ("search_place", lambda text: {"query": text}),
+                ("get_area_profile", lambda text: {"area": text}),
+                ("rank_areas", lambda text: {"within": text}),
+                ("compare_areas", lambda text: {"areas": ["Leeds", text]}),
+                ("nearest_pois", lambda text: {"category": "pub", "near": text}),
+                ("explain_score", lambda text: {"area": text}),
+            ):
+                for text in LONG_NAMES:
+                    start = time.process_time()
+                    with pytest.raises(ToolError, match=f"at most {search.MAX_REF} characters"):
+                        await c.call_tool(tool, args(text))
+                    assert time.process_time() - start < SECONDS, (tool, text[:30])
+
+    def test_white_space_of_any_kind_and_length_is_one_space(self, places):
+        spaces = f" \t\n\u00a0{' ' * LONG}"
+        assert first(places, f"{spaces}Hebden{spaces}Bridge{spaces}") == ("Hebden Bridge", "Leeds")
+        assert first(places, f"Portishead{spaces},{spaces}Bristol")[0] == "Portishead"
+        centre = within(places, "Leeds city centre")
+        assert within(places, f"Leeds{spaces}city{spaces}centre") == centre
+        assert within(places, f"County{spaces}Durham,{spaces}UK")[0] == "County Durham"
+        # A full stop is a space too, once the words are folded
+        durham = search.scope_councils(places, "County Durham")
+        assert search.scope_councils(places, "Co. Durham England") == durham
+        assert str(search.not_found(places, f"Nowhere{spaces}Else")) == (
+            "Couldn't find 'Nowhere Else'"
+        )

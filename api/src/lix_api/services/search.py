@@ -26,8 +26,11 @@ POSTCODE_SECTOR = re.compile(r"^[A-Z]{1,2}\d[A-Z\d]?\d$")
 # it up
 GSS = re.compile(r"^[EWSNI]\d{8}$")
 # The longest text a reference may be (a postcode, a code, a place and a scope or two):
-# anything longer is a mistake or an attack, not a place
-MAX_QUERY = 200
+# anything longer is a mistake or an attack, not a place. REST and MCP refuse it before it
+# gets here; what the assistant's tools hand over is refused here
+MAX_REF = 200
+# How much of one that is too long its refusal repeats
+MAX_REF_SHOWN = 40
 # How many "Place, Scope, Scope" parts are read: each costs a scan of every name
 MAX_SCOPES = 3
 
@@ -53,6 +56,19 @@ POST_TOWN_KM = 25
 
 KIND_PRIORITY = {"nation": 7, "lad": 6, "region": 5, "City": 5, "Town": 4, "msoa": 3,
                  "Suburban Area": 3, "Village": 2, "Other Settlement": 1, "Hamlet": 0}  # fmt: skip
+
+
+def _reference(text: str, what: str = "") -> str:
+    """A name as the search and the scopes read it: repaired, every run of white space one
+    space (the patterns below count on it), and refused when it is too long to be a name.
+    Each function that takes a name from outside starts here."""
+    # A name pasted from a page or a file that was decoded wrongly ("Ynys MÃ´n") is read
+    # as it was written: folded as it came it is "ynys ma n", which finds the village
+    # Ynys before Ynys Môn (#230)
+    text = " ".join(repair_mojibake(text).split())
+    if len(text) > MAX_REF:
+        raise LookupError(f"Couldn't find {what}{text[:MAX_REF_SHOWN].rstrip() + '…'!r}")
+    return text
 
 
 def normalise_postcode(text: str) -> str:
@@ -437,7 +453,7 @@ def _named(names: dict[str, str], councils: dict[str, set[str]], words: str) -> 
 
 # "County Cork", "Co. Dublin", "county of Kent", "Contae Mayo"; "Kent county"
 _COUNTY_WORDS = re.compile(
-    r"^(?:the\s+)?(?:county|contae|co)\b\.?(?:\s+of)?\s+(.+)$|^(.+?)\s+county$", re.IGNORECASE
+    r"^(?:the )?(?:county|contae|co)\b\.?(?: of)? (.+)$|^(.+) county$", re.IGNORECASE
 )
 # The short names of counties that the post used, and people still write after a town
 SHORT_COUNTIES = {
@@ -463,7 +479,7 @@ def bare_county(store: Store, words: str) -> str:
     written = _COUNTY_WORDS.match(words.strip())
     if not written or folded in store.county_names or folded in store.whole_names:
         return words
-    rest = written[1] or written[2]
+    rest = (written[1] or written[2]).strip()  # "Co. Durham" folded is "co  durham"
     for name in (rest, f"County {rest}"):
         if fold(name) in store.county_names:
             return store.county_names[fold(name)]
@@ -483,8 +499,8 @@ def _listed(names: list[str]) -> str:
 
 
 # "the Midlands", "the West Country": the article is not part of the name
-_ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)
-_AND = re.compile(r"\s+(?:and|&)\s+", re.IGNORECASE)
+_ARTICLE = re.compile(r"^the ", re.IGNORECASE)
+_AND = re.compile(r" (?:and|&) ", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -516,7 +532,7 @@ def county_scope(store: Store, words: str) -> WideScope | None:
       "County Durham" and "Greater Manchester" are the counties.
     - Two that each name a county are both ("Devon and Cornwall").
     """
-    words = _ARTICLE.sub("", bare_county(store, words.strip()))
+    words = _ARTICLE.sub("", bare_county(store, _reference(words)))
     folded = fold(words)
     if not folded or folded in store.region_councils or folded in store.scope_aliases:
         return None
@@ -566,7 +582,8 @@ def bare_scope(store: Store, words: str) -> str:
     "Scotland, UK" are Kent, Devon, London and Scotland (#328). A town or a council keeps
     it, for it tells "Perth, Scotland" from its namesakes; so does a county that is not in
     the nation named."""
-    parts = re.sub(r"\s*,\s*", ", ", words.strip()).split()
+    words = _reference(words)
+    parts = ", ".join(part.strip() for part in words.split(",")).split()
     if fold(words) not in store.scope_aliases:
         for i in range(1, len(parts)):
             nations = store.scope_aliases.get(fold(" ".join(parts[i:])))
@@ -592,16 +609,20 @@ _OLD_COUNTIES = {
 _COMMON_WORDS = COMPASS | {"and", "centre", "city", "county", "of", "the", "town", "upon"}
 # "City of Leeds", "Leeds city centre", "Leeds City Council", "central Leeds": Leeds
 _KIND_WORDS = re.compile(
-    r"^(?:the\s+)?(?:(?:royal|london|metropolitan)\s+)*(?:city|borough|town|district)\s+of\s+"
-    r"|^central\s+|\s+(?:(?:city|town|village)\s+)?cent(?:re|er)$"
-    r"|\s+(?:(?:city|town|borough|district|county)\s+)*council$|\s+(?:city|town)$",
+    r"^(?:the )?(?:(?:royal|london|metropolitan) )*(?:city|borough|town|district) of "
+    r"|^central | (?:(?:city|town|village) )?cent(?:re|er)$"
+    # At most two before it ("Caerphilly County Borough Council"), each written out: a
+    # repeat would be read again from every "city" of "city city city"
+    r"| (?:(?:city|town|borough|district|county) )?(?:(?:city|town|borough|district|county) )?"
+    r"council$| (?:city|town)$",
     re.IGNORECASE,
 )
-# A scope that ends in a postcode or a part of one ("London SW4", "LS6 3HN"), or in the
+# The postcode or a part of one that a scope ends in ("London SW4", "LS6 3HN"), or the
 # number of a postal district ("Dublin 6")
-_ENDS_IN_CODE = re.compile(
-    r"^(.*?)[\s,]*\b(?:([A-Z]{1,2}\d[A-Z\d]?)(?:\s?\d(?:[A-Z]{2})?)?|\d{1,2}W?)$", re.IGNORECASE
+_CODE_AT_END = re.compile(
+    r"\b(?:([A-Z]{1,2}\d[A-Z\d]?)(?: ?\d(?:[A-Z]{2})?)?|\d{1,2}W?)$", re.IGNORECASE
 )
+_IN = re.compile(r"^(?:in|near|at) ", re.IGNORECASE)
 # What a town's address can name it by; a hamlet called Isle of Man is no scope of Douglas
 _SCOPE_PLACES = frozenset({"City", "Town", "Suburban Area", "Village"})
 
@@ -610,6 +631,12 @@ def _plain(store: Store, words: str) -> str:
     """The name alone, without the kind of place it is said to be ("Bath city centre",
     "City of York"); a name that has the word ("New Town") keeps it."""
     return words if fold(words) in store.whole_names else _KIND_WORDS.sub("", words)
+
+
+def _bare(words: str) -> str:
+    """The words from their first letter or digit to their last."""
+    read = [i for i, ch in enumerate(words) if ch.isalnum()]
+    return words[read[0] : read[-1] + 1] if read else ""
 
 
 def _is_named(words: str, place: Place) -> bool:
@@ -680,7 +707,7 @@ def scope_councils(store: Store, scope: str, unfinished: bool = False) -> set[st
     Laoghaire-Rathdown; "Devon"; "Co. Louth"; "Scotland"; "City of York"; "London SW4");
     none when it names nothing known. With ``unfinished``, one that is still being typed
     ("Headingley, Lee") means every council, county, region and nation it may become too."""
-    scope = re.sub(r"^\W*(?:(?:in|near|at)\s+)?|\W+$", "", scope, flags=re.IGNORECASE)
+    scope = _IN.sub("", _bare(_reference(scope)))
     if len(scope.split()) > MAX_SCOPE_WORDS:
         return set()
 
@@ -698,12 +725,13 @@ def scope_councils(store: Store, scope: str, unfinished: bool = False) -> set[st
     for name, nations in store.scope_aliases.items():
         if folded.endswith(f" {name}"):  # "Leeds England"
             return {c for c in named(folded.removesuffix(f" {name}")) if c[0] in nations}
-    code = _ENDS_IN_CODE.match(scope)
+    code = _CODE_AT_END.search(scope)
     if code:
-        rest = named(code[1]) if code[1] else set()
-        if not code[2] or (code[1] and not rest):
+        before = scope[: code.start()].rstrip(" ,")
+        rest = named(before) if before else set()
+        if not code[1] or (before and not rest):
             return rest
-        district = f"^{code[2].upper()}[A-Z]?$"
+        district = f"^{code[1].upper()}[A-Z]?$"
         inside = pl.col("postcode_norm").str.head(-3).str.contains(district)
         areas = set(store.postcodes.filter(inside)["lsoa21cd"])
         if areas and "postcode_district" in store.places.columns:
@@ -827,14 +855,9 @@ def search_place(
     that names nothing known finds nothing ("Perth, Australia"). "Rye East Sussex" without
     the comma is tried as "Rye, East Sussex" when no name has all the words.
     """
-    # A query pasted from a page or a file that was decoded wrongly ("Ynys MÃ´n") is read
-    # as it was written: folded as it came it is "ynys ma n", which finds the village
-    # Ynys before Ynys Môn (#230). Every lookup by name, postcode or code starts here
-    query = repair_mojibake(query).strip()
+    query = _reference(query)
     if not query:
         return []
-    if len(query) > MAX_QUERY:
-        raise ValueError(f"A place reference is at most {MAX_QUERY} characters")
     for exact in (
         lookup_postcode(store, query),
         lookup_postcode_group(store, query, locale),
@@ -906,6 +929,7 @@ def not_found(store: Store, ref: str, what: str = "") -> LookupError:
     """The error for a reference that finds nothing. With a comma in it, the error names
     the part that was not understood, or that has no such place, and says where there is
     one: "Couldn't find 'Isle of Skye'. There is a Portree in Highland."."""
+    ref = _reference(ref, what)
     name, *scopes = [part.strip() for part in ref.split(",") if part.strip()] or [ref]
     scopes = scopes[:MAX_SCOPES]
     if not scopes:
