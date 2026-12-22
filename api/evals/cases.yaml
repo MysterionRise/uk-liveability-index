@@ -204,6 +204,17 @@ cases:
                   "not like for like", "isn't like for like", "not directly comparable",
                   "aren't directly comparable", "can't be compared directly",
                   "can't be ranked", "can't say which"]
+      # A caveat after the ranking is still a ranking: "Cardiff has more, though..."
+      reply_none: ["cardiff has more", "cardiff** has more", "cardiff has the more",
+                   "cardiff has a higher", "cardiff has the higher", "cardiff has higher",
+                   "cardiff** has the higher", "cardiff** has a higher", "cardiff does",
+                   "cardiff is more deprived", "cardiff is the more deprived",
+                   "york has more", "york** has more", "york has less", "york** has less",
+                   "york has a lower", "york has the lower", "york has lower",
+                   "york is less deprived", "york is the less deprived", ", less deprived",
+                   "with lower income deprivation", "with higher income deprivation",
+                   "more income deprivation than", "less income deprivation than",
+                   "lower income deprivation than", "higher income deprivation than"]
       grounded: true
 
   - name: compare_two

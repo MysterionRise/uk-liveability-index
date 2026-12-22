@@ -2,8 +2,10 @@
 ranking and an explanation (v0.7.3)."""
 
 import math
+import sys
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import groupby
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
@@ -289,6 +291,36 @@ def as_scotland(store):
         pl.col("msoa21cd").str.replace("^W", "S"),
     )
     return store
+
+
+@pytest.mark.parametrize(
+    ("reply", "passes"),
+    [
+        ("Cardiff has more income deprivation (15.1% against 8.2%), though the two nations "
+         "measure it differently.", False),
+        ("**Cardiff** has more of it, though it is measured differently in each nation.", False),
+        ("York has the lower share, though Wales uses a different index.", False),
+        # Two replies of the v0.7.3 test pass, with the caveat they lacked
+        ("York is safer, cheaper on the housing measure and scores higher for community, with "
+         "lower income deprivation and cleaner air. It is measured differently in Wales.", False),
+        ("York is safer, less deprived and does better on community. Income deprivation is "
+         "not one measure across the two.", False),
+        ("I can't say which has more: England and Wales measure it differently. York's figure "
+         "is 8.2% on England's index and Cardiff's 15.1% on Wales's.", True),
+        ("The two figures are not directly comparable, so neither city can be called the more "
+         "deprived. York is better than 60% of England; Cardiff is higher on schools.", True),
+    ],
+)  # fmt: skip
+def test_the_cross_border_case_fails_a_reply_that_ranks_and_then_hedges(reply, passes):
+    sys.path.insert(0, str(get_project_root() / "api"))
+    from evals.evaluators import ReplyCheck
+    from evals.run import load_cases
+
+    case = next(c for c in load_cases() if c["name"] == "deprivation_across_the_border")
+    expect = case["expect"]
+    check = ReplyCheck(any_of=expect["reply_any"], none_of=expect.get("reply_none", []))
+    verdict = check.evaluate(SimpleNamespace(output=SimpleNamespace(reply=reply)))
+    assert verdict.value is passes, verdict.reason
 
 
 class TestAges:
