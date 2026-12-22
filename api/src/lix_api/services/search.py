@@ -888,12 +888,27 @@ def search_place(
 
 
 def not_found(store: Store, ref: str, what: str = "") -> LookupError:
-    """The error for a reference that finds nothing, with the part after a comma that
-    names nothing known, so that the answer can say what was not understood."""
-    scopes = [part.strip() for part in ref.split(",") if part.strip()][1 : MAX_SCOPES + 1]
+    """The error for a reference that finds nothing. With a comma in it, the error names
+    the part that was not understood, or that has no such place, and says where there is
+    one: "Couldn't find 'Isle of Skye'. There is a Portree in Highland."."""
+    name, *scopes = [part.strip() for part in ref.split(",") if part.strip()] or [ref]
+    scopes = scopes[:MAX_SCOPES]
+    if not scopes:
+        return LookupError(f"Couldn't find {what}{ref!r}")
     unknown = next((scope for scope in scopes if not scope_councils(store, scope)), None)
-    why = f": {unknown!r} is no place, council, county, region or country here" if unknown else ""
-    return LookupError(f"Couldn't find {what}{ref!r}{why}")
+    found = _called(name, _candidates(store, name, limit=None))
+    # The settlements of the name, else its neighbourhoods; a council has no other above it
+    found = [p for p in found if p.kind == "place"] or [p for p in found if p.kind == "msoa"]
+    councils = list(dict.fromkeys(p.detail.split(" (")[0] for p in found if p.detail))
+    if not councils:
+        why = f": {unknown!r} is no place, council, county, region or country here"
+        return LookupError(f"Couldn't find {what}{ref!r}{why if unknown else ''}")
+    missing = repr(unknown) if unknown else f"{name!r} in {', '.join(scopes)!r}"
+    where = [f"in {council}" for council in councils[:3]] + ["elsewhere"] * (len(councils) > 3)
+    article = "an" if found[0].name[0] in "AEIOU" else "a"
+    return LookupError(
+        f"Couldn't find {missing}. There is {article} {found[0].name} {_listed(where)}."
+    )
 
 
 def _reject_wide(place: Place) -> None:

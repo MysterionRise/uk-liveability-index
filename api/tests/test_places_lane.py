@@ -377,7 +377,7 @@ class TestTheWaysAPersonWritesACounty:
         assert within(places, "Bangor, Wales")[1] == {"Gwynedd"}
         assert "Ards and North Down" in within(places, "Bangor, Northern Ireland")[1]
         # Kent is not in Scotland: no county, and no place of the name there
-        with pytest.raises(LookupError, match="Couldn't find 'Kent, Scotland'"):
+        with pytest.raises(LookupError, match="Couldn't find 'Kent' in 'Scotland'"):
             within(places, "Kent, Scotland")
 
     def test_two_counties_are_both(self, places):
@@ -431,29 +431,64 @@ class TestAScopeThatNamesNothing:
             within(places, words)
 
     @pytest.mark.parametrize(
-        ("words", "unknown"),
+        ("words", "said"),
         [
-            ("Perth, Australia", "Australia"),
-            ("Bristol, Connecticut, USA", "Connecticut"),
-            ("Dublin, Ohio", "Ohio"),
+            (
+                "Portishead, Isle of Skye",
+                "Couldn't find 'Isle of Skye'. There is a Portishead in North Somerset.",
+            ),
+            (
+                "Perth, Australia",
+                "Couldn't find 'Australia'. There is a Perth in Perth and Kinross.",
+            ),
+            (
+                "Bristol, Connecticut, USA",
+                "Couldn't find 'Connecticut'. There is a Bristol in Bristol, City of.",
+            ),
             # A hamlet of the name in Dumfries and Galloway is no scope for Castle Douglas
-            ("Douglas, Isle of Man", "Isle of Man"),
+            (
+                "Douglas, Isle of Man",
+                "Couldn't find 'Isle of Man'. There is a Douglas in Cork City.",
+            ),
+            # A scope that is known, and has no such place
+            (
+                "Portishead, Leeds",
+                "Couldn't find 'Portishead' in 'Leeds'. There is a Portishead in North Somerset.",
+            ),
+            (
+                "East Kilbride, Leeds, England",
+                "Couldn't find 'East Kilbride' in 'Leeds, England'. "
+                "There is an East Kilbride in South Lanarkshire.",
+            ),
+            (
+                "Bangor, Leeds",
+                "Couldn't find 'Bangor' in 'Leeds'. There is a Bangor in Gwynedd and in Ards and "
+                "North Down.",
+            ),
+            (
+                "Blackrock, Leeds",
+                "Couldn't find 'Blackrock' in 'Leeds'. There is a Blackrock in Antrim and "
+                "Newtownabbey, in Dún Laoghaire-Rathdown, in Louth and elsewhere.",
+            ),
         ],
     )
-    def test_the_error_names_the_part_that_was_not_understood(self, places, words, unknown):
+    def test_the_error_says_what_was_not_found_and_what_was(self, places, words, said):
         assert first(places, words) is None
-        said = f"'{words}': '{unknown}' is no place, council, county, region or country here"
-        with pytest.raises(LookupError, match=said):
-            within(places, words)
-        with pytest.raises(LookupError, match=said):
-            search.resolve_point(places, words)
-        with pytest.raises(LookupError, match=said):
-            search.resolve_area(places, words)
+        for answer in (
+            lambda: within(places, words),
+            lambda: search.resolve_point(places, words),
+            lambda: search.resolve_area(places, words),
+        ):
+            with pytest.raises(LookupError) as refused:
+                answer()
+            assert str(refused.value) == said
 
-    def test_a_known_scope_without_the_place_blames_no_part(self, places):
+    def test_the_error_blames_only_what_it_knows(self, places):
         with pytest.raises(LookupError) as refused:
-            within(places, "Headingley, Scotland")
-        assert str(refused.value) == "Couldn't find 'Headingley, Scotland'"
+            within(places, "Nowhereham, Leeds")
+        assert str(refused.value) == "Couldn't find 'Nowhereham, Leeds'"
+        with pytest.raises(LookupError, match="'Australia' is no place, council, county, region"):
+            within(places, "Nowhereham, Australia")
 
     @pytest.mark.parametrize("scope", ["County Down", "Co. Down", "Down", "Northern Ireland"])
     def test_a_northern_irish_town_is_not_its_welsh_namesake(self, places, scope):
