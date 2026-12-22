@@ -10,14 +10,12 @@ export function acrossNations(comparison: Pick<Comparison, "indicator_labels" | 
     .map((id) => ({ id, note: notes[id] }));
 }
 
-/** A ranking by one measure that is cut inside a tie: how many areas have the last row's
- * figure and how many of those are listed; null when the list leaves none off (#334). */
-export function tieAtTheCut(result: Pick<RankResult, "tied_with_last" | "results">): { listed: number; tied: number; value: number } | null {
-  const value = result.results.at(-1)?.sort_value;
-  if (result.tied_with_last == null || value == null) return null;
-  let listed = 0;
-  while (result.results.at(-1 - listed)?.sort_value === value) listed += 1;
-  return { listed, tied: result.tied_with_last, value };
+/** A ranking by one measure that leaves areas off with exactly the last row's figure: how
+ * many have it and how many of them are listed; null when it leaves none off. Both are the
+ * API's: the rows show rounded figures, which cannot tell a tie from a near miss (#334). */
+export function tieAtTheCut(result: Pick<RankResult, "tied_with_last" | "tied_listed">): { tied: number; listed: number } | null {
+  if (result.tied_with_last == null || result.tied_listed == null) return null;
+  return { tied: result.tied_with_last, listed: result.tied_listed };
 }
 
 /** The explainer's score cell. A measure the card calls "(not scored)" has none: the API's

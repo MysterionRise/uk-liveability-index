@@ -361,7 +361,7 @@
     "typicalPrice": "prìs àbhaisteach {price}",
     "note": "Briog air sgìre airson a sealltainn air a' mhapa.",
     "closeCallNote": "“Glè dhlùth”: dh'fhaodadh atharraichean beaga air na cuideaman a chur a-mach às an liosta seo.",
-    "tie": "Air an liosta seo: {listed, number} de na {tied, number} sgìrean a tha co-ionann aig {value}.",
+    "tie": "Tha an dearbh fhigear aig {tied, number} sgìrean 's a tha aig an tè mu dheireadh an seo, mus tèid a chruinneachadh; tha {listed, number} dhiubh air an liosta.",
     "titleWorst": "{tier} {where}: na {count, number} as miosa",
     "withinKm": "taobh a-staigh {km, number} km de {place}"
   },

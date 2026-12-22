@@ -3,6 +3,7 @@ ranking and an explanation (v0.7.3)."""
 
 import math
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import groupby
 
 import polars as pl
 import pytest
@@ -324,31 +325,70 @@ def demo():
     return Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve")
 
 
+def stored_figures(store, council, level, sort_by):
+    """Each area's figure in ``council``, not rounded, worked out apart from the ranking."""
+    kind, ident = sort_by.split(":")
+    if kind == "theme":
+        _, themes, multipliers = resolve_weights(store)
+        values = scores_for(store, themes, multipliers)[f"theme__{ident}"]
+    else:
+        values = store.features[f"raw__{ident}"]
+    f = store.features.select("lad_cd", "lsoa21cd", "msoa21cd", "population", v=values)
+    sums: dict[str, list[float]] = {}
+    for lad, lsoa, msoa, people, v in f.iter_rows():
+        if lad == council and v is not None:
+            total = sums.setdefault(lsoa if level == "lsoa" else msoa, [0.0, 0.0])
+            total[0] += v * people
+            total[1] += people
+    return {code: a / b for code, (a, b) in sums.items()}
+
+
+@pytest.fixture
+def upside_down():
+    """The six-city pack with its rows in the reverse of the codes' order, and four of its
+    six councils level on one measure."""
+    store = Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve")
+    apart = pl.col("lad_cd").is_in(["E08000035", "S12000036"])
+    store.features = store.features.reverse().with_columns(
+        pl.when(apart).then(30.0).otherwise(10.0).alias("raw__no2"),
+        pl.when(apart).then(20.0).otherwise(80.0).alias("n__no2"),
+    )
+    return store
+
+
+EDINBURGH, LEEDS_COUNCIL = "S12000036", "E08000035"
+
+
 class TestTies:
     """#334: a ranking by one measure is one list, and says when it is cut inside a tie."""
 
-    @pytest.mark.parametrize("level", ["lsoa", "msoa", "lad"])
-    @pytest.mark.parametrize("direction", ["best", "worst"])
     @pytest.mark.parametrize(
-        ("within", "sort_by"),
+        ("level", "within", "sort_by"),
         [
-            ("Edinburgh", "indicator:green_space_access"),
-            ("Leeds", "indicator:flood_risk"),
-            (None, "indicator:council_tax"),
-            (None, "theme:safety"),
+            ("lsoa", EDINBURGH, "indicator:green_space_access"),
+            ("msoa", EDINBURGH, "indicator:green_space_access"),
+            # Cardiff's one rate comes out of the mean as three floats: the noise must not
+            # decide the order before the code does
+            ("msoa", None, "indicator:council_tax"),
+            ("lad", None, "indicator:no2"),
         ],
     )
-    def test_the_same_question_gives_the_same_list(self, demo, within, sort_by, level, direction):
-        lists = {
-            tuple(
-                r.code
-                for r in ranking.rank_areas(
-                    demo, within=within, level=level, sort_by=sort_by, direction=direction, limit=8
-                ).results
-            )
-            for _ in range(5)
-        }
-        assert len(lists) == 1
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    def test_areas_that_tie_are_listed_by_code(
+        self, upside_down, level, within, sort_by, direction
+    ):
+        def codes(limit):
+            r = ranking.rank_areas(
+                upside_down, within=within, level=level, sort_by=sort_by, direction=direction,
+                limit=limit,
+            )  # fmt: skip
+            return [(a.sort_value, a.code) for a in r.results]
+
+        everything = codes(9999)
+        ties = [[c for _, c in g] for _, g in groupby(everything, key=lambda a: a[0])]
+        assert max(len(t) for t in ties) >= 4
+        assert all(t == sorted(t) for t in ties)
+        assert {tuple(codes(3)) for _ in range(5)} == {tuple(everything[:3])}
 
     @pytest.mark.parametrize(
         ("within", "indicator"),
@@ -366,32 +406,62 @@ class TestTies:
                 demo, within=within, level=level, sort_by=f"indicator:{indicator}", limit=8
             )
 
-    def test_a_list_cut_inside_a_tie_says_how_many_tie(self, demo):
+    @pytest.mark.parametrize("level", ["lsoa", "msoa"])
+    @pytest.mark.parametrize("council", [EDINBURGH, LEEDS_COUNCIL])
+    @pytest.mark.parametrize("kind", ["theme", "indicator"])
+    def test_the_tie_is_of_the_figure_itself_not_of_its_print(self, demo, kind, council, level):
+        """Edinburgh by education: eight rows read 99, no two of them equal, and the card
+        said "2 of the 3 areas that tie at 99"."""
+        ids = [f"theme:{t}" for t in demo.themes]
+        if kind == "indicator":
+            ids = ["indicator:green_space_access", "indicator:noise_exposure",
+                   "indicator:well_run_pubs", "indicator:gp_distance"]  # fmt: skip
+        for sort_by in ids:
+            figures = stored_figures(demo, council, level, sort_by)
+            r = ranking.rank_areas(demo, within=council, level=level, sort_by=sort_by, limit=8)
+            listed = {a.code for a in r.results}
+            last = figures[r.results[-1].code]
+            same = {c for c, v in figures.items() if math.isclose(v, last, rel_tol=1e-9)}
+            if same <= listed:
+                assert (r.tied_with_last, r.tied_listed, r.note) == (None, None, None), sort_by
+                continue
+            assert (r.tied_with_last, r.tied_listed) == (len(same), len(same & listed)), sort_by
+            assert f"{len(same)} of the {r.candidates} areas have exactly the same" in r.note
+            assert f"{len(same & listed)} of them are on this list" in r.note
+
+    def test_a_list_cut_inside_a_tie_says_so_and_a_whole_tie_does_not(self, demo):
         def rank(limit):
             return ranking.rank_areas(
-                demo,
-                within="Edinburgh",
-                level="msoa",
-                sort_by="indicator:green_space_access",
+                demo, within=EDINBURGH, level="msoa", sort_by="indicator:green_space_access",
                 limit=limit,
-            )
+            )  # fmt: skip
 
-        everything = rank(999).results
-        full = sum(r.sort_value == 1.0 for r in everything)
-        assert full > 8
         cut = rank(8)
-        assert {r.sort_value for r in cut.results} == {1.0}
-        assert cut.tied_with_last == full
-        assert f"{full} of the {cut.candidates} areas have the last row's figure" in cut.note
-        assert "8 of them are listed" in cut.note
-        # The whole tie listed, or no tie at the cut: nothing to say
-        assert (rank(full).tied_with_last, rank(full).note) == (None, None)
-        assert rank(999).tied_with_last is None
-        # A list that ends one row into a tie counts that tie, not the one above it
-        first_below = everything[full].sort_value
-        below = sum(r.sort_value == first_below for r in everything)
-        assert rank(full + 1).tied_with_last == (below if below > 1 else None)
+        assert cut.tied_with_last > 8 and cut.tied_listed == 8
+        whole = rank(cut.tied_with_last)
+        assert (whole.tied_with_last, whole.tied_listed, whole.note) == (None, None, None)
+
+    def test_across_nations_the_count_listed_is_the_rows_that_show_the_figure(self, demo):
+        """Ranked within each nation, the list follows the score: rows that show one figure
+        can score apart, and the card counted 7 of them where the result had counted 6."""
+        store = Store(serve_dir=demo.serve_dir)
+        n = store.features.height
+        none = pl.Series([i % 5 == 0 for i in range(n)])
+        english = store.features["nation"] == "E"
+        store.features = store.features.with_columns(
+            pl.when(none).then(0.0).otherwise(pl.Series(range(1, n + 1)))
+            .alias("raw__income_deprivation"),
+            pl.when(none & english).then(99.0).when(none).then(98.0).otherwise(10.0)
+            .alias("n__income_deprivation"),
+        )  # fmt: skip
+        limit = int((none & english).sum()) + 6
+        r = ranking.rank_areas(
+            store, level="lsoa", sort_by="indicator:income_deprivation", limit=limit
+        )
+        assert {a.sort_value for a in r.results} == {0.0}
+        assert {a.sort_score for a in r.results} == {99.0, 98.0}
+        assert (r.tied_listed, r.tied_with_last) == (limit, int(none.sum()))
 
     def test_a_ranking_by_the_weighted_score_has_no_tie_to_report(self, demo):
         r = ranking.rank_areas(demo, within="Leeds", level="msoa", limit=8)
-        assert (r.tied_with_last, r.note) == (None, None)
+        assert (r.tied_with_last, r.tied_listed, r.note) == (None, None, None)

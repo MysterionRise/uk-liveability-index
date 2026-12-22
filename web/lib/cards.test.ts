@@ -1,5 +1,10 @@
+import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
+import cy from "../messages/cy.json";
+import en from "../messages/en.json";
+import ga from "../messages/ga.json";
+import gd from "../messages/gd.json";
 import { acrossNations, explainerScore, rankBars, tieAtTheCut } from "./cards";
 import type { RankedArea } from "./contracts.gen";
 
@@ -27,16 +32,30 @@ const listOf = (values: (number | null)[]) =>
   values.map((sort_value, i) => ({ code: `E0200000${i}`, sort_value, overall: 50 + i }) as RankedArea);
 
 describe("tieAtTheCut", () => {
-  it("says how many of the tied areas are listed", () => {
-    expect(tieAtTheCut({ results: listOf([1, 1, 1]), tied_with_last: 40 })).toEqual({ listed: 3, tied: 40, value: 1 });
-    expect(tieAtTheCut({ results: listOf([1, 0.99, 0.98, 0.98]), tied_with_last: 5 })).toEqual({ listed: 2, tied: 5, value: 0.98 });
+  it("gives the API's two counts, whatever figures the rows show", () => {
+    // Six of the seven rows that show 0 scored alike: the card counted seven by itself (#334)
+    expect(tieAtTheCut({ tied_with_last: 40, tied_listed: 6 })).toEqual({ tied: 40, listed: 6 });
   });
 
   it("says nothing when the list leaves no tied area off, or was not ranked by a measure", () => {
-    expect(tieAtTheCut({ results: listOf([1, 1, 1]), tied_with_last: null })).toBeNull();
-    expect(tieAtTheCut({ results: listOf([1, 1, 1]) })).toBeNull();
-    expect(tieAtTheCut({ results: listOf([null, null]), tied_with_last: 4 })).toBeNull();
-    expect(tieAtTheCut({ results: [], tied_with_last: null })).toBeNull();
+    expect(tieAtTheCut({ tied_with_last: null, tied_listed: null })).toBeNull();
+    expect(tieAtTheCut({})).toBeNull();
+  });
+});
+
+describe("the tie sentence", () => {
+  it.each(Object.entries({ en, cy, gd, ga }))("names both counts and no figure in %s", (locale, messages) => {
+    const say = (values: { tied: number; listed: number }) =>
+      createTranslator({ locale, messages, namespace: "Ranked" })("tie", values);
+    // Eight rows read 99 over "2 of the 3 areas that tie at 99"
+    expect(messages.Ranked.tie).not.toContain("{value");
+    expect(say({ tied: 40, listed: 8 })).toMatch(/40.*8/);
+    if (locale === "en") {
+      expect(say({ tied: 40, listed: 8 })).toBe(
+        "40 areas have exactly the same figure as the last one here, before rounding; 8 of them are listed.",
+      );
+      expect(say({ tied: 2, listed: 1 })).toContain("1 of them is listed");
+    }
   });
 });
 

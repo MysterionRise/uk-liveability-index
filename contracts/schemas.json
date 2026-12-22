@@ -1344,7 +1344,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of a list that is cut inside a tie (English)",
+          "description": "How to speak of a list that leaves such areas off (English)",
           "title": "Note"
         },
         "place": {
@@ -1423,6 +1423,19 @@
           "title": "Theme Weights",
           "type": "object"
         },
+        "tied_listed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many of those are listed",
+          "title": "Tied Listed"
+        },
         "tied_with_last": {
           "anyOf": [
             {
@@ -1433,7 +1446,7 @@
             }
           ],
           "default": null,
-          "description": "Ranked by one measure: how many of the candidates have the last listed row's figure, set when only some of them are listed",
+          "description": "Ranked by one measure: how many of the candidates have exactly the last listed row's figure, compared before rounding; set when the list leaves some off",
           "title": "Tied With Last"
         },
         "within": {

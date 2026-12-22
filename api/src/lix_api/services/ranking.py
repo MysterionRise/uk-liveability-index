@@ -124,40 +124,33 @@ def _one_value(values: pl.Series) -> bool:
     return lo is not None and hi - lo <= 1e-9 * max(1.0, abs(hi))
 
 
-def _tied_with_last(
-    store: Store, measure: Measure, df: pl.DataFrame, results: list[RankedArea], by_raw: bool
-) -> tuple[int | None, str | None]:
-    """How many of the ranked areas show the last listed row's figure, when some of them are
-    left off the list, and a line that says so. ``df`` is in the list's order; ``by_raw``:
-    ordered by the raw figure (else by the score, which has to tie too)."""
-    last = results[-1] if results else None
-    if last is None or last.sort_value is None or df.height <= len(results):
-        return None, None
-    column = measure.raw_column or measure.score_column
+def _key(column: str) -> pl.Expr:
+    """What two areas are the same by: nine figures, past any measure's and short of the
+    noise a mean leaves, which would otherwise order the areas that tie."""
+    return pl.col(column).round_sig_figs(9)
 
-    def ties(code: str, value: float | None, score: float) -> bool:
-        shown = measure.value(store, {"code": code, column: value})
-        return shown == last.sort_value and (by_raw or round(score, 1) == last.sort_score)
 
-    # The list is in order, so the areas that tie follow straight on from its last row
-    rest = df[len(results) :]
-    left_off = 0
-    for row in zip(rest["code"], rest[column], rest[measure.score_column], strict=True):
-        if not ties(*row):
-            break
-        left_off += 1
-    if not left_off:
-        return None, None
-    listed = sum(
-        r.sort_value == last.sort_value and (by_raw or r.sort_score == last.sort_score)
-        for r in results
-    )
-    tied = listed + left_off
-    return tied, (
-        f"The list is cut inside a tie: {tied} of the {df.height} areas have the last row's "
-        f"figure ({last.sort_value} {measure.unit}) and {listed} of them are listed, which says "
-        "nothing of merit. Say how many tie; do not present the ones listed as the only ones"
-    )
+def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
+    """How many areas have exactly the last listed row's figure, how many of them are
+    listed and a line that says so, when the list leaves some of them off (#334). By the
+    figure before any rounding: eight areas that read 99 in education may be eight
+    different scores, and the reader sees only the 99. ``df`` is in the list's order."""
+    if measure.sort_by == "overall" or df.height <= limit:
+        return {}
+    figures = df.select(_key(measure.raw_column or measure.score_column)).to_series()
+    if figures[limit - 1] is None:
+        return {}
+    same = figures == figures[limit - 1]
+    tied, listed = int(same.sum()), int(same[:limit].sum())
+    if tied == listed:
+        return {}
+    return {
+        "tied_with_last": tied,
+        "tied_listed": listed,
+        "note": f"{tied} of the {df.height} areas have exactly the same figure as the last one "
+        f"listed (compared before rounding) and {listed} of them are on this list. Say so, and "
+        "do not present the ones listed as the only ones",
+    }
 
 
 def sort_measure(store: Store, sort_by: str | None) -> Measure:
@@ -455,8 +448,7 @@ def rank_areas(
     # the list follows the figure it shows (Leeds's neighbourhoods by their student
     # share put 57% seventh, behind 42% and 34%, and the model disowned the list)
     one_nation = df["nation"].n_unique() <= 1 if "nation" in df.columns else False
-    by_raw = bool(measure.raw_column and (measure.raw_comparable or one_nation))
-    if by_raw:
+    if measure.raw_column and (measure.raw_comparable or one_nation):
         by, descending = [measure.raw_column, measure.score_column], [raw_desc, best]
     else:
         by, descending = [measure.score_column], [best]
@@ -464,11 +456,9 @@ def rank_areas(
             by.append(measure.raw_column)
             descending.append(raw_desc)
     # Areas that tie are listed by code: without it the group-by's order decided which
-    # eight of Edinburgh's greenest were shown, and changed from call to call. Nine figures
-    # are past any measure's and short of the noise a mean leaves, which would otherwise
-    # decide before the code does (#334)
+    # eight of Edinburgh's greenest were shown, and changed from call to call (#334)
     df = df.sort(
-        *(pl.col(c).round_sig_figs(9) for c in by),
+        *(_key(c) for c in by),
         "code",
         descending=[*descending, False],
         nulls_last=True,
@@ -518,12 +508,11 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
-    tied, note = _tied_with_last(store, measure, df, results, by_raw)
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
-        candidates=candidates, results=results, tied_with_last=tied, note=note,
+        candidates=candidates, results=results, **_tied_at_the_end(measure, df, limit),
         bbox=bbox, covers=covers,
     )  # fmt: skip
 

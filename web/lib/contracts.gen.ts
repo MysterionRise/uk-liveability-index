@@ -340,7 +340,7 @@ export type Covers = string[] | null;
 export type Direction1 = "best" | "worst";
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of a list that is cut inside a tie (English)
+ * How to speak of a list that leaves such areas off (English)
  */
 export type Note2 = string | null;
 /**
@@ -398,7 +398,11 @@ export type SortLabel = string | null;
  */
 export type SortUnit = string | null;
 /**
- * Ranked by one measure: how many of the candidates have the last listed row's figure, set when only some of them are listed
+ * How many of those are listed
+ */
+export type TiedListed = number | null;
+/**
+ * Ranked by one measure: how many of the candidates have exactly the last listed row's figure, compared before rounding; set when the list leaves some off
  */
 export type TiedWithLast = number | null;
 /**
@@ -782,6 +786,7 @@ export interface RankResult {
   sort_label?: SortLabel;
   sort_unit?: SortUnit;
   theme_weights: ThemeWeights1;
+  tied_listed?: TiedListed;
   tied_with_last?: TiedWithLast;
   within?: Within;
 }
