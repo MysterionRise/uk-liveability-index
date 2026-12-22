@@ -81,14 +81,14 @@ def with_substitutes(store: Store, row: dict, values: list[IndicatorValue]) -> l
 
 # The card's facts; v0.7.0 adds the four context measures its issues asked to see there
 # (the classes read as words: "Excellent (3.8)"); v0.7.3 adds rent, crowding, students
-# and the 20-to-34s, which a profile and a comparison did not carry at first: asked about
-# rents in a named place, the assistant said the index has none (23 of 62 runs in the
-# release's test pass)
+# and the residents' ages, which a profile and a comparison did not carry at first: asked
+# about rents in a named place, or children in Craigavon, the assistant said the index has
+# no figure (23 of 62 runs, and 6 of 6, in the release's test pass)
 KEY_FACTS = ["house_price", "private_rent", "council_tax", "crime_violence", "no2",
              "noise_exposure", "flood_risk", "tree_canopy", "sunshine", "gp_distance",
              "station_distance", "everyday_services", "gigabit_broadband", "well_run_pubs",
-             "households_with_children", "students_share", "aged_20_34",
-             "overcrowded_households", "hilliness", "protected_nature",
+             "households_with_children", "under_16", "students_share", "aged_20_34",
+             "aged_65_plus", "overcrowded_households", "hilliness", "protected_nature",
              "bathing_water_class", "river_status"]  # fmt: skip
 
 # A fact with nothing to say for many areas, and what the card shows instead: two thirds
@@ -99,8 +99,11 @@ KEY_FACT_FALLBACK = {
     "overcrowded_households": "persons_per_room",
 }
 # Facts left off the card where the nation publishes nothing for them, rather than shown
-# as a row of "not available" in three nations of five
-OPTIONAL_FACTS = frozenset({"private_rent", "students_share", "overcrowded_households"})
+# as a row of "not available" in three nations of five. Northern Ireland and Ireland count
+# no households with children: the share of residents under 16, above, answers there
+OPTIONAL_FACTS = frozenset(
+    {"private_rent", "households_with_children", "students_share", "overcrowded_households"}
+)
 
 
 def key_facts(store: Store, row: dict) -> list[IndicatorValue]:

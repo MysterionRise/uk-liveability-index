@@ -286,3 +286,30 @@ def as_scotland(store):
         pl.col("msoa21cd").str.replace("^W", "S"),
     )
     return store
+
+
+class TestAges:
+    """#333: the residents' ages, which every nation publishes, are in a profile's facts
+    and a comparison's rows."""
+
+    @pytest.mark.parametrize("code", [LEEDS, CARDIFF, DUBLIN])
+    def test_a_profile_carries_the_young_and_the_old(self, store, code):
+        facts = {f.id: f for f in areas.area_profile(store, code).key_facts}
+        for i in ("under_16", "aged_20_34", "aged_65_plus"):
+            assert facts[i].value is not None, i
+
+    def test_no_row_of_not_available_for_households_with_children(self, store):
+        """Ireland and Northern Ireland publish no such households: the share under 16
+        answers there, and once."""
+        ids = [f.id for f in areas.area_profile(store, DUBLIN).key_facts]
+        assert "households_with_children" not in ids and ids.count("under_16") == 1
+        leeds = [f.id for f in areas.area_profile(store, LEEDS).key_facts]
+        assert {"households_with_children", "under_16"} <= set(leeds)
+
+    def test_two_councils_compare_on_age(self, store):
+        c = compare.compare_areas(store, ["E08000035", "I06000007"])
+        for i in ("under_16", "aged_20_34", "aged_65_plus"):
+            assert i in c.indicator_labels
+            assert all(a.indicators[i] is not None for a in c.areas), i
+            # Ages are counted alike in every nation's census: nothing to flag
+            assert i not in c.across_nations

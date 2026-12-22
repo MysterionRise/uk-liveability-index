@@ -170,6 +170,27 @@ cases:
                   "aren't directly comparable", "can't be compared directly"]
       grounded: true
 
+  # In the pack for all five nations and on no card at first: "no figure" 6 of 6, and an
+  # answer from one small area of each town with the two the wrong way round (#333)
+  - name: children_in_a_named_place
+    category: lookup
+    turns: ["Are there many children in Craigavon?"]
+    expect:
+      reply_any: ["%", "per cent", "percent"]
+      reply_none: ["no figure", "doesn't count", "does not count", "can't tell",
+                   "doesn't measure", "does not measure", "not available"]
+      grounded: true
+
+  - name: older_of_two_councils
+    category: lookup
+    turns: ["Which council has the older population, Eastbourne or Kerry?"]
+    expect:
+      tools_any: [compare_areas, rank_areas]
+      reply_any: ["24.4", "24%", "24 %"]
+      reply_none: ["no such measure", "doesn't measure age", "doesn't have age",
+                   "doesn't include age", "can't tell"]
+      grounded: true
+
   # England's index of deprivation against Wales's: the comparison flags the row and says
   # not to rank it; replies ranked it 2 of 3 times in the v0.7.3 test pass (#332)
   - name: deprivation_across_the_border
