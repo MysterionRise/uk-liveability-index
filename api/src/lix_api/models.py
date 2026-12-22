@@ -226,6 +226,27 @@ class RankedArea(BaseModel):
     )
 
 
+class CouncilPart(BaseModel):
+    """The two sides of a council that the edge of a ranking's scope divides."""
+
+    inside: list[str] = Field(description="The counties of the scope that hold its part inside")
+    outside: list[str] = Field(description="The counties that hold the rest of it")
+
+
+class CoveredCouncil(BaseModel):
+    """A council with small areas inside the county, or counties, a ranking covers."""
+
+    name: str = Field(
+        description="The council's name in the locale asked for, as a row's `local_authority`"
+    )
+    part: CouncilPart | None = Field(
+        None,
+        description="Set when only a part of the council is inside the scope (Stockton-on-Tees "
+        "lies in County Durham and in North Yorkshire): a list of small areas has that part "
+        "alone; null when all of the council is inside",
+    )
+
+
 class RankResult(BaseModel):
     level: Level
     within: str | None = Field(
@@ -250,12 +271,12 @@ class RankResult(BaseModel):
     radius_km: float | None = Field(
         None, description="Set when the scope is a radius around `place` rather than an area"
     )
-    covers: list[str] | None = Field(
+    covers: list[CoveredCouncil] | None = Field(
         None,
-        description="When the scope is a county (or several): the councils it takes in. "
-        "All of them are inside the scope named in `within`, including any that share "
-        "the county's name with it (the council County Durham is one of four in the "
-        "county County Durham)",
+        description="When the scope is a county (or several): every council it takes in, "
+        "however many. All of them are inside the scope named in `within`, including any "
+        "that share the county's name with it (the council County Durham is one of four in "
+        "the county County Durham); one that is only partly inside has its `part` set",
     )
     candidates: int = Field(description="Areas that passed the filters and have the measure")
     results: list[RankedArea]

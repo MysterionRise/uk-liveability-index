@@ -152,7 +152,7 @@ class TestRanking:
         r = ranking.rank_areas(store, within="Dublin", level="lsoa", limit=10)
         assert (r.within, r.place, r.radius_km) == ("Dublin", "Dublin", None)
         # The councils the county takes in, so a reply can say the list is all inside it
-        assert r.covers == ["Dublin City", "Dún Laoghaire-Rathdown"]
+        assert [c.name for c in r.covers] == ["Dublin City", "Dún Laoghaire-Rathdown"]
         assert ranking.rank_areas(store, within="Leeds", level="lsoa").covers is None
         assert {a.local_authority for a in r.results} == {"Dublin City", "Dún Laoghaire-Rathdown"}
         assert r.candidates == 3

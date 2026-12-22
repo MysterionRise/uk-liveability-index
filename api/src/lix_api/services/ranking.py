@@ -7,7 +7,7 @@ from typing import Literal
 import numpy as np
 import polars as pl
 
-from lix_api.models import Level, Point, RankedArea, RankResult
+from lix_api.models import CouncilPart, CoveredCouncil, Level, Point, RankedArea, RankResult
 from lix_api.services.names import base_locale
 from lix_api.services.scoring import (
     ThemeWeights,
@@ -19,7 +19,7 @@ from lix_api.services.scoring import (
     resolve_weights,
     scores_for,
 )
-from lix_api.services.search import county_scope, search_place
+from lix_api.services.search import WideScope, county_scope, search_place
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.uncertainty import top_share
@@ -34,6 +34,32 @@ AGGREGATE_LEVELS: dict[str, tuple[str, str]] = {
     "lad": ("lad_cd", "lad_nm"),
 }
 RANK_LEVELS = ("lsoa", *AGGREGATE_LEVELS)
+
+
+def _covered(store: Store, wide: WideScope, lang: str) -> list[CoveredCouncil]:
+    """Every council with a small area in the scope, by name. One the scope's edge divides
+    carries the counties of its two parts, for the page to word in its own language."""
+    column = pl.col(wide.column)
+    inside = column.is_in(list(wide.values))
+    other = f"lad_nm_{lang}"
+    name = pl.coalesce(other, "lad_nm") if other in store.features.columns else pl.col("lad_nm")
+    councils = (
+        store.features.filter(pl.col("lad_cd").is_in(list(wide.councils)))
+        .group_by("lad_cd")
+        .agg(
+            name.first().alias("name"),
+            column.filter(inside).unique().sort().alias("inside"),
+            column.filter(~inside).unique().sort().alias("outside"),
+        )
+        .sort("name")
+    )
+    return [
+        CoveredCouncil(
+            name=c["name"],
+            part=CouncilPart(inside=c["inside"], outside=c["outside"]) if c["outside"] else None,
+        )
+        for c in councils.iter_rows(named=True)
+    ]
 
 
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):
@@ -51,10 +77,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
             boxes["bbox_w"].min(), boxes["bbox_s"].min(),
             boxes["bbox_e"].max(), boxes["bbox_n"].max(),
         )  # fmt: skip
-        names = store.features.filter(pl.col("lad_cd").is_in(list(wide.councils)))["lad_nm"]
-        covers = sorted(set(names.to_list()))
-        # A long list (a region's councils) says nothing a count does not
-        return inside, wide.label, bbox, wide.label, None, covers if len(covers) <= 15 else None
+        return inside, wide.label, bbox, wide.label, None, _covered(store, wide, lang)
     places = search_place(store, within)
     if radius_km is None and fold(within) in store.region_councils:
         # A region's own name is the region, not the city that shares it: "London" is its

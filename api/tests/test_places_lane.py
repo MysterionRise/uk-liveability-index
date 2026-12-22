@@ -111,13 +111,16 @@ def gazetteer_dir(serve_dir, tmp_path_factory):
     features = _features()
     features.write_parquet(path / "lsoa_features.parquet")
     manifest = json.loads((serve_dir / "manifest.json").read_text())
+    nations = {code: n["name"] for code, n in manifest["geography"]["nations"].items()}
+    features = features.with_columns(pl.col("nation").replace_strict(nations).alias("nation_name"))
     manifest["geography"]["active"] = ["E", "W", "S", "N", "I"]
     (path / "manifest.json").write_text(json.dumps(manifest))
     box = [pl.col("bbox_w").min(), pl.col("bbox_s").min(),
            pl.col("bbox_e").max(), pl.col("bbox_n").max()]  # fmt: skip
     levels = []
     for level, code, name in (("msoa", "msoa21cd", "msoa_name"), ("lad", "lad_cd", "lad_nm"),
-                              ("region", "rgn_cd", "rgn_nm")):  # fmt: skip
+                              ("region", "rgn_cd", "rgn_nm"),
+                              ("nation", "ctry_cd", "nation_name")):  # fmt: skip
         levels.append(
             features.filter(pl.col("nation") == "E" if level == "region" else pl.lit(True))
             .group_by(code, maintain_order=True)
@@ -191,3 +194,43 @@ class TestCountiesAsLoaded:
         from lix_api.store import settle_counties
 
         assert settle_counties(places.features).equals(places.features)
+
+
+def covers(store: Store, words: str, lang: str = "en") -> list[dict] | None:
+    """The councils a ranking within ``words`` names, as the API sends them."""
+    councils = ranking._within(store, words, None, lang)[5]
+    return None if councils is None else [c.model_dump() for c in councils]
+
+
+class TestTheCouncilsACountyCovers:
+    """A county ranking's list of the councils it took in (#413)."""
+
+    def test_a_divided_council_is_marked_with_both_its_counties(self, places):
+        """Stockton-on-Tees was in Yorkshire's list with nothing to say it is a part."""
+        yorkshire = {c["name"]: c["part"] for c in covers(places, "Yorkshire")}
+        assert yorkshire == {
+            "Kingston upon Hull, City of": None,
+            "Leeds": None,
+            "North Yorkshire": None,
+            "Stockton-on-Tees": {"inside": ["North Yorkshire"], "outside": ["County Durham"]},
+            "York": None,
+        }
+        durham = {c["name"]: c["part"] for c in covers(places, "County Durham")}
+        assert durham["Stockton-on-Tees"] == {
+            "inside": ["County Durham"],
+            "outside": ["North Yorkshire"],
+        }
+
+    def test_a_long_list_is_given_whole(self, places):
+        """Yorkshire's 16 councils were none: the list stopped at 15."""
+        everywhere = Store(serve_dir=places.serve_dir)
+        one_county = places.features.with_columns(pl.lit("Kent").alias("county"))
+        everywhere.__dict__["features"] = one_county
+        assert len(covers(everywhere, "Kent")) == len(COUNCILS) > 15
+
+    def test_the_names_are_in_the_language_asked_for(self, places):
+        assert [c["name"] for c in covers(places, "Cork")] == ["Cork City", "Cork County"]
+        assert "Cathair Chorcaí" in [c["name"] for c in covers(places, "Cork", "ga")]
+
+    def test_a_scope_that_is_no_county_has_no_list(self, places):
+        assert covers(places, "York") is None and covers(places, "Scotland") is None
