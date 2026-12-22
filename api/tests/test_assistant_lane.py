@@ -1,5 +1,7 @@
-"""The assistant and what surrounds it, v0.7.3: the caps reach the container (#339)."""
+"""The assistant and what surrounds it (v0.7.3): its caps and refusals (#339, #340)."""
 
+import json
+import logging
 import re
 import shutil
 import subprocess
@@ -104,3 +106,71 @@ def test_make_up_looks_where_the_env_file_points_docker(tmp_path):
     assert "test -f /x/serve/manifest.json" in commands
     plain = _dry_run(tmp_path, "up", "# LIX_PORT=3010\n")
     assert "http://localhost:3000/health" in plain and "test -f data/serve/manifest.json" in plain
+
+
+# --- #340: a refused question leaves a trace ---------------------------------------------
+
+
+def _ask(client, text: str, turns: int = 1) -> list[dict]:
+    """The AG-UI events of one question, the ``turns``-th of its conversation."""
+    earlier = [{"id": f"u{i}", "role": "user", "content": "Hello"} for i in range(turns - 1)]
+    body = {
+        "threadId": "t", "runId": "r", "state": {"preset": "balanced"},
+        "messages": [*earlier, {"id": "q", "role": "user", "content": text}],
+        "tools": [], "context": [], "forwardedProps": {},
+    }  # fmt: skip
+    events = []
+    with client.stream("POST", "/agent", json=body, headers={"accept": "text/event-stream"}) as r:
+        for line in r.iter_lines():
+            if line.startswith("data:"):
+                events.append(json.loads(line[5:]))
+    return events
+
+
+SECRET = "somewhere quiet near Otley"
+REFUSALS = [
+    # reason, the limits it takes, the question, its turn, a figure the line must give
+    ("budget", {"daily_budget": 1.0, "spent": 1.5}, SECRET, 1, "1.5000 of 1.00"),
+    ("budget_short", {"daily_budget": 1.0, "spent": 0.93, "input_price": 5e-6},
+     SECRET + " x" * 1_900, 1, "of 1.00"),
+    ("budget_nearly", {"daily_budget": 1.0, "spent": 0.99, "input_price": 5e-6},
+     SECRET, 1, "of 1.00"),
+    ("rate", {"rate_per_minute": 0}, SECRET, 1, "limit is 0"),
+    ("session_limit", {"session_turns": 3}, SECRET, 4, "question 4"),
+    ("message_too_long", {}, SECRET + "x" * 4_000, 1, "4,026 characters"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "reason, settings, question, turn, figure", REFUSALS, ids=[r[0] for r in REFUSALS]
+)
+def test_a_refusal_is_logged_and_counted(
+    client, monkeypatch, caplog, reason, settings, question, turn, figure
+):
+    from lix_api import main
+    from lix_api.agent.limits import Limits
+
+    limits = Limits(daily_budget=0)
+    for name, value in settings.items():
+        setattr(limits, name, value)
+    monkeypatch.setattr(main, "limits", limits)
+    assert client.get("/health").json()["assistant"]["limits"]["refused_today"] == {}
+    with caplog.at_level(logging.INFO, logger="lix"):
+        events = _ask(client, question, turn)
+    assert events[-1]["type"] == "RUN_FINISHED"
+    lines = [r.getMessage() for r in caplog.records if "Refused a question" in r.getMessage()]
+    assert len(lines) == 1
+    assert f"({reason})" in lines[0] and figure in lines[0]
+    assert "Otley" not in caplog.text  # never the question
+    assert client.get("/health").json()["assistant"]["limits"]["refused_today"] == {reason: 1}
+
+
+def test_a_refused_profile_request_is_counted_too_and_a_new_day_starts_at_none():
+    from lix_api.agent.limits import Limits
+
+    day = ["2026-12-22"]
+    limits = Limits(rate_per_minute=0, today=lambda: day[0])
+    assert limits.admit(1) and limits.admit(1)
+    assert limits.status()["refused_today"] == {"rate": 2}
+    day[0] = "2026-12-23"
+    assert limits.status()["refused_today"] == {}
