@@ -870,7 +870,7 @@ cqc_locations:
   access:
     type: html_link
     page: https://www.cqc.org.uk/about-us/transparency/using-cqc-data
-    steps: [{pattern: 'href="([^"]*_HSCA_Active_Locations\.ods)"'}]
+    steps: [{pattern: 'href="([^"]*HSCA(?:_|%20)Active(?:_|%20)Locations\.ods)"'}]
   format: ods
   landing_page: https://www.cqc.org.uk/about-us/transparency/using-cqc-data
   description: Every active health and social care location CQC regulates (GP practices, care homes, hospitals, ...) with its ODS code, postcode and latest overall rating.
@@ -3488,7 +3488,7 @@ pa_ne_lnr:
 pa_ne_sac:
   <<: *pa_ne
   title: Special Areas of Conservation (England)
-  access: {type: arcgis_layer, url: "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Special_Areas_of_Conservation_England/FeatureServer/0", fields: [SAC_CODE, SAC_NAME], geometry: polygon}
+  access: {type: arcgis_layer, url: "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Special_Areas_of_Conservation_England/FeatureServer/1", fields: [SAC_CODE, SAC_NAME], geometry: polygon}
   description: Boundaries of England's Special Areas of Conservation (habitats sites), from Natural England.
   size_hint: 1,911 polygons
 
