@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WeightProfile } from "./contracts.gen";
-import { type SavedProfile, fromLink, isLinked, isTweaked, profileState, readSavedProfile, savedFromProfile, savedFromState } from "./profileStore";
+import type { Manifest } from "./data";
+import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, isTweaked, profileState, readSavedProfile, savedFromProfile, savedFromState } from "./profileStore";
 import { DEFAULT_STATE, type LiveabilityState, normaliseState } from "./state";
 import { decodeHash, encodeHash } from "./urlState";
 
@@ -26,6 +30,13 @@ describe("the saved profile", () => {
     expect(seed.theme_weights).toEqual({ education: 1.25 });
     expect(seed.indicator_weights).toEqual({ sunshine: 2 });
     expect(seed.profile).toEqual({ name: generated.name, description: "young professional, sun deficit", rationale: generated.rationale });
+  });
+
+  it("has its texts as a reload gives them back", () => {
+    const saved = savedFromProfile({ ...generated, name: "Ann\n" + "🌞".repeat(60), rationale: "Sun.\tSchools." }, "two\nkids");
+    expect(saved).toMatchObject({ name: "Ann " + "🌞".repeat(36), description: "two kids", rationale: "Sun. Schools." });
+    const reloaded = open({ ...DEFAULT_STATE, ...profileState(saved) }, saved);
+    expect(reloaded.link).toBeNull();
   });
 
   it("records the sliders as tweaks and seeds them back, and Reset-style data stays", () => {
@@ -116,6 +127,64 @@ describe("a profile a link names", () => {
     const built = { ...state, profile: { name: "Retired · Asthma", description: "retired, asthma, a dog", rationale: "Starts from Retired." } };
     expect(isLinked(built, link)).toBe(false);
     expect(savedFromState(built, mine, link)?.description).toBe("retired, asthma, a dog");
+  });
+});
+
+describe("a saved profile and a data pack without one of its measures", () => {
+  const full = JSON.parse(readFileSync(path.join(import.meta.dirname, "../../fixtures/demo/serve/manifest.json"), "utf8")) as Manifest;
+  const lacking = { ...full, scored_indicators: full.scored_indicators.filter((id) => id !== "sunshine"), presets: { balanced: full.presets.balanced } };
+  const mine: SavedProfile = { ...savedFromProfile(generated, "young professional, sun deficit"), theme_weights: { education: 1.25, theme_of_old: 2 } };
+
+  /** One visit, as the page's provider makes it: the state shown, and the address and the
+   * saved copy it leaves behind. */
+  function visit(manifest: Manifest, saved: SavedProfile, address?: string, change: Partial<LiveabilityState> = {}) {
+    const read = normaliseState({ ...DEFAULT_STATE, ...(address ? decodeHash(address) : profileState(saved)) });
+    const { state: opening, link } = address ? fromLink(read, saved) : { state: read, link: null };
+    const state = { ...normaliseState(opening, manifest), ...change };
+    const own = asKept(state, saved, link, manifest);
+    return { state, link, address: encodeHash(own), saved: savedFromState(own, saved, link)! };
+  }
+
+  it("is shown without it and stays whole", () => {
+    let last = visit(lacking, mine);
+    // ... and is still the reader's own on a reload
+    for (const next of [last, visit(lacking, last.saved, last.address)]) {
+      expect(next.state.theme_weights).toEqual({ education: 1.25 });
+      expect(next.state.indicator_weights).toEqual({});
+      expect(next.state.preset).toBe("balanced");
+      expect(next.link).toBeNull();
+      expect(next.saved).toEqual(mine);
+      // Nothing was moved, so there is nothing to reset
+      expect(isTweaked(cleanProfile(next.saved, lacking)!, next.state)).toBe(false);
+      last = next;
+    }
+    // The pack that has it finds everything where it was
+    const back = visit(full, last.saved, last.address);
+    expect(back.link).toBeNull();
+    expect(back.state).toMatchObject({ preset: "young_professional", indicator_weights: { sunshine: 2 } });
+    expect(back.state.theme_weights).toEqual({ education: 1.25 });
+  });
+
+  it("keeps it beside a slider moved since", () => {
+    const moved = visit(lacking, mine, undefined, { theme_weights: { education: 1.25, safety: 3 } });
+    expect(moved.saved).toEqual({
+      ...mine,
+      tweaks: { theme_weights: { education: 1.25, safety: 3, theme_of_old: 2 }, indicator_weights: { sunshine: 2 } },
+    });
+    const back = visit(full, moved.saved, moved.address);
+    expect(back.link).toBeNull();
+    expect(back.state.theme_weights).toEqual({ education: 1.25, safety: 3 });
+    expect(back.state.indicator_weights).toEqual({ sunshine: 2 });
+  });
+
+  it("adds nothing to a link's profile, a new one or none", () => {
+    const shown = normaliseState({ ...DEFAULT_STATE, ...profileState(mine) }, lacking);
+    const named = { ...shown, profile: { name: mine.name, description: "", rationale: "" } };
+    expect(asKept(named, mine, savedFromState(named, null), lacking)).toBe(named);
+    for (const profile of [null, { name: "Retired", description: "", rationale: "" }, { ...shown.profile!, rationale: "Another." }]) {
+      const s = { ...shown, profile };
+      expect(asKept(s, mine, null, lacking)).toBe(s);
+    }
   });
 });
 

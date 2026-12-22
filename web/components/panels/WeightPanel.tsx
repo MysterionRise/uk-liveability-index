@@ -8,7 +8,7 @@ import { ProfileBox } from "@/components/ProfileBox";
 import { useLabels } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { themeVar } from "@/lib/palette";
-import { PROFILE_OPTION, isTweaked, profileState, saveProfile, savedFromState, useSavedProfile } from "@/lib/profileStore";
+import { PROFILE_OPTION, cleanProfile, isTweaked, profileState, saveProfile, savedFromState, useSavedProfile } from "@/lib/profileStore";
 import { type CompareWithin, effectiveWeights } from "@/lib/state";
 
 /** A sentence about yourself or a preset to start from, then one slider per theme.
@@ -24,8 +24,10 @@ export function WeightPanel() {
     .filter(([code, rule]) => rule === "nation" && manifest?.geography?.active?.includes(code))
     .map(([code]) => code);
   const labels = useLabels();
-  const saved = useSavedProfile();
+  const stored = useSavedProfile();
   if (!manifest) return null;
+  // As far as this data pack goes: a weight it has no measure for is nothing to reset
+  const saved = cleanProfile(stored, manifest);
   const weights = effectiveWeights(manifest, state).themes;
   const preset = manifest.presets[state.preset];
   const active = state.profile;
