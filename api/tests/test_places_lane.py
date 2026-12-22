@@ -111,6 +111,9 @@ PLACES = [
     ("Upper Easton", "Suburban Area", "E06000023"),
     ("Upper Weston", "Suburban Area", "E06000024"),
     ("Leeds Bridge", "Town", "E07000110"),
+    ("Camb", "Village", "E07000091"),
+    ("Cambridge", "City", "E07000110"),
+    ("Camberley Heath", "Suburban Area", "E07000110"),
     # Leeds has two small areas here and York one
     ("Hyde Park", "Suburban Area", "E06000014"),
     ("Hyde Park", "Suburban Area", "E08000035"),
@@ -315,6 +318,11 @@ class TestWholeWords:
         assert first(places, "Winch")[0] == "Winchester"
         found = [p.name for p in search.search_place(places, "Winch")]
         assert found == ["Winchester", "East Winch"]
+
+    def test_a_small_place_does_not_hide_the_city_being_typed(self, places):
+        """ "Camb" offered the village and not Cambridge, and "Manch" not Manchester."""
+        found = [p.name for p in search.search_place(places, "Camb")]
+        assert found == ["Camb", "Cambridge"]
 
     def test_an_article_is_no_part_of_a_name(self, places):
         assert first(places, "the Cotswolds")[0] == "Cotswold"

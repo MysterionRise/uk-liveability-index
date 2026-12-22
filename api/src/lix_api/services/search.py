@@ -346,12 +346,18 @@ def _candidates(
                 hits.append((t, name, score, idx))
                 whole = whole or fits == "all"
                 begun = begun or f"{ARTICLE.sub('', name)} ".startswith(f"{bare} ")
-    if not begun:
-        # Only where no name begins with the words as they stand: "Kent" is not Kentish
-        # Town. A name that has them further in stays first: "Hull" is not Hullbridge
-        less = 7 if whole else 0
-        for t, (_, names, *_) in enumerate(tables):
-            hits += [(t, name, score - less, i) for name, score, i in _unfinished(bare, names)]
+    if not begun or limit:
+        # A name still being typed: every one that goes on from the words, or where a name
+        # begins with them as they stand only the cities, the towns and the councils
+        # ("Camb" is a village, and Cambridge half typed; "Kent" is not Kentish Town). A
+        # name that has the words stays first: "Hull" is not Hullbridge
+        less = 5 if whole else 0
+        for t, (table, names, kinds, _) in enumerate(tables):
+            hits += [
+                (t, name, score - less, i)
+                for name, score, i in _unfinished(bare, names)
+                if not begun or kinds[i % table.height] in ("City", "Town", "lad")
+            ]
 
     ranked = []
     for t, name, score, idx in hits:
