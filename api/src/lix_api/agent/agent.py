@@ -10,6 +10,7 @@ import dataclasses
 import functools
 import inspect
 import logging
+import math
 from typing import Literal
 
 import polars as pl
@@ -428,6 +429,20 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     return _with_state(ctx, result)
 
 
+# Where the sliders end, and the most the REST API takes (``models.Weight``)
+MAX_WEIGHT = 3
+
+
+def _on_the_sliders(weights: dict[str, float]) -> tuple[dict[str, float], list[str]]:
+    """Weights as the page's sliders can show them, and what was changed for that. A number
+    past the end is a model saying "a lot": it is taken as the end, since a refusal would
+    use up one of the call's retries (a model asked for 4 or more in 8 calls of 25)."""
+    if odd := [name for name, w in weights.items() if math.isnan(w)]:
+        raise ValueError(f"A weight is a number from 0 to {MAX_WEIGHT}: {', '.join(odd)}")
+    kept = {name: min(max(w, 0), MAX_WEIGHT) for name, w in weights.items()}
+    return kept, [f"{n} is {kept[n]:g}, not {w:g}" for n, w in weights.items() if w != kept[n]]
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -440,28 +455,39 @@ def set_weights(
     """Change how themes are weighted; the sliders and map update immediately.
 
     Args:
-        preset: balanced, family, young_professional, retiree or commuter
-        theme_weights: per-theme weights on top of the preset, e.g. {"safety": 3, "amenities": 0.5};
-            0 ignores a theme
-        indicator_weights: multipliers on single indicators, e.g. {"well_run_pubs": 2}
+        preset: balanced, family, young_professional, retiree or commuter; it replaces the
+            sliders and any profile
+        theme_weights: per-theme weights on top of the preset, each from 0 to 3 (2 means
+            twice as important as 1; 0 ignores a theme), e.g. {"safety": 2}. The themes:
+            safety, environment, health, education, transport, amenities, housing,
+            community, climate
+        indicator_weights: multipliers on single indicators, from 0 to 3, e.g.
+            {"well_run_pubs": 2}
     """
     store = get_store()
     s = ctx.deps.state
+    # Worked out in full before any of it is written: the state is one object for the whole
+    # run, so a name left in it by a refused call failed the corrected call and every
+    # ranking after it (#337)
+    base, themes, multipliers = s.preset, s.theme_weights, s.indicator_weights
     if preset:
-        s.preset = match_preset(store, preset)
-        s.theme_weights, s.indicator_weights = {}, {}
-    if theme_weights:
-        s.theme_weights = {**s.theme_weights, **match_themes(store, theme_weights)}
-    if indicator_weights:
-        # Lenient keys ("broadband"), unknown ones dropped rather than silently ignored
-        matched = {match_indicator(store, k) or k: v for k, v in indicator_weights.items()}
-        s.indicator_weights = {**s.indicator_weights, **matched}
-    name, themes, multipliers = resolve_weights(
-        store, s.preset, s.theme_weights, s.indicator_weights
+        base, themes, multipliers = match_preset(store, preset), {}, {}
+    given, changed = _on_the_sliders(match_themes(store, theme_weights))
+    # Lenient keys ("broadband"); an unknown one is kept for resolve_weights to refuse
+    given_multipliers, changed_multipliers = _on_the_sliders(
+        {match_indicator(store, k) or k: v for k, v in (indicator_weights or {}).items()}
     )
-    return _with_state(
-        ctx, {"preset": name, "theme_weights": themes, "indicator_weights": multipliers}
-    )
+    themes, multipliers = themes | given, multipliers | given_multipliers
+    name, all_themes, all_multipliers = resolve_weights(store, base, themes, multipliers)
+    s.preset, s.theme_weights, s.indicator_weights = base, themes, multipliers
+    if preset:
+        # As the page's own preset picker does: a profile's name and sentence would stay
+        # over weights that are no longer its own (#378)
+        s.profile = None
+    result = {"preset": name, "theme_weights": all_themes, "indicator_weights": all_multipliers}
+    if changed := changed + changed_multipliers:
+        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(changed)}."
+    return _with_state(ctx, result)
 
 
 # Changes the shared state: tools called after it in the same turn see the change

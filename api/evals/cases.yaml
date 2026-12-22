@@ -312,6 +312,29 @@ cases:
       state:
         - {path: preset, op: eq, value: retiree}
 
+  # -------------------------------------------------------------------------- weights
+  # "More than" raises one theme, within the sliders' range, and cuts nothing (#337)
+  - name: matters_more_than
+    category: ranking
+    state: {theme_weights: {safety: 2, transport: 1.5}}
+    turns: ["Crime matters more to us than the commute."]
+    expect:
+      tools: [set_weights]
+      state:
+        - {path: theme_weights.safety, op: gte, value: 2}
+        - {path: theme_weights.safety, op: lte, value: 3}
+        - {path: theme_weights.transport, op: gte, value: 1.5}
+
+  # A fresh page: no theme id in front of the model but the tool's own list
+  - name: schools_matter_most
+    category: ranking
+    turns: ["Make schools matter far more than anything else."]
+    expect:
+      tools: [set_weights]
+      state:
+        - {path: theme_weights.education, op: gte, value: 2}
+        - {path: theme_weights.education, op: lte, value: 3}
+
   # ---------------------------------------------------------------------- ambiguity
   - name: ambiguous_clapham
     category: ambiguity

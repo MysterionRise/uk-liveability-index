@@ -1,4 +1,5 @@
-"""The assistant and what surrounds it (v0.7.3): its caps and refusals (#339, #340)."""
+"""The assistant and what surrounds it (v0.7.3): its caps and refusals (#339, #340)
+and its weights (#337, #378)."""
 
 import json
 import logging
@@ -6,6 +7,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -174,3 +176,109 @@ def test_a_refused_profile_request_is_counted_too_and_a_new_day_starts_at_none()
     assert limits.status()["refused_today"] == {"rate": 2}
     day[0] = "2026-12-23"
     assert limits.status()["refused_today"] == {}
+
+
+# --- #337, #378: set_weights -------------------------------------------------------------
+
+
+def _set_weights(state, **args):
+    """The tool as a run calls it; the result the model gets, as a dictionary."""
+    from pydantic_ai.ui import StateDeps
+
+    from lix_api.agent.agent import set_weights
+
+    return set_weights(SimpleNamespace(deps=StateDeps(state)), **args).return_value
+
+
+def _sliders():
+    from lix_api.agent.state import LiveabilityState, ProfileRef
+
+    return LiveabilityState(
+        preset="commuter",
+        theme_weights={"safety": 2.5, "amenities": 0.25},
+        indicator_weights={"sunshine": 2},
+        profile=ProfileRef(name="Sunny commuter", rationale="Sun and trains."),
+    )
+
+
+REFUSED = [
+    {"theme_weights": {"vibes": 2, "safety": 1}},
+    {"indicator_weights": {"vibes": 2}},
+    {"indicator_weights": {"radon_potential": 2}},  # a context measure: it has no weight
+    {"theme_weights": {"safety": float("nan")}},
+]
+
+
+@pytest.mark.parametrize("preset", [None, "family"])
+@pytest.mark.parametrize("args", REFUSED, ids=["theme", "indicator", "context", "not a number"])
+def test_a_refused_call_changes_nothing_and_the_corrected_one_works(store, args, preset):
+    from pydantic_ai import ModelRetry
+
+    state = _sliders()
+    before = state.model_dump()
+    with pytest.raises(ModelRetry):
+        _set_weights(state, preset=preset, **args)
+    assert state.model_dump() == before
+    result = _set_weights(state, preset=preset, theme_weights={"safety": 1})
+    assert result["theme_weights"]["safety"] == 1 and state.theme_weights["safety"] == 1
+
+
+def test_a_weight_past_the_sliders_is_taken_as_their_end_and_the_model_is_told(client):
+    state = _sliders()
+    result = _set_weights(
+        state,
+        theme_weights={"safety": 4, "transport": 1.5, "crime": 10, "climate": -1},
+        indicator_weights={"broadband": 5},
+    )
+    assert state.theme_weights == {"safety": 3, "amenities": 0.25, "transport": 1.5, "climate": 0}
+    assert state.indicator_weights == {"sunshine": 2, "gigabit_broadband": 3}
+    assert result["theme_weights"]["safety"] == 3
+    assert "0 to 3" in result["note"]
+    assert "safety" in result["note"] and "gigabit_broadband" in result["note"]
+    assert "transport" not in result["note"]
+    # What the Area tab then asks for, with the weights the state holds
+    area = client.get(
+        "/api/v1/areas/LS6 3HN",
+        params={
+            "preset": state.preset,
+            "theme_weights": json.dumps(state.theme_weights),
+            "indicator_weights": json.dumps(state.indicator_weights),
+        },
+    )
+    assert area.status_code == 200
+    assert "note" not in _set_weights(state, theme_weights={"safety": 2})
+
+
+def test_a_preset_replaces_the_profile_and_a_slider_leaves_it(store):
+    """After "go back to balanced weights" the state said "balanced" under the profile's
+    name and sentence, and the model was given both."""
+    from lix_api.agent.agent import _state_lines
+
+    state = _sliders()
+    _set_weights(state, theme_weights={"safety": 3})
+    assert state.profile is not None  # the profile, adjusted
+    _set_weights(state, preset="balanced")
+    assert state.profile is None
+    assert (state.preset, state.theme_weights, state.indicator_weights) == ("balanced", {}, {})
+    assert "Sunny commuter" not in _state_lines(state)
+
+
+def test_set_weights_lists_the_themes_and_their_range(store):
+    from lix_api.agent.agent import agent
+
+    schema = agent._function_toolset.tools["set_weights"].function_schema.json_schema
+    text = schema["properties"]["theme_weights"]["description"]
+    assert [t for t in store.themes if t not in text] == []
+    assert "0 to 3" in text
+
+
+@pytest.mark.parametrize(
+    "key, theme",
+    [("schools_childcare", "education"), ("Schools and childcare", "education"),
+     ("health_services", "health"), ("amenities_nightlife", "amenities"),
+     ("house_prices", "housing"), ("vibes", None), ("and", None), ("", None)],
+)  # fmt: skip
+def test_a_label_in_snake_case_is_still_the_label(store, key, theme):
+    from lix_api.services.scoring import match_theme
+
+    assert match_theme(store, key) == theme
