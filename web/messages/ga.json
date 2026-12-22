@@ -381,7 +381,10 @@
     "dataAsOf": "sonraí amhail {date}",
     "staleNewer": "foilsíodh eagrán níos nuaí",
     "staleOld": "níos sine ná a ghnáth-thimthriall nuashonraithe",
-    "note": "Is scóir 0–100 iad scóir na dtáscairí (níos airde níos fearr)."
+    "measure": "Beart",
+    "value": "Luach",
+    "score": "Scór",
+    "note": "Is ó 0 go 100 iad na scóir (níos airde níos fearr). Níl aon scór ag bearta atá marcáilte (gan scór), agus ní áirítear in aon scór iad."
   },
   "Sql": {
     "title": "Toradh na ceiste",

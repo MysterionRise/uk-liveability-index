@@ -381,7 +381,10 @@
     "dataAsOf": "data as of {date}",
     "staleNewer": "a newer edition has been published",
     "staleOld": "older than its usual update cycle",
-    "note": "Scores per indicator are 0–100 (higher is better)."
+    "measure": "Measure",
+    "value": "Value",
+    "score": "Score",
+    "note": "Scores are 0–100 (higher is better). Measures marked (not scored) have none and count toward no score."
   },
   "Sql": {
     "title": "Query result",

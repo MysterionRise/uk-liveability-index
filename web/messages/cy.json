@@ -381,7 +381,10 @@
     "dataAsOf": "data fel ar {date}",
     "staleNewer": "mae rhifyn mwy newydd wedi'i gyhoeddi",
     "staleOld": "yn hŷn na'i gylch diweddaru arferol",
-    "note": "Mae sgoriau pob dangosydd rhwng 0 a 100 (uwch yn well)."
+    "measure": "Mesur",
+    "value": "Gwerth",
+    "score": "Sgôr",
+    "note": "Mae sgoriau rhwng 0 a 100 (uwch yn well). Nid oes sgôr gan fesurau sydd wedi'u nodi (heb ei sgorio), ac nid ydynt yn cyfrif tuag at unrhyw sgôr."
   },
   "Sql": {
     "title": "Canlyniad yr ymholiad",

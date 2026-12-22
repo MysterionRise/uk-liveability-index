@@ -381,7 +381,10 @@
     "dataAsOf": "dàta mar a bha e {date}",
     "staleNewer": "chaidh eagran nas ùire fhoillseachadh",
     "staleOld": "nas sine na a chuairt ùrachaidh àbhaisteach",
-    "note": "Tha sgòran gach taisbeanair 0–100 (nas àirde nas fheàrr)."
+    "measure": "Tomhas",
+    "value": "Luach",
+    "score": "Sgòr",
+    "note": "Tha sgòran 0–100 (nas àirde nas fheàrr). Chan eil sgòr aig tomhasan air a bheil (gun sgòr), agus chan eil iad a' cunntadh ann an sgòr sam bith."
   },
   "Sql": {
     "title": "Toradh na ceiste",

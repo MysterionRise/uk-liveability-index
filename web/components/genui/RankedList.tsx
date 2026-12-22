@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
-import { tieAtTheCut } from "@/lib/cards";
+import { rankBars, tieAtTheCut } from "@/lib/cards";
 import type { RankResult } from "@/lib/contracts.gen";
 import { useCoverageIn } from "@/lib/copy";
 import { unitSuffix } from "@/lib/format";
@@ -52,6 +52,7 @@ export function RankedList({ result }: { result: RankResult }) {
       ? labels.theme(measureId ?? "")
       : labels.indicator(measureId ?? "")
     : null;
+  const bars = rankBars(result);
   // The list stops inside a tie: which of the tied areas are on it says nothing of them
   const tie = tieAtTheCut(result);
   const unit = result.sort_unit ?? "";
@@ -71,7 +72,7 @@ export function RankedList({ result }: { result: RankResult }) {
       subtitle={subtitle}
     >
       <ol className="divide-y divide-[var(--border)]">
-        {result.results.map((r) => (
+        {result.results.map((r, i) => (
           <li key={r.code}>
             <button
               className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 py-1.5 text-left hover:bg-[var(--hover)]"
@@ -129,12 +130,14 @@ export function RankedList({ result }: { result: RankResult }) {
                           ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} />
                           : "–"}
                     </span>
-                    <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
-                      <span
-                        className="block h-1.5 rounded-r-[4px] bg-[var(--accent)]"
-                        style={{ width: `${r.sort_score ?? 0}%` }}
-                      />
-                    </span>
+                    {bars && (
+                      <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
+                        <span
+                          className="block h-1.5 rounded-r-[4px] bg-[var(--accent)]"
+                          style={{ width: `${bars[i]}%` }}
+                        />
+                      </span>
+                    )}
                     <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
                       {t("overallScore", {
                         score: r.overall?.toFixed(0) ?? "–",
@@ -149,7 +152,7 @@ export function RankedList({ result }: { result: RankResult }) {
                     <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
                       <span
                         className="block h-1.5 rounded-r-[4px] bg-[var(--accent)]"
-                        style={{ width: `${r.overall ?? 0}%` }}
+                        style={{ width: `${bars?.[i] ?? 0}%` }}
                       />
                     </span>
                   </>
