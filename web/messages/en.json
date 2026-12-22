@@ -187,7 +187,7 @@
   },
   "Quality": {
     "imputed": "estimated",
-    "low_n": "few sales",
+    "low_n": "small sample",
     "broadcast_msoa": "wider area",
     "broadcast_lad": "council-wide",
     "not_available": "not available here",
