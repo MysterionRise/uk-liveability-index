@@ -1,5 +1,6 @@
 """Find what a user means: a postcode, an LSOA/MSOA/LAD code, a place or an area name."""
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -47,6 +48,8 @@ ARTICLE = re.compile(r"^(?:the|yr|y|an t|an|am|na h|na)[\s-]+")
 MAX_SPLIT_WORDS = 5
 # A scope of more words than "Royal Borough of Kensington and Chelsea, UK" names nothing
 MAX_SCOPE_WORDS = 8
+# How far from the post town or the council of an address a place outside it may lie
+POST_TOWN_KM = 25
 
 KIND_PRIORITY = {"nation": 7, "lad": 6, "region": 5, "City": 5, "Town": 4, "msoa": 3,
                  "Suburban Area": 3, "Village": 2, "Other Settlement": 1, "Hamlet": 0}  # fmt: skip
@@ -611,6 +614,13 @@ def _is_named(words: str, place: Place) -> bool:
     )
 
 
+def _called(name: str, places: list[Place]) -> list[Place]:
+    """The places of a name, or of a near-spelling where none has it: Leeds is not Lees."""
+    asked = _words(fold(name))
+    whole = [p for p in places if asked in (_words(fold(p.name)), _words(fold(p.name_en or "")))]
+    return whole or [p for p in places if _is_named(name, p)]
+
+
 def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[str]:
     """The councils that a whole name means: a nation's or a country's, a region's, those
     of the county or counties of the name, those with the words in their own name, else
@@ -697,24 +707,66 @@ def scope_councils(store: Store, scope: str, unfinished: bool = False) -> set[st
     return set()
 
 
+def _near_scope(
+    store: Store, name: str, candidates: list[Place], scope: str, unfinished: bool
+) -> list[Place]:
+    """The candidates called ``name`` that lie near a town, a city or a council the scope
+    names: an address gives the post town, which may be another council's ("Portishead,
+    Bristol" is in North Somerset, "Hessle, Hull" in the East Riding)."""
+    scope = _plain(store, scope)
+    folded = fold(scope)
+    asked = set(folded.split())
+    named = [p for p in _called(name, candidates) if p.centre]
+    if not named or not asked - _COMMON_WORDS or folded in store.scope_aliases:
+        return []
+    codes = {
+        code
+        for council, code in store.council_codes.items()
+        if asked <= set(council.split()) or (unfinished and council.startswith(folded))
+    }
+    councils = store.areas.filter(pl.col("code").is_in(list(codes)))
+    points = [_area_place(row).centre for row in councils.iter_rows(named=True)]
+    towns = [p for p in _candidates(store, scope, limit=None) if p.place_type in ("City", "Town")]
+    points += [p.centre for p in _called(scope, towns)]
+    middles = [to_bng(point.lon, point.lat) for point in points if point]
+    return [
+        p
+        for p in named
+        if any(
+            math.dist(to_bng(p.centre.lon, p.centre.lat), middle) <= POST_TOWN_KM * 1000
+            for middle in middles
+        )
+    ]
+
+
 def _within_scopes(
-    store: Store, candidates: list[Place], scopes: list[str], unfinished: bool = False
+    store: Store, name: str, candidates: list[Place], scopes: list[str], unfinished: bool = False
 ) -> list[Place] | None:
-    """Keep the candidates inside every scope named after the comma ("Morningside,
-    Edinburgh", "Stirling, Scotland", "Ranelagh, Dublin", "Clapham, London"), so that
-    "Richmond, Scotland" is empty rather than Richmond in Yorkshire. None when a scope
-    names nothing known: "Perth, Australia" is not Perth (#329)."""
+    """Keep the candidates for ``name`` inside every scope named after the comma
+    ("Morningside, Edinburgh", "Stirling, Scotland", "Ranelagh, Dublin", "Clapham,
+    London"), or near one that is a post town and has none inside, so that "Richmond,
+    Scotland" is empty rather than Richmond in Yorkshire. None when a scope names nothing
+    known: "Perth, Australia" is not Perth (#329)."""
     keep = candidates
     for scope in scopes[:MAX_SCOPES]:
         codes = scope_councils(store, scope, unfinished)
         if not codes:
             return None
-        keep = [
+        inside = [
             p
             for p in keep
-            if (inside := _councils_of(store, p)) & codes
-            and (inside <= codes or p.kind not in ("region", "nation"))
+            if (councils := _councils_of(store, p)) & codes
+            and (councils <= codes or p.kind not in ("region", "nation"))
         ]
+        if any(p in inside for p in _called(name, keep)):
+            keep = inside
+            continue
+        # A longer name inside ("Anlaby Park" in Hull) comes before the place that is only
+        # near (Anlaby), and that before a name inside that is another ("East Ella" for
+        # "West Ella, Hull")
+        longer = [p for p in inside if _uses_every_word(name, p)]
+        near = [p for p in _near_scope(store, name, keep, scope, unfinished) if p not in longer]
+        keep = longer + near + [p for p in inside if p not in longer and p not in near]
     return keep
 
 
@@ -736,9 +788,8 @@ def _split(store: Store, query: str, locale: str | None, near: bool = True) -> l
         whole = fold(name) in store.whole_names
         if not set(fold(name).split()) - _COMMON_WORDS or not (whole or near):
             continue
-        found = _candidates(store, name, limit=None, locale=locale)
-        named = [p for p in found if _is_named(name, p)]
-        scoped = _within_scopes(store, named, [scope]) if named else None
+        named = _called(name, _candidates(store, name, limit=None, locale=locale))
+        scoped = _within_scopes(store, name, named, [scope]) if named else None
         if scoped:
             return scoped
         if scoped is not None and whole:
@@ -800,11 +851,10 @@ def search_place(
             None,
         )
         if exact:
-            scoped = _within_scopes(store, [exact], parts[1:])
+            scoped = _within_scopes(store, parts[0], [exact], parts[1:])
             return [exact] if scoped is None else scoped
-        scoped = _within_scopes(
-            store, _candidates(store, parts[0], limit=None, locale=locale), parts[1:], True
-        )
+        found = _candidates(store, parts[0], limit=None, locale=locale)
+        scoped = _within_scopes(store, parts[0], found, parts[1:], True)
         if scoped is not None:
             return scoped[:limit]
         # Not a scope: at most a name with a comma in it, spelt nearly

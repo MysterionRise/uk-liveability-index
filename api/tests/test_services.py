@@ -42,7 +42,9 @@ class TestSearch:
         too ("Headingley, Yorkshire and The Humber") (#156)."""
         assert search.search_place(store, "Ranelagh, Dublin")[0].lsoa21cd == "I01000002"
         assert search.resolve_lsoa(store, "Dalkey, Dublin") == "I01000003"
-        assert search.search_place(store, "Dalkey, Dublin City") == []
+        # Another council's, but near the one named: an address may say either
+        assert search.search_place(store, "Dalkey, Dublin City")[0].name == "Dalkey"
+        assert search.search_place(store, "Headingley, Dublin City") == []
         yorkshire = search.search_place(store, "Headingley, Yorkshire and The Humber")
         assert yorkshire[0].name == "Headingley"
         assert search.search_place(store, "Headingley, South East") == []

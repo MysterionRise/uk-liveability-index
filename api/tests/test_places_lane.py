@@ -53,6 +53,8 @@ COUNCILS = [
     ("I06000012", "Kerry", "Ireland", [("Kerry", 1, 2000)]),
     ("I06000019", "Louth", "Ireland", [("Louth", 1, 2000)]),
 ]  # fmt: skip
+# Councils stand 28 km apart, in the order above, except this one: 11 km from Bristol
+NEXT_TO = {"E06000024": 8.4}
 # name, type, council
 PLACES = [
     ("Solihull", "Town", "E08000029"),
@@ -100,6 +102,14 @@ PLACES = [
     ("Castle Douglas", "Town", "S12000006"),
     ("Isle of Man", "Hamlet", "S12000006"),
     ("City Centre", "Suburban Area", "W06000015"),
+    ("Portishead", "Town", "E06000024"),
+    ("Newport", "City", "W06000015"),
+    ("Clifton", "Suburban Area", "E06000023"),
+    ("Clifton", "Suburban Area", "E06000024"),
+    ("Lower Easton", "Suburban Area", "E06000023"),
+    ("Easton", "Village", "E06000024"),
+    ("Upper Easton", "Suburban Area", "E06000023"),
+    ("Upper Weston", "Suburban Area", "E06000024"),
 ]
 
 
@@ -109,7 +119,7 @@ def _features() -> pl.DataFrame:
         i = 0
         for county, areas, population in parts:
             for _ in range(areas):
-                lat, lon = 50.5 + n * 0.25, -4.0 + i * 0.02
+                lat, lon = 50.5 + NEXT_TO.get(lad, n) * 0.25, -4.0 + i * 0.02
                 rows.append({
                     "lsoa21cd": f"{lad[0]}01{n:03d}{i:03d}", "lsoa21nm": f"{name} {i + 1:03d}",
                     "msoa21cd": f"{lad[0]}02{n:06d}", "msoa_name": f"{name} centre",
@@ -490,3 +500,40 @@ class TestAScopeThatNamesNothing:
     def test_a_postcode_is_itself_whatever_follows_it(self, places):
         assert first(places, "LS6 3HN, somewhere") == ("LS6 3HN", None)
         assert first(places, "LS6 3HN, Scotland") is None
+
+
+class TestAPostTown:
+    """An address names its post town, which may lie in the next council: "Portishead,
+    Bristol" found nothing, for Portishead is in North Somerset."""
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "Portishead, Bristol",
+            "Portishead, City of Bristol",
+            "Portishead, Bristol, England",
+            "Portishead Bristol",
+            "Portishead, Bris",  # still being typed
+        ],
+    )
+    def test_a_place_near_the_town_named_is_found(self, places, words):
+        assert first(places, words) == ("Portishead", "North Somerset")
+
+    def test_it_is_ranked_and_profiled_as_the_place(self, places):
+        assert within(places, "Portishead, Bristol")[0] == "within 10 km of Portishead"
+        assert search.resolve_area(places, "Portishead, Bristol")[1].name == "Portishead"
+
+    @pytest.mark.parametrize(
+        "words", ["Newport, Bristol", "Portishead, Leeds", "Portishead, Scotland", "Newport Leeds"]
+    )
+    def test_a_place_far_from_it_is_not(self, places, words):
+        assert first(places, words) is None
+
+    def test_the_towns_own_place_comes_first(self, places):
+        found = search.search_place(places, "Clifton, Bristol")
+        assert [(p.name, p.detail) for p in found] == [("Clifton", "Bristol, City of")]
+        # A longer name in the town, then the place near it
+        found = search.search_place(places, "Easton, Bristol")
+        assert [p.name for p in found[:3]] == ["Lower Easton", "Upper Easton", "Easton"]
+        # But not another name that is only spelt nearly the same
+        assert first(places, "Upper Weston, Bristol") == ("Upper Weston", "North Somerset")
