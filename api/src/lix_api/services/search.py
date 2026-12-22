@@ -1,6 +1,7 @@
 """Find what a user means: a postcode, an LSOA/MSOA/LAD code, a place or an area name."""
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
@@ -39,8 +40,9 @@ MIN_SIMILARITY = 88
 # and three-letter names ("Ae", "Ely") against anything that contains their letters; and
 # a query shorter than it matches only the name that equals it ("UK" is no neighbourhood)
 MIN_FUZZY_LETTERS = 4
-# A leading article is no part of a short name: "Y Rhyl" is Rhyl, "An t-Òban" is Oban
-ARTICLE = re.compile(r"^(?:yr|y|an t|an|am|na h|na)[\s-]+")
+# A leading article is no part of a name: "Y Rhyl" is Rhyl, "An t-Òban" is Oban, "the
+# Highlands" is Highland
+ARTICLE = re.compile(r"^(?:the|yr|y|an t|an|am|na h|na)[\s-]+")
 # The words of "Rye East Sussex" tried as "Rye, East Sussex" when the whole finds nothing
 MAX_SPLIT_WORDS = 3
 
@@ -261,71 +263,127 @@ def lookup_area_name(store: Store, text: str, locale: str | None = None) -> Plac
     return _area_place(row, store=store, locale=locale)
 
 
+def _words(folded: str) -> list[str]:
+    """A folded name's words, without its article and with a possessive's "s" back on its
+    word ("king s cross" and "kings cross" are one name)."""
+    return re.sub(r"(?<=\w) s\b", "s", ARTICLE.sub("", folded)).split()
+
+
+def _fits(asked: list[str], name: str) -> Literal["all", "part"] | None:
+    """How a folded name answers the words asked for; None when the two only share
+    letters, as "solihull" does with "hull" and "dingle" with "headingley leeds" (#283).
+
+    all: the name has every word ("hull": Kingston upon Hull; the "of" of "city of glasgow"
+    aside: Glasgow City) · part: the words have the
+    whole name among them, or are a near-spelling of it ("headingley in leeds" and
+    "hedingley": Headingley)."""
+    words = _words(name)
+    want, have = Counter(asked), Counter(words)
+    if want - Counter(of=1) <= have:
+        return "all"
+    if have <= want or fuzz.ratio(" ".join(asked), " ".join(words)) >= MIN_SIMILARITY:
+        return "part"
+    return None
+
+
+def _unfinished(asked: str, names: list[str]) -> list[tuple[str, float, int]]:
+    """The names that go on from what was asked, for the search box asks while a name is
+    still being typed ("norwi", "hebden bri"): (name, score, index), the names that begin
+    with it above those with it further in."""
+    if len(asked) < MIN_FUZZY_LETTERS:
+        return []
+    inside = f" {asked}"
+    return [
+        (name, 95.0 if name.startswith(asked) else 90.0, i)
+        for i, name in enumerate(names)
+        if asked in name and (name.startswith(asked) or inside in name)
+    ]
+
+
 def _candidates(
-    store: Store, query: str, limit: int = 40, locale: str | None = None
+    store: Store, query: str, limit: int | None = 40, locale: str | None = None
 ) -> list[Place]:
-    """Fuzzy matches for free text over places and areas (nations excepted), best first;
-    one row per code, the best-scoring form of its name shown."""
-    candidates: list[tuple[float, Place]] = []
+    """Fuzzy matches for free text over places and areas (nations excepted), best first:
+    up to ``limit`` places and half as many areas (None: all, for a scope to choose
+    from), taken from every name that fits; one row per code, the best-scoring form of its
+    name shown."""
     folded = fold(query)
     bare = ARTICLE.sub("", folded)
+    asked = _words(folded)
+    if not asked:
+        return []
 
-    def too_short(matched: str) -> bool:
-        """A short name matches only the query that is it, or nearly: WRatio finds "Cath"
-        and "Lairg" inside "Cathair Phort Láirge", so names under six letters must also
-        score as a whole against the whole query (#193); and a short query matches only
-        the name that is it, since "UK" is inside "Carluke" and "x" inside "Bexley"."""
-        name = ARTICLE.sub("", fold(matched))
+    def too_short(name: str) -> bool:
+        """A short name matches only the query that is it, or nearly: a name under six
+        letters must also score as a whole against the whole query, or "Headingley Leeds"
+        is Leeds (#193); and a short query matches only the name that is it, since "UK" is
+        no neighbourhood."""
         if name == bare:
             return False
         if len(name) < MIN_FUZZY_LETTERS or len(bare) < MIN_FUZZY_LETTERS:
             return True
         return len(name) < 6 and fuzz.ratio(bare, name) < MIN_SIMILARITY
 
-    n_places = store.places.height
-    for _, score, idx in process.extract(
-        folded, store.place_search_names, scorer=fuzz.WRatio, processor=None, limit=limit,
-        score_cutoff=MIN_SIMILARITY,
-    ):  # fmt: skip
-        row = store.places.row(idx % n_places, named=True)
+    tables = (
+        (store.places, store.place_search_names, store.places["place_type"], "place_id"),
+        (store.areas, store.area_search_names, store.areas["level"], "code"),
+    )
+    hits, whole, begun = [], False, False
+    for t, (_, names, *_) in enumerate(tables):
+        for name, score, idx in process.extract(
+            bare, names, scorer=fuzz.WRatio, processor=None, limit=None,
+            score_cutoff=MIN_SIMILARITY,
+        ):  # fmt: skip
+            fits = None if too_short(ARTICLE.sub("", name)) else _fits(asked, name)
+            if fits:
+                if folded != bare:  # "The Lake" is itself before it is Lake
+                    score = 100.0 if name == folded else min(score, 92.0)
+                hits.append((t, name, score, idx))
+                whole = whole or fits == "all"
+                begun = begun or f"{ARTICLE.sub('', name)} ".startswith(f"{bare} ")
+    if not begun:
+        # Only where no name begins with the words as they stand: "Kent" is not Kentish
+        # Town. A name that has them further in stays first: "Hull" is not Hullbridge
+        less = 7 if whole else 0
+        for t, (_, names, *_) in enumerate(tables):
+            hits += [(t, name, score - less, i) for name, score, i in _unfinished(bare, names)]
+
+    ranked = []
+    for t, name, score, idx in hits:
+        table, names, kinds, code = tables[t]
+        column, row = divmod(idx, table.height)
+        if kinds[row] == "nation":
+            continue
+        # Equal scores go to a place before an area, then by the closer name, the name and
+        # the code, never by the order of the pack's rows: that changed with a pack, and
+        # "Hull" went from Hull to Solihull
+        total, close = score + KIND_PRIORITY.get(kinds[row], 0), fuzz.ratio(bare, name)
+        ranked.append((-total, t, -close, names[row], table[code][row], column, row))
+    ranked.sort()
+
+    room = [limit, limit // 2] if limit else [len(ranked)] * 2
+    seen, out = set(), []
+    for _, t, _, _, code, column, row in ranked:
+        # One result per code: "Dùn Èideann" and "Dún Éideann" are the same Edinburgh
+        if (t, code) in seen or not room[t]:
+            continue
+        seen.add((t, code))
+        room[t] -= 1
+        found = tables[t][0].row(row, named=True)
         # The form that matched is the one shown ("Caerdydd" for a Welsh query), with the
         # English beside it
-        matched = row[store.place_name_columns[idx // n_places]]
-        if too_short(matched):
+        if tables[t][0] is store.areas:
+            out.append(_area_place(found, found[store.area_name_columns[column]], store, locale))
             continue
-        place = Place(
-            kind="place", name=matched, code=row["place_id"], lsoa21cd=row["lsoa21cd"],
+        matched = found[store.place_name_columns[column]]
+        out.append(Place(
+            kind="place", name=matched, code=code, lsoa21cd=found["lsoa21cd"],
             # The settlement type is a key the page words; the council in its language
-            place_type=row["place_type"],
-            detail=council_name(store, row["local_authority"], locale),
-            centre=Point(lat=row["lat"], lon=row["lon"]),
-            name_en=row["name"] if matched != row["name"] else None,
-        )  # fmt: skip
-        candidates.append((score + KIND_PRIORITY.get(row["place_type"], 0), place))
-
-    n_areas = store.areas.height
-    for _, score, idx in process.extract(
-        folded, store.area_search_names, scorer=fuzz.WRatio, processor=None, limit=20,
-        score_cutoff=MIN_SIMILARITY,
-    ):  # fmt: skip
-        row = store.areas.row(idx % n_areas, named=True)
-        if row["level"] == "nation":
-            continue
-        matched = row[store.area_name_columns[idx // n_areas]]
-        if too_short(matched):
-            continue
-        candidates.append(
-            (score + KIND_PRIORITY.get(row["level"], 0), _area_place(row, matched, store, locale))
-        )
-
-    candidates.sort(key=lambda c: c[0], reverse=True)
-    seen, out = set(), []
-    for _, place in candidates:
-        # One result per code: "Dùn Èideann" and "Dún Éideann" are the same Edinburgh
-        key = (place.kind, place.code)
-        if key not in seen:
-            seen.add(key)
-            out.append(place)
+            place_type=found["place_type"],
+            detail=council_name(store, found["local_authority"], locale),
+            centre=Point(lat=found["lat"], lon=found["lon"]),
+            name_en=found["name"] if matched != found["name"] else None,
+        ))  # fmt: skip
     return out
 
 
@@ -451,7 +509,7 @@ def scope_councils(store: Store, scope: str) -> set[str]:
     # council from ("Yarm, North Yorkshire" in Stockton-on-Tees) is still found
     for county_codes in named_counties(store, scope).values():
         codes |= county_codes
-    councils = [p for p in _candidates(store, scope, limit=10) if p.kind == "lad"]
+    councils = [p for p in _candidates(store, scope) if p.kind == "lad"]
     word = re.compile(rf"(^|\W){re.escape(folded)}($|\W)")
     named = [
         p
@@ -550,7 +608,7 @@ def search_place(
             if scoped or recognised:
                 return scoped
         scoped, recognised = _within_scopes(
-            store, _candidates(store, parts[0], locale=locale), parts[1:]
+            store, _candidates(store, parts[0], limit=None, locale=locale), parts[1:]
         )
         if scoped or recognised:
             return scoped[:limit]
@@ -560,7 +618,7 @@ def search_place(
         for i in range(1, min(len(words), MAX_SPLIT_WORDS + 1)):
             scoped, _ = _within_scopes(
                 store,
-                _candidates(store, " ".join(words[:i]), locale=locale),
+                _candidates(store, " ".join(words[:i]), limit=None, locale=locale),
                 [" ".join(words[i:])],
             )
             if scoped:

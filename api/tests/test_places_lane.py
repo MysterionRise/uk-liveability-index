@@ -10,7 +10,7 @@ import json
 import polars as pl
 import pytest
 
-from lix_api.services import ranking
+from lix_api.services import ranking, search
 from lix_api.store import Store
 
 # code, council, region, [(county, small areas, residents of each)]
@@ -58,10 +58,16 @@ PLACES = [
     ("Kingston upon Hull", "City", "E06000010"),
     ("Dingle", "Town", "I06000012"),
     ("Headingley", "Suburban Area", "E08000035"),
+    ("Chapel Allerton", "Suburban Area", "E08000035"),
+    ("Hebden Bridge", "Town", "E08000035"),
+    ("Hebden", "Village", "E06000065"),
     ("Leeds", "City", "E08000035"),
     ("York", "City", "E06000014"),
     ("Yarm", "Town", "E06000004"),
     ("Rye", "Town", "E07000064"),
+    ("Wrekenton", "Suburban Area", "E06000047"),
+    ("Kentish Town", "Suburban Area", "E09000022"),
+    ("Highlands Village", "Suburban Area", "E09000022"),
     ("Kent", "Hamlet", "E07000091"),
     ("Inverness", "City", "S12000017"),
     ("Nairn", "Town", "S12000017"),
@@ -81,6 +87,8 @@ PLACES = [
     ("Blackrock", "Suburban Area", "I06000004"),
     ("Cork", "City", "I06000004"),
     ("Dublin", "City", "I06000007"),
+    ("Winchester", "City", "E07000091"),
+    ("East Winch", "Village", "E07000091"),
 ]
 
 
@@ -149,6 +157,12 @@ def gazetteer_dir(serve_dir, tmp_path_factory):
 @pytest.fixture
 def places(gazetteer_dir) -> Store:
     return Store(serve_dir=gazetteer_dir)
+
+
+def first(store: Store, words: str) -> tuple[str, str | None] | None:
+    """The first result for ``words``: its name, and its council when it is a place."""
+    found = search.search_place(store, words, limit=1)
+    return (found[0].name, found[0].detail) if found else None
 
 
 def within(store: Store, words: str) -> tuple[str, set[str]]:
@@ -234,3 +248,48 @@ class TestTheCouncilsACountyCovers:
 
     def test_a_scope_that_is_no_county_has_no_list(self, places):
         assert covers(places, "York") is None and covers(places, "Scotland") is None
+
+
+class TestWholeWords:
+    """A name matches by whole words, not by the letters inside them (#283)."""
+
+    def test_hull_is_kingston_upon_hull_whatever_the_order_of_the_rows(self, places):
+        """The two councils scored the same, so the pack's row order chose Solihull."""
+        assert first(places, "Hull")[0] == "Kingston upon Hull, City of"
+        turned = Store(serve_dir=places.serve_dir)
+        turned.__dict__["areas"] = places.areas.reverse()
+        turned.__dict__["places"] = places.places.reverse()
+        for words in ("Hull", "Blackrock", "Bangor", "Yorkshire"):
+            assert search.search_place(turned, words) == search.search_place(places, words)
+        assert "Solihull" not in [p.name for p in search.search_place(places, "Hull")]
+
+    def test_a_name_that_only_contains_the_letters_is_not_listed(self, places):
+        assert [p.name for p in search.search_place(places, "Kent")] == ["Kent"]
+
+    @pytest.mark.parametrize(
+        "words",
+        ["Headingley Leeds", "Headingley in Leeds", "Hedingley", "Headin", "headingley's"],
+    )
+    def test_headingley_is_found_and_not_dingle(self, places, words):
+        """ "dingle" is inside "headingley leeds": the profile was of Dingle, County
+        Kerry."""
+        assert first(places, words) == ("Headingley", "Leeds")
+
+    def test_the_place_and_not_a_name_the_words_share_letters_with(self, places):
+        assert first(places, "Chapel Allerton in Leeds") == ("Chapel Allerton", "Leeds")
+        assert first(places, "se s") is None and first(places, "Sé's") is None
+
+    def test_a_name_still_being_typed_is_found(self, places):
+        """The search box asks after every pause: "Hebden Bri" has no whole-word match."""
+        assert first(places, "Hebden Bri")[0] == "Hebden Bridge"
+        assert first(places, "Solih")[0] == "Solihull"
+
+    def test_a_name_with_the_word_further_in_does_not_hide_the_one_being_typed(self, places):
+        assert first(places, "Winch")[0] == "Winchester"
+        found = [p.name for p in search.search_place(places, "Winch")]
+        assert found == ["Winchester", "East Winch"]
+
+    def test_an_article_is_no_part_of_a_name(self, places):
+        assert first(places, "the Cotswolds")[0] == "Cotswold"
+        assert first(places, "the Highlands") == first(places, "Highlands") == ("Highland", None)
+        assert first(places, "Perth & Kinross")[0] == "Perth and Kinross"
