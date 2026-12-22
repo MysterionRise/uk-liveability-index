@@ -23,8 +23,9 @@ interface HashState {
 
 const some = (o?: Record<string, number>) => o && Object.keys(o).length > 0;
 
-/** Weights a link may carry: finite numbers in the sliders' range, nothing else. */
-function weights(o: unknown, max = 3): Record<string, number> | undefined {
+/** Weights a link or a saved profile may carry: finite numbers in the sliders' range,
+ * nothing else. */
+export function weights(o: unknown, max = 3): Record<string, number> | undefined {
   if (!o || typeof o !== "object" || Array.isArray(o)) return undefined;
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(o as Record<string, unknown>)) {

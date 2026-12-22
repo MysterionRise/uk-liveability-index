@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { WeightProfile } from "./contracts.gen";
-import { type SavedProfile, fromLink, isLinked, isTweaked, profileState, savedFromProfile, savedFromState } from "./profileStore";
+import { type SavedProfile, fromLink, isLinked, isTweaked, profileState, readSavedProfile, savedFromProfile, savedFromState } from "./profileStore";
 import { DEFAULT_STATE, type LiveabilityState, normaliseState } from "./state";
 import { decodeHash, encodeHash } from "./urlState";
 
@@ -116,5 +116,25 @@ describe("a profile a link names", () => {
     const built = { ...state, profile: { name: "Retired · Asthma", description: "retired, asthma, a dog", rationale: "Starts from Retired." } };
     expect(isLinked(built, link)).toBe(false);
     expect(savedFromState(built, mine, link)?.description).toBe("retired, asthma, a dog");
+  });
+});
+
+describe("a profile saved by an earlier release", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("with a weight past the sliders' end is still the reader's own, at the end", () => {
+    // v0.7.2's assistant could set safety to 4 (#337), and the browser kept it
+    const stored = {
+      ...savedFromProfile(generated, "young professional, sun deficit"),
+      theme_weights: { education: 3.5 },
+      tweaks: { theme_weights: { education: 3.5, safety: 4 }, indicator_weights: { sunshine: -1 } },
+    };
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(stored) });
+    const saved = readSavedProfile()!;
+    expect(saved.theme_weights).toEqual({ education: 3 });
+    expect(saved.tweaks).toEqual({ theme_weights: { education: 3, safety: 3 }, indicator_weights: { sunshine: 0 } });
+    const { state, link } = open({ ...DEFAULT_STATE, ...profileState(saved) }, saved);
+    expect(link).toBeNull();
+    expect(state.profile?.description).toBe("young professional, sun deficit");
   });
 });

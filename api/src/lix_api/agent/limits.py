@@ -26,7 +26,11 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pydantic_core import to_json
+
+from lix_api.agent.brief import brief_explanation
 from lix_api.agent.messages import message
+from lix_api.agent.settings import number
 from lix_core.log import setup_logging
 
 logger = setup_logging("agent.limits")
@@ -71,9 +75,9 @@ class Limits:
     def from_env(cls) -> "Limits":
         free = os.environ.get("LIX_MODEL", "") in cls.FREE_MODELS
         return cls(
-            session_turns=int(os.environ.get("LIX_SESSION_TURNS", 30)),
-            rate_per_minute=int(os.environ.get("LIX_RATE_PER_MINUTE", 20)),
-            daily_budget=0.0 if free else float(os.environ.get("LIX_DAILY_BUDGET") or 1.0),
+            session_turns=number("LIX_SESSION_TURNS", 30),
+            rate_per_minute=number("LIX_RATE_PER_MINUTE", 20),
+            daily_budget=0.0 if free else number("LIX_DAILY_BUDGET", 1.0, float),
             input_price=configured_input_price(),
         )
 
@@ -314,7 +318,7 @@ REQUESTS_PER_RUN = 2
 
 def token_limit() -> int:
     """The tokens one run may use (``LIX_TOKEN_LIMIT``, as ``runlog.usage_limits``)."""
-    return int(os.environ.get("LIX_TOKEN_LIMIT", 150_000))
+    return number("LIX_TOKEN_LIMIT", 150_000)
 
 
 def input_price(model: str) -> float | None:
@@ -362,8 +366,33 @@ def newest_user_message(body: dict) -> str:
     return _text(users[-1].get("content")) if users else ""
 
 
+def _explanations(messages: list[dict]) -> set[str]:
+    """The ids of the calls that asked for an explanation of a score."""
+    found = set()
+    for m in messages:
+        calls = m.get("toolCalls")
+        for call in calls if isinstance(calls, list) else []:
+            function = call.get("function") if isinstance(call, dict) else None
+            if isinstance(function, dict) and function.get("name") == "explain_score":
+                found.add(str(call.get("id")))
+    return found
+
+
 def conversation_chars(body: dict) -> int:
-    return sum(len(_text(m.get("content"))) for m in body.get("messages") or [])
+    """The conversation's length as the model will read it: an explanation of a score comes
+    back from the page whole and goes to the model in brief (`agent.as_the_model_reads_it`)."""
+    messages = body.get("messages") or []
+    explained = _explanations(messages)
+
+    def length(m: dict) -> int:
+        text = _text(m.get("content"))
+        if m.get("role") == "tool" and str(m.get("toolCallId")) in explained:
+            brief = brief_explanation(text)
+            if brief is not None:
+                return len(to_json(brief).decode())
+        return len(text)
+
+    return sum(length(m) for m in messages)
 
 
 def reply_model(text: str):

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from "react";
 
 import type { WeightProfile } from "./contracts.gen";
 import type { LiveabilityState } from "./state";
+import { weights } from "./urlState";
 
 export const KEY = "lix.profile";
 /** The preset picker's value while a profile is active */
@@ -42,9 +43,14 @@ function parse(raw: string | null): SavedProfile | null {
       rationale: typeof p.rationale === "string" ? p.rationale : "",
       engine: p.engine === "model" || p.engine === "rules" ? p.engine : undefined,
       preset: p.preset,
-      theme_weights: p.theme_weights ?? {},
-      indicator_weights: p.indicator_weights ?? {},
-      ...(p.tweaks ? { tweaks: { theme_weights: p.tweaks.theme_weights ?? {}, indicator_weights: p.tweaks.indicator_weights ?? {} } } : {}),
+      // In the sliders' range, as the address gives them back on a reload: until v0.7.3 the
+      // assistant could save a weight of 4, and the page then took the reader's own profile
+      // for somebody else's
+      theme_weights: weights(p.theme_weights) ?? {},
+      indicator_weights: weights(p.indicator_weights) ?? {},
+      ...(p.tweaks
+        ? { tweaks: { theme_weights: weights(p.tweaks.theme_weights) ?? {}, indicator_weights: weights(p.tweaks.indicator_weights) ?? {} } }
+        : {}),
     };
   } catch {
     return null;

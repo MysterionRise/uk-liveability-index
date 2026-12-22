@@ -111,6 +111,83 @@ def test_make_up_looks_where_the_env_file_points_docker(tmp_path):
     assert "http://localhost:3000/health" in plain and "test -f data/serve/manifest.json" in plain
 
 
+@pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
+@pytest.mark.parametrize(
+    "written",
+    ['"{}"', "'{}'", "{}", "{}   # the big disk"],
+    ids=["double", "single", "bare", "note"],
+)
+def test_make_up_takes_a_folder_with_a_space(tmp_path, written):
+    pack = tmp_path / "My Disk" / "serve"
+    pack.mkdir(parents=True)
+    (pack / "manifest.json").write_text('{\n  "schema_version": 1\n}\n')
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    _dry_run(checkout, "up", f"LIX_SERVE_DIR={written.format(pack)}\n")
+    # For real: it stops at the pack's schema, before Docker, having found the pack
+    docker = tmp_path / "bin" / "docker"
+    docker.parent.mkdir()
+    docker.write_text("#!/bin/sh\nexit 1\n")
+    docker.chmod(0o755)
+    env = {"PATH": f"{docker.parent}:/usr/bin:/bin:/usr/sbin"}
+    run = subprocess.run(
+        ["make", "-C", str(checkout), "up", "SCHEMA=6"], env=env, capture_output=True, text=True
+    )
+    assert run.returncode != 0
+    assert "has serve schema 1, older than this release reads (6)" in run.stdout
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
+def test_make_up_says_how_to_fill_a_folder_of_your_own(tmp_path):
+    """make data-download and make quickstart fill ./data/serve, whatever LIX_SERVE_DIR
+    says: on their own they left the same message on the next make up."""
+    own = _dry_run(tmp_path, "up", "LIX_SERVE_DIR=/x/serve\n")
+    assert own.count("copy ./data/serve to /x/serve") == 2
+    for plain in ("", "LIX_SERVE_DIR=./data/serve\n"):
+        assert "copy ./data/serve" not in _dry_run(tmp_path, "up", plain)
+
+
+BAD_CAPS = {
+    "LIX_TOKEN_LIMIT": ("150k", "tokens", 150_000),
+    "LIX_REQUEST_LIMIT": ("", "requests", 8),
+    "LIX_TOOL_CALL_LIMIT": ("-1", "tool_calls", 12),
+    "LIX_MODEL_TIMEOUT": ("60s", "request_seconds", 60),
+    "LIX_COST_LIMIT": ("ten cents", "cost", None),
+}
+
+
+@pytest.mark.parametrize("name", BAD_CAPS)
+def test_a_cap_that_is_no_number_leaves_the_app_up(client, monkeypatch, caplog, name):
+    """Docker waits for /health before it starts the map: a typo in a cap must not stop it."""
+    from lix_api.agent.limits import token_limit
+
+    value, key, default = BAD_CAPS[name]
+    monkeypatch.setenv(name, value)
+    with caplog.at_level(logging.WARNING):
+        reply = client.get("/health")
+    assert reply.status_code == 200
+    assert reply.json()["assistant"]["limits"]["per_question"][key] == default
+    assert token_limit() == 150_000
+    # An empty setting is an unset one, and says nothing
+    assert (name in caplog.text) == bool(value)
+
+
+def test_a_cost_cap_may_be_written_as_money(client, monkeypatch):
+    monkeypatch.setenv("LIX_COST_LIMIT", "$0.10")
+    assert client.get("/health").json()["assistant"]["limits"]["per_question"]["cost"] == 0.10
+
+
+def test_a_session_or_budget_that_is_no_number_does_not_stop_the_start(monkeypatch):
+    from lix_api.agent.limits import Limits
+
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")  # a free model has no budget
+    monkeypatch.setenv("LIX_SESSION_TURNS", "thirty")
+    monkeypatch.setenv("LIX_RATE_PER_MINUTE", "")
+    monkeypatch.setenv("LIX_DAILY_BUDGET", "$2")
+    made = Limits.from_env()
+    assert (made.session_turns, made.rate_per_minute, made.daily_budget) == (30, 20, 2.0)
+
+
 # --- #340: a refused question leaves a trace ---------------------------------------------
 
 
@@ -446,6 +523,46 @@ def test_a_question_of_two_steps_after_a_why_stays_under_the_token_limit(demo):
         usage_limits=usage_limits(),
     )  # fmt: skip
     assert len(safest.read) == 3 and safest.tokens < 60_000
+
+
+def test_the_budget_counts_an_explanation_as_the_model_reads_it(demo):
+    """The estimate made before a run still weighed the page's 87,000 characters: after one
+    "why" a $1 budget refused the next question of a new conversation as "too long"."""
+    from lix_api.agent.agent import agent
+    from lix_api.agent.limits import Limits, conversation_chars
+
+    model = Scripted(("explain_score", {"area": "Headingley, Leeds"}))
+    with agent.override(model=model.model):
+        events = _ask(demo, "Why does it score so well?")
+    page = next(e for e in events if e["type"] == "TOOL_CALL_RESULT")["content"]
+
+    def body(tool: str) -> dict:
+        call = {"id": "c", "type": "function", "function": {"name": tool, "arguments": "{}"}}
+        return {"messages": [
+            {"role": "user", "content": "Why?"},
+            {"role": "assistant", "content": "", "toolCalls": [call]},
+            {"role": "tool", "content": page, "toolCallId": "c"},
+            {"role": "user", "content": "And the safest?"},
+        ]}  # fmt: skip
+
+    asked = len("Why?") + len("And the safest?")
+    [_, [read]] = model.read
+    assert conversation_chars(body("explain_score")) == asked + len(read)
+    # No other tool's result is shortened, whatever it holds
+    assert conversation_chars(body("get_area_profile")) == asked + len(page)
+    limits = Limits(session_turns=30, rate_per_minute=20, daily_budget=1.0)
+    assert limits.admit(2, "en", input_chars=conversation_chars(body("explain_score"))) is None
+
+
+@pytest.mark.parametrize(
+    "calls", [None, "x", [1], [{"id": 5}], [{"id": "c", "function": "explain_score"}]]
+)
+def test_an_odd_tool_call_does_not_stop_the_count(calls):
+    from lix_api.agent.limits import conversation_chars
+
+    messages = [{"role": "assistant", "toolCalls": calls},
+                {"role": "tool", "content": "12345", "toolCallId": "c"}]  # fmt: skip
+    assert conversation_chars({"messages": messages}) == 5
 
 
 @pytest.mark.parametrize(
