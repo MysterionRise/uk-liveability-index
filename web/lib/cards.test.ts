@@ -53,10 +53,15 @@ describe("the tie sentence", () => {
     expect(say({ tied: 40, listed: 8 })).toMatch(/40.*8/);
     if (locale === "en") {
       expect(say({ tied: 40, listed: 8 })).toBe(
-        "40 areas have exactly the same figure as the last one here, before rounding; 8 of them are listed.",
+        "Before rounding, 40 areas have exactly the same figure as the last one here; 8 of them are listed.",
       );
-      expect(say({ tied: 2, listed: 1 })).toContain("1 of them is listed");
+      expect(say({ tied: 14, listed: 1 })).toBe(
+        "Before rounding, 14 areas have exactly the same figure as the last one here; 1 of them is listed.",
+      );
     }
+    // The qualifier leads: Dublin by safety has eight rows that read 72 and one of the tied
+    expect(say({ tied: 14, listed: 1 })).toMatch({ en: /^Before rounding,/, cy: /^Cyn talgrynnu,/, gd: /^Mus tèid/, ga: /^Roimh shlánú,/ }[locale]!);
+    expect(say({ tied: 14, listed: 1 })).not.toContain("{");
   });
 });
 

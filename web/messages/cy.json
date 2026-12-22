@@ -361,7 +361,7 @@
     "typicalPrice": "pris arferol {price}",
     "note": "Cliciwch ar ardal i'w dangos ar y map.",
     "closeCallNote": "“Agos iawn”: gallai newidiadau bach i'r pwysau ei symud allan o'r rhestr hon.",
-    "tie": "Mae gan {tied, number} ardal yn union yr un ffigur â'r olaf yma, cyn talgrynnu; mae {listed, number} ohonynt wedi'u rhestru.",
+    "tie": "Cyn talgrynnu, mae gan {tied, number} ardal yn union yr un ffigur â'r olaf yma; mae {listed, number} ohonynt ar y rhestr.",
     "titleWorst": "{tier} {where}: y {count, number} gwaethaf",
     "withinKm": "o fewn {km, number} km i {place}"
   },

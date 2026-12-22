@@ -458,8 +458,12 @@ class TestTies:
                 assert (r.tied_with_last, r.tied_listed, r.note) == (None, None, None), sort_by
                 continue
             assert (r.tied_with_last, r.tied_listed) == (len(same), len(same & listed)), sort_by
-            assert f"{len(same)} of the {r.candidates} areas have exactly the same" in r.note
-            assert f"{len(same & listed)} of them are on this list" in r.note
+            on_list = len(same & listed)
+            assert r.note.startswith(
+                f"Before rounding, {len(same)} of the {r.candidates} areas have exactly the same "
+                f"figure as the last one listed; {on_list} of them "
+                f"{'is' if on_list == 1 else 'are'} on this list."
+            ), sort_by
 
     def test_a_list_cut_inside_a_tie_says_so_and_a_whole_tie_does_not(self, demo):
         def rank(limit):

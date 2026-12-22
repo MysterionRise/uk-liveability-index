@@ -151,9 +151,9 @@ def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     return {
         "tied_with_last": tied,
         "tied_listed": listed,
-        "note": f"{tied} of the {df.height} areas have exactly the same figure as the last one "
-        f"listed (compared before rounding) and {listed} of them are on this list. Say so, and "
-        "do not present the ones listed as the only ones",
+        "note": f"Before rounding, {tied} of the {df.height} areas have exactly the same figure "
+        f"as the last one listed; {listed} of them {'is' if listed == 1 else 'are'} on this "
+        "list. Say so, and do not present the ones listed as the only ones",
     }
 
 
