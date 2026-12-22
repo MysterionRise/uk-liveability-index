@@ -223,6 +223,11 @@ class Store:
         return {fold(n) for n in self.features["lad_nm"].unique().to_list() if n}
 
     @cached_property
+    def whole_names(self) -> frozenset[str]:
+        """Every place's and area's folded name, for whether words name something whole."""
+        return frozenset(self.place_search_names) | frozenset(self.area_search_names)
+
+    @cached_property
     def applicable(self) -> dict[str, list[str]]:
         """Scored indicator → the nations it is built for (the manifest's coverage)."""
         scored = set(self.manifest["scored_indicators"])

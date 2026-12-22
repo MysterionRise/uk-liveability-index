@@ -412,19 +412,56 @@ def _council_of(store: Store, place: Place) -> str | None:
     return None
 
 
-# A compass point alone names no county or region ("East" is not East Sussex)
+# A compass point alone names no county or region ("East" is not East Sussex), and nor does
+# the end of "Inverness-shire"
 COMPASS = frozenset({"north", "south", "east", "west"})
+_NO_COUNTY = COMPASS | {"shire"}
 
 
 def _named(names: dict[str, str], councils: dict[str, set[str]], words: str) -> dict:
     """The entries of ``names`` (folded name → name as spelt) a word names, each with its
     council codes: the one of that name, else every one whose name ends with the word."""
     folded = fold(words)
-    if not folded or folded in COMPASS:
+    if not folded or folded in _NO_COUNTY:
         return {}
     if folded in names:
         return {names[folded]: set(councils[folded])}
     return {names[k]: set(councils[k]) for k in sorted(names) if k.endswith(f" {folded}")}
+
+
+# "County Cork", "Co. Dublin", "county of Kent", "Contae Mayo"; "Kent county"
+_COUNTY_WORDS = re.compile(
+    r"^(?:the\s+)?(?:county|contae|co)\b\.?(?:\s+of)?\s+(.+)$|^(.+?)\s+county$", re.IGNORECASE
+)
+# The short names of counties that the post used, and people still write after a town
+SHORT_COUNTIES = {
+    "beds": "Bedfordshire", "berks": "Berkshire", "bucks": "Buckinghamshire",
+    "cambs": "Cambridgeshire", "glos": "Gloucestershire", "hants": "Hampshire",
+    "herefs": "Herefordshire", "herts": "Hertfordshire", "lancs": "Lancashire",
+    "leics": "Leicestershire", "lincs": "Lincolnshire", "northants": "Northamptonshire",
+    "notts": "Nottinghamshire", "oxon": "Oxfordshire", "salop": "Shropshire",
+    "staffs": "Staffordshire", "warks": "Warwickshire", "wilts": "Wiltshire",
+    "worcs": "Worcestershire", "yorks": "Yorkshire", "n yorks": "North Yorkshire",
+    "s yorks": "South Yorkshire", "w yorks": "West Yorkshire",
+}  # fmt: skip
+
+
+def bare_county(store: Store, words: str) -> str:
+    """A county by its own name, however it was written: "County Cork", "Co. Cork",
+    "county of Cork" and "Cork county" are Cork, "Co. Durham" is County Durham, "Herts" is
+    Hertfordshire. Words that name something as they stand ("County Durham", the council
+    "Cork County"), and those that name no county, are left as they are (#328)."""
+    folded = " ".join(fold(words).split())
+    if folded in SHORT_COUNTIES and folded not in store.whole_names:
+        return SHORT_COUNTIES[folded]
+    written = _COUNTY_WORDS.match(words.strip())
+    if not written or folded in store.county_names or folded in store.whole_names:
+        return words
+    rest = written[1] or written[2]
+    for name in (rest, f"County {rest}"):
+        if fold(name) in store.county_names:
+            return store.county_names[fold(name)]
+    return words
 
 
 def named_counties(store: Store, words: str) -> dict[str, set[str]]:
@@ -441,6 +478,7 @@ def _listed(names: list[str]) -> str:
 
 # "the Midlands", "the West Country": the article is not part of the name
 _ARTICLE = re.compile(r"^the\s+", re.IGNORECASE)
+_AND = re.compile(r"\s+(?:and|&)\s+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -470,8 +508,9 @@ def county_scope(store: Store, words: str) -> WideScope | None:
     - A name that is also a region's ("West Midlands") stays the region, and one that is
       exactly a place or an area ("Durham" the city, "Manchester") stays that place: only
       "County Durham" and "Greater Manchester" are the counties.
+    - Two that each name a county are both ("Devon and Cornwall").
     """
-    words = _ARTICLE.sub("", words.strip())
+    words = _ARTICLE.sub("", bare_county(store, words.strip()))
     folded = fold(words)
     if not folded or folded in store.region_councils or folded in store.scope_aliases:
         return None
@@ -490,11 +529,46 @@ def county_scope(store: Store, words: str) -> WideScope | None:
     regions = _named(store.region_names, store.region_councils, words)
     found, column = (regions, "rgn_nm") if len(regions) >= 2 else (counties, "county")
     if not found:
-        return None
+        # "Devon and Cornwall": both, where each names a county
+        parts = _AND.split(words)
+        each = [county_scope(store, part) for part in parts] if len(parts) > 1 else [None]
+        if not all(part and part.column == "county" for part in each):
+            return None
+        values = [name for part in each for name in part.values]
+        return scope({n: store.county_councils[fold(n)] for n in values}, "county")
     top = search_place(store, words, limit=1)
     if top and folded in (fold(top[0].name), fold(top[0].name_en or "")):
         return None
     return scope(found, column)
+
+
+def _nations_of(store: Store, words: str) -> set[str]:
+    """The nations a nation, a region or a county lies in; none for any other words."""
+    folded = fold(words)
+    if folded in store.scope_aliases:
+        return set(store.scope_aliases[folded])
+    codes = store.region_councils.get(folded) or store.county_councils.get(folded)
+    if not codes:
+        wide = county_scope(store, words)
+        codes = wide.councils if wide else ()
+    return {code[0] for code in codes}
+
+
+def bare_scope(store: Store, words: str) -> str:
+    """The words for a place to rank within, without the nation or the country that a
+    county, a region or a nation lies in: "Kent, UK", "Devon, England", "London, UK" and
+    "Scotland, UK" are Kent, Devon, London and Scotland (#328). A town or a council keeps
+    it, for it tells "Perth, Scotland" from its namesakes; so does a county that is not in
+    the nation named."""
+    parts = re.sub(r"\s*,\s*", ", ", words.strip()).split()
+    if fold(words) not in store.scope_aliases:
+        for i in range(1, len(parts)):
+            nations = store.scope_aliases.get(fold(" ".join(parts[i:])))
+            if nations:
+                inner = bare_scope(store, " ".join(parts[:i]).rstrip(" ,"))
+                lies_in = _nations_of(store, inner)
+                return inner if lies_in and lies_in <= set(nations) else words
+    return bare_county(store, words)
 
 
 def scope_councils(store: Store, scope: str) -> set[str]:
@@ -503,6 +577,7 @@ def scope_councils(store: Store, scope: str) -> set[str]:
     Laoghaire-Rathdown; "Devon"; "Yorkshire"), and every council whose name is or
     contains the word ("Dublin" also finds "South Dublin"); the best fuzzy match alone
     when nothing matches that way ("Edinburgh" for "Edinbrugh")."""
+    scope = bare_county(store, scope)
     folded = fold(scope)
     codes = set(store.region_councils.get(folded, ()))
     # Every council with a small area in the county: a place the county divides its

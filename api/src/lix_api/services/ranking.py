@@ -19,7 +19,7 @@ from lix_api.services.scoring import (
     resolve_weights,
     scores_for,
 )
-from lix_api.services.search import WideScope, county_scope, search_place
+from lix_api.services.search import WideScope, bare_scope, county_scope, search_place
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.uncertainty import top_share
@@ -67,8 +67,17 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     label names an area in the locale asked for where the pack has that form."""
     if not within:
         return pl.lit(True), None, None, None, None, None
-    wide = county_scope(store, within) if radius_km is None else None
-    if wide and wide.column in store.features.columns:
+    within = bare_scope(store, within)
+    wide = county_scope(store, within)
+    if wide and radius_km is not None:
+        # A circle needs a middle: "Kent" was measured from a hamlet in the New Forest
+        towns = [p for p in search_place(store, within) if p.place_type in ("City", "Town")]
+        if not any(fold(within) in (fold(p.name), fold(p.name_en or "")) for p in towns):
+            raise ValueError(
+                f"{wide.label} is not one place to measure {radius_km:g} km from: leave the "
+                "radius out to rank within all of it, or name a town or a postcode"
+            )
+    elif wide and wide.column in store.features.columns:
         # Every small area of the county (or counties) the words name, not the one
         # district that search puts first
         inside = pl.col(wide.column).is_in(list(wide.values))

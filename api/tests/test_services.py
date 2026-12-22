@@ -194,11 +194,6 @@ class TestRanking:
                 store, within="Dublin", level="lsoa", sort_by="indicator:tree_canopy"
             )
 
-    def test_a_county_with_a_radius_is_a_place_again(self, store):
-        """A radius is measured from a place: the county reading is for "within" alone."""
-        r = ranking.rank_areas(store, within="Dublin", radius_km=3, level="lsoa")
-        assert r.radius_km == 3 and r.within.startswith("within 3 km of")
-
     def test_unknown_preset(self, store):
         with pytest.raises(ValueError, match="Unknown preset"):
             resolve_weights(store, "hermit")

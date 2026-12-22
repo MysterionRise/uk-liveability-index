@@ -16,6 +16,7 @@ from lix_api.store import Store
 # code, council, region, [(county, small areas, residents of each)]
 COUNCILS = [
     ("E08000029", "Solihull", "West Midlands", [("West Midlands", 1, 2000)]),
+    ("E06000015", "Derby", "East Midlands", [("Derbyshire", 1, 2000)]),
     ("E06000010", "Kingston upon Hull, City of", "Yorkshire and The Humber",
      [("East Riding of Yorkshire", 1, 2000)]),
     ("E08000035", "Leeds", "Yorkshire and The Humber", [("West Yorkshire", 2, 2000)]),
@@ -293,3 +294,88 @@ class TestWholeWords:
         assert first(places, "the Cotswolds")[0] == "Cotswold"
         assert first(places, "the Highlands") == first(places, "Highlands") == ("Highland", None)
         assert first(places, "Perth & Kinross")[0] == "Perth and Kinross"
+
+
+class TestTheWaysAPersonWritesACounty:
+    """ "Kent, UK" ranked ten kilometres around a hamlet called Kent, and "Blackrock, Co.
+    Dublin" was in Antrim (#328)."""
+
+    @pytest.mark.parametrize(
+        ("words", "bare"),
+        [
+            ("Kent, UK", "Kent"),
+            ("Kent, England", "Kent"),
+            ("Kent, England, UK", "Kent"),
+            ("Kent UK", "Kent"),
+            ("county of Kent", "Kent"),
+            ("the County of Kent", "Kent"),
+            ("Kent county", "Kent"),
+            ("County Cork", "Cork"),
+            ("Co. Cork", "Cork"),
+            ("Co Cork, Ireland", "Cork"),
+            ("Contae Cork", "Cork"),
+            ("Cork, Ireland", "Cork"),
+            ("County Kerry", "Kerry"),
+            ("Co. Durham", "County Durham"),
+            ("County Durham, England", "County Durham"),
+            ("Gwynedd, Wales", "Gwynedd"),
+            ("W. Yorks", "West Yorkshire"),
+            ("Yorkshire, England", "Yorkshire"),
+            ("London, UK", "London"),
+            ("the Midlands, UK", "Midlands"),
+            ("Scotland, UK", "Scotland"),
+            ("Scotland, Great Britain", "Scotland"),
+        ],
+    )
+    def test_every_form_is_the_bare_names_scope(self, places, words, bare):
+        assert within(places, words) == within(places, bare)
+        assert covers(places, words) == covers(places, bare)
+
+    def test_the_bare_names_are_the_wide_scopes(self, places):
+        """What the forms above are compared with."""
+        assert within(places, "Kent") == ("Kent", {"Maidstone", "Medway"})
+        assert within(places, "Cork") == ("Cork", {"Cork City", "Cork County"})
+        assert within(places, "London") == ("London", {"Lambeth"})
+        assert within(places, "Midlands") == (
+            "East Midlands and West Midlands",
+            {"Derby", "Solihull", "Herefordshire, County of"},
+        )
+        assert within(places, "Scotland")[0] == "Scotland"
+
+    def test_a_name_that_is_something_as_written_stays_itself(self, places):
+        """The council called Cork County is not the county, which has the city too."""
+        assert within(places, "Cork County") == ("Cork County", {"Cork County"})
+        assert within(places, "County Durham")[0] == "County Durham"
+        assert "Stockton-on-Tees" in within(places, "County Durham")[1]
+
+    def test_a_town_keeps_the_nation_that_tells_it_from_its_namesakes(self, places):
+        assert within(places, "Bangor, Wales")[1] == {"Gwynedd"}
+        assert "Ards and North Down" in within(places, "Bangor, Northern Ireland")[1]
+        # Kent is not in Scotland: no county, and no place of the name there
+        with pytest.raises(LookupError, match="Couldn't find 'Kent, Scotland'"):
+            within(places, "Kent, Scotland")
+
+    def test_two_counties_are_both(self, places):
+        """ "Devon and Cornwall" ranked Cornwall alone."""
+        label, councils = within(places, "Kent and Somerset")
+        assert label == "Kent and Somerset"
+        assert councils == {"Maidstone", "Medway", "North Somerset"}
+        assert within(places, "Perth and Kinross") == ("Perth and Kinross", {"Perth and Kinross"})
+
+    def test_a_radius_needs_a_place_and_not_a_county(self, places):
+        with pytest.raises(ValueError, match="Kent is not one place to measure 20 km from"):
+            ranking._within(places, "Kent", 20)
+        # A county that shares its name with a city is measured from the city
+        assert ranking._within(places, "Dublin", 3)[1] == "within 3 km of Dublin"
+        assert ranking._within(places, "Bristol, UK", 3)[1] == "within 3 km of Bristol"
+
+    @pytest.mark.parametrize("form", ["{}", "Co. {}", "Co {}", "County {}", "{} County", "co. {}"])
+    @pytest.mark.parametrize(
+        ("county", "council"),
+        [("Dublin", "Dún Laoghaire-Rathdown"), ("Louth", "Louth"), ("Cork", "Cork City")],
+    )
+    def test_a_county_after_a_comma_is_read_in_every_form(self, places, form, county, council):
+        if (form, county) == ("{} County", "Cork"):
+            assert first(places, "Blackrock, Cork County") is None  # the council of that name
+            return
+        assert first(places, f"Blackrock, {form.format(county)}") == ("Blackrock", council)
