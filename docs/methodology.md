@@ -222,10 +222,12 @@ supermarket within 1km, NO₂ at the WHO guideline of 10 µg/m³.
 Each indicator declares a `benchmark`. `uk` means the measure is the same wherever it
 is taken (a distance, a pollution level, an OpenStreetMap count, a broadband share), so
 a `rank` indicator is ranked against every scored neighbourhood in the index. `nation`
-means the nations measure it differently or publish it from different sources: crime
-recording practices, inspection frameworks and school results, deprivation indices
-(IoD in England, WIMD in Wales), house prices and council tax. Those are ranked within
-the nation, so a Welsh neighbourhood's crime score says where it stands among Welsh
+means the nations measure it differently or publish it from different sources: recorded
+crime (Ireland counts it by its own rules and Scotland's rate comes from its deprivation
+index; Northern Ireland's police follow the rules of England and Wales, but each nation is
+still ranked on its own), inspection frameworks and school results, deprivation indices
+(IoD in England, WIMD in Wales), house prices and council tax. Those are ranked within the
+nation, so a Welsh neighbourhood's crime score says where it stands among Welsh
 neighbourhoods. The profile shows which benchmark each indicator uses.
 
 Theme and overall percentiles are reported three ways: against every scored
