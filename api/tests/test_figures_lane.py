@@ -473,6 +473,41 @@ class TestTies:
         whole = rank(cut.tied_with_last)
         assert (whole.tied_with_last, whole.tied_listed, whole.note) == (None, None, None)
 
+    def test_a_floor_stored_with_a_shorter_floats_noise_is_one_figure(self, demo):
+        """Build-wide by NO₂, eight rows read 0.05 over "79 areas ... 5 of them are listed":
+        88 areas sit at the floor, which the source holds in 32 bits."""
+        store = Store(serve_dir=demo.serve_dir)
+        n = store.features.height
+        floor = [0.05000000410223667, 0.05000000074505806, 0.04999999904695754]
+        store.features = store.features.with_columns(
+            raw__no2=pl.Series([floor[i // 9 % 3] if i % 9 == 0 else 5.0 + i for i in range(n)]),
+            n__no2=pl.lit(100.0),
+        )
+        at_the_floor = sorted(store.features.filter(pl.col("raw__no2") < 1)["lsoa21cd"])
+        r = ranking.rank_areas(store, level="lsoa", sort_by="indicator:no2", limit=8)
+        assert [a.code for a in r.results] == at_the_floor[:8]
+        assert (r.tied_with_last, r.tied_listed) == (len(at_the_floor), 8)
+
+    @pytest.mark.parametrize(
+        ("a", "b", "same"),
+        [
+            (0.05000000410223667, 0.04999999904695754, True),
+            # One figure but for a mean's noise, on the two sides of a rounding edge
+            (1.5078125, 1.5078124999999998, True),
+            (79.095855, 79.09585499999999, True),
+            (12349.4995, 12349.499499999998, True),
+            # Prices six pence apart, which the card prints as £124,969 and £124,970
+            (124969.45069362853, 124969.51359766333, False),
+            (12349.497941034097, 12349.5, False),
+            (10.42668, 10.42669, False),
+            (-0.4, 0.4, False),
+            (0.0, 0.000001, False),
+        ],
+    )
+    def test_what_makes_two_figures_one(self, a, b, same):
+        keys = pl.DataFrame({"v": [a, b]}).select(ranking._key("v"))["v"]
+        assert (keys[0] == keys[1]) is same
+
     def test_across_nations_the_count_listed_is_the_rows_that_show_the_figure(self, demo):
         """Ranked within each nation, the list follows the score: rows that show one figure
         can score apart, and the card counted 7 of them where the result had counted 6."""
