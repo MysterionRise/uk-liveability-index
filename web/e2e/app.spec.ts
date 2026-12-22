@@ -358,6 +358,10 @@ test("the interface switches to Cymraeg", async ({ page }) => {
 // server builds it by matching words)
 const DESCRIPTION = "I'm a young professional with one child going into primary school and I have a sun deficit";
 
+/** The profile this browser keeps, as stored. */
+const savedProfile = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("lix.profile") ?? "null"));
+
 test("a sentence about yourself builds a profile that survives a reload and a link", async ({ page, browser }) => {
   await mapReady(page);
   await page.getByTestId("tab-weights").click();
@@ -380,7 +384,8 @@ test("a sentence about yourself builds a profile that survives a reload and a li
   await expect(page.getByTestId("preset-select")).toHaveValue("__profile__");
   await expect(page.getByTestId("weight-education")).toHaveValue("1.25");
 
-  // The link carries the weights and the name to a browser that has never seen it
+  // The link carries the weights and the name to a browser that has never seen it: they
+  // are shown there as somebody else's, and saved only when the reader says so (#341)
   const fresh = await browser.newContext();
   const other = await fresh.newPage();
   await other.goto(page.url());
@@ -388,13 +393,75 @@ test("a sentence about yourself builds a profile that survives a reload and a li
   await other.getByTestId("tab-weights").click();
   await expect(other.getByTestId("preset-select")).toHaveValue("__profile__");
   await expect(other.getByTestId("weight-climate")).toHaveValue("1.25");
-  await expect(other.getByTestId("preset-select").locator("option[value='__profile__']")).toContainText("Young professional");
+  const option = other.getByTestId("preset-select").locator("option[value='__profile__']");
+  await expect(option).toContainText(/^Shared profile: Young professional/);
+  expect(await savedProfile(other)).toBeNull();
+  await other.getByTestId("profile-keep").click();
+  await expect(option).toContainText(/^My profile: Young professional/);
+  expect((await savedProfile(other)).theme_weights.education).toBe(1.25);
   await fresh.close();
 
   // Clearing it goes back to the base preset
   await page.getByTestId("profile-clear").click();
   await expect(page.getByTestId("preset-select")).toHaveValue("young_professional");
   await expect(page.getByTestId("weight-education")).toHaveValue("0.25");
+});
+
+test("a link that names a profile is shown beside your own and never replaces it", async ({ page }) => {
+  await mapReady(page);
+  await page.getByTestId("tab-weights").click();
+  await page.getByTestId("profile-box").getByTestId("profile-input").fill(DESCRIPTION);
+  await page.getByTestId("profile-box").getByTestId("profile-build").click();
+  await expect(page.getByTestId("profile-card")).toContainText("Young professional", { timeout: 15_000 });
+  const sentence = (await page.getByTestId("profile-card").textContent())!;
+  await page.getByTestId("weight-safety").fill("3");
+  await expect(page.getByTestId("weights-reset")).toBeVisible();
+  const mine = await savedProfile(page);
+  expect(mine.tweaks.theme_weights.safety).toBe(3);
+
+  // Pasted into the open tab, then in a fresh load, then with a slider moved
+  const link = (name: string, w: Record<string, number>) =>
+    `/#${encodeURIComponent(JSON.stringify({ p: "family", w, n: name }))}`;
+  const option = page.getByTestId("preset-select").locator("option[value='__profile__']");
+  await page.evaluate((hash) => { window.location.hash = hash; }, link("Ann and Joe", { health: 2.5 }).slice(2));
+  await expect(option).toHaveText("Shared profile: Ann and Joe");
+  await expect(page.getByTestId("weight-health")).toHaveValue("2.5");
+  await page.reload();
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(option).toHaveText("Shared profile: Ann and Joe");
+  // It has no sentence of its own, and the preset's is about other weights
+  await expect(page.getByTestId("profile-card")).not.toContainText("Good schools");
+  await page.getByTestId("weight-health").fill("1");
+  await page.getByTestId("weights-reset").click();
+  await expect(page.getByTestId("weight-health")).toHaveValue("2.5");
+  expect(await savedProfile(page)).toEqual(mine);
+
+  // ... and one of the same name, from before my last slider
+  await page.goto("about:blank");
+  await page.goto(link(mine.name, { education: 1 }));
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(option).toHaveText(`Shared profile: ${mine.name}`);
+  expect(await savedProfile(page)).toEqual(mine);
+
+  // Back to my own: its sentence, its sliders and its Reset
+  await page.getByTestId("profile-back").click();
+  await expect(option).toHaveText(`My profile: ${mine.name}`);
+  await expect(page.getByTestId("profile-card")).toHaveText(sentence);
+  await expect(page.getByTestId("weight-safety")).toHaveValue("3");
+  await page.getByTestId("weights-reset").click();
+  await expect(page.getByTestId("weight-safety")).toHaveValue("1");
+});
+
+test("the assistant answering over a shared profile does not save it", async ({ page }) => {
+  await page.goto(`/#${encodeURIComponent(JSON.stringify({ p: "family", w: { health: 2.5 }, n: "Ann and Joe" }))}`);
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await ask(page, "What are the best areas in Leeds?");
+  await expect(page.getByTestId("ranked-list").first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("preset-select").locator("option[value='__profile__']")).toHaveText("Shared profile: Ann and Joe");
+  expect(await savedProfile(page)).toBeNull();
 });
 
 test("the welcome card's description box builds a profile and opens the weights", async ({ page }) => {

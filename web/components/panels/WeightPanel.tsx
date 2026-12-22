@@ -7,7 +7,7 @@ import { useData, useLiveability } from "@/components/AppData";
 import { ProfileBox } from "@/components/ProfileBox";
 import { useLabels } from "@/lib/labels";
 import { themeVar } from "@/lib/palette";
-import { PROFILE_OPTION, isTweaked, profileState, saveProfile, useSavedProfile } from "@/lib/profileStore";
+import { PROFILE_OPTION, isTweaked, profileState, saveProfile, savedFromState, useSavedProfile } from "@/lib/profileStore";
 import { type CompareWithin, effectiveWeights } from "@/lib/state";
 
 /** A sentence about yourself or a preset to start from, then one slider per theme.
@@ -15,7 +15,7 @@ import { type CompareWithin, effectiveWeights } from "@/lib/state";
  * its next turn. */
 export function WeightPanel() {
   const { manifest } = useData();
-  const { state, update } = useLiveability();
+  const { state, update, link, leaveLink } = useLiveability();
   const t = useTranslations("Weights");
   const tn = useTranslations("Nations");
   // Nations whose headline compares within themselves (headline_within, #147)
@@ -28,15 +28,32 @@ export function WeightPanel() {
   const weights = effectiveWeights(manifest, state).themes;
   const preset = manifest.presets[state.preset];
   const active = state.profile;
-  const tweaked = active ? (saved ? isTweaked(saved, state) : Object.keys(state.theme_weights).length > 0) : false;
+  // What the sliders started from: the profile a link brought, or the one kept here
+  const base = link ?? saved;
+  const tweaked = active ? (base ? isTweaked(base, state) : Object.keys(state.theme_weights).length > 0) : false;
   const canReset = active ? tweaked : Object.keys(state.theme_weights).length > 0;
 
   const reset = () =>
     update((s) =>
-      s.profile && saved
-        ? { ...s, theme_weights: { ...saved.theme_weights }, indicator_weights: { ...saved.indicator_weights } }
+      s.profile && base
+        ? { ...s, theme_weights: { ...base.theme_weights }, indicator_weights: { ...base.indicator_weights } }
         : { ...s, theme_weights: {} },
     );
+
+  const applySaved = () => {
+    if (!saved) return;
+    leaveLink();
+    update((s) => ({ ...s, ...profileState(saved) }));
+  };
+  const keepLinked = () => {
+    saveProfile(savedFromState(state, link));
+    leaveLink();
+  };
+  const clearProfile = () => {
+    // Somebody else's profile is only put away: the reader's own stays saved
+    if (!link) saveProfile(null);
+    update((s) => ({ ...s, theme_weights: {}, indicator_weights: {}, profile: null }));
+  };
 
   return (
     <div className="space-y-3 p-3 text-sm" data-testid="weights">
@@ -54,14 +71,16 @@ export function WeightPanel() {
           onChange={(e) => {
             const value = e.target.value;
             if (value === PROFILE_OPTION) {
-              if (saved) update((s) => ({ ...s, ...profileState(saved) }));
+              applySaved();
               return;
             }
             update((s) => ({ ...s, preset: value, theme_weights: {}, indicator_weights: {}, profile: null }));
           }}
         >
           {(active || saved) && (
-            <option value={PROFILE_OPTION}>{t("myProfile", { name: active?.name ?? saved?.name ?? "" })}</option>
+            <option value={PROFILE_OPTION}>
+              {link ? t("sharedProfile", { name: link.name }) : t("myProfile", { name: active?.name ?? saved?.name ?? "" })}
+            </option>
           )}
           {Object.keys(manifest.presets).map((id) => (
             <option key={id} value={id}>{labels.preset(id)}</option>
@@ -69,18 +88,26 @@ export function WeightPanel() {
         </select>
         {active ? (
           <span className="mt-1 block text-xs text-[var(--text-muted)]" data-testid="profile-card">
-            {active.rationale || saved?.rationale || labels.presetDescription(state.preset)}
-            {(saved?.engine ?? "model") === "rules" && <> {t("profileByRules")}</>}{" "}
-            <button
-              className="underline"
-              data-testid="profile-clear"
-              onClick={() => {
-                saveProfile(null);
-                update((s) => ({ ...s, theme_weights: {}, indicator_weights: {}, profile: null }));
-              }}
-            >
-              {t("clearProfile")}
-            </button>
+            {/* A profile with no sentence of its own shows none: the preset's is about
+                other weights */}
+            {active.rationale || base?.rationale}
+            {(base?.engine ?? "model") === "rules" && <> {t("profileByRules")}</>}{" "}
+            {link && (
+              <>
+                <button className="underline" data-testid="profile-keep" onClick={keepLinked}>
+                  {t("keepProfile")}
+                </button>{" "}
+              </>
+            )}
+            {link && saved ? (
+              <button className="underline" data-testid="profile-back" onClick={applySaved}>
+                {t("backToProfile", { name: saved.name })}
+              </button>
+            ) : (
+              <button className="underline" data-testid="profile-clear" onClick={clearProfile}>
+                {t("clearProfile")}
+              </button>
+            )}
           </span>
         ) : (
           preset && <span className="mt-1 block text-xs text-[var(--text-muted)]">{labels.presetDescription(state.preset)}</span>
