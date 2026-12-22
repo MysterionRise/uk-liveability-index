@@ -2,9 +2,9 @@
 
 PY_DIRS := core pipeline api
 # A setting as docker compose reads it from .env (in quotes, or bare up to a comment), for
-# the checks around `docker compose up`; a space in it comes escaped for the shell
+# the checks around `docker compose up`; spaces and the like come escaped for the shell
 HASH := \#
-dotenv = $(shell sed -n -e 's/^$(1)="\([^"]*\)".*/\1/p' -e "s/^$(1)='\([^']*\)'.*/\1/p" -e 's/^\($(1)=[^"].*\)[[:space:]]$(HASH).*/\1/' -e 's/[[:space:]]*$$//' -e "s/^$(1)=\([^\"'[:space:]].*\)/\1/p" .env 2>/dev/null | tail -1 | sed 's/ /\\ /g')
+dotenv = $(shell sed -n -e 's/^$(1)="\([^"]*\)".*/\1/p' -e "s/^$(1)='\([^']*\)'.*/\1/p" -e ':a' -e 's/^\($(1)=[^"].*\)[[:space:]]$(HASH).*/\1/' -e 'ta' -e 's/[[:space:]]*$$//' -e "s/^$(1)=\([^\"'[:space:]].*\)/\1/p" .env 2>/dev/null | tail -1 | sed 's|[^[:alnum:]_./~$${}-]|\\&|g')
 APP_URL := http://localhost:$(or $(LIX_PORT),$(call dotenv,LIX_PORT),3000)
 # The release version (pyproject.toml); docker compose pulls the images of this version
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)

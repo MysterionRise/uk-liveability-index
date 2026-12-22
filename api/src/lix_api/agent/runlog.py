@@ -36,7 +36,7 @@ def usage_limits() -> UsageLimits:
         request_limit=number("LIX_REQUEST_LIMIT", 8),
         tool_calls_limit=number("LIX_TOOL_CALL_LIMIT", 12),
         total_tokens_limit=token_limit(),
-        cost_limit=number("LIX_COST_LIMIT", None, Decimal),
+        cost_limit=number("LIX_COST_LIMIT", None, Decimal, misread=Decimal("0.10")),
     )
 
 

@@ -24,8 +24,8 @@ services:
       LIX_SESSION_TURNS: ${LIX_SESSION_TURNS:-30}
       LIX_RATE_PER_MINUTE: ${LIX_RATE_PER_MINUTE:-20}
       LIX_DAILY_BUDGET: ${LIX_DAILY_BUDGET:-1.00}
-      # ... and per question. A cap added here takes the code's default, never an empty one
-      # (an empty number fails at the first question); only the cost cap may be unset
+      # ... and per question, with the code's own defaults; only the cost cap may be unset.
+      # A value that is no number is logged and replaced (agent/settings.py)
       LIX_REQUEST_LIMIT: ${LIX_REQUEST_LIMIT:-8}
       LIX_TOOL_CALL_LIMIT: ${LIX_TOOL_CALL_LIMIT:-12}
       LIX_TOKEN_LIMIT: ${LIX_TOKEN_LIMIT:-150000}

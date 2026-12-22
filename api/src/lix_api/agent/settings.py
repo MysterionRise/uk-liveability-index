@@ -16,19 +16,21 @@ T = TypeVar("T")
 _said: set[tuple[str, str]] = set()
 
 
-def number(name: str, default: T, kind: Callable[[str], T] = int) -> T:
-    """The setting ``name`` as a number, a sum of money with or without its sign; the
-    default, with a line in the log, where it is not one. Empty is unset."""
+def number(name: str, default: T, kind: Callable[[str], T] = int, misread: T | None = None) -> T:
+    """The setting ``name`` as a number, and the default where it is empty or unset. Where
+    it is no number, ``misread`` or else the default, with a line in the log: a cap that is
+    off by default must not be off because of a typo."""
     written = os.environ.get(name, "").strip()
     if not written:
         return default
     try:
-        value = kind(written.removeprefix("$"))
+        value = kind(written)
         if math.isfinite(value) and value >= 0:
             return value
     except (ValueError, ArithmeticError):  # Decimal's own error is an ArithmeticError
         pass
+    fallback = default if misread is None else misread
     if (name, written) not in _said:
         _said.add((name, written))
-        logger.warning("%s is not a number the app can use: %s stands", name, default)
-    return default
+        logger.warning("%s is not a number the app can use: it counts as %s", name, fallback)
+    return fallback

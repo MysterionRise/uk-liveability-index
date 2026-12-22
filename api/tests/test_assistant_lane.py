@@ -114,11 +114,11 @@ def test_make_up_looks_where_the_env_file_points_docker(tmp_path):
 @pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
 @pytest.mark.parametrize(
     "written",
-    ['"{}"', "'{}'", "{}", "{}   # the big disk"],
-    ids=["double", "single", "bare", "note"],
+    ['"{}"', "'{}'", "{}", "{}   # the big disk", "{} # see issue #326"],
+    ids=["double", "single", "bare", "note", "two marks"],
 )
 def test_make_up_takes_a_folder_with_a_space(tmp_path, written):
-    pack = tmp_path / "My Disk" / "serve"
+    pack = tmp_path / "My R&D Disk (1)" / "serve"
     pack.mkdir(parents=True)
     (pack / "manifest.json").write_text('{\n  "schema_version": 1\n}\n')
     checkout = tmp_path / "checkout"
@@ -152,7 +152,7 @@ BAD_CAPS = {
     "LIX_REQUEST_LIMIT": ("", "requests", 8),
     "LIX_TOOL_CALL_LIMIT": ("-1", "tool_calls", 12),
     "LIX_MODEL_TIMEOUT": ("60s", "request_seconds", 60),
-    "LIX_COST_LIMIT": ("ten cents", "cost", None),
+    "LIX_COST_LIMIT": ("$0.25", "cost", 0.10),  # never off because of a typo
 }
 
 
@@ -172,20 +172,15 @@ def test_a_cap_that_is_no_number_leaves_the_app_up(client, monkeypatch, caplog, 
     assert (name in caplog.text) == bool(value)
 
 
-def test_a_cost_cap_may_be_written_as_money(client, monkeypatch):
-    monkeypatch.setenv("LIX_COST_LIMIT", "$0.10")
-    assert client.get("/health").json()["assistant"]["limits"]["per_question"]["cost"] == 0.10
-
-
 def test_a_session_or_budget_that_is_no_number_does_not_stop_the_start(monkeypatch):
     from lix_api.agent.limits import Limits
 
     monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")  # a free model has no budget
     monkeypatch.setenv("LIX_SESSION_TURNS", "thirty")
     monkeypatch.setenv("LIX_RATE_PER_MINUTE", "")
-    monkeypatch.setenv("LIX_DAILY_BUDGET", "$2")
+    monkeypatch.setenv("LIX_DAILY_BUDGET", "two")
     made = Limits.from_env()
-    assert (made.session_turns, made.rate_per_minute, made.daily_budget) == (30, 20, 2.0)
+    assert (made.session_turns, made.rate_per_minute, made.daily_budget) == (30, 20, 1.0)
 
 
 # --- #340: a refused question leaves a trace ---------------------------------------------
