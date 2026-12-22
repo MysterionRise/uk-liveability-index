@@ -137,7 +137,7 @@ test("a ranking cut inside a tie says how many areas have the last one's figure"
   const card = page.getByTestId("ranked-list").first();
   await expect(card.locator("li")).toHaveCount(5, { timeout: 30_000 });
   await expect(card.getByTestId("tie-note")).toHaveText(
-    "8 areas have exactly the same figure as the last one here, before rounding; 5 of them are listed.",
+    "Before rounding, 8 areas have exactly the same figure as the last one here; 5 of them are listed.",
   );
 });
 

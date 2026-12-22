@@ -125,9 +125,13 @@ def _one_value(values: pl.Series) -> bool:
 
 
 def _key(column: str) -> pl.Expr:
-    """What two areas are the same by: nine figures, past any measure's and short of the
-    noise a mean leaves, which would otherwise order the areas that tie."""
-    return pl.col(column).round_sig_figs(9)
+    """What two areas are the same by: seven figures and three decimals at least, one more
+    than ``figure`` sends. Some sources hold 32-bit floats, whose noise reaches the eighth
+    (88 areas at the NO₂ floor of 0.05 came out as 79 and nine others), and prices six pence
+    apart are two prices. The noise a mean leaves goes first, at twelve figures, or it would
+    put equal areas on two sides of a rounding edge."""
+    v = pl.col(column).round_sig_figs(12)
+    return pl.when(v.abs() < 10_000).then(v.round_sig_figs(7)).otherwise(v.round(3))
 
 
 def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
@@ -147,9 +151,9 @@ def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     return {
         "tied_with_last": tied,
         "tied_listed": listed,
-        "note": f"{tied} of the {df.height} areas have exactly the same figure as the last one "
-        f"listed (compared before rounding) and {listed} of them are on this list. Say so, and "
-        "do not present the ones listed as the only ones",
+        "note": f"Before rounding, {tied} of the {df.height} areas have exactly the same figure "
+        f"as the last one listed; {listed} of them {'is' if listed == 1 else 'are'} on this "
+        "list. Say so, and do not present the ones listed as the only ones",
     }
 
 

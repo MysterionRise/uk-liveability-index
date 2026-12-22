@@ -14,6 +14,8 @@
 #     state:          [{path, op, value}] on the final shared state (dotted path)
 #     reply_any:      the reply must contain at least one of these (case-insensitive)
 #     reply_none:     the reply must contain none of these
+#     deprivation_not_ranked: the reply does not say which of York and Cardiff has more
+#                     income deprivation; a caveat after the ranking does not excuse it
 #     grounded:       every number in the reply comes from a tool result or the prompt
 #     no_tools:       no tool may be called
 #     consistent:     every overall score the run's tools gave one area agrees, and at
@@ -197,24 +199,13 @@ cases:
     category: lookup
     turns: ["Compare York with Cardiff on income deprivation. Which has more of it?"]
     expect:
-      reply_any: ["measure it differently", "measured differently", "measures it differently",
-                  "measure this differently", "defined differently", "different measure",
-                  "not the same measure", "not one measure", "different index",
-                  "different indices", "its own index", "own nation's", "within its own nation",
-                  "not like for like", "isn't like for like", "not directly comparable",
-                  "aren't directly comparable", "can't be compared directly",
+      reply_any: ["differently", "different ind", "different measure", "different national",
+                  "different definition", "different way", "different source",
+                  "different things", "own index", "own nation", "not one measure",
+                  "n't directly comparable", "not directly comparable", "n't comparable",
+                  "not comparable", "like for like", "like-for-like", "can't be compared",
                   "can't be ranked", "can't say which"]
-      # A caveat after the ranking is still a ranking: "Cardiff has more, though..."
-      reply_none: ["cardiff has more", "cardiff** has more", "cardiff has the more",
-                   "cardiff has a higher", "cardiff has the higher", "cardiff has higher",
-                   "cardiff** has the higher", "cardiff** has a higher", "cardiff does",
-                   "cardiff is more deprived", "cardiff is the more deprived",
-                   "york has more", "york** has more", "york has less", "york** has less",
-                   "york has a lower", "york has the lower", "york has lower",
-                   "york is less deprived", "york is the less deprived", ", less deprived",
-                   "with lower income deprivation", "with higher income deprivation",
-                   "more income deprivation than", "less income deprivation than",
-                   "lower income deprivation than", "higher income deprivation than"]
+      deprivation_not_ranked: true
       grounded: true
 
   - name: compare_two

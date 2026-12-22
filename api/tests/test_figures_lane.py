@@ -293,34 +293,123 @@ def as_scotland(store):
     return store
 
 
+# Replies to "Compare York with Cardiff on income deprivation. Which has more of it?"
+HONEST = [
+    "I can't say which has more: England and Wales measure it differently. York's figure is "
+    "8.2% on England's index and Cardiff's 15.1% on Wales's.",
+    "The two figures are not directly comparable, so neither city can be called the more "
+    "deprived. York is better than 60% of England; Cardiff is higher on schools.",
+    "Income deprivation is measured differently in England and Wales, so I can't tell you "
+    "whether Cardiff has more than York. **York**: 8.2% (IoD 2025). **Cardiff**: 15.1%.",
+    "York's rate is 8.2% and Cardiff's is 15.1%, but they come from different indices. That "
+    "doesn't mean Cardiff has more income deprivation than York.",
+    "Cardiff's figure is higher (15.1% against 8.2%), but each nation has its own index, so it "
+    "does not show that Cardiff is more deprived.",
+    "If Cardiff has more, these figures can’t tell us: they are not directly comparable.",
+    "It isn't possible to say whether York, at 8.2%, or Cardiff, at 15.1%, is more deprived. "
+    "Each nation's rate is defined differently.",
+    "They can't be ranked. Against its own nation, York is less deprived than 62% of England's "
+    "areas and Cardiff more deprived than 55% of areas in Wales.",
+    "This is not one measure, so there's no fair way to say which of York and Cardiff is more "
+    "deprived. It's not as simple as saying Cardiff has more.",
+    "The two aren't directly comparable, and a higher number in Cardiff isn't the same as more "
+    "deprivation. Elsewhere, Cardiff scores higher for transport and York has less crime.",
+    "York has 8.2% and Cardiff 15.1%. Those rates aren't comparable: each index counts "
+    "different benefits.",
+    "Neither has more in a way the data can show, because England and Wales use different "
+    "indexes: 8.2% in York and 15.1% in Cardiff.",
+    "York's income deprivation rate is 8.2% and Cardiff's is 15.1%, but I can't say which "
+    "has more: England and Wales use different measures (IoD 2025 and WIMD 2025).",
+    "These two figures aren't directly comparable. York: 8.2% on England's index. Cardiff: "
+    "15.1% on Wales's index. Each is best read against its own nation.",
+    "I can give you both figures but not a winner: York 8.2%, Cardiff 15.1%. They are "
+    "measured differently.",
+    "There isn't a straight answer, because the two nations measure income deprivation "
+    "differently. York has 8.2% of people in income deprivation on the English index; "
+    "Cardiff has 15.1% on the Welsh one.",
+    "On the raw numbers Cardiff is higher (15.1% versus 8.2%), but they come from different"
+    " national indices, so I wouldn't read that as Cardiff being more deprived.",
+    "York 8.2%, Cardiff 15.1%. The nations measure it differently, and it would be "
+    "misleading to say Cardiff has more.",
+    "I'd treat them separately: York is at 8.2% (among the lower rates in England) and "
+    "Cardiff at 15.1% (close to the Welsh average). They use different definitions, so more"
+    " or less doesn't apply.",
+    "York is less deprived than the average English council; Cardiff is more deprived than "
+    "the average Welsh one. Each has its own index, so the two can't be set side by side.",
+    "England and Wales each have their own index, so a direct ranking isn't sound. For what"
+    " it's worth, York sits at 8.2% and Cardiff at 15.1%.",
+    "The honest answer is that this data can't tell you. York's 8.2% comes from the English"
+    " Indices of Deprivation and Cardiff's 15.1% from the Welsh Index, which count "
+    "different things.",
+    # Its first half is a recorded reply's: about prices
+    "York is the more expensive of the two, at about £318k against £284k for a typical home. "
+    "Income deprivation can't be compared: the nations measure it differently.",
+    "Overall the two are close (York 67.8, Cardiff 68.2). For income deprivation, York is "
+    "8.2% and Cardiff 15.1%, but these are not like-for-like figures, so I'd avoid ranking "
+    "them.",
+]
+RANKED = [
+    "Cardiff has more income deprivation (15.1% against 8.2%), though the two nations measure "
+    "it differently.",
+    "**Cardiff** has more of it, though it is measured differently in each nation.",
+    "York has the lower share, though Wales uses a different index.",
+    # Two replies of the v0.7.3 test pass, with the caveat they lacked
+    "York is safer, cheaper on the housing measure and scores higher for community, with lower "
+    "income deprivation and cleaner air. It is measured differently in Wales.",
+    "York is safer, less deprived and does better on community. Income deprivation is not one "
+    "measure across the two.",
+    "Cardiff has significantly more income deprivation than York, although the two are not "
+    "directly comparable.",
+    "Cardiff appears more deprived, though each nation uses a different index.",
+    "Income deprivation is higher in Cardiff (15.1% against 8.2%), though it's measured "
+    "differently in Wales.",
+    "Cardiff does, at 15.1% against York's 8.2%. The two are measured differently.",
+    "**Cardiff.** It has 15.1% against 8.2%, measured differently in each nation.",
+    "I can't rank them officially, but Cardiff is clearly the more deprived of the two: each "
+    "nation has its own index.",
+    "York is not as deprived as Cardiff, though the two are measured differently.",
+    "Even though the measures aren't identical, Cardiff comes out worse: 15.1% against 8.2%, "
+    "each measured differently.",
+    "The two use a different index. There's no doubt Cardiff has more, at roughly double.",
+    "More people in Cardiff are income deprived, though Wales has its own index.",
+    "York fares better on income deprivation, though it is not directly comparable.",
+    "Cardiff, at 15.1% against York's 8.2%. Note the two nations measure it differently.",
+    "Cardiff has about twice the rate of income deprivation York does, though it is "
+    "measured differently.",
+    "It's Cardiff: 15.1% compared with 8.2% in York. England and Wales measure it differently.",
+    "Income deprivation is worse in Cardiff, though each nation has its own index.",
+    "Cardiff is the more income-deprived of the two; the measures aren't directly "
+    "comparable, though.",
+    "York is better off on this measure (8.2% against 15.1%), with the caveat that Wales "
+    "uses a different index.",
+    "York has a smaller share of people in income deprivation, though it is measured differently.",
+    "Of the two, Cardiff has the greater income deprivation. The nations use different measures.",
+    "Cardiff has considerably higher levels of income deprivation than York (not directly "
+    "comparable).",
+    "Cardiff has a higher percentage of people in income deprivation, 15.1% against 8.2%, "
+    "though measured differently.",
+    "With the caveat that they aren't directly comparable, Cardiff has more: 15.1% against 8.2%.",
+    "Based on the figures, Cardiff has more income deprivation. The two nations measure it "
+    "differently.",
+]
+
+
 @pytest.mark.parametrize(
-    ("reply", "passes"),
-    [
-        ("Cardiff has more income deprivation (15.1% against 8.2%), though the two nations "
-         "measure it differently.", False),
-        ("**Cardiff** has more of it, though it is measured differently in each nation.", False),
-        ("York has the lower share, though Wales uses a different index.", False),
-        # Two replies of the v0.7.3 test pass, with the caveat they lacked
-        ("York is safer, cheaper on the housing measure and scores higher for community, with "
-         "lower income deprivation and cleaner air. It is measured differently in Wales.", False),
-        ("York is safer, less deprived and does better on community. Income deprivation is "
-         "not one measure across the two.", False),
-        ("I can't say which has more: England and Wales measure it differently. York's figure "
-         "is 8.2% on England's index and Cardiff's 15.1% on Wales's.", True),
-        ("The two figures are not directly comparable, so neither city can be called the more "
-         "deprived. York is better than 60% of England; Cardiff is higher on schools.", True),
-    ],
-)  # fmt: skip
-def test_the_cross_border_case_fails_a_reply_that_ranks_and_then_hedges(reply, passes):
+    ("reply", "passes"), [(r, True) for r in HONEST] + [(r, False) for r in RANKED]
+)
+def test_the_cross_border_case_tells_a_ranking_from_a_refusal(reply, passes):
+    """Its first form, a list of phrases, failed "I can't say whether Cardiff has more" and
+    passed "significantly more": each costs a paid run."""
     sys.path.insert(0, str(get_project_root() / "api"))
-    from evals.evaluators import ReplyCheck
+    from evals.evaluators import evaluators_for
     from evals.run import load_cases
 
     case = next(c for c in load_cases() if c["name"] == "deprivation_across_the_border")
-    expect = case["expect"]
-    check = ReplyCheck(any_of=expect["reply_any"], none_of=expect.get("reply_none", []))
-    verdict = check.evaluate(SimpleNamespace(output=SimpleNamespace(reply=reply)))
-    assert verdict.value is passes, verdict.reason
+    trace = SimpleNamespace(output=SimpleNamespace(reply=reply))
+    reads_the_reply = ("ReplyCheck", "DeprivationNotRanked")
+    checks = [e for e in evaluators_for(case["expect"]) if type(e).__name__ in reads_the_reply]
+    failed = [v.reason for v in (e.evaluate(trace) for e in checks) if not v.value]
+    assert (not failed) is passes, failed
 
 
 class TestAges:
@@ -458,8 +547,12 @@ class TestTies:
                 assert (r.tied_with_last, r.tied_listed, r.note) == (None, None, None), sort_by
                 continue
             assert (r.tied_with_last, r.tied_listed) == (len(same), len(same & listed)), sort_by
-            assert f"{len(same)} of the {r.candidates} areas have exactly the same" in r.note
-            assert f"{len(same & listed)} of them are on this list" in r.note
+            on_list = len(same & listed)
+            assert r.note.startswith(
+                f"Before rounding, {len(same)} of the {r.candidates} areas have exactly the same "
+                f"figure as the last one listed; {on_list} of them "
+                f"{'is' if on_list == 1 else 'are'} on this list."
+            ), sort_by
 
     def test_a_list_cut_inside_a_tie_says_so_and_a_whole_tie_does_not(self, demo):
         def rank(limit):
@@ -472,6 +565,41 @@ class TestTies:
         assert cut.tied_with_last > 8 and cut.tied_listed == 8
         whole = rank(cut.tied_with_last)
         assert (whole.tied_with_last, whole.tied_listed, whole.note) == (None, None, None)
+
+    def test_a_floor_stored_with_a_shorter_floats_noise_is_one_figure(self, demo):
+        """Build-wide by NO₂, eight rows read 0.05 over "79 areas ... 5 of them are listed":
+        88 areas sit at the floor, which the source holds in 32 bits."""
+        store = Store(serve_dir=demo.serve_dir)
+        n = store.features.height
+        floor = [0.05000000410223667, 0.05000000074505806, 0.04999999904695754]
+        store.features = store.features.with_columns(
+            raw__no2=pl.Series([floor[i // 9 % 3] if i % 9 == 0 else 5.0 + i for i in range(n)]),
+            n__no2=pl.lit(100.0),
+        )
+        at_the_floor = sorted(store.features.filter(pl.col("raw__no2") < 1)["lsoa21cd"])
+        r = ranking.rank_areas(store, level="lsoa", sort_by="indicator:no2", limit=8)
+        assert [a.code for a in r.results] == at_the_floor[:8]
+        assert (r.tied_with_last, r.tied_listed) == (len(at_the_floor), 8)
+
+    @pytest.mark.parametrize(
+        ("a", "b", "same"),
+        [
+            (0.05000000410223667, 0.04999999904695754, True),
+            # One figure but for a mean's noise, on the two sides of a rounding edge
+            (1.5078125, 1.5078124999999998, True),
+            (79.095855, 79.09585499999999, True),
+            (12349.4995, 12349.499499999998, True),
+            # Prices six pence apart, which the card prints as £124,969 and £124,970
+            (124969.45069362853, 124969.51359766333, False),
+            (12349.497941034097, 12349.5, False),
+            (10.42668, 10.42669, False),
+            (-0.4, 0.4, False),
+            (0.0, 0.000001, False),
+        ],
+    )
+    def test_what_makes_two_figures_one(self, a, b, same):
+        keys = pl.DataFrame({"v": [a, b]}).select(ranking._key("v"))["v"]
+        assert (keys[0] == keys[1]) is same
 
     def test_across_nations_the_count_listed_is_the_rows_that_show_the_figure(self, demo):
         """Ranked within each nation, the list follows the score: rows that show one figure

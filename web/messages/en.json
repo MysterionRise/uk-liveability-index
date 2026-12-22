@@ -361,7 +361,7 @@
     "typicalPrice": "typical price {price}",
     "note": "Click an area to show it on the map.",
     "closeCallNote": "“Close call”: small changes to the weights could swap it out of this list.",
-    "tie": "{tied, number} areas have exactly the same figure as the last one here, before rounding; {listed, number} of them {listed, plural, one {is} other {are}} listed.",
+    "tie": "Before rounding, {tied, number} areas have exactly the same figure as the last one here; {listed, number} of them {listed, plural, one {is} other {are}} listed.",
     "titleWorst": "Bottom {count, number} {tier} {where}",
     "withinKm": "within {km, number} km of {place}"
   },
