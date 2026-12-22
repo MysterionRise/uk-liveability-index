@@ -5,8 +5,9 @@ import cy from "../messages/cy.json";
 import en from "../messages/en.json";
 import ga from "../messages/ga.json";
 import gd from "../messages/gd.json";
-import { acrossNations, explainerScore, rankBars, tieAtTheCut } from "./cards";
+import { acrossNations, comparesWithinNation, explainerScore, rankBars, tieAtTheCut } from "./cards";
 import type { RankedArea } from "./contracts.gen";
+import type { Manifest } from "./data";
 
 describe("acrossNations", () => {
   const indicator_labels = { house_price: "Typical house price", no2: "NO₂", income_deprivation: "Income deprivation" };
@@ -56,6 +57,26 @@ describe("the tie sentence", () => {
       );
       expect(say({ tied: 2, listed: 1 })).toContain("1 of them is listed");
     }
+  });
+});
+
+describe("comparesWithinNation", () => {
+  const manifest = {
+    geography: { nations: { E: {}, I: { headline_within: "nation" } } },
+  } as unknown as Manifest;
+
+  it("keeps an Irish area among Ireland's when it has no percentile of its own", () => {
+    expect(comparesWithinNation("uk", { nation: "I", percentile_within: null }, manifest)).toBe(true);
+    expect(comparesWithinNation("uk", { nation: "I" }, manifest)).toBe(true);
+    expect(comparesWithinNation("uk", { nation: "E", percentile_within: null }, manifest)).toBe(false);
+    expect(comparesWithinNation("uk", { nation: "I", percentile_within: null }, null)).toBe(false);
+  });
+
+  it("follows the profile where it says, and the reader's choice before both", () => {
+    expect(comparesWithinNation("uk", { nation: "I", percentile_within: "all" }, manifest)).toBe(false);
+    expect(comparesWithinNation("uk", { nation: "E", percentile_within: "nation" }, manifest)).toBe(true);
+    expect(comparesWithinNation("nation", { nation: "E", percentile_within: "all" }, manifest)).toBe(true);
+    expect(comparesWithinNation("urban_rural", { nation: "I", percentile_within: "nation" }, manifest)).toBe(false);
   });
 });
 

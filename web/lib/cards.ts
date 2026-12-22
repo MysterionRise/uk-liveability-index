@@ -1,5 +1,7 @@
 /** What the assistant's cards show, worked out apart from their markup so it can be tested. */
-import type { Comparison, IndicatorValue, RankResult } from "./contracts.gen";
+import type { AreaProfile, Comparison, IndicatorValue, RankResult } from "./contracts.gen";
+import { headlineWithin, type Manifest } from "./data";
+import type { LiveabilityState } from "./state";
 
 /** The rows of a comparison that the areas' nations do not measure alike, in the card's
  * order, each with the API's note on why: the card marks these and no others (#332). */
@@ -37,4 +39,16 @@ export function rankBars(result: Pick<RankResult, "sort_by" | "results">): numbe
   if (figures.some((v) => v < 0)) return null;
   const largest = Math.max(...figures);
   return figures.map((v) => (largest > 0 ? (v / largest) * 100 : 0));
+}
+
+/** Whether an area's card compares it within its nation: by the reader's choice, or because
+ * that nation's headline does (#147). An area with no percentile does not say which its
+ * headline takes, and its nation's rule in the manifest does. */
+export function comparesWithinNation(
+  compareWithin: LiveabilityState["compare_within"],
+  profile: Pick<AreaProfile, "nation" | "percentile_within">,
+  manifest: Manifest | null | undefined,
+): boolean {
+  if (compareWithin !== "uk") return compareWithin === "nation";
+  return (profile.percentile_within ?? headlineWithin(manifest)[profile.nation]) === "nation";
 }
