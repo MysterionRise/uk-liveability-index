@@ -6,6 +6,8 @@ from lix_api.models import AreaProfile, IndicatorValue, Place, Point, ResolvedFr
 from lix_api.services.names import base_locale, english_if_different, localised, ruc_label
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
+    figure,
     percentile,
     resolve_weights,
     scores_for,
@@ -164,7 +166,7 @@ def indicator_value(
     spec = store.indicators[indicator_id]
     return IndicatorValue(
         id=spec.id, label=spec.label, theme=spec.theme, unit=spec.unit,
-        value=_round(row.get(f"raw__{spec.id}"), 3), score=_round(row.get(f"n__{spec.id}")),
+        value=figure(row.get(f"raw__{spec.id}")), score=_round(row.get(f"n__{spec.id}")),
         quality=str(row.get(f"q__{spec.id}") or "ok"), role=spec.role, benchmark=spec.benchmark,
         unit_code=spec.unit_code, caveats=spec.caveats if caveats else None,
     )  # fmt: skip
@@ -198,8 +200,10 @@ def resolved_from(
         kind=level,
         code=area_code,
         name=name or named.name,
-        overall=weighted_mean(
-            every.filter(inside)["overall"], store.features.filter(inside)["population"]
+        overall=area_score(
+            store,
+            area_code,
+            weighted_mean(every.filter(inside)["overall"], members["population"]),
         ),
     )
 

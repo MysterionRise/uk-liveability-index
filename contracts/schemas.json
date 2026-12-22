@@ -330,7 +330,7 @@
               }
             ]
           },
-          "description": "Raw indicator values",
+          "description": "Raw indicator values, to the digits a profile and a ranking give",
           "title": "Indicators",
           "type": "object"
         },
@@ -358,6 +358,7 @@
               "type": "null"
             }
           ],
+          "description": "One decimal for a small area, as its profile gives it; two for an average of several, as a ranking gives it. The theme scores likewise",
           "title": "Overall"
         },
         "overall_percentile": {

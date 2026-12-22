@@ -1,0 +1,171 @@
+"""The figures a result carries: one area reads the same in its profile, a comparison, a
+ranking and an explanation (v0.7.3)."""
+
+import math
+from decimal import ROUND_HALF_UP, Decimal
+
+import polars as pl
+import pytest
+
+from lix_api.services import areas, compare, explain, ranking
+from lix_api.services.scoring import figure, resolve_weights, scores_for
+
+# Scores and percentiles a hair under a rounding step: rounded to two decimals first,
+# each went up to the next one
+AWKWARD_SCORES = [54.447, 68.853, 41.949, 77.046, 30.151, 88.8467, 12.3451, 59.9499]
+AWKWARD_PERCENTILES = [61.496, 24.4951, 7.4999, 90.496, 33.4967, 48.4989, 55.4959, 72.4951]
+# Stored values two depths of rounding printed two ways, by indicator (the first three
+# are areas of data-2026-11.1)
+AWKWARD_VALUES = {
+    "overcrowded_households": [1.7482517482517483, 4.94752623688156, 9.8460145, 2.6489],
+    "persons_per_room": [0.7545126353790613, 0.4649, 0.6051, 0.5453],
+    "no2": [16.74686736842105, 9.9486, 12.3453, 14.5479],
+    "gp_distance": [888.497139532541, 604.4961, 1249.496, 350.4957],
+    "well_run_pubs": [0.14511586029247928, 0.6549, 0.7452, 0.3248],
+    "crime_violence": [34.347102436072014, 9.9485, 52.6451, 21.5491],
+    "house_price": [212336.49578081068, 1234567.4951, 180000.5, 99999.4951],
+}
+
+
+def printed(value: float | None, code: str) -> str:
+    """What the page prints for a value (web/lib/format.ts formatValue)."""
+
+    def fixed(v: float, digits: int) -> str:
+        step = Decimal(1).scaleb(-digits)
+        return str(Decimal(v).quantize(step, rounding=ROUND_HALF_UP))
+
+    if value is None:
+        return "–"
+    if code == "gbp":
+        return f"£{math.floor(value + 0.5)}"
+    if code == "metres":
+        far = value >= 1000
+        return f"{fixed(value / 1000, 1)} km" if far else f"{math.floor(value + 0.5)} m"
+    if code == "pct":
+        return f"{fixed(value, 1 if 0 < value < 10 else 0)}%"
+    if code == "index":
+        return f"{fixed(value * 10, 1)}/10"
+    return fixed(value, 2 if code == "people_per_room" else 0 if abs(value) >= 100 else 1)
+
+
+@pytest.fixture
+def awkward(store):
+    """The synthetic store with values and scores that round apart when rounded twice."""
+
+    def cycle(values, column):
+        kept = store.features[column].is_not_null()
+        new = pl.Series(column, [values[i % len(values)] for i in range(store.features.height)])
+        return pl.when(kept).then(new).otherwise(None).alias(column)
+
+    store.features = store.features.with_columns(
+        cycle(v, f"raw__{i}") for i, v in AWKWARD_VALUES.items()
+    )
+    return store
+
+
+def with_awkward_scores(store, preset):
+    """The same store with this preset's scores replaced (every service reads the cache)."""
+    _, themes, multipliers = resolve_weights(store, preset)
+    scores = scores_for(store, themes, multipliers)
+    n = scores.height
+
+    def column(name, values, shift):
+        picked = [values[(i + shift) % len(values)] for i in range(n)]
+        return pl.when(pl.col(name).is_not_null()).then(pl.Series(picked, dtype=pl.Float32))
+
+    key = next(reversed(store.score_cache))
+    store.score_cache[key] = scores.with_columns(
+        column("overall", AWKWARD_SCORES, 0).alias("overall"),
+        column("overall_pct", AWKWARD_PERCENTILES, 0).alias("overall_pct"),
+        *(
+            column(f"theme__{t}", AWKWARD_SCORES, k + 1).alias(f"theme__{t}")
+            for k, t in enumerate(store.themes)
+        ),
+    )
+    return store
+
+
+class TestOneAreaOneFigure:
+    """#354: each figure is rounded once, to the same depth, whichever result gives it."""
+
+    @pytest.mark.parametrize(
+        "preset", ["balanced", "family", "young_professional", "retiree", "commuter"]
+    )
+    def test_scores_and_percentile_agree_for_every_small_area(self, store, preset):
+        with_awkward_scores(store, preset)
+        codes = store.features["lsoa21cd"].to_list()
+        ranked = {
+            r.code: r for r in ranking.rank_areas(store, preset=preset, limit=len(codes)).results
+        }
+        for code, other in zip(codes, [*codes[1:], codes[0]], strict=True):
+            profile = areas.area_profile(store, code, preset=preset)
+            explained = explain.explain_score(store, code, preset=preset)
+            compared = compare.compare_areas(store, [code, other], preset=preset).areas[0]
+            for got in (explained, compared, ranked[code]):
+                assert got.overall == profile.overall
+                assert got.overall_percentile == profile.overall_percentile
+            themes = {t.theme: t.score for t in profile.themes}
+            assert compared.themes == ranked[code].themes == themes
+            assert {c.theme: c.score for c in explained.contributions} == themes
+
+    def test_a_figure_keeps_the_digits_a_print_needs_and_no_noise(self):
+        assert [figure(v) for v in (0.7545126353790613, 1.7482517482517483, 16.74686736842105)] == [
+            0.754513,
+            1.74825,
+            16.7469,
+        ]
+        assert (figure(1234567.4951), figure(888.497139532541)) == (1234567.495, 888.497)
+        assert str(figure(-6.5e-15)) == "0.0"
+        assert figure(None) is None and figure(math.nan) is None
+
+    def test_a_score_is_rounded_once(self, store):
+        with_awkward_scores(store, "balanced")
+        code = store.features["lsoa21cd"][0]
+        a = compare.compare_areas(store, [code, "E01000003"]).areas[0]
+        assert (a.overall, a.overall_percentile) == (54.4, 61.0)
+
+    @pytest.mark.parametrize("indicator", list(AWKWARD_VALUES))
+    def test_a_measure_prints_as_it_is_stored_in_every_result(self, awkward, indicator):
+        store, code = awkward, awkward.indicators[indicator].unit_code
+        ranked = {
+            r.code: r
+            for r in ranking.rank_areas(store, sort_by=f"indicator:{indicator}", limit=99).results
+        }
+        assert ranked
+        lsoas = store.features["lsoa21cd"].to_list()
+        for lsoa in ranked:
+            stored = store.features[f"raw__{indicator}"][store.lsoa_index[lsoa]]
+            facts = {f.id: f.value for f in areas.area_profile(store, lsoa).key_facts}
+            theme = store.indicators[indicator].theme
+            explained = explain.explain_score(store, lsoa, theme=theme).contributions[0]
+            other = lsoas[lsoas.index(lsoa) - 1]
+            compared = compare.compare_areas(store, [lsoa, other]).areas[0]
+            given = {
+                "profile": facts[indicator],
+                "explanation": {v.id: v.value for v in explained.indicators}[indicator],
+                "comparison": compared.indicators[indicator],
+                "ranking": ranked[lsoa].sort_value,
+            }
+            if indicator == "house_price":
+                given["price beside a rank"] = ranked[lsoa].median_price
+            assert len(set(given.values())) == 1, given
+            assert {printed(v, code) for v in given.values()} == {printed(stored, code)}, given
+
+    @pytest.mark.parametrize(
+        ("level", "refs"),
+        [("msoa", ["E02000001", "E02000003"]), ("lad", ["E08000035", "E06000043"])],
+    )
+    def test_a_larger_area_agrees_between_a_comparison_and_a_ranking(self, awkward, level, refs):
+        store = with_awkward_scores(awkward, "balanced")
+
+        def ranked(sort_by):
+            rows = ranking.rank_areas(store, level=level, sort_by=sort_by, limit=99).results
+            return {r.code: r for r in rows}
+
+        by_safety, by_no2 = ranked("theme:safety"), ranked("indicator:no2")
+        for a in compare.compare_areas(store, refs).areas:
+            assert a.level == level
+            assert by_safety[a.code].overall == a.overall
+            assert by_safety[a.code].themes == a.themes
+            assert by_safety[a.code].sort_value == a.themes["safety"]
+            assert by_no2[a.code].sort_value == a.indicators["no2"]

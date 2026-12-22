@@ -266,13 +266,18 @@ class ComparedArea(BaseModel):
     code: str
     name: str
     level: Level
-    overall: float | None
+    overall: float | None = Field(
+        description="One decimal for a small area, as its profile gives it; two for an "
+        "average of several, as a ranking gives it. The theme scores likewise"
+    )
     overall_percentile: float | None
     percentile_within: Literal["all", "nation"] | None = Field(
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
     themes: dict[str, float | None]
-    indicators: dict[str, float | None] = Field(description="Raw indicator values")
+    indicators: dict[str, float | None] = Field(
+        description="Raw indicator values, to the digits a profile and a ranking give"
+    )
 
 
 class Comparison(BaseModel):

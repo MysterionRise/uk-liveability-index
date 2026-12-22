@@ -11,6 +11,8 @@ from lix_api.models import Level, Point, RankedArea, RankResult
 from lix_api.services.names import base_locale
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
+    figure,
     match_indicator,
     match_theme,
     percentile,
@@ -105,13 +107,14 @@ class Measure:
     # ordered by it; a within-nation measure (an index of deprivation) cannot
     raw_comparable: bool = False
 
-    def value(self, row: dict) -> float | None:
-        """The figure to show beside the rank: the indicator's raw value, or the score."""
+    def value(self, store: Store, row: dict) -> float | None:
+        """The figure to show beside the rank: the indicator's raw value, or the theme's
+        score, each as the area's card and a comparison give it."""
         if self.sort_by == "overall":
             return None
-        v = row.get(self.raw_column or self.score_column)
-        # Scores to one decimal like the theme scores beside them; raw values to two
-        return None if v is None else round(float(v), 2 if self.raw_column else 1)
+        if self.raw_column:
+            return figure(row.get(self.raw_column))
+        return area_score(store, row["code"], row.get(self.score_column))
 
 
 def sort_measure(store: Store, sort_by: str | None) -> Measure:
@@ -397,9 +400,10 @@ def rank_areas(
         # A figure published for a whole council is the same in every neighbourhood of
         # it: 107 Leeds neighbourhoods at £1,148 a month came back in an order that
         # changed from call to call, eight of them highlighted
+        same = measure.value(store, df.row(0, named=True))
         raise ValueError(
             f"Every one of the {candidates} areas in {label or 'this scope'} has the same "
-            f"{measure.label} ({measure.value(df.row(0, named=True))} {measure.unit}): it is "
+            f"{measure.label} ({same} {measure.unit}): it is "
             "published for the area they share (a council), so it cannot rank the areas "
             'inside it. Rank councils instead (level="lad") over a county, a region or a '
             "nation, or say that the figure is one for the whole area"
@@ -432,7 +436,6 @@ def rank_areas(
     else:
         shares = np.ones(df.height)
     top = df.head(limit).with_columns(pl.Series("stability", shares[:limit]))
-    decimals = 2 if level in AGGREGATE_LEVELS else 1
     results = [
         RankedArea(
             rank=i + 1,
@@ -441,20 +444,16 @@ def rank_areas(
             name=_ranked_name(store, level, r),
             name_en=r["name_en"] if r["name_en"] != r["name"] else None,
             local_authority=r["lad_nm"],
-            # Two decimals for an average of small areas, as a comparison and a profile's
-            # resolved_from give it; one for a small area, as its profile does: each
-            # card then rounds the same figure once
-            overall=None if r["overall"] is None else round(r["overall"], decimals),
+            # Rounded as a comparison and a profile round it: each card then prints the
+            # same figure
+            overall=area_score(store, r["code"], r["overall"]),
             overall_percentile=percentile(r["overall_pct"]),
             percentile_within=r.get("headline_within") or "all",
-            themes={
-                t: None if r[f"theme__{t}"] is None else round(r[f"theme__{t}"], 1)
-                for t in store.themes
-            },
-            median_price=r["raw__house_price"],
+            themes={t: area_score(store, r["code"], r[f"theme__{t}"]) for t in store.themes},
+            median_price=figure(r["raw__house_price"]),
             population=int(r["population"]),
             centre=Point(lat=r["pwc_lat"], lon=r["pwc_lon"]),
-            sort_value=measure.value(r),
+            sort_value=measure.value(store, r),
             sort_score=None
             if measure.sort_by == "overall" or r[measure.score_column] is None
             else round(r[measure.score_column], 1),

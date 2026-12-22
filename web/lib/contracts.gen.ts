@@ -160,6 +160,9 @@ export type Weaknesses = IndicatorValue[];
 export type Code1 = string;
 export type Level = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type Name1 = string;
+/**
+ * One decimal for a small area, as its profile gives it; two for an average of several, as a ranking gives it. The theme scores likewise
+ */
 export type Overall2 = number | null;
 export type OverallPercentile1 = number | null;
 /**
@@ -522,7 +525,7 @@ export interface ComparedArea {
   themes: Themes1;
 }
 /**
- * Raw indicator values
+ * Raw indicator values, to the digits a profile and a ranking give
  */
 export interface Indicators {
   [k: string]: number | null;
