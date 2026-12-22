@@ -175,8 +175,7 @@ With a model key in `.env`, `make dev` uses the real model from `.env`.
 
 ## Planned
 
-- More open datasets: jobs density, energy use and energy performance certificates,
-  mobile coverage
+- More open datasets: jobs density
 - Answers composed as a page of cards rather than a chat reply (v0.8.0)
 - Walking-network travel times instead of straight-line distances (v0.8.x), built on the
   OpenStreetMap ways table (`osm_ways`) that v0.7.0 stages
