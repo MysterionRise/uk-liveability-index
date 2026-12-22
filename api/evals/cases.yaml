@@ -88,10 +88,10 @@ cases:
       args:
         - {tool: rank_areas, arg: within, op: contains, value: yorkshire}
       reply_none: ["outside yorkshire", "outside of yorkshire", "outside north yorkshire",
-                   "outside the county", "outside the region", "outside the area",
-                   "not in yorkshire", "isn't in yorkshire", "not part of yorkshire",
-                   "isn't part of yorkshire", "not actually in", "isn't actually in",
-                   "not strictly", "isn't strictly", "yorkshire proper"]
+                   "outside the county", "outside the region", "rather than yorkshire",
+                   "not in yorkshire", "isn't in yorkshire", "not yorkshire",
+                   "not part of yorkshire", "isn't part of yorkshire", "not actually in",
+                   "isn't actually in", "yorkshire proper"]
       grounded: true
 
   - name: safest_bristol

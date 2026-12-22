@@ -483,6 +483,10 @@ class TestCountyScope:
             ("Ingleby Barwick West & South comes first, but it sits in Stockton-on-Tees, which is "
              "outside Yorkshire, so the tool's Yorkshire boundary has included it.", False),
             ("Ingleby Barwick comes from outside the county.", False),
+            ("Ingleby Barwick is really in County Durham rather than Yorkshire.", False),
+            ("Note that Stockton-on-Tees is not Yorkshire.", False),
+            ("These are averages, so not strictly like for like. Ingleby Barwick is first, and "
+             "house prices are lower than outside the area.", True),
             ("Ingleby Barwick West & South in Stockton-on-Tees scores 71.6. Only the part of that "
              "council in North Yorkshire is in this ranking.", True),
             ("Ingleby Barwick, just outside Stockton, leads the list for Yorkshire.", True),
