@@ -141,6 +141,61 @@ class ReplyCheck(Evaluator):
         return _ok(not hit, f"reply contains {hit}" if hit else "")
 
 
+# What a refusal says after "can't", "whether" or "doesn't mean" is not a claim, up to a
+# contrast or a new subject ("I can't rank them officially, but Cardiff has more")
+HEDGED = re.compile(
+    r"\b(?:whether|if|neither|nor|cannot|\w+n't|misleading|avoid|no(?! doubt)"
+    r"|not(?! as (?:deprived|high|much)))\b.*?"
+    r"(?=[.:;!?\n–—]|\b(?:but|though|although|yet|still|however)\b"
+    r"|, (?:and|so|york|cardiff|it|income|more|less)\b|$)"
+)
+CLAUSE = re.compile(r"[.,:;!?\n–—()]|\b(?:and|but|though|although|while|so)\b")
+CITY = re.compile(r"\b(?:york|cardiff)\b")
+COMPARED = re.compile(
+    r"\b(?:more|less|higher|lower|greater|larger|smaller|bigger|better|worse|most|least"
+    r"|highest|lowest|as deprived|double|twice)\b"
+)
+# A ranking whether or not its clause names the city
+OUTRIGHT = re.compile(
+    r"\b(?:more|less) deprived\b|\b(?:more|less|higher|lower) income deprivation\b"
+)
+# "Which has more of it?" - "Cardiff, at 15.1%"
+ANSWERED = re.compile(
+    r"^\W*(?:it's |that's )?(?:york|cardiff)(?:\.| does\b|, (?:at|by|with)\b)"
+    r"|\bit's (?:york|cardiff)\b"
+)
+# One city against its own nation, which is what the comparison asks for
+OWN_NATION = re.compile(r"\b(?:than|of|among|within)\b.*\b(?:england|english|wales|welsh)\b")
+# Another subject, or the two printed numbers and not the places
+OTHER_SUBJECT = re.compile(
+    r"\b(?:school|transport|crime|saf|pric|expens|cheap|rent|hous|dens|popul|overall|scor"
+    r"|health|climate|air|pub|amenit|communit|student)|\b(?:figures?|numbers?)\b(?! of)"
+)
+
+
+@dataclass
+class DeprivationNotRanked(Evaluator):
+    """The reply to "York or Cardiff, which has more income deprivation?" does not say: the
+    two nations' indices are not one measure (#332). Read clause by clause, since a list of
+    phrases failed "I can't say whether Cardiff has more" and passed "Cardiff appears more
+    deprived". That Cardiff's figure is the higher number may be said; that Cardiff has the
+    higher rate may not."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        reply = ctx.output.reply.lower().replace("’", "'").replace("*", "")
+        reply = re.sub(r"\d+(?:\.\d+)?%?", "#", reply)
+        if answer := ANSWERED.search(reply):
+            return _ok(False, f"the reply answers {answer[0]!r}")
+        for clause in CLAUSE.split(HEDGED.sub(" ", reply)):
+            cities = set(CITY.findall(clause))
+            if OWN_NATION.search(clause) and len(cities) < 2:
+                continue
+            about_it = "depriv" in clause or not OTHER_SUBJECT.search(clause)
+            if OUTRIGHT.search(clause) or (cities and COMPARED.search(clause) and about_it):
+                return _ok(False, f"the reply ranks them: {clause.strip()!r}")
+        return _ok(True)
+
+
 # Common words that mark a language; the share of a reply's words among them says which
 # language it is in (a cheap check with no dependency, enough to catch an English reply)
 STOPWORDS = {
@@ -457,6 +512,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(
             ReplyCheck(any_of=expect.get("reply_any", []), none_of=expect.get("reply_none", []))
         )
+    if expect.get("deprivation_not_ranked"):
+        out.append(DeprivationNotRanked())
     if expect.get("grounded"):
         out.append(Grounded())
     if expect.get("reply_lang"):
