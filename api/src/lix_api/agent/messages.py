@@ -44,6 +44,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "limited data and left out of the overall.",
         "usage_limit": "That needed more steps than I'm allowed for one question, so I stopped. "
         "Try asking for one thing at a time.",
+        "conversation_limit": "This conversation has grown too long for me to carry on. Reload "
+        "the page to start a new one and ask there. {still_works}",
         "tool_retry": "I couldn't get the data I needed for that. Try rephrasing, or name a town "
         "or postcode.",
         "key_rejected": "The assistant's API key was rejected; check it in .env. {still_works}",
@@ -122,6 +124,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm.",
         "usage_limit": "Roedd angen mwy o gamau ar hynny nag a ganiateir i mi ar gyfer un "
         "cwestiwn, felly rhoddais y gorau iddi. Ceisiwch ofyn am un peth ar y tro.",
+        "conversation_limit": "Mae'r sgwrs hon wedi mynd yn rhy hir i mi barhau. Ail-lwythwch y "
+        "dudalen i ddechrau un newydd a gofynnwch yno. {still_works}",
         "tool_retry": "Methais gael y data roedd ei angen arnaf ar gyfer hynny. Ceisiwch ei "
         "aralleirio, neu enwch dref neu god post.",
         "key_rejected": "Gwrthodwyd allwedd API y cynorthwyydd; gwiriwch hi yn .env. {still_works}",
@@ -194,6 +198,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "fhàgail a-mach às an iomlan.",
         "usage_limit": "Bha feum air barrachd cheumannan na tha ceadaichte dhomh airson aon "
         "cheist, mar sin stad mi. Feuch ri aon rud iarraidh aig an aon àm.",
+        "conversation_limit": "Dh'fhàs an còmhradh seo ro fhada airson leantainn air adhart. "
+        "Ath-luchdaich an duilleag airson fear ùr a thòiseachadh agus faighnich an sin. "
+        "{still_works}",
         "tool_retry": "Cha b' urrainn dhomh an dàta a bha a dhìth orm fhaighinn airson sin. "
         "Feuch ri a chur ann an dòigh eile, no ainmich baile no còd-puist.",
         "key_rejected": "Chaidh iuchair API a' chuidiche a dhiùltadh; thoir sùil oirre ann an "
@@ -269,6 +276,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "taispeántar é mar shonraí teoranta agus fágtar amach as an iomlán é.",
         "usage_limit": "Theastaigh níos mó céimeanna uaidh sin ná mar atá ceadaithe dom d'aon "
         "cheist amháin, mar sin stop mé. Bain triail as rud amháin a iarraidh ag an am.",
+        "conversation_limit": "Tá an comhrá seo ró-fhada anois le leanúint ar aghaidh leis. "
+        "Athlódáil an leathanach chun ceann nua a thosú agus cuir an cheist ansin. "
+        "{still_works}",
         "tool_retry": "Níorbh fhéidir liom na sonraí a bhí uaim a fháil chuige sin. Bain triail "
         "as é a chur i bhfocail eile, nó ainmnigh baile nó postchód.",
         "key_rejected": "Diúltaíodh eochair API an chúntóra; seiceáil in .env í. {still_works}",

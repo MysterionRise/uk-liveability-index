@@ -1,12 +1,17 @@
 .PHONY: up down up-demo gif tiktok quickstart data-download data-pack data-unpack data-release eval demo demo-offline demo-check demo-record install resolve fetch stage indicators score tiles build-data validate demo-data docs schemas api web-install web web-test e2e dev test lint format refresh-plan refresh
 
 PY_DIRS := core pipeline api
-APP_URL := http://localhost:$(or $(LIX_PORT),3000)
+# A setting as docker compose reads it from .env (in quotes, or bare up to a comment), for
+# the checks around `docker compose up`; spaces and the like come escaped for the shell
+HASH := \#
+dotenv = $(shell sed -n -e 's/^$(1)="\([^"]*\)".*/\1/p' -e "s/^$(1)='\([^']*\)'.*/\1/p" -e ':a' -e 's/^\($(1)=[^"].*\)[[:space:]]$(HASH).*/\1/' -e 'ta' -e 's/[[:space:]]*$$//' -e "s/^$(1)=\([^\"'[:space:]].*\)/\1/p" .env 2>/dev/null | tail -1 | sed 's|[^[:alnum:]_./~$${}-]|\\&|g')
+APP_URL := http://localhost:$(or $(LIX_PORT),$(call dotenv,LIX_PORT),3000)
 # The release version (pyproject.toml); docker compose pulls the images of this version
 VERSION ?= $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 export LIX_VERSION ?= $(VERSION)
 SHA256 := $(shell command -v sha256sum >/dev/null && echo sha256sum || echo "shasum -a 256")
-# Local runs read model keys from .env when it exists (see .env.example)
+# Local runs read .env when it exists (model keys, LIX_DATA_DIR; see .env.example): every
+# step of a build must, or half of it lands in another folder
 ENV_FILE := $(if $(wildcard .env),--env-file $(CURDIR)/.env,)
 
 install:
@@ -22,19 +27,19 @@ fetch:
 
 # Stage every downloaded dataset to data/staged/*.parquet; nspl runs first (price_paid needs it)
 stage:
-	uv run lix stage --all
+	uv run $(ENV_FILE) lix stage --all
 
 # Build data/indicators/long.parquet from the staged tables
 indicators:
-	uv run lix indicators
+	uv run $(ENV_FILE) lix indicators
 
 # Write data/serve/ (features, browser scores, manifest) and the QA report
 score:
-	uv run lix score
+	uv run $(ENV_FILE) lix score
 
 # Vector map tiles (PMTiles) for the browser
 tiles:
-	uv run lix tiles
+	uv run $(ENV_FILE) lix tiles
 
 # Everything from download to scores and tiles
 build-data: fetch stage indicators score tiles validate
@@ -80,10 +85,10 @@ dev:
 	($(if $(ENV_FILE),,LIX_MODEL=test) uv run $(ENV_FILE) lix-api &) && cd web && npm run dev
 
 validate:
-	uv run lix validate config
-	uv run lix validate geo
-	uv run lix validate serve
-	uv run lix validate places
+	uv run $(ENV_FILE) lix validate config
+	uv run $(ENV_FILE) lix validate geo
+	uv run $(ENV_FILE) lix validate serve
+	uv run $(ENV_FILE) lix validate places
 
 # Small dataset (each nation's demo_upper in config/nations.yaml: Leeds, Brighton, Cardiff,
 # Edinburgh, Belfast and Dublin) cut from a full build, for CI end-to-end tests
@@ -111,16 +116,18 @@ format:
 # the one this release reads; the containers that mount the pack carry its build stamp
 # (LIX_PACK, a label), so a pack unpacked under a running app recreates them, and the
 # app must then serve the stamp on disk (#326)
-SERVE := $(or $(LIX_SERVE_DIR),data/serve)
+SERVE := $(or $(LIX_SERVE_DIR),$(call dotenv,LIX_SERVE_DIR),data/serve)
+# The downloads fill ./data/serve, so a pack kept elsewhere has to be copied there
+OWN_FOLDER := $(if $(filter-out data/serve ./data/serve fixtures/demo/serve ./fixtures/demo/serve,$(SERVE)), (LIX_SERVE_DIR names a folder of your own and the download fills ./data/serve: copy ./data/serve to $(SERVE) before make up))
 manifest_field = $(shell sed -n 's/.*"$(1)": *"\{0,1\}\([^",]*\)"\{0,1\},\{0,1\}$$/\1/p' $(2) 2>/dev/null | head -1)
 up:
-	@test -f $(SERVE)/manifest.json || { echo "No data in $(SERVE): make quickstart downloads the full pack, make up-demo runs on the six-city demo"; exit 1; }
+	@test -f $(SERVE)/manifest.json || { echo "No data in $(SERVE): make quickstart downloads the full pack, make up-demo runs on the six-city demo$(OWN_FOLDER)"; exit 1; }
 	@found="$(or $(call manifest_field,schema_version,$(SERVE)/manifest.json),1)"; \
 	if [ "$$found" != "$(SCHEMA)" ]; then \
 	  if [ "$$found" -gt "$(SCHEMA)" ] 2>/dev/null; then \
 	    echo "The data in $(SERVE) has serve schema $$found, newer than this release reads ($(SCHEMA)): update the app (git pull, then make up), or take a pack of schema $(SCHEMA) (make data-download DATA_TAG=<a data release of schema $(SCHEMA)>, listed in docs/data-releases.md)"; \
 	  else \
-	    echo "The data in $(SERVE) has serve schema $$found, older than this release reads ($(SCHEMA)): make down, make data-download, make up"; \
+	    echo "The data in $(SERVE) has serve schema $$found, older than this release reads ($(SCHEMA)): make down, make data-download, make up$(OWN_FOLDER)"; \
 	  fi; exit 1; \
 	fi
 	$(if $(BUILD),,docker compose pull --quiet --ignore-pull-failures api web proxy)

@@ -158,6 +158,7 @@
       "urban_rural": "Areas of the same urban/rural type"
     },
     "compareHint": {
+      "own_nation": "This measure is ranked within each nation, so the choice makes no difference to it.",
       "uk": "Percentiles across every scored area.",
       "nation": "Percentiles within each nation; scores stay the same.",
       "urban_rural": "Villages aren't judged against city centres.",
@@ -169,6 +170,9 @@
     "buildProfile": "Build my profile",
     "building": "Building…",
     "myProfile": "My profile: {name}",
+    "sharedProfile": "Shared profile: {name}",
+    "keepProfile": "Keep as my profile",
+    "backToProfile": "Back to my profile ({name})",
     "profileByRules": "Built by matching words (no language model was used).",
     "clearProfile": "Clear profile",
     "profileBusy": "The profile builder is busy right now; try again in a minute.",
@@ -187,7 +191,7 @@
   },
   "Quality": {
     "imputed": "estimated",
-    "low_n": "few sales",
+    "low_n": "small sample",
     "broadcast_msoa": "wider area",
     "broadcast_lad": "council-wide",
     "not_available": "not available here",
@@ -206,6 +210,10 @@
     "worse": "worse",
     "typical": "typical",
     "better": "better",
+    "lower": "lower",
+    "higher": "higher",
+    "eachNation": "Each area against its own nation",
+    "eachNationDemo": "Each area against the demo's areas in its nation",
     "noData": "No data",
     "ownNation": "{nations}: against areas {in}"
   },
@@ -221,6 +229,10 @@
     "hoverNationNoName": "better than {pct, number}% of its nation",
     "hoverUrbanRural": "{name}: better than {pct, number}% of similar urban/rural areas",
     "hoverUrbanRuralNoName": "better than {pct, number}% of similar urban/rural areas",
+    "higher": "{name}: higher than {pct, number}% {of}",
+    "higherIn": "{name}: higher than {pct, number}% of areas {coverageIn}",
+    "higherNation": "{name}: higher than {pct, number}% of its nation",
+    "higherUrbanRural": "{name}: higher than {pct, number}% of similar urban/rural areas",
     "layerUnavailable": "{layer} cannot be mapped; showing the overall score",
     "noWeights": "No theme has any weight: raise at least one"
   },

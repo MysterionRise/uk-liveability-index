@@ -158,6 +158,7 @@
       "urban_rural": "Ceantair den chineál uirbeach/tuaithe céanna"
     },
     "compareHint": {
+      "own_nation": "Rangaítear an tomhas seo laistigh de gach náisiún, mar sin ní dhéanann an rogha aon difríocht dó.",
       "uk": "Peircintílí thar gach ceantar scóráilte.",
       "nation": "Peircintílí laistigh de gach náisiún; fanann na scóir mar atá.",
       "urban_rural": "Ní mheastar bailte beaga i gcoinne lár cathracha móra.",
@@ -169,6 +170,9 @@
     "buildProfile": "Tóg mo phróifíl",
     "building": "Á tógáil…",
     "myProfile": "Mo phróifíl: {name}",
+    "sharedProfile": "Próifíl chomhroinnte: {name}",
+    "keepProfile": "Coinnigh mar mo phróifíl",
+    "backToProfile": "Ar ais chuig mo phróifíl ({name})",
     "profileByRules": "Tógtha trí fhocail a mheaitseáil (níor úsáideadh samhail teanga).",
     "clearProfile": "Glan an phróifíl",
     "profileBusy": "Tá tógálaí na bpróifílí gnóthach faoi láthair; bain triail eile as i gceann nóiméid.",
@@ -187,7 +191,7 @@
   },
   "Quality": {
     "imputed": "meastachán",
-    "low_n": "beagán díolachán",
+    "low_n": "sampla beag",
     "broadcast_msoa": "ceantar níos leithne",
     "broadcast_lad": "ar fud na comhairle",
     "not_available": "níl ar fáil anseo",
@@ -206,6 +210,10 @@
     "worse": "níos measa",
     "typical": "tipiciúil",
     "better": "níos fearr",
+    "lower": "níos ísle",
+    "higher": "níos airde",
+    "eachNation": "Gach ceantar i gcoinne a náisiúin féin",
+    "eachNationDemo": "Gach ceantar i gcoinne na gceantar sna sonraí taispeána ina náisiún",
     "noData": "Gan sonraí",
     "ownNation": "{nations}: i gcoinne ceantar {in}"
   },
@@ -221,6 +229,10 @@
     "hoverNationNoName": "níos fearr ná {pct, number}% dá náisiún",
     "hoverUrbanRural": "{name}: níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "hoverUrbanRuralNoName": "níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
+    "higher": "{name}: níos airde ná {pct, number}% {of}",
+    "higherIn": "{name}: níos airde ná {pct, number}% de na ceantair {coverageIn}",
+    "higherNation": "{name}: níos airde ná {pct, number}% dá náisiún",
+    "higherUrbanRural": "{name}: níos airde ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "layerUnavailable": "Ní féidir {layer} a mhapáil; an scór foriomlán á thaispeáint",
     "noWeights": "Níl aon mheáchan ar théama ar bith: ardaigh ceann amháin ar a laghad"
   },

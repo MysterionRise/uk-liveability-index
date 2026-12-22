@@ -1,5 +1,8 @@
 """Scores for any weighting: preset, custom theme weights and indicator multipliers."""
 
+import re
+from functools import lru_cache
+
 import polars as pl
 
 from lix_api.store import Store
@@ -87,6 +90,13 @@ PRESET_WORDS = {
 }  # fmt: skip
 
 
+@lru_cache(maxsize=1024)
+def _plain(name: str) -> str:
+    """A name's words alone: "Schools & childcare", "schools_childcare" and "Schools and
+    childcare" are one name."""
+    return " ".join(w for w in re.split(r"[\W_]+", name.lower()) if w and w != "and")
+
+
 def _match(
     key: str, ids, words: dict[str, str], labels: dict[str, str] | None = None
 ) -> str | None:
@@ -96,6 +106,10 @@ def _match(
     for candidate in (k, k.replace(" ", "_"), by_label.get(k), words.get(k)):
         if candidate in ids:
             return candidate
+    # A label in snake case, as a model writes an id it has not seen (#337)
+    if plain := _plain(key):
+        found = {_plain(v): i for i, v in (labels or {}).items()}.get(plain) or words.get(plain)
+        return found if found in ids else None
     return None
 
 

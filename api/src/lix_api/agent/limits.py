@@ -13,6 +13,8 @@ LIX_DAILY_BUDGET      spend per UTC day, in the provider's currency (default 1.0
                       runs: evals and recordings on the same machine are not counted).
 
 A refused question gets a chat reply saying why; the map, search and weights carry on.
+Each refusal writes one log line with its reason and figures, and /health counts the day's
+by reason.
 """
 
 import json
@@ -24,7 +26,11 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from pydantic_core import to_json
+
+from lix_api.agent.brief import brief_explanation
 from lix_api.agent.messages import message
+from lix_api.agent.settings import number
 from lix_core.log import setup_logging
 
 logger = setup_logging("agent.limits")
@@ -52,6 +58,8 @@ class Limits:
         self.recent: deque[float] = deque()
         self.day = today()
         self.spent = 0.0
+        # Questions refused today, by reason (since the start: a restart forgets them)
+        self.refused: dict[str, int] = {}
         self._warned_unpriced = False
         # What an input token of the configured model lists at (the dearest of the model
         # and its fallbacks): 0 for a free model, None where nothing lists a price
@@ -67,15 +75,15 @@ class Limits:
     def from_env(cls) -> "Limits":
         free = os.environ.get("LIX_MODEL", "") in cls.FREE_MODELS
         return cls(
-            session_turns=int(os.environ.get("LIX_SESSION_TURNS", 30)),
-            rate_per_minute=int(os.environ.get("LIX_RATE_PER_MINUTE", 20)),
-            daily_budget=0.0 if free else float(os.environ.get("LIX_DAILY_BUDGET") or 1.0),
+            session_turns=number("LIX_SESSION_TURNS", 30),
+            rate_per_minute=number("LIX_RATE_PER_MINUTE", 20),
+            daily_budget=0.0 if free else number("LIX_DAILY_BUDGET", 1.0, float),
             input_price=configured_input_price(),
         )
 
     def _roll(self) -> None:
         if self.today() != self.day:
-            self.day, self.spent = self.today(), 0.0
+            self.day, self.spent, self.refused = self.today(), 0.0, {}
 
     def budget_spent(self) -> bool:
         """Whether today's spend has reached the budget (never for a free model)."""
@@ -93,7 +101,9 @@ class Limits:
         overshoot what is left of the day's budget (#214, #325).
         """
         if self.budget_spent():
-            return message("budget", locale)
+            return self.refuse(
+                "budget", locale, f"{self.spent:.4f} of {self.daily_budget:.2f} spent today"
+            )
         if self.daily_budget > 0 and input_chars and self.input_price != 0:
             self._roll()
             estimate = self.estimate(input_chars)
@@ -102,21 +112,39 @@ class Limits:
                 # otherwise it is what is left of the day
                 fresh = self.estimate(0)
                 key = "budget_short" if self.spent + fresh <= self.daily_budget else "budget_nearly"
-                logger.info(
-                    f"Refused a question ({key}): a conversation of {input_chars:,} characters "
-                    f"estimated at {estimate:.4f}, with {self.spent:.4f} of "
-                    f"{self.daily_budget:.2f} spent today"
+                return self.refuse(
+                    key,
+                    locale,
+                    f"a conversation of {input_chars:,} characters estimated at "
+                    f"{estimate:.4f}, with {self.spent:.4f} of {self.daily_budget:.2f} "
+                    "spent today",
                 )
-                return message(key, locale)
         now = self.clock()
         while self.recent and now - self.recent[0] > 60:
             self.recent.popleft()
         if len(self.recent) >= self.rate_per_minute:
-            return message("rate", locale)
+            return self.refuse(
+                "rate",
+                locale,
+                f"{len(self.recent)} in the last minute, the limit is {self.rate_per_minute}",
+            )
         if user_turns > self.session_turns:
-            return message("session_limit", locale, turns=str(self.session_turns))
+            return self.refuse(
+                "session_limit",
+                locale,
+                f"question {user_turns} of a conversation, the limit is {self.session_turns}",
+                turns=str(self.session_turns),
+            )
         self.recent.append(now)
         return None
+
+    def refuse(self, reason: str, locale: str, figures: str, **values: str) -> str:
+        """Log and count a refused question, and give the message that answers it (its key
+        is the reason). ``figures`` is what decided it, never any of the question."""
+        self._roll()
+        self.refused[reason] = self.refused.get(reason, 0) + 1
+        logger.info(f"Refused a question ({reason}): {figures}")
+        return message(reason, locale, **values)
 
     def estimate(self, input_chars: int) -> float:
         """What a run on a conversation of ``input_chars`` characters can cost, at most:
@@ -221,6 +249,7 @@ class Limits:
             "daily_budget": self.daily_budget or None,
             "session_turns": self.session_turns,
             "rate_per_minute": self.rate_per_minute,
+            "refused_today": dict(self.refused),
         }
 
 
@@ -289,7 +318,7 @@ REQUESTS_PER_RUN = 2
 
 def token_limit() -> int:
     """The tokens one run may use (``LIX_TOKEN_LIMIT``, as ``runlog.usage_limits``)."""
-    return int(os.environ.get("LIX_TOKEN_LIMIT", 150_000))
+    return number("LIX_TOKEN_LIMIT", 150_000)
 
 
 def input_price(model: str) -> float | None:
@@ -337,8 +366,33 @@ def newest_user_message(body: dict) -> str:
     return _text(users[-1].get("content")) if users else ""
 
 
+def _explanations(messages: list[dict]) -> set[str]:
+    """The ids of the calls that asked for an explanation of a score."""
+    found = set()
+    for m in messages:
+        calls = m.get("toolCalls")
+        for call in calls if isinstance(calls, list) else []:
+            function = call.get("function") if isinstance(call, dict) else None
+            if isinstance(function, dict) and function.get("name") == "explain_score":
+                found.add(str(call.get("id")))
+    return found
+
+
 def conversation_chars(body: dict) -> int:
-    return sum(len(_text(m.get("content"))) for m in body.get("messages") or [])
+    """The conversation's length as the model will read it: an explanation of a score comes
+    back from the page whole and goes to the model in brief (`agent.as_the_model_reads_it`)."""
+    messages = body.get("messages") or []
+    explained = _explanations(messages)
+
+    def length(m: dict) -> int:
+        text = _text(m.get("content"))
+        if m.get("role") == "tool" and str(m.get("toolCallId")) in explained:
+            brief = brief_explanation(text)
+            if brief is not None:
+                return len(to_json(brief).decode())
+        return len(text)
+
+    return sum(length(m) for m in messages)
 
 
 def reply_model(text: str):

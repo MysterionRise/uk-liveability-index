@@ -22,7 +22,9 @@ from pathlib import Path
 from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.usage import UsageLimits
 
-from lix_api.agent.models import model_name
+from lix_api.agent.limits import token_limit
+from lix_api.agent.models import generic_settings, model_name
+from lix_api.agent.settings import number
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
 
@@ -30,13 +32,24 @@ logger = setup_logging("agent")
 
 
 def usage_limits() -> UsageLimits:
-    cost = os.environ.get("LIX_COST_LIMIT")
     return UsageLimits(
-        request_limit=int(os.environ.get("LIX_REQUEST_LIMIT", 8)),
-        tool_calls_limit=int(os.environ.get("LIX_TOOL_CALL_LIMIT", 12)),
-        total_tokens_limit=int(os.environ.get("LIX_TOKEN_LIMIT", 150_000)),
-        cost_limit=Decimal(cost) if cost else None,
+        request_limit=number("LIX_REQUEST_LIMIT", 8),
+        tool_calls_limit=number("LIX_TOOL_CALL_LIMIT", 12),
+        total_tokens_limit=token_limit(),
+        cost_limit=number("LIX_COST_LIMIT", None, Decimal, misread=Decimal("0.10")),
     )
+
+
+def per_question() -> dict:
+    """The caps of one question as they stand, for /health: what a setting came to."""
+    caps = usage_limits()
+    return {
+        "requests": caps.request_limit,
+        "tool_calls": caps.tool_calls_limit,
+        "tokens": caps.total_tokens_limit,
+        "cost": None if caps.cost_limit is None else float(caps.cost_limit),
+        "request_seconds": generic_settings()["timeout"],
+    }
 
 
 def run_cost(responses: list[ModelResponse], usage) -> float | None:

@@ -18,7 +18,7 @@ import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/pl
 import { useTheme } from "@/components/ThemeProvider";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
-import { pctRank } from "@/lib/format";
+import { hoverWording, layerReading, legendBase } from "@/lib/layerWording";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -196,6 +196,7 @@ export function LiveabilityMap() {
     rulesRef.current = headlineWithin(manifest);
   }, [manifest]);
   const tn = useTranslations("Nations");
+  const td = useTranslations("Demo");
   const { setTab } = usePanel();
   const setTabRef = useRef(setTab);
   useEffect(() => {
@@ -225,15 +226,19 @@ export function LiveabilityMap() {
       ? tLegend("againstDemoIn", { coverageIn })
       : tLegend("againstDemo")
     : tLegend("against.uk", { coverageIn });
+  const reading = useMemo(() => layerReading(manifest, state.map.layer), [manifest, state.map.layer]);
+  const base = legendBase(reading, state.compare_within);
   const against =
-    state.compare_within !== "uk"
-      ? tLegend(`against.${state.compare_within}`, { coverageIn })
-      : ownNations.length
-        ? `${everyArea} · ${tLegend("ownNation", {
-            nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
-            in: ownNations.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
-          })}`
-        : everyArea;
+    base === "eachNation"
+      ? tLegend(manifest?.demo ? "eachNationDemo" : "eachNation")
+      : base !== "uk"
+        ? tLegend(`against.${base}`, { coverageIn })
+        : ownNations.length
+          ? `${everyArea} · ${tLegend("ownNation", {
+              nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
+              in: ownNations.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
+            })}`
+          : everyArea;
   const whereIn = layerNations ? coverageIn : null;
   const whereRef = useRef<string | null>(whereIn);
   useEffect(() => {
@@ -246,6 +251,11 @@ export function LiveabilityMap() {
     ofRef.current = coverageOf;
   }, [coverageOf]);
   const values = useScores(state);
+  // What the hover needs to know of the layer: how its colours read, and its name
+  const layerRef = useRef({ reading, measure: values?.measure });
+  useEffect(() => {
+    layerRef.current = { reading, measure: values?.measure };
+  }, [reading, values?.measure]);
   const appliedBbox = useRef<string>("");
   const styleDark = useRef<boolean | null>(null);
 
@@ -448,29 +458,34 @@ export function LiveabilityMap() {
       map.getCanvas().style.cursor = f ? "pointer" : "";
       const v = f?.state?.v;
       const name = f?.properties?.name;
+      if (!f || typeof v !== "number") {
+        setHover(null);
+        return;
+      }
       // The wording follows "compare against": the value shown is already within the
-      // nation or the urban/rural class when that is chosen (#113)
+      // nation or the urban/rural class when that is chosen (#113), and always within the
+      // nation for a measure that is ranked there (#335)
       // The feature id is the area's code, whose first letter is its nation
-      const nation = String(f?.id ?? "")[0];
-      const ownNation = compareRef.current === "uk" && rulesRef.current[nation] === "nation";
-      const key =
-        compareRef.current === "nation"
-          ? "hoverNation"
-          : compareRef.current === "urban_rural"
-            ? "hoverUrbanRural"
-            : whereRef.current && !ownNation
-              ? "hoverIn"
-              : "hover";
+      const nation = String(f.id ?? "")[0] as "E" | "W" | "S" | "N" | "I";
+      const { reading, measure } = layerRef.current;
+      const { key, pct, ownNation } = hoverWording(reading, v, compareRef.current, {
+        ownHeadline: rulesRef.current[nation] === "nation",
+        limited: whereRef.current !== null,
+      });
       const args = {
-        pct: pctRank(v),
+        pct,
         coverageIn: whereRef.current ?? "",
-        of: ownNation ? tn(`of_${nation}` as "of_E" | "of_W" | "of_S" | "of_N" | "of_I") : ofRef.current,
+        of: !ownNation
+          ? ofRef.current
+          : manifestRef.current?.demo
+            ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
+            : tn(`of_${nation}`),
       };
-      setHover(
-        f && typeof v === "number"
-          ? { x: e.point.x, y: e.point.y, text: name ? t(key, { name, ...args }) : t(`${key}NoName`, args) }
-          : null,
-      );
+      const text =
+        name || measure
+          ? t(key, { name: [name, measure].filter(Boolean).join(" · "), ...args })
+          : t(`${key as "hover" | "hoverIn" | "hoverNation" | "hoverUrbanRural"}NoName`, args);
+      setHover({ x: e.point.x, y: e.point.y, text });
     };
     map.on("click", onClick);
     map.on("mousemove", onMove);
@@ -479,20 +494,21 @@ export function LiveabilityMap() {
       map.off("click", onClick);
       map.off("mousemove", onMove);
     };
-  }, [ready, update, t, tn]);
+  }, [ready, update, t, tn, td]);
 
   return (
     <div className="relative h-full w-full" data-testid="map">
       <div ref={container} className="h-full w-full" />
       {hover && (
         <div
+          data-testid="map-hover"
           className="pointer-events-none absolute z-10 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--text-primary)] shadow"
           style={{ left: hover.x + 12, top: hover.y + 12 }}
         >
           {hover.text}
         </div>
       )}
-      {values && <MapLegend label={values.notice ?? values.label} against={against} dark={dark} />}
+      {values && <MapLegend label={values.notice ?? values.label} against={against} reading={reading} dark={dark} />}
     </div>
   );
 }

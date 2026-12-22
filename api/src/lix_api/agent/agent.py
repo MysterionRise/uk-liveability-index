@@ -10,16 +10,24 @@ import dataclasses
 import functools
 import inspect
 import logging
+import math
 from typing import Literal
 
 import polars as pl
 from ag_ui.core import EventType, StateSnapshotEvent
 from pydantic_ai import Agent, ModelRetry, RunContext, ToolReturn
 from pydantic_ai.capabilities import ProcessHistory
-from pydantic_ai.messages import ModelMessage, ModelResponse, ThinkingPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ThinkingPart,
+    ToolReturnPart,
+)
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
+from lix_api.agent.brief import brief_explanation
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import LiveabilityState, ProfileRef, ShortlistItem
@@ -121,17 +129,28 @@ How to work:
 """
 
 
-def earlier_turns_without_thinking(
+def as_the_model_reads_it(
     ctx: RunContext[Deps], messages: list[ModelMessage]
 ) -> list[ModelMessage]:
-    """Earlier turns go to the model without their thinking, whoever kept the history.
+    """Earlier turns go to the model without their thinking, whoever kept the history, and
+    an explanation of a score in its short form.
 
     A thinking block is tied to the system prompt it was written under, and the state line
     in ours changes from one turn to the next: replayed after a change, Anthropic's own API
     refuses the request (#303). The page never sends an earlier turn's thinking back, so
     this makes every caller (the evals, a script) send what the page sends. This turn's own
-    blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`)."""
+    blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`).
+
+    An explanation of every theme is short in its own turn too, one theme's from the next
+    turn on (#336). The parts are copied, never changed: the browser's copy of a tool result
+    is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
+
+    def in_brief(part, earlier: bool):
+        if not isinstance(part, ToolReturnPart) or part.tool_name != "explain_score":
+            return part
+        brief = brief_explanation(part.content, one_theme=earlier)
+        return part if brief is None else dataclasses.replace(part, content=brief)
 
     def without(m: ModelMessage) -> ModelMessage:
         if not isinstance(m, ModelResponse) or m.run_id == run_id:
@@ -140,7 +159,14 @@ def earlier_turns_without_thinking(
         # A reply that was nothing but thinking is left whole: an empty turn is refused too
         return dataclasses.replace(m, parts=kept) if kept and len(kept) < len(m.parts) else m
 
-    return [without(m) for m in messages]
+    def shortened(m: ModelMessage) -> ModelMessage:
+        if not isinstance(m, ModelRequest):
+            return m
+        parts = [in_brief(part, earlier=m.run_id != run_id) for part in m.parts]
+        same = all(new is old for new, old in zip(parts, m.parts, strict=True))
+        return m if same else dataclasses.replace(m, parts=parts)
+
+    return [shortened(without(m)) for m in messages]
 
 
 agent = Agent(
@@ -151,7 +177,7 @@ agent = Agent(
     name="liveability",
     # A tool error (unknown place, bad category) goes back to the model to fix or explain
     retries=2,
-    capabilities=[ProcessHistory(earlier_turns_without_thinking)],
+    capabilities=[ProcessHistory(as_the_model_reads_it)],
 )
 
 
@@ -411,11 +437,12 @@ def nearest_pois(
 @agent.tool
 @_recoverable
 def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) -> ToolReturn:
-    """Explain an area's score: each theme's share and the indicators behind it.
+    """Explain an area's score: each theme's share and the scored indicators behind it.
 
     Args:
         area: a postcode, place name or LSOA code
-        theme: limit the explanation to one theme (e.g. "safety")
+        theme: limit the explanation to one theme (e.g. "safety"), with its context
+            measures, caveats and sources as well
     """
     store = get_store()
     result: Explanation = explain.explain_score(
@@ -426,6 +453,20 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     ctx.deps.state.map.selected = result.lsoa21cd
     ctx.deps.state.map.bbox = (row["bbox_w"], row["bbox_s"], row["bbox_e"], row["bbox_n"])
     return _with_state(ctx, result)
+
+
+# Where the sliders end, and the most the REST API takes (``models.Weight``)
+MAX_WEIGHT = 3
+
+
+def _on_the_sliders(weights: dict[str, float]) -> tuple[dict[str, float], list[str]]:
+    """Weights as the page's sliders can show them, and what was changed for that. A number
+    past the end is a model saying "a lot": it is taken as the end, since a refusal would
+    use up one of the call's retries (a model asked for 4 or more in 8 calls of 25)."""
+    if odd := [name for name, w in weights.items() if math.isnan(w)]:
+        raise ValueError(f"A weight is a number from 0 to {MAX_WEIGHT}: {', '.join(odd)}")
+    kept = {name: min(max(w, 0), MAX_WEIGHT) for name, w in weights.items()}
+    return kept, [f"{n} is {kept[n]:g}, not {w:g}" for n, w in weights.items() if w != kept[n]]
 
 
 # Changes the shared state: tools called after it in the same turn see the change
@@ -440,28 +481,39 @@ def set_weights(
     """Change how themes are weighted; the sliders and map update immediately.
 
     Args:
-        preset: balanced, family, young_professional, retiree or commuter
-        theme_weights: per-theme weights on top of the preset, e.g. {"safety": 3, "amenities": 0.5};
-            0 ignores a theme
-        indicator_weights: multipliers on single indicators, e.g. {"well_run_pubs": 2}
+        preset: balanced, family, young_professional, retiree or commuter; it replaces the
+            sliders and any profile
+        theme_weights: per-theme weights on top of the preset, each from 0 to 3 (2 means
+            twice as important as 1; 0 ignores a theme), e.g. {"safety": 2}. The themes:
+            safety, environment, health, education, transport, amenities, housing,
+            community, climate
+        indicator_weights: multipliers on single indicators, from 0 to 3, e.g.
+            {"well_run_pubs": 2}
     """
     store = get_store()
     s = ctx.deps.state
+    # Worked out in full before any of it is written: the state is one object for the whole
+    # run, so a name left in it by a refused call failed the corrected call and every
+    # ranking after it (#337)
+    base, themes, multipliers = s.preset, s.theme_weights, s.indicator_weights
     if preset:
-        s.preset = match_preset(store, preset)
-        s.theme_weights, s.indicator_weights = {}, {}
-    if theme_weights:
-        s.theme_weights = {**s.theme_weights, **match_themes(store, theme_weights)}
-    if indicator_weights:
-        # Lenient keys ("broadband"), unknown ones dropped rather than silently ignored
-        matched = {match_indicator(store, k) or k: v for k, v in indicator_weights.items()}
-        s.indicator_weights = {**s.indicator_weights, **matched}
-    name, themes, multipliers = resolve_weights(
-        store, s.preset, s.theme_weights, s.indicator_weights
+        base, themes, multipliers = match_preset(store, preset), {}, {}
+    given, changed = _on_the_sliders(match_themes(store, theme_weights))
+    # Lenient keys ("broadband"); an unknown one is kept for resolve_weights to refuse
+    given_multipliers, changed_multipliers = _on_the_sliders(
+        {match_indicator(store, k) or k: v for k, v in (indicator_weights or {}).items()}
     )
-    return _with_state(
-        ctx, {"preset": name, "theme_weights": themes, "indicator_weights": multipliers}
-    )
+    themes, multipliers = themes | given, multipliers | given_multipliers
+    name, all_themes, all_multipliers = resolve_weights(store, base, themes, multipliers)
+    s.preset, s.theme_weights, s.indicator_weights = base, themes, multipliers
+    if preset:
+        # As the page's own preset picker does: a profile's name and sentence would stay
+        # over weights that are no longer its own (#378)
+        s.profile = None
+    result = {"preset": name, "theme_weights": all_themes, "indicator_weights": all_multipliers}
+    if changed := changed + changed_multipliers:
+        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(changed)}."
+    return _with_state(ctx, result)
 
 
 # Changes the shared state: tools called after it in the same turn see the change

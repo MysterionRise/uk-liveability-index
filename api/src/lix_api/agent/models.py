@@ -33,6 +33,7 @@ from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 from pydantic_ai.settings import ModelSettings
 
+from lix_api.agent.settings import number
 from lix_core.log import setup_logging
 
 logger = setup_logging("agent.models")
@@ -151,7 +152,7 @@ def provider_settings(name: str) -> ModelSettings:
 
 def generic_settings(max_tokens: int = 4000) -> ModelSettings:
     """The caps every provider understands."""
-    return {"max_tokens": max_tokens, "timeout": float(os.environ.get("LIX_MODEL_TIMEOUT", 60))}
+    return {"max_tokens": max_tokens, "timeout": number("LIX_MODEL_TIMEOUT", 60.0, float)}
 
 
 def model_settings() -> ModelSettings:

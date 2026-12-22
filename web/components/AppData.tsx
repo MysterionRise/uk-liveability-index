@@ -42,7 +42,8 @@ import {
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
 import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
-import { profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
+import { layerReading } from "@/lib/layerWording";
+import { type SavedProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
 import { readHash, writeHash } from "@/lib/urlState";
 
@@ -91,9 +92,13 @@ export const useData = () => useContext(Ctx);
 interface StateContext {
   state: LiveabilityState;
   update: (fn: (s: LiveabilityState) => LiveabilityState) => void;
+  /** The active profile when a link brought it: shown, not saved (#341) */
+  link: SavedProfile | null;
+  /** From here on the active profile is the reader's own: they kept it, or chose theirs */
+  leaveLink: () => void;
 }
 
-const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {} });
+const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {}, link: null, leaveLink: () => {} });
 
 /** What the page itself has handed to an agent. An agent keeps a copy of what it is given,
  * so the page sees its own push come back as a new object: that is an echo, not a snapshot
@@ -116,18 +121,22 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
  *   change goes to the agent of the moment (`commit`), never to one captured earlier;
  * - the URL hash mirrors the shareable part, and a shared link seeds the first state;
  *   without one, the profile this browser keeps (lix.profile) does, and while a profile
- *   is active the saved copy follows the sliders;
+ *   is active the saved copy follows the sliders, unless a link brought the profile;
  * - the shortlist this browser keeps (lix.shortlist) seeds the first state and follows
  *   every change, so an area saved before the Shortlist tab opens is never lost.
  */
 export function LiveabilityStateProvider({ children }: { children: React.ReactNode }) {
   const { agent } = useAgent({ updates: [UseAgentUpdate.OnStateChanged] });
-  const [state, setState] = useState<LiveabilityState>(() => {
+  const [opening] = useState(() => {
     const hash = readHash();
     const saved = typeof window === "undefined" ? null : readSavedProfile();
-    const seed = Object.keys(hash).length ? hash : saved ? profileState(saved) : {};
-    return normaliseState({ ...DEFAULT_STATE, ...seed } as Partial<WireState>);
+    if (Object.keys(hash).length) return fromLink(normaliseState({ ...DEFAULT_STATE, ...hash } as Partial<WireState>), saved);
+    const seed = saved ? profileState(saved) : {};
+    return { state: normaliseState({ ...DEFAULT_STATE, ...seed } as Partial<WireState>), link: null };
   });
+  const [state, setState] = useState<LiveabilityState>(opening.state);
+  const [arrived, setArrived] = useState<SavedProfile | null>(opening.link);
+  const link = isLinked(state, arrived) ? arrived : null;
   const latest = useRef(state);
   const pushedTo = useRef<unknown>(null);
   const { scores } = useData();
@@ -185,14 +194,18 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
       const hash = readHash();
       if (!Object.keys(hash).length) return;
       const s = latest.current;
-      const next = normaliseState({
-        ...DEFAULT_STATE,
-        ...hash,
-        shortlist: s.shortlist,
-        mode: s.mode,
-        locale: s.locale,
-      } as Partial<WireState>);
+      const { state: next, link: brought } = fromLink(
+        normaliseState({
+          ...DEFAULT_STATE,
+          ...hash,
+          shortlist: s.shortlist,
+          mode: s.mode,
+          locale: s.locale,
+        } as Partial<WireState>),
+        readSavedProfile(),
+      );
       commit(next);
+      setArrived(brought);
       flownTo.current = null;
       flyToSelected();
       window.dispatchEvent(new CustomEvent(LINK_ARRIVED, { detail: next.map.selected }));
@@ -223,10 +236,10 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
     if (state.profile) {
       const prev = readSavedProfile();
-      const next = savedFromState(state, prev);
+      const next = savedFromState(state, prev, link);
       if (next && JSON.stringify(next) !== JSON.stringify(prev)) saveProfile(next);
     }
-  }, [state]);
+  }, [state, link]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {
@@ -257,7 +270,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     [commit],
   );
 
-  const value = useMemo(() => ({ state, update }), [state, update]);
+  const leaveLink = useCallback(() => setArrived(null), []);
+
+  const value = useMemo(() => ({ state, update, link, leaveLink }), [state, update, link, leaveLink]);
   return <StateCtx.Provider value={value}>{children}</StateCtx.Provider>;
 }
 
@@ -273,6 +288,8 @@ export interface LayerValues {
   lad: Map<string, number>;
   result: ScoreResult;
   label: string;
+  /** The layer's measure or theme by name, without the comparison; none for the overall score */
+  measure?: string;
   /** Theme of the active layer (a theme, or the indicator's theme); none for the overall score */
   theme?: string;
   /** Why the map shows nothing: every theme weight is 0 */
@@ -321,6 +338,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     let lsoa: Float64Array;
     let score: Float64Array;
     let label: string;
+    let measure: string | undefined;
     let theme: string | undefined;
     // Colour by percentile: scores bunch in the middle of 0–100, so percentiles use the
     // whole colour ramp and read as "better than X% of the UK"
@@ -328,14 +346,14 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       const t = layer.slice(6);
       lsoa = result.themes[t].percentile;
       score = result.themes[t].score;
-      label = labelsFor(manifest, locale).theme(t);
+      label = measure = labelsFor(manifest, locale).theme(t);
       theme = t;
     } else if (layer.startsWith("indicator:") && scores.indicators[layer.slice(10)]) {
       const id = layer.slice(10);
       lsoa = percentileRank(scores.indicators[id]);
       score = scores.indicators[id];
       const info = manifest.indicators.find((i) => i.id === id);
-      label = labelsFor(manifest, locale).indicator(id);
+      label = measure = labelsFor(manifest, locale).indicator(id);
       theme = info?.theme;
     } else {
       lsoa = result.overallPercentile;
@@ -350,7 +368,12 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     // Every theme at 0 is no weighting: the overall is unknown everywhere, and the legend
     // says why instead of the page falling over
     const notice = Object.values(weights?.themes ?? {}).some((w) => w > 0) ? undefined : t("noWeights");
-    if (state.compare_within === "uk") {
+    if (layerReading(manifest, layer).eachNation) {
+      // Its score is a rank within the nation already: ranked again among several nations,
+      // Cardiff's rent was "better than 5% of areas in England and Wales" where 40% of them
+      // are dearer (#335). The base is the area's nation on every setting
+      lsoa = percentileWithin(lsoa, scores.nation);
+    } else if (state.compare_within === "uk") {
       // A nation whose data is thinner compares its areas among themselves by default
       // (headline_within in the manifest, #147); the rest keep the build-wide percentile
       lsoa = headlinePercentile(lsoa, scores.nation, headlineWithin(manifest));
@@ -368,6 +391,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       lad: aggregate(lsoa, scores.lad, scores.population),
       result,
       label,
+      measure,
       theme,
       notice,
     };
