@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
 import { SCHEMA_VERSION } from "../lib/schema";
+import { send } from "./send";
 
 /**
  * Release smoke test: the published images and data pack, as a new user gets them
@@ -24,8 +25,7 @@ async function open(page: Page) {
 async function ask(page: Page, text: string) {
   await page.getByTestId("tab-assistant").click();
   const input = page.getByTestId("chat").locator("textarea").first();
-  await input.fill(text);
-  await input.press("Enter");
+  await send(input, text);
   const chat = page.getByTestId("copilot-chat");
   await expect(chat)
     .toHaveAttribute("data-copilot-running", "true", { timeout: 10_000 })

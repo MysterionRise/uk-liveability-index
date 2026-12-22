@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
+import { send } from "./send";
 
 // A known LSOA (Leeds 034A, Chapel Allerton) to watch the map colour of; it is in both
 // the full build and the demo dataset (Leeds + Brighton) CI runs on
@@ -38,15 +39,8 @@ const featureValue = (page: Page, code: string) =>
     code,
   );
 
-/** Ask as a person does: Enter before the chat has connected to its server is ignored and
- * leaves the question in the box (a freshly started server took a second), so press again. */
 async function ask(page: Page, text: string) {
-  const input = page.getByTestId("chat").locator("textarea").first();
-  await input.fill(text);
-  await expect(async () => {
-    await input.press("Enter");
-    await expect(input).toHaveValue("", { timeout: 2_000 });
-  }).toPass({ timeout: 20_000 });
+  await send(page.getByTestId("chat").locator("textarea").first(), text);
 }
 
 test("moving a weight slider recolours the map", async ({ page }) => {
@@ -544,7 +538,8 @@ test("a rent is higher or lower than in its own nation, on the legend and the ho
   }
   // The same figure each time: ranked again among several nations, the rents of Wales moved
   expect(new Set(shown).size, shown.join(" | ")).toBe(1);
-  // ... and the right one: the demo's Wales is Cardiff alone, with one rent, so half are lower
+  // ... and the right one: the demo's Wales is Cardiff alone, with one rent, and areas that
+  // all tie stand at the middle
   if (demo) expect(shown[0]).toContain("higher than 50% of");
 
   // A scored measure of the same kind keeps "better", and an ordinary one its base
