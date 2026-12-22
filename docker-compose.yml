@@ -24,6 +24,13 @@ services:
       LIX_SESSION_TURNS: ${LIX_SESSION_TURNS:-30}
       LIX_RATE_PER_MINUTE: ${LIX_RATE_PER_MINUTE:-20}
       LIX_DAILY_BUDGET: ${LIX_DAILY_BUDGET:-1.00}
+      # ... and per question. A cap added here takes the code's default, never an empty one
+      # (an empty number fails at the first question); only the cost cap may be unset
+      LIX_REQUEST_LIMIT: ${LIX_REQUEST_LIMIT:-8}
+      LIX_TOOL_CALL_LIMIT: ${LIX_TOOL_CALL_LIMIT:-12}
+      LIX_TOKEN_LIMIT: ${LIX_TOKEN_LIMIT:-150000}
+      LIX_COST_LIMIT: ${LIX_COST_LIMIT:-}
+      LIX_MODEL_TIMEOUT: ${LIX_MODEL_TIMEOUT:-60}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_APP_TITLE: ${OPENROUTER_APP_TITLE:-UK Liveability Index}
@@ -97,6 +104,9 @@ services:
     env_file:
       - path: .env
         required: false
+    # ... and never the host's data folder: in here the data is the volume below
+    environment:
+      LIX_DATA_DIR: /data
     volumes:
       - ./data:/data
       - ./config:/app/config

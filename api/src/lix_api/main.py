@@ -35,7 +35,7 @@ from lix_api.agent.limits import (
     user_turns,
 )
 from lix_api.agent.messages import message
-from lix_api.agent.runlog import log_run, usage_limits
+from lix_api.agent.runlog import log_run, per_question, usage_limits
 from lix_api.agent.state import LiveabilityState
 from lix_api.mcp_server import mcp
 from lix_api.models import (
@@ -238,7 +238,7 @@ async def health() -> dict:
             "problem": models.MODEL_PROBLEM,
             # Without a working model, only the recorded prompts get real answers
             "recorded_only": models.MODEL_PROBLEM is not None,
-            "limits": limits.status(),
+            "limits": limits.status() | {"per_question": per_question()},
         },
     }
 
