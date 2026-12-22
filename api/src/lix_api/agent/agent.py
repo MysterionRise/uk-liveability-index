@@ -17,10 +17,17 @@ import polars as pl
 from ag_ui.core import EventType, StateSnapshotEvent
 from pydantic_ai import Agent, ModelRetry, RunContext, ToolReturn
 from pydantic_ai.capabilities import ProcessHistory
-from pydantic_ai.messages import ModelMessage, ModelResponse, ThinkingPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ThinkingPart,
+    ToolReturnPart,
+)
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
+from lix_api.agent.brief import brief_explanation
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import LiveabilityState, ProfileRef, ShortlistItem
@@ -122,17 +129,28 @@ How to work:
 """
 
 
-def earlier_turns_without_thinking(
+def as_the_model_reads_it(
     ctx: RunContext[Deps], messages: list[ModelMessage]
 ) -> list[ModelMessage]:
-    """Earlier turns go to the model without their thinking, whoever kept the history.
+    """Earlier turns go to the model without their thinking, whoever kept the history, and
+    an explanation of a score in its short form.
 
     A thinking block is tied to the system prompt it was written under, and the state line
     in ours changes from one turn to the next: replayed after a change, Anthropic's own API
     refuses the request (#303). The page never sends an earlier turn's thinking back, so
     this makes every caller (the evals, a script) send what the page sends. This turn's own
-    blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`)."""
+    blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`).
+
+    An explanation of every theme is short in its own turn too, one theme's from the next
+    turn on (#336). The parts are copied, never changed: the browser's copy of a tool result
+    is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
+
+    def in_brief(part, earlier: bool):
+        if not isinstance(part, ToolReturnPart) or part.tool_name != "explain_score":
+            return part
+        brief = brief_explanation(part.content, one_theme=earlier)
+        return part if brief is None else dataclasses.replace(part, content=brief)
 
     def without(m: ModelMessage) -> ModelMessage:
         if not isinstance(m, ModelResponse) or m.run_id == run_id:
@@ -141,7 +159,14 @@ def earlier_turns_without_thinking(
         # A reply that was nothing but thinking is left whole: an empty turn is refused too
         return dataclasses.replace(m, parts=kept) if kept and len(kept) < len(m.parts) else m
 
-    return [without(m) for m in messages]
+    def shortened(m: ModelMessage) -> ModelMessage:
+        if not isinstance(m, ModelRequest):
+            return m
+        parts = [in_brief(part, earlier=m.run_id != run_id) for part in m.parts]
+        same = all(new is old for new, old in zip(parts, m.parts, strict=True))
+        return m if same else dataclasses.replace(m, parts=parts)
+
+    return [shortened(without(m)) for m in messages]
 
 
 agent = Agent(
@@ -152,7 +177,7 @@ agent = Agent(
     name="liveability",
     # A tool error (unknown place, bad category) goes back to the model to fix or explain
     retries=2,
-    capabilities=[ProcessHistory(earlier_turns_without_thinking)],
+    capabilities=[ProcessHistory(as_the_model_reads_it)],
 )
 
 
@@ -412,11 +437,12 @@ def nearest_pois(
 @agent.tool
 @_recoverable
 def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) -> ToolReturn:
-    """Explain an area's score: each theme's share and the indicators behind it.
+    """Explain an area's score: each theme's share and the scored indicators behind it.
 
     Args:
         area: a postcode, place name or LSOA code
-        theme: limit the explanation to one theme (e.g. "safety")
+        theme: limit the explanation to one theme (e.g. "safety"), with its context
+            measures, caveats and sources as well
     """
     store = get_store()
     result: Explanation = explain.explain_score(

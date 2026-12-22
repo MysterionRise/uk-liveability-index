@@ -6,6 +6,7 @@ import logging
 import re
 import shutil
 import subprocess
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -282,3 +283,226 @@ def test_a_label_in_snake_case_is_still_the_label(store, key, theme):
     from lix_api.services.scoring import match_theme
 
     assert match_theme(store, key) == theme
+
+
+# --- #336: what a model is given of an explanation ----------------------------------------
+
+# One area in each nation of the committed demo pack, by the way a person would name it
+NATIONS = {
+    "E": "Headingley, Leeds",
+    "W": "Cathays, Cardiff",
+    "S": "Leith, Edinburgh",
+    "N": "Ballyhackamore, Belfast",
+    "I": "Ranelagh, Dublin",
+}
+MODEL_READS_AT_MOST = 12_000
+
+
+@pytest.fixture(scope="module")
+def demo_store():
+    from lix_api.store import Store
+
+    return Store(serve_dir=ROOT / "fixtures" / "demo" / "serve")
+
+
+@pytest.fixture
+def demo(demo_store):
+    """The demo pack, whose explanations are as long as the full build's."""
+    from lix_api.main import app
+    from lix_api.store import set_store
+
+    set_store(demo_store)
+    with TestClient(app) as c:
+        yield c
+
+
+class Scripted:
+    """A model that makes the calls it is given, one a request, then answers; it keeps
+    what each request showed it and reports the tokens that would have been."""
+
+    def __init__(self, *calls: tuple[str, dict]):
+        from pydantic_ai.models.function import FunctionModel
+
+        self.calls = list(calls)
+        self.read: list[list[str]] = []  # per request: each tool result as the model reads it
+        self.tokens = 0
+        self.model = FunctionModel(self.reply, stream_function=self.stream)
+
+    def _next(self, messages):
+        from pydantic_ai.messages import ToolReturnPart
+
+        from lix_api.agent.limits import CHARS_PER_TOKEN, PREFIX_TOKENS
+
+        shown = [p.model_response_str() for m in messages for p in m.parts
+                 if isinstance(p, ToolReturnPart)]  # fmt: skip
+        self.read.append(shown)
+        used = round(PREFIX_TOKENS + sum(map(len, shown)) / CHARS_PER_TOKEN)
+        self.tokens += used
+        return (self.calls.pop(0) if self.calls else None), used
+
+    def reply(self, messages, info):
+        from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+        from pydantic_ai.usage import RequestUsage
+
+        call, used = self._next(messages)
+        part = ToolCallPart(*call) if call else TextPart("Done.")
+        return ModelResponse(parts=[part], usage=RequestUsage(input_tokens=used))
+
+    async def stream(self, messages, info):
+        from pydantic_ai.models.function import DeltaToolCall
+
+        call, _ = self._next(messages)
+        if call:
+            yield {0: DeltaToolCall(name=call[0], json_args=json.dumps(call[1]))}
+        else:
+            yield "Done."
+
+
+@pytest.mark.parametrize("nation", NATIONS)
+def test_the_page_gets_the_whole_explanation_and_the_model_a_short_one(demo, nation):
+    """The same result in full to the browser, in brief to the model: in the turn that
+    asked for it, and in the next, when the page sends its own copy back as text."""
+    from lix_api.agent.agent import agent
+
+    model = Scripted(("explain_score", {"area": NATIONS[nation]}))
+    with agent.override(model=model.model):
+        events = _ask(demo, "Why does it score so well?")
+    page = next(e for e in events if e["type"] == "TOOL_CALL_RESULT")
+    full = json.loads(page["content"])
+    rows = [v for c in full["contributions"] for v in c["indicators"]]
+    assert len(page["content"]) > 50_000 and len(rows) > 100
+    assert full["sources"] and full["caveats"] and any(v["caveats"] for v in rows)
+
+    [_, [read]] = model.read
+    assert len(read) < MODEL_READS_AT_MOST
+    brief = json.loads(read)
+    assert (brief["name"], brief["overall"]) == (full["name"], full["overall"])
+    assert len(brief["contributions"]) == len(full["contributions"]) == 9
+    given = {v["id"]: v for c in brief["contributions"] for v in c["indicators"]}
+    assert {v["id"] for v in rows if v["role"] == "scored"} <= set(given)
+    for v in rows:
+        if v["id"] in given and v["quality"] not in ("ok", "not_available", "missing"):
+            assert given[v["id"]]["caveats"] == v["caveats"]  # an estimate still says so
+    assert "with a theme" in brief["note"]
+
+    call = next(e for e in events if e["type"] == "TOOL_CALL_START")
+    again = Scripted()
+    body = {
+        "threadId": "t", "runId": "r2", "state": {"preset": "balanced"},
+        "messages": [
+            {"id": "u1", "role": "user", "content": "Why does it score so well?"},
+            {"id": "a1", "role": "assistant", "content": "", "toolCalls": [
+                {"id": call["toolCallId"], "type": "function",
+                 "function": {"name": "explain_score", "arguments": "{}"}}]},
+            {"id": "t1", "role": "tool", "content": page["content"],
+             "toolCallId": call["toolCallId"]},
+            {"id": "r1", "role": "assistant", "content": "Done."},
+            {"id": "u2", "role": "user", "content": "And the safest?"},
+        ],
+        "tools": [], "context": [], "forwardedProps": {},
+    }  # fmt: skip
+    with agent.override(model=again.model):
+        demo.post("/agent", json=body, headers={"accept": "text/event-stream"})
+    assert again.read == [[read]]
+
+
+def test_one_themes_explanation_is_whole_in_its_turn_and_brief_afterwards(demo):
+    from pydantic_ai.ui import StateDeps
+
+    from lix_api.agent.agent import agent
+    from lix_api.agent.state import LiveabilityState
+
+    deps = StateDeps(LiveabilityState())
+    asked = Scripted(("explain_score", {"area": "Headingley, Leeds", "theme": "environment"}))
+    first = agent.run_sync("Why is the air so clean?", model=asked.model, deps=deps)
+    whole = json.loads(asked.read[1][0])
+    assert whole["sources"] and whole["caveats"]
+    later = Scripted()
+    agent.run_sync("Thanks", model=later.model, deps=deps, message_history=first.all_messages())
+    assert len(later.read[0][0]) < 3_000 and "sources" not in json.loads(later.read[0][0])
+
+
+def test_a_question_of_two_steps_after_a_why_stays_under_the_token_limit(demo):
+    """ "Why does Headingley score so well?" put 41,000 tokens into every later request,
+    and the next question that took two steps ended on the run's 150,000."""
+    from pydantic_ai.ui import StateDeps
+
+    from lix_api.agent.agent import agent
+    from lix_api.agent.runlog import usage_limits
+    from lix_api.agent.state import LiveabilityState
+
+    deps = StateDeps(LiveabilityState())
+    place = {"area": "Headingley, Leeds"}
+    why = Scripted(("get_area_profile", place), ("explain_score", place))
+    first = agent.run_sync("Why does Headingley in Leeds score so well?", model=why.model,
+                           deps=deps, usage_limits=usage_limits())  # fmt: skip
+    safest = Scripted(
+        ("rank_areas", {"within": "Leeds", "sort_by": "theme:safety"}),
+        ("get_area_profile", {"area": "Chapel Allerton, Leeds"}),
+    )
+    agent.run_sync(
+        "Which neighbourhood in Leeds is the safest? Tell me about it.",
+        model=safest.model, deps=deps, message_history=first.all_messages(),
+        usage_limits=usage_limits(),
+    )  # fmt: skip
+    assert len(safest.read) == 3 and safest.tokens < 60_000
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["not json", "[1, 2]", '{"contributions": 5}', {"contributions": [{"indicators": None}]}, None],
+)
+def test_a_tool_result_that_is_no_explanation_is_left_as_it_is(content):
+    from lix_api.agent.brief import brief_explanation
+
+    assert brief_explanation(content) is None
+
+
+@pytest.mark.parametrize("nation", NATIONS)
+async def test_an_mcp_client_gets_the_short_explanation_unless_it_names_a_theme(demo, nation):
+    from fastmcp import Client
+
+    from lix_api.mcp_server import mcp
+
+    async with Client(mcp) as c:
+        whole = await c.call_tool("explain_score", {"area": NATIONS[nation]})
+        theme = await c.call_tool("explain_score", {"area": NATIONS[nation], "theme": "health"})
+    assert len(whole.content[0].text) < MODEL_READS_AT_MOST
+    brief = whole.structured_content
+    assert json.loads(whole.content[0].text) == brief
+    assert len(brief["contributions"]) == 9 and "with a theme" in brief["note"]
+    known = {s["id"] for s in theme.structured_content["sources"]}
+    assert known and known <= set(brief["source_ids"])  # no card shows them here
+    assert theme.structured_content["contributions"][0]["theme"] == "health"
+
+
+def test_the_message_says_which_limit_stopped_the_answer():
+    from pydantic_ai.usage import RunUsage, UsageLimits
+
+    from lix_api.agent.errors import friendly_message
+    from lix_api.agent.messages import MESSAGES
+
+    def stopped(limits: UsageLimits, **used) -> Exception:
+        with pytest.raises(Exception) as e:
+            limits.check_before_request(RunUsage(**used))
+            limits.check_before_tool_call(RunUsage(**used))
+        return e.value
+
+    steps = [
+        stopped(UsageLimits(request_limit=8), requests=8),
+        stopped(UsageLimits(tool_calls_limit=12), tool_calls=13),
+    ]
+    size = [
+        stopped(UsageLimits(total_tokens_limit=150_000), input_tokens=155_342),
+        stopped(UsageLimits(cost_limit=Decimal("0.01")), cost=Decimal("0.02")),
+    ]
+    for error in steps:
+        assert "more steps than I'm allowed" in friendly_message(error, questions=5)
+    for error in size:
+        assert "conversation has grown too long" in friendly_message(error, questions=2)
+        # A first question has no conversation behind it: a new one would end the same way
+        assert "one thing at a time" in friendly_message(error, questions=1)
+    for locale in MESSAGES:
+        text = friendly_message(size[0], locale, questions=2)
+        assert text != friendly_message(steps[0], locale, questions=2)
+        assert locale == "en" or text != friendly_message(size[0], "en", questions=2)

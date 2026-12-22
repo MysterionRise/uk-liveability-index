@@ -301,6 +301,17 @@ cases:
       cheapest_named: true
       grounded: true
 
+  # A whole-score explanation left no room for a second question of two steps (#336)
+  - name: why_then_safest
+    category: multi_turn
+    turns: ["Why does Headingley in Leeds score so well?", "Which neighbourhood in Leeds is the safest? Tell me about it."]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: within, op: contains, value: leeds}
+        - {tool: rank_areas, arg: sort_by, op: contains, value: safety}
+      grounded: true
+
   - name: reweight_followup
     category: multi_turn
     turns: ["What are the best areas in York?", "Now do that for retirees"]

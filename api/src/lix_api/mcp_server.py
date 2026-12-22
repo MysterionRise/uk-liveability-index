@@ -10,8 +10,9 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
+from lix_api.agent.brief import BriefExplanation, brief_explanation
 from lix_api.models import (
     AreaProfile,
     Comparison,
@@ -112,12 +113,23 @@ def nearest_pois(
     return pois.nearest_pois(get_store(), category, near, max_km, limit)
 
 
-@mcp.tool(annotations=READ_ONLY)
+# Either form is the result itself: a union as the return type would wrap both in
+# {"result": ...}, and move what a client already reads
+EXPLANATION_SCHEMA = {
+    "type": "object",
+    **TypeAdapter(BriefExplanation | Explanation).json_schema(mode="serialization"),
+}
+
+
+@mcp.tool(annotations=READ_ONLY, output_schema=EXPLANATION_SCHEMA)
 def explain_score(
     area: Ref, theme: Annotated[str, Field(max_length=40)] | None = None, preset: Preset = None
-) -> Explanation:
-    """Why an area scores what it does, theme by theme, with sources and caveats."""
-    return explain.explain_score(get_store(), area, theme=theme, preset=preset)
+):
+    """Why an area scores what it does, theme by theme: each theme's share and its scored
+    indicators, with the ids of the sources. With a ``theme`` (safety, transport, ...), that
+    theme in full: its context measures, caveats and sources too."""
+    explanation = explain.explain_score(get_store(), area, theme=theme, preset=preset)
+    return brief_explanation(explanation, one_theme=False, sources=True) or explanation
 
 
 @mcp.tool(annotations=READ_ONLY)
