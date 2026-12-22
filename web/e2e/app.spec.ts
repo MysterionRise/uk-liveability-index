@@ -38,10 +38,15 @@ const featureValue = (page: Page, code: string) =>
     code,
   );
 
+/** Ask as a person does: Enter before the chat has connected to its server is ignored and
+ * leaves the question in the box (a freshly started server took a second), so press again. */
 async function ask(page: Page, text: string) {
   const input = page.getByTestId("chat").locator("textarea").first();
   await input.fill(text);
-  await input.press("Enter");
+  await expect(async () => {
+    await input.press("Enter");
+    await expect(input).toHaveValue("", { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 test("moving a weight slider recolours the map", async ({ page }) => {
@@ -539,6 +544,8 @@ test("a rent is higher or lower than in its own nation, on the legend and the ho
   }
   // The same figure each time: ranked again among several nations, the rents of Wales moved
   expect(new Set(shown).size, shown.join(" | ")).toBe(1);
+  // ... and the right one: the demo's Wales is Cardiff alone, with one rent, so half are lower
+  if (demo) expect(shown[0]).toContain("higher than 50% of");
 
   // A scored measure of the same kind keeps "better", and an ordinary one its base
   await page.getByTestId("layer-select").selectOption("indicator:crime_violence");
@@ -915,14 +922,15 @@ test.describe("on the demo dataset", () => {
 
 test("Enter on an empty box leaves a reply on its way alone, and the button says what it does", async ({ page }) => {
   await mapReady(page);
-  // Hold the run, so that the second Enter lands while the reply is on its way. Held
-  // here it has not reached the runtime, so a stop cancels nothing and the reply always
-  // comes: what tells is whether a stop was asked for
+  // Hold the run until the test is done with it, so that the second Enter and the click
+  // land while the reply is on its way: held for two seconds, the reply came first on a
+  // loaded machine and the button had nothing left to stop. Held here it has not reached
+  // the runtime, so a stop cancels nothing: what tells is whether a stop was asked for
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/copilotkit/**", async (route) => {
     const request = route.request();
-    if (request.method() === "POST" && request.url().endsWith("/run")) {
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
-    }
+    if (request.method() === "POST" && request.url().endsWith("/run")) await held;
     await route.continue();
   });
   const stops: string[] = [];
@@ -944,6 +952,7 @@ test("Enter on an empty box leaves a reply on its way alone, and the button says
   // The button still stops
   await send.click();
   await expect.poll(() => stops.length).toBe(1);
+  release();
 });
 
 test("an explanation of a named place says it is one small area of it", async ({ page }) => {
