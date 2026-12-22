@@ -158,6 +158,7 @@
       "urban_rural": "Ardaloedd o'r un math trefol/gwledig"
     },
     "compareHint": {
+      "own_nation": "Caiff y mesur hwn ei restru o fewn pob cenedl, felly nid yw'r dewis yn gwneud gwahaniaeth iddo.",
       "uk": "Canraddau ar draws pob ardal a sgoriwyd.",
       "nation": "Canraddau o fewn pob cenedl; mae'r sgoriau'n aros yr un fath.",
       "urban_rural": "Nid yw pentrefi'n cael eu barnu yn erbyn canol dinasoedd.",
@@ -209,6 +210,10 @@
     "worse": "gwaeth",
     "typical": "arferol",
     "better": "gwell",
+    "lower": "is",
+    "higher": "uwch",
+    "eachNation": "Pob ardal yn erbyn ei chenedl ei hun",
+    "eachNationDemo": "Pob ardal yn erbyn ardaloedd y data enghreifftiol yn ei chenedl",
     "noData": "Dim data",
     "ownNation": "{nations}: yn erbyn ardaloedd {in}"
   },
@@ -224,6 +229,10 @@
     "hoverNationNoName": "yn well na {pct, number}% o'i genedl",
     "hoverUrbanRural": "{name}: yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "hoverUrbanRuralNoName": "yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
+    "higher": "{name}: yn uwch na {pct, number}% {of}",
+    "higherIn": "{name}: yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
+    "higherNation": "{name}: yn uwch na {pct, number}% o'i genedl",
+    "higherUrbanRural": "{name}: yn uwch na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "layerUnavailable": "Ni ellir mapio {layer}; dangosir y sgôr gyffredinol",
     "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un"
   },

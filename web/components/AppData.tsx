@@ -42,6 +42,7 @@ import {
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
 import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
+import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
 import { readHash, writeHash } from "@/lib/urlState";
@@ -287,6 +288,8 @@ export interface LayerValues {
   lad: Map<string, number>;
   result: ScoreResult;
   label: string;
+  /** The layer's measure or theme by name, without the comparison; none for the overall score */
+  measure?: string;
   /** Theme of the active layer (a theme, or the indicator's theme); none for the overall score */
   theme?: string;
   /** Why the map shows nothing: every theme weight is 0 */
@@ -335,6 +338,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     let lsoa: Float64Array;
     let score: Float64Array;
     let label: string;
+    let measure: string | undefined;
     let theme: string | undefined;
     // Colour by percentile: scores bunch in the middle of 0–100, so percentiles use the
     // whole colour ramp and read as "better than X% of the UK"
@@ -342,14 +346,14 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       const t = layer.slice(6);
       lsoa = result.themes[t].percentile;
       score = result.themes[t].score;
-      label = labelsFor(manifest, locale).theme(t);
+      label = measure = labelsFor(manifest, locale).theme(t);
       theme = t;
     } else if (layer.startsWith("indicator:") && scores.indicators[layer.slice(10)]) {
       const id = layer.slice(10);
       lsoa = percentileRank(scores.indicators[id]);
       score = scores.indicators[id];
       const info = manifest.indicators.find((i) => i.id === id);
-      label = labelsFor(manifest, locale).indicator(id);
+      label = measure = labelsFor(manifest, locale).indicator(id);
       theme = info?.theme;
     } else {
       lsoa = result.overallPercentile;
@@ -364,7 +368,12 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     // Every theme at 0 is no weighting: the overall is unknown everywhere, and the legend
     // says why instead of the page falling over
     const notice = Object.values(weights?.themes ?? {}).some((w) => w > 0) ? undefined : t("noWeights");
-    if (state.compare_within === "uk") {
+    if (layerReading(manifest, layer).eachNation) {
+      // Its score is a rank within the nation already: ranked again among several nations,
+      // Cardiff's rent was "better than 5% of areas in England and Wales" where 40% of them
+      // are dearer (#335). The base is the area's nation on every setting
+      lsoa = percentileWithin(lsoa, scores.nation);
+    } else if (state.compare_within === "uk") {
       // A nation whose data is thinner compares its areas among themselves by default
       // (headline_within in the manifest, #147); the rest keep the build-wide percentile
       lsoa = headlinePercentile(lsoa, scores.nation, headlineWithin(manifest));
@@ -382,6 +391,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       lad: aggregate(lsoa, scores.lad, scores.population),
       result,
       label,
+      measure,
       theme,
       notice,
     };

@@ -158,6 +158,7 @@
       "urban_rural": "Sgìrean den aon seòrsa bailteil/dùthchail"
     },
     "compareHint": {
+      "own_nation": "Tha an tomhas seo air a rangachadh taobh a-staigh gach nàisein, agus mar sin chan eil an roghainn a' dèanamh diofar dha.",
       "uk": "Ceudadan thar gach sgìre le sgòr.",
       "nation": "Ceudadan taobh a-staigh gach nàisein; tha na sgòran a' fuireach mar a tha iad.",
       "urban_rural": "Chan eil bailtean beaga air am measadh an aghaidh meadhanan bhailtean mòra.",
@@ -209,6 +210,10 @@
     "worse": "nas miosa",
     "typical": "àbhaisteach",
     "better": "nas fheàrr",
+    "lower": "nas ìsle",
+    "higher": "nas àirde",
+    "eachNation": "Gach sgìre an aghaidh a nàisein fhèin",
+    "eachNationDemo": "Gach sgìre an aghaidh nan sgìrean san dàta taisbeanaidh na nàisean",
     "noData": "Gun dàta",
     "ownNation": "{nations}: an aghaidh sgìrean {in}"
   },
@@ -224,6 +229,10 @@
     "hoverNationNoName": "nas fheàrr na {pct, number}% de a nàisean",
     "hoverUrbanRural": "{name}: nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "hoverUrbanRuralNoName": "nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "higher": "{name}: nas àirde na {pct, number}% {of}",
+    "higherIn": "{name}: nas àirde na {pct, number}% de na sgìrean {coverageIn}",
+    "higherNation": "{name}: nas àirde na {pct, number}% de a nàisean",
+    "higherUrbanRural": "{name}: nas àirde na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "layerUnavailable": "Chan urrainnear {layer} a mhapadh; a' sealltainn an sgòr iomlan",
     "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon"
   },

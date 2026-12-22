@@ -6,6 +6,7 @@ import { headlineWithin } from "@/lib/data";
 import { useData, useLiveability } from "@/components/AppData";
 import { ProfileBox } from "@/components/ProfileBox";
 import { useLabels } from "@/lib/labels";
+import { layerReading } from "@/lib/layerWording";
 import { themeVar } from "@/lib/palette";
 import { PROFILE_OPTION, isTweaked, profileState, saveProfile, savedFromState, useSavedProfile } from "@/lib/profileStore";
 import { type CompareWithin, effectiveWeights } from "@/lib/state";
@@ -198,9 +199,11 @@ export function WeightPanel() {
           <option value="urban_rural">{t("compare.urban_rural")}</option>
         </select>
         <span className="mt-1 block text-[var(--text-muted)]">
-          {state.compare_within === "uk" && ownNations.length
-            ? t("compareHint.uk_own", { nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", ") })
-            : t(`compareHint.${state.compare_within}`)}
+          {layerReading(manifest, state.map.layer).eachNation
+            ? t("compareHint.own_nation")
+            : state.compare_within === "uk" && ownNations.length
+              ? t("compareHint.uk_own", { nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", ") })
+              : t(`compareHint.${state.compare_within}`)}
         </span>
       </label>
     </div>

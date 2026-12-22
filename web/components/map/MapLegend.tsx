@@ -2,9 +2,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { gradientCss } from "@/lib/colors";
+import { type LayerReading, legendEnds } from "@/lib/layerWording";
 
 /**
- * The diverging ramp as it appears on the map: worse than typical ← typical → better.
+ * The diverging ramp as it appears on the map: worse than typical ← typical → better, or
+ * for a measure that is not scored the lower and the higher figures (#335).
  * On a phone the legend starts folded to its title, since with the header it would take
  * most of the map (#188); a tap opens it, and a wider screen always shows it.
  */
@@ -21,7 +23,8 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function MapLegend({ label, against, dark }: { label: string; against: string; dark: boolean }) {
+export function MapLegend({ label, against, reading, dark }: { label: string; against: string; reading: LayerReading; dark: boolean }) {
+  const [left, right] = legendEnds(reading);
   const t = useTranslations("Legend");
   const [open, setOpen] = useState(false);
   const phone = usePhone();
@@ -53,14 +56,14 @@ export function MapLegend({ label, against, dark }: { label: string; against: st
       <div className="mb-2 text-[var(--text-muted)]">{against}</div>
       <div className="h-2.5 rounded-sm" style={{ background: gradientCss(dark) }} />
       <div className="mt-1 grid grid-cols-3 text-[var(--text-secondary)]">
-        <span>{t("worse")}</span>
+        <span>{t(left.word)}</span>
         <span className="text-center">{t("typical")}</span>
-        <span className="text-right">{t("better")}</span>
+        <span className="text-right">{t(right.word)}</span>
       </div>
       <div className="grid grid-cols-3 tabular-nums text-[var(--text-muted)]">
-        <span>0</span>
+        <span>{left.percentile}</span>
         <span className="text-center">50</span>
-        <span className="text-right">100</span>
+        <span className="text-right">{right.percentile}</span>
       </div>
       <div className="mt-2 flex items-center gap-1.5 text-[var(--text-muted)]">
         <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--no-data)]" /> {t("noData")}

@@ -509,6 +509,44 @@ test("a context measure colours the map and says so in the legend", async ({ pag
   await expect(page.getByTestId("legend")).toContainText("Overall");
 });
 
+test("a rent is higher or lower than in its own nation, on the legend and the hover", async ({ page }) => {
+  await mapReady(page);
+  const demo = await onDemo(page);
+  await page.getByTestId("tab-weights").click();
+  // Cardiff, whose dear rents are ranked in Wales and count toward no score (#335)
+  await page.evaluate(() => (window as any).__map.jumpTo({ center: [-3.179, 51.488], zoom: 12 }));
+  const legend = page.getByTestId("legend");
+  const hint = page.getByText(en.Weights.compareHint.own_nation);
+  const hovered = async () => {
+    await page.waitForFunction(() => (window as any).__map.loaded() && !(window as any).__map.isMoving());
+    const box = (await page.getByTestId("map").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2 + 5, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    return page.getByTestId("map-hover");
+  };
+  const wales = demo ? "the demo's areas in Wales" : "Wales";
+
+  await page.getByTestId("layer-select").selectOption("indicator:private_rent");
+  for (const base of ["uk", "nation", "urban_rural"]) {
+    await page.getByTestId("compare-within").selectOption(base);
+    await expect(legend).toContainText(demo ? en.Legend.eachNationDemo : en.Legend.eachNation);
+    await expect(legend).toContainText(/higher.*lower.*100.*0/);
+    await expect(legend).not.toContainText(/better|worse|similar/);
+    await expect(hint).toBeVisible();
+    await expect(await hovered()).toHaveText(new RegExp(`^Cardiff .* · Private rent.*: higher than \\d+% of ${wales}$`));
+  }
+
+  // A scored measure of the same kind keeps "better", and an ordinary one its base
+  await page.getByTestId("layer-select").selectOption("indicator:crime_violence");
+  await expect(legend).toContainText(/worse.*better.*0.*100/);
+  await expect(await hovered()).toHaveText(new RegExp(`^Cardiff .* · .*: better than \\d+% of ${wales}$`));
+  await page.getByTestId("layer-select").selectOption("theme:safety");
+  await expect(hint).toBeHidden();
+  await expect(await hovered()).toHaveText(/^Cardiff .* · Safety: better than \d+% of similar urban\/rural areas$/);
+  await page.getByTestId("layer-select").selectOption("overall");
+  await expect(await hovered()).toHaveText(/^Cardiff [^·]*: better than \d+% of similar urban\/rural areas$/);
+});
+
 test("a profile compared against its urban/rural class says so", async ({ page }) => {
   await mapReady(page);
   await openFromSearch(page, "LS6 3AA");
