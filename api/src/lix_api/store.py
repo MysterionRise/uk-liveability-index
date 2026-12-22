@@ -223,6 +223,14 @@ class Store:
         return {fold(n) for n in self.features["lad_nm"].unique().to_list() if n}
 
     @cached_property
+    def council_codes(self) -> dict[str, str]:
+        """Every council's folded name, in every language → its code."""
+        from lix_api.services.text import fold
+
+        lads = self.areas.filter(pl.col("level") == "lad").select("code", *self.area_name_columns)
+        return {fold(name): row[0] for row in lads.iter_rows() for name in row[1:] if name}
+
+    @cached_property
     def whole_names(self) -> frozenset[str]:
         """Every place's and area's folded name, for whether words name something whole."""
         return frozenset(self.place_search_names) | frozenset(self.area_search_names)

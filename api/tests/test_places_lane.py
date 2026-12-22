@@ -90,6 +90,16 @@ PLACES = [
     ("Dublin", "City", "I06000007"),
     ("Winchester", "City", "E07000091"),
     ("East Winch", "Village", "E07000091"),
+    ("Beeston", "Suburban Area", "E08000035"),
+    ("Beeston Hill", "Suburban Area", "E08000035"),
+    ("New Town", "Suburban Area", "E06000024"),
+    ("Clapham", "Suburban Area", "E09000022"),
+    ("Clapham", "Village", "E06000065"),
+    ("Lee", "Suburban Area", "E09000022"),
+    ("Douglas", "Suburban Area", "I06000004"),
+    ("Castle Douglas", "Town", "S12000006"),
+    ("Isle of Man", "Hamlet", "S12000006"),
+    ("City Centre", "Suburban Area", "W06000015"),
 ]
 
 
@@ -379,3 +389,104 @@ class TestTheWaysAPersonWritesACounty:
             assert first(places, "Blackrock, Cork County") is None  # the council of that name
             return
         assert first(places, f"Blackrock, {form.format(county)}") == ("Blackrock", council)
+
+
+class TestAScopeThatNamesNothing:
+    """What the search could not place was dropped without a word: "East Anglia" was East
+    Kilbride and "Bangor, County Down" was in Gwynedd (#329)."""
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "East Anglia",
+            "County Down",
+            "County Tyrone",
+            "County Londonderry",
+            "Home Counties",
+            "North Wales",
+            "West Country",
+            "Great Britain",
+            "Outer Hebrides",
+            "Isle of Skye",
+        ],
+    )
+    def test_words_that_name_nothing_are_not_their_first_word(self, places, words):
+        assert first(places, words) is None
+        with pytest.raises(LookupError, match=f"Couldn't find '{words}'"):
+            within(places, words)
+
+    @pytest.mark.parametrize(
+        ("words", "unknown"),
+        [
+            ("Perth, Australia", "Australia"),
+            ("Bristol, Connecticut, USA", "Connecticut"),
+            ("Dublin, Ohio", "Ohio"),
+            # A hamlet of the name in Dumfries and Galloway is no scope for Castle Douglas
+            ("Douglas, Isle of Man", "Isle of Man"),
+        ],
+    )
+    def test_the_error_names_the_part_that_was_not_understood(self, places, words, unknown):
+        assert first(places, words) is None
+        said = f"'{words}': '{unknown}' is no place, council, county, region or country here"
+        with pytest.raises(LookupError, match=said):
+            within(places, words)
+        with pytest.raises(LookupError, match=said):
+            search.resolve_point(places, words)
+        with pytest.raises(LookupError, match=said):
+            search.resolve_area(places, words)
+
+    def test_a_known_scope_without_the_place_blames_no_part(self, places):
+        with pytest.raises(LookupError) as refused:
+            within(places, "Headingley, Scotland")
+        assert str(refused.value) == "Couldn't find 'Headingley, Scotland'"
+
+    @pytest.mark.parametrize("scope", ["County Down", "Co. Down", "Down", "Northern Ireland"])
+    def test_a_northern_irish_town_is_not_its_welsh_namesake(self, places, scope):
+        assert first(places, f"Bangor, {scope}") == ("Bangor", "Ards and North Down")
+
+    @pytest.mark.parametrize(
+        ("words", "place", "council"),
+        [
+            ("Rye East Sussex", "Rye", "Rother"),
+            ("Rye in East Sussex", "Rye", "Rother"),
+            ("York North Yorkshire", "York", None),
+            ("Headingley Leeds England", "Headingley", "Leeds"),
+            ("Hedingley Leeds", "Headingley", "Leeds"),
+            ("Yarm, North Yorkshire", "Yarm", "Stockton-on-Tees"),
+            ("Yarm, County Durham", "Yarm", "Stockton-on-Tees"),
+            # The longest name comes first, and keeps the words that are its own
+            ("Beeston Hill LS6", "Beeston Hill", "Leeds"),
+            ("New Town Somerset", "New Town", "North Somerset"),
+            # A scope with a postcode, or that is one
+            ("Derry BT48", "Derry", "Derry City and Strabane"),
+            ("Derry, BT48", "Derry", "Derry City and Strabane"),
+            ("Headingley, LS6 3HN", "Headingley", "Leeds"),
+            ("Clapham, London SW4", "Clapham", "Lambeth"),
+            ("Clapham, SW4", "Clapham", "Lambeth"),
+            ("Blackrock, Dublin 6", "Blackrock", "Dún Laoghaire-Rathdown"),
+            # A council by its full title, a city by its centre
+            ("Headingley, City of Leeds", "Headingley", "Leeds"),
+            ("Clapham, London Borough of Lambeth", "Clapham", "Lambeth"),
+            ("Perth city centre", "Perth", "Perth and Kinross"),
+            # Another place as the scope
+            ("Headingley, Beeston", "Headingley", "Leeds"),
+            # Still being typed: Lee is a place in London too
+            ("Headingley, L", "Headingley", "Leeds"),
+            ("Headingley, Lee", "Headingley", "Leeds"),
+        ],
+    )
+    def test_a_place_and_a_known_scope_is_still_the_place(self, places, words, place, council):
+        assert first(places, words) == (place, council)
+
+    @pytest.mark.parametrize("words", ["Leeds, " + "6 " * 95, "Leeds " + "uk " * 64])
+    def test_a_long_row_of_scopes_is_not_read_one_by_one(self, places, words, monkeypatch):
+        """Each reading is a scan of every name: about 100 of them took three seconds."""
+        scans = []
+        scan = search._candidates
+        monkeypatch.setattr(search, "_candidates", lambda *a, **k: scans.append(1) or scan(*a, **k))
+        search.search_place(places, words)
+        assert len(scans) <= 6
+
+    def test_a_postcode_is_itself_whatever_follows_it(self, places):
+        assert first(places, "LS6 3HN, somewhere") == ("LS6 3HN", None)
+        assert first(places, "LS6 3HN, Scotland") is None

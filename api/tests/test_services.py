@@ -784,13 +784,16 @@ class TestRepeatedAreaNames:
             ("msoa", "kilmeadan", "Waterford"),
             ("lsoa", "kilmeadan 001", "Waterford"),
         }
-        store = SimpleNamespace(repeated_areas=repeated)
+        store = SimpleNamespace(
+            repeated_areas=repeated, lsoa_index={}, council_codes={"waterford": "I06000028"}
+        )
         rows = [areas.row(i, named=True) for i in range(4)]
         assert search._area_place(rows[0], store=store).detail == "Waterford (I02000001)"
         assert search._area_place(rows[1], store=store).detail == "Waterford (I02000002)"
         assert search._area_place(rows[2], store=store).detail == "Carlow"
         # The council scope still reads through the suffix
-        assert search._council_of(store, search._area_place(rows[0], store=store)) == "waterford"
+        place = search._area_place(rows[0], store=store)
+        assert search._councils_of(store, place) == {"I06000028"}
 
 
 class TestSearchRemainder:

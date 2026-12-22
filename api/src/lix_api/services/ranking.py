@@ -19,7 +19,13 @@ from lix_api.services.scoring import (
     resolve_weights,
     scores_for,
 )
-from lix_api.services.search import WideScope, bare_scope, county_scope, search_place
+from lix_api.services.search import (
+    WideScope,
+    bare_scope,
+    county_scope,
+    not_found,
+    search_place,
+)
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.uncertainty import top_share
@@ -93,7 +99,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
         # 33 boroughs, not ten kilometres around Charing Cross
         places = [p for p in places if p.kind == "region"] or places
     if not places:
-        raise LookupError(f"Couldn't find {within!r}")
+        raise not_found(store, within)
     place = places[0]
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[
