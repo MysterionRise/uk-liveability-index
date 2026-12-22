@@ -9,6 +9,7 @@ import pytest
 
 from lix_api.services import areas, compare, explain, ranking
 from lix_api.services.scoring import figure, resolve_weights, scores_for
+from lix_core.config import load_indicators, load_registry
 
 # Scores and percentiles a hair under a rounding step: rounded to two decimals first,
 # each went up to the next one
@@ -169,3 +170,119 @@ class TestOneAreaOneFigure:
             assert by_safety[a.code].themes == a.themes
             assert by_safety[a.code].sort_value == a.themes["safety"]
             assert by_no2[a.code].sort_value == a.indicators["no2"]
+
+
+def carried(store, value_by_nation):
+    """The store with ``raw__<indicator>`` set per nation ("E": 0.12), flagged ok where set."""
+    for indicator, values in value_by_nation.items():
+        nation = pl.col("nation")
+        raw = nation.replace_strict(values, default=None, return_dtype=pl.Float64)
+        store.features = store.features.with_columns(
+            raw.alias(f"raw__{indicator}"),
+            pl.when(raw.is_not_null())
+            .then(pl.lit("ok"))
+            .otherwise(pl.lit("not_available"))
+            .alias(f"q__{indicator}"),
+        )
+    return store
+
+
+LEEDS, CARDIFF, DUBLIN = "E01000001", "W01001880", "I01000001"
+
+
+class TestAcrossNations:
+    """#332: a comparison across nations flags the rows two nations measure differently,
+    says so in the result itself, and says what each percentile is within."""
+
+    def test_england_and_wales_share_prices_and_crime_but_not_deprivation(self, store):
+        c = compare.compare_areas(store, [LEEDS, CARDIFF])
+        # One Land Registry, one police.uk, one census: the source list differs between
+        # the two (England's crime rows name iod_2025 as well) and the measure does not
+        assert set(c.across_nations) == {"income_deprivation"}
+        note = c.across_nations["income_deprivation"]
+        assert "England: iod_2025" in note and "Wales: wimd_2025_scores" in note
+        assert "In Wales the rate is WIMD 2025's" in note
+
+    def test_a_shared_postcode_lookup_is_not_a_shared_measure(self, store):
+        """York and Edinburgh: the Land Registry against the Registers of Scotland, with
+        the postcode lookup behind both."""
+        c = compare.compare_areas(
+            as_scotland(carried(store, {"house_price": {"E": 3e5, "W": 2e5}})),
+            [LEEDS, "S01001880"],
+        )
+        note = c.across_nations["house_price"]
+        assert "England: price_paid" in note and "Scotland: ros_house_prices" in note
+        assert "nspl" not in note
+        assert "In Scotland the Registers of Scotland publish annual medians" in note
+        assert "Lower prices score as more affordable" not in note
+
+    def test_only_a_row_both_areas_have_is_flagged(self, store):
+        c = compare.compare_areas(store, [LEEDS, DUBLIN])
+        assert "students_share" in c.across_nations
+        note = c.across_nations["students_share"]
+        assert "Ireland counts everyone aged 15 and over" in note
+        assert "Northern Ireland" not in note
+        # Ireland has no prices and England no figure for people per room
+        assert "house_price" in c.indicator_labels and "house_price" not in c.across_nations
+        assert "persons_per_room" in c.indicator_labels
+        assert "persons_per_room" not in c.across_nations
+
+    def test_the_instruction_is_in_the_result_not_only_in_the_schema(self, store):
+        """A model reads the tool's result; the schema's description goes to none."""
+        c = compare.compare_areas(store, [LEEDS, DUBLIN])
+        assert "do not say which area has more or less of it" in c.note
+        for label in (c.indicator_labels[i] for i in c.across_nations):
+            assert label in c.note
+        same = compare.compare_areas(store, [LEEDS, "E01000003"])
+        assert (same.across_nations, same.note) == ({}, None)
+
+    def test_a_percentile_says_what_it_is_within(self, store):
+        def paired(result):
+            return (result.overall_percentile is None) == (result.percentile_within is None)
+
+        areas_ = compare.compare_areas(store, [LEEDS, DUBLIN, "E02000001", "E06000043"]).areas
+        assert [a.percentile_within for a in areas_] == ["all", "nation", None, None]
+        assert all(paired(a) for a in areas_)
+        for level in ("lsoa", "msoa", "lad"):
+            rows = ranking.rank_areas(store, level=level, limit=99).results
+            assert rows and all(paired(r) for r in rows), level
+        for code in (LEEDS, DUBLIN):
+            assert paired(areas.area_profile(store, code))
+            assert paired(explain.explain_score(store, code))
+
+    def test_an_area_without_a_score_has_no_base_either(self, store):
+        _, themes, multipliers = resolve_weights(store)
+        key_scores = scores_for(store, themes, multipliers)
+        key = next(reversed(store.score_cache))
+        store.score_cache[key] = key_scores.with_columns(
+            pl.lit(None, pl.Float32).alias("overall"), pl.lit(None, pl.Float32).alias("overall_pct")
+        )
+        for result in (areas.area_profile(store, LEEDS), explain.explain_score(store, LEEDS)):
+            assert (result.overall_percentile, result.percentile_within) == (None, None)
+
+    def test_every_shared_source_is_a_measure_or_a_known_helper(self):
+        """A source two nations share makes a row comparable unless it only places the
+        figure on the map: a new one has to be put on one side or the other."""
+        registry, catalogue = load_registry(), load_indicators()
+        shared = {
+            s
+            for i in catalogue.indicators
+            if i.benchmark == "nation"
+            for s in i.sources
+            if len(registry[s].coverage) > 1
+        }
+        assert shared - compare.HELPER_SOURCES == {
+            "price_paid", "police_crime", "ons_private_rents", "census_ts066", "msoa_income",
+            "voa_ctsop",
+        }  # fmt: skip
+
+
+def as_scotland(store):
+    """The synthetic Welsh rows as Scottish ones (the fixture has no Scotland)."""
+    swap = pl.col("nation").replace({"W": "S"}).alias("nation")
+    store.features = store.features.with_columns(
+        swap,
+        pl.col("lsoa21cd").str.replace("^W", "S"),
+        pl.col("msoa21cd").str.replace("^W", "S"),
+    )
+    return store

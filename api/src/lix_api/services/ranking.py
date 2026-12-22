@@ -448,7 +448,11 @@ def rank_areas(
             # same figure
             overall=area_score(store, r["code"], r["overall"]),
             overall_percentile=percentile(r["overall_pct"]),
-            percentile_within=r.get("headline_within") or "all",
+            # A percentile and what it is within go together: an average of small areas
+            # has neither (its rows said "better than all scored areas", #332)
+            percentile_within=None
+            if r["overall_pct"] is None
+            else r.get("headline_within") or "all",
             themes={t: area_score(store, r["code"], r[f"theme__{t}"]) for t in store.themes},
             median_price=figure(r["raw__house_price"]),
             population=int(r["population"]),

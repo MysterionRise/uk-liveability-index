@@ -315,7 +315,7 @@ def area_profile(
         overall_percentile_nation=_pct(scores.get("overall_pct_nation")),
         overall_percentile_urban_rural=_pct(scores.get("overall_pct_ruc_class")),
         overall_percentile_all=_pct(scores.get("overall_pct_all", pct)),
-        percentile_within=scores.get("headline_within") or "all",
+        percentile_within=None if pct is None else scores.get("headline_within") or "all",
         band=band_of(pct),
         overall_percentile_range=None if lo is None or hi is None else [_pct(lo), _pct(hi)],
         coverage=_round(scores.get("coverage"), 2),

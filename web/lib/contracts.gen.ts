@@ -99,9 +99,9 @@ export type OverallPercentileRange = [number, number] | null;
  */
 export type OverallPercentileUrbanRural = number | null;
 /**
- * What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest)
+ * What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest); None with no percentile
  */
-export type PercentileWithin = "all" | "nation";
+export type PercentileWithin = ("all" | "nation") | null;
 export type Population = number;
 export type Preset = string;
 export type Region = string;
@@ -170,6 +170,10 @@ export type OverallPercentile1 = number | null;
  */
 export type PercentileWithin1 = ("all" | "nation") | null;
 export type Areas = ComparedArea[];
+/**
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other
+ */
+export type Note = string | null;
 export type Preset1 = string;
 /**
  * weight_share × score
@@ -292,7 +296,7 @@ export type Name4 = string;
 export type Rationale = string;
 export type Code2 = string;
 export type Name5 = string;
-export type Note = string | null;
+export type Note1 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
  * west, south, east, north
@@ -541,12 +545,13 @@ export interface Comparison {
   across_nations?: AcrossNations;
   areas: Areas;
   indicator_labels: IndicatorLabels;
+  note?: Note;
   preset: Preset1;
   stand_ins?: StandIns;
   theme_labels: ThemeLabels;
 }
 /**
- * Set when the areas are in different nations: the rows those nations measure differently (indicator id → why, in English). Give each area's figure as its own nation's and do not say which area has more or less of it
+ * Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id → why, in English)
  */
 export interface AcrossNations {
   [k: string]: string;
@@ -715,7 +720,7 @@ export interface ShortlistItem {
   centre?: Point | null;
   code: Code2;
   name: Name5;
-  note?: Note;
+  note?: Note1;
 }
 /**
  * Overrides on top of the preset's theme weights

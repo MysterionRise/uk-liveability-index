@@ -166,11 +166,11 @@ class AreaProfile(BaseModel):
     band: int | None = Field(
         None, description="1 (bottom fifth of the headline's base, see percentile_within) … 5 (top)"
     )
-    percentile_within: Literal["all", "nation"] = Field(
-        "all",
+    percentile_within: Literal["all", "nation"] | None = Field(
+        None,
         description="What overall_percentile and band compare against: every neighbourhood in "
         "the build, or the area's own nation where that nation's data is thinner "
-        "(headline_within in the manifest)",
+        "(headline_within in the manifest); None with no percentile",
     )
     overall_percentile_all: float | None = Field(
         None, description="Percentile among every neighbourhood in the build, whatever the rule"
@@ -292,9 +292,14 @@ class Comparison(BaseModel):
     )
     across_nations: dict[str, str] = Field(
         default_factory=dict,
-        description="Set when the areas are in different nations: the rows those nations "
-        "measure differently (indicator id → why, in English). Give each area's figure "
-        "as its own nation's and do not say which area has more or less of it",
+        description="Set when the areas are in different nations: the rows, of those with "
+        "a figure in both, that the nations measure from different sources (indicator id → "
+        "why, in English)",
+    )
+    note: str | None = Field(
+        None,
+        description="How to speak of the rows in across_nations (English): each area's "
+        "figure as its own nation's, never one against the other",
     )
 
 

@@ -217,14 +217,21 @@
           "title": "Overall Percentile Urban Rural"
         },
         "percentile_within": {
-          "default": "all",
-          "description": "What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest)",
-          "enum": [
-            "all",
-            "nation"
+          "anyOf": [
+            {
+              "enum": [
+                "all",
+                "nation"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Percentile Within",
-          "type": "string"
+          "default": null,
+          "description": "What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest); None with no percentile",
+          "title": "Percentile Within"
         },
         "population": {
           "title": "Population",
@@ -422,7 +429,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Set when the areas are in different nations: the rows those nations measure differently (indicator id \u2192 why, in English). Give each area's figure as its own nation's and do not say which area has more or less of it",
+          "description": "Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id \u2192 why, in English)",
           "title": "Across Nations",
           "type": "object"
         },
@@ -439,6 +446,19 @@
           },
           "title": "Indicator Labels",
           "type": "object"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other",
+          "title": "Note"
         },
         "preset": {
           "title": "Preset",

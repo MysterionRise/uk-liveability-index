@@ -581,9 +581,10 @@ class TestSubstitutes:
         from lix_api.services.compare import COMPARE_INDICATORS, compare_areas
 
         c = compare_areas(store, ["LS6 3HN", "CF10 1AA"])
-        # England and Wales: the rows ranked within the nation say so, with why
-        assert "students_share" in c.across_nations and "house_price" in c.across_nations
-        assert "compare within one" in c.across_nations["students_share"]
+        # England and Wales: the row each measures from its own index says so, with why;
+        # prices and students come from one source in both (#332)
+        assert "Not one measure" in c.across_nations["income_deprivation"]
+        assert "students_share" not in c.across_nations and "house_price" not in c.across_nations
         assert "no2" not in c.across_nations  # measured the same everywhere
         assert compare_areas(store, ["LS6 3HN", "E01000003"]).across_nations == {}
         # People per room is Ireland's: neither area has it, so it is no row here
