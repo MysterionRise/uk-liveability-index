@@ -131,6 +131,33 @@ test("a ranking renders a card and outlines the areas on the map", async ({
     .toBeGreaterThan(10);
 });
 
+test("a ranking cut inside a tie says how many areas have the last one's figure", async ({ page }) => {
+  await mapReady(page);
+  // Eight of Belfast's areas have no one over the noise threshold; five are listed (#334)
+  await ask(page, "Which areas have the least noise in Belfast?");
+  const card = page.getByTestId("ranked-list").first();
+  await expect(card.locator("li")).toHaveCount(5, { timeout: 30_000 });
+  await expect(card.getByTestId("tie-note")).toHaveText(
+    "8 areas have exactly the same figure as the last one here, before rounding; 5 of them are listed.",
+  );
+});
+
+test("a comparison across a border marks the row that is not one measure and says why", async ({ page }) => {
+  await mapReady(page);
+  // England's deprivation index against Wales's; their prices come from one source (#332)
+  await ask(page, "Compare Headingley and Cathays");
+  const card = page.getByTestId("comparison").first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByTestId("across-nations-mark")).toHaveCount(1);
+  await expect(card.getByRole("row").filter({ has: page.getByTestId("across-nations-mark") })).toContainText(
+    "Income deprivation",
+  );
+  const why = card.getByTestId("across-nations");
+  await expect(why.locator("summary")).toContainText(en.Comparison.acrossNations);
+  await why.locator("summary").click();
+  await expect(why.locator("li")).toContainText("Welsh Index of Multiple Deprivation");
+});
+
 test("area profile, comparison and pubs render as components", async ({
   page,
 }) => {
@@ -953,6 +980,13 @@ test("an explanation of a named place says it is one small area of it", async ({
   await expect(card).toBeVisible({ timeout: 30_000 });
   // The explanation is of one small area, as the profile is: the card says so (#228)
   await expect(card.getByTestId("resolved-from")).toContainText("one small area of Headingley, which scores");
+  // The columns are named, and a measure "(not scored)" has no score beside it (#411)
+  await card.getByRole("button", { name: /^Housing/ }).click();
+  await expect(card.getByRole("columnheader")).toHaveText([en.Explainer.measure, en.Explainer.value, en.Explainer.score]);
+  const unscored = card.getByRole("row").filter({ hasText: en.Explainer.notScored }).first();
+  await expect(unscored.getByRole("cell").nth(2)).toBeEmpty();
+  const price = card.getByRole("row").filter({ hasText: "Typical house price" });
+  await expect(price.getByRole("cell").nth(2)).toHaveText(/^\d+$/);
 });
 
 test("recorded answers are marked as recordings", async ({ page }) => {
