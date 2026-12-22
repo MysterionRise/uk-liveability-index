@@ -46,7 +46,7 @@ On Windows, use WSL (not tested yet).
 **Two minutes, no data download:**
 
 ```bash
-git clone --depth 1 --branch v0.7.2 https://github.com/MysterionRise/uk-liveability-index.git
+git clone --depth 1 --branch v0.7.3 https://github.com/MysterionRise/uk-liveability-index.git
 cd uk-liveability-index
 make up-demo
 ```
