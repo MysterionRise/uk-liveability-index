@@ -22,6 +22,42 @@ from lix_core.paths import data_dir
 # The English name, its alternative ("Londonderry" for Derry) and the other languages
 NAME_COLUMNS = ("name", "name_alt", "name_cy", "name_gd", "name_ga")
 
+# Counties whose whole name is also a city's or a town's: they take their longer name, so
+# the bare one keeps meaning the place, as "Durham" and "Clackmannan" do since the
+# pipeline named them (stage/counties.py). A pack that has these names is unchanged (#330)
+COUNTY_RENAMES = {
+    "Inverness": "Inverness-shire",
+    "Dumfries": "Dumfriesshire",
+    "Nairn": "Nairnshire",
+    "Wigtown": "Wigtownshire",
+}
+# A part of a council with a smaller share of its residents than this is not a council
+# that the county divides, but a border that runs a street inside the council's: the
+# smallest real part is 5% (Nairnshire in Highland), the slivers are under 1% (#331)
+MIN_COUNTY_PART = 0.02
+
+
+def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
+    """The ``county`` column as every scope reads it: a sliver of a council takes the
+    county most of the council lives in (one small area of North Somerset made it the
+    best council "in Bristol"), and four counties leave their short name to the town."""
+    parts = (
+        features.filter(pl.col("county").is_not_null())
+        .group_by("lad_cd", "county")
+        .agg(pl.col("population").sum())
+        .sort("lad_cd", "population", "county", descending=[False, True, False])
+        .with_columns(
+            (pl.col("population") / pl.col("population").sum().over("lad_cd")).alias("share"),
+            pl.col("county").first().over("lad_cd").alias("rest"),
+        )
+    )
+    slivers = parts.filter(pl.col("share") < MIN_COUNTY_PART).select("lad_cd", "county", "rest")
+    return (
+        features.join(slivers, on=["lad_cd", "county"], how="left", maintain_order="left")
+        .with_columns(pl.coalesce("rest", "county").replace(COUNTY_RENAMES).alias("county"))
+        .drop("rest")
+    )
+
 
 def to_bng(lon: float, lat: float) -> tuple[float, float]:
     """WGS84 → the working CRS the pack's coordinates (``pwc_x``, POI x/y) are in."""
@@ -230,7 +266,8 @@ class Store:
 
     @cached_property
     def features(self) -> pl.DataFrame:
-        return pl.read_parquet(self.serve_dir / "lsoa_features.parquet")
+        features = pl.read_parquet(self.serve_dir / "lsoa_features.parquet")
+        return settle_counties(features) if "county" in features.columns else features
 
     @cached_property
     def base_features(self) -> pl.DataFrame:

@@ -1,0 +1,193 @@
+"""What the words for a place mean (v0.7.3's places lane): counties and their parts, a
+name's whole words, and the part of a reference that names nothing.
+
+On a gazetteer of a few real councils and places, so each test names the places a user
+named; the services' own fixture is too small to hold two places of one name.
+"""
+
+import json
+
+import polars as pl
+import pytest
+
+from lix_api.services import ranking
+from lix_api.store import Store
+
+# code, council, region, [(county, small areas, residents of each)]
+COUNCILS = [
+    ("E08000029", "Solihull", "West Midlands", [("West Midlands", 1, 2000)]),
+    ("E06000010", "Kingston upon Hull, City of", "Yorkshire and The Humber",
+     [("East Riding of Yorkshire", 1, 2000)]),
+    ("E08000035", "Leeds", "Yorkshire and The Humber", [("West Yorkshire", 2, 2000)]),
+    ("E06000014", "York", "Yorkshire and The Humber", [("North Yorkshire", 1, 2000)]),
+    ("E06000065", "North Yorkshire", "Yorkshire and The Humber", [("North Yorkshire", 1, 2000)]),
+    # The Tees divides this council between two counties
+    ("E06000004", "Stockton-on-Tees", "North East",
+     [("County Durham", 7, 1500), ("North Yorkshire", 3, 1500)]),
+    ("E06000047", "County Durham", "North East", [("County Durham", 2, 2000)]),
+    ("E06000023", "Bristol, City of", "South West", [("Bristol", 2, 2000)]),
+    # One small area's centre lies a street inside Bristol's border: 1% of the council
+    ("E06000024", "North Somerset", "South West", [("Bristol", 1, 200), ("Somerset", 10, 2000)]),
+    ("E07000079", "Cotswold", "South West", [("Gloucestershire", 1, 2000)]),
+    ("E06000019", "Herefordshire, County of", "West Midlands", [("Herefordshire", 1, 2000)]),
+    ("E07000064", "Rother", "South East", [("East Sussex", 1, 2000)]),
+    ("E07000110", "Maidstone", "South East", [("Kent", 1, 2000)]),
+    ("E06000035", "Medway", "South East", [("Kent", 1, 2000)]),
+    ("E07000091", "New Forest", "South East", [("Hampshire", 1, 2000)]),
+    ("E09000022", "Lambeth", "London", [("Greater London", 1, 2000)]),
+    ("S12000017", "Highland", "Scotland", [("Inverness", 3, 2000), ("Nairn", 1, 2000)]),
+    ("S12000006", "Dumfries and Galloway", "Scotland",
+     [("Dumfries", 2, 2000), ("Wigtown", 1, 2000)]),
+    ("S12000048", "Perth and Kinross", "Scotland", [("Perth and Kinross", 1, 2000)]),
+    ("S12000029", "South Lanarkshire", "Scotland", [("Lanarkshire", 1, 2000)]),
+    ("W06000002", "Gwynedd", "Wales", [("Gwynedd", 1, 2000)]),
+    ("W06000015", "Cardiff", "Wales", [("South Glamorgan", 1, 2000)]),
+    ("N09000001", "Antrim and Newtownabbey", "Northern Ireland", [(None, 1, 2000)]),
+    ("N09000005", "Derry City and Strabane", "Northern Ireland", [(None, 1, 2000)]),
+    ("N09000011", "Ards and North Down", "Northern Ireland", [(None, 1, 2000)]),
+    ("I06000004", "Cork City", "Ireland", [("Cork", 1, 2000)]),
+    ("I06000005", "Cork County", "Ireland", [("Cork", 1, 2000)]),
+    ("I06000007", "Dublin City", "Ireland", [("Dublin", 1, 2000)]),
+    ("I06000008", "Dún Laoghaire-Rathdown", "Ireland", [("Dublin", 1, 2000)]),
+    ("I06000012", "Kerry", "Ireland", [("Kerry", 1, 2000)]),
+    ("I06000019", "Louth", "Ireland", [("Louth", 1, 2000)]),
+]  # fmt: skip
+# name, type, council
+PLACES = [
+    ("Solihull", "Town", "E08000029"),
+    ("Kingston upon Hull", "City", "E06000010"),
+    ("Dingle", "Town", "I06000012"),
+    ("Headingley", "Suburban Area", "E08000035"),
+    ("Leeds", "City", "E08000035"),
+    ("York", "City", "E06000014"),
+    ("Yarm", "Town", "E06000004"),
+    ("Rye", "Town", "E07000064"),
+    ("Kent", "Hamlet", "E07000091"),
+    ("Inverness", "City", "S12000017"),
+    ("Nairn", "Town", "S12000017"),
+    ("Dumfries", "Town", "S12000006"),
+    ("Wigtown", "Town", "S12000006"),
+    ("Bristol", "City", "E06000023"),
+    ("Perth", "City", "S12000048"),
+    ("East Kilbride", "Town", "S12000029"),
+    ("London", "City", "E09000022"),
+    # The first Bangor and the first Blackrock are the ones a dropped scope answered with
+    ("Bangor", "City", "W06000002"),
+    ("Bangor", "City", "N09000011"),
+    ("Derry", "City", "N09000005"),
+    ("Blackrock", "Suburban Area", "N09000001"),
+    ("Blackrock", "Suburban Area", "I06000008"),
+    ("Blackrock", "Suburban Area", "I06000019"),
+    ("Blackrock", "Suburban Area", "I06000004"),
+    ("Cork", "City", "I06000004"),
+    ("Dublin", "City", "I06000007"),
+]
+
+
+def _features() -> pl.DataFrame:
+    rows = []
+    for n, (lad, name, region, parts) in enumerate(COUNCILS):
+        i = 0
+        for county, areas, population in parts:
+            for _ in range(areas):
+                lat, lon = 50.5 + n * 0.25, -4.0 + i * 0.02
+                rows.append({
+                    "lsoa21cd": f"{lad[0]}01{n:03d}{i:03d}", "lsoa21nm": f"{name} {i + 1:03d}",
+                    "msoa21cd": f"{lad[0]}02{n:06d}", "msoa_name": f"{name} centre",
+                    "lad_cd": lad, "lad_nm": name, "rgn_cd": f"R{region}", "rgn_nm": region,
+                    "nation": lad[0], "ctry_cd": f"{lad[0]}92", "county": county,
+                    "lad_nm_ga": "Cathair Chorcaí" if name == "Cork City" else None,
+                    "population": population, "pwc_lat": lat, "pwc_lon": lon,
+                    "bbox_w": lon - 0.01, "bbox_e": lon + 0.01,
+                    "bbox_s": lat - 0.01, "bbox_n": lat + 0.01,
+                })  # fmt: skip
+                i += 1
+    return pl.DataFrame(rows)
+
+
+@pytest.fixture(scope="module")
+def gazetteer_dir(serve_dir, tmp_path_factory):
+    path = tmp_path_factory.mktemp("gazetteer")
+    features = _features()
+    features.write_parquet(path / "lsoa_features.parquet")
+    manifest = json.loads((serve_dir / "manifest.json").read_text())
+    manifest["geography"]["active"] = ["E", "W", "S", "N", "I"]
+    (path / "manifest.json").write_text(json.dumps(manifest))
+    box = [pl.col("bbox_w").min(), pl.col("bbox_s").min(),
+           pl.col("bbox_e").max(), pl.col("bbox_n").max()]  # fmt: skip
+    levels = []
+    for level, code, name in (("msoa", "msoa21cd", "msoa_name"), ("lad", "lad_cd", "lad_nm"),
+                              ("region", "rgn_cd", "rgn_nm")):  # fmt: skip
+        levels.append(
+            features.filter(pl.col("nation") == "E" if level == "region" else pl.lit(True))
+            .group_by(code, maintain_order=True)
+            .agg(pl.col(name).first().alias("name"), pl.col("lad_nm").first(),
+                 pl.col("nation").first(), *box)
+            .rename({code: "code"})
+            .with_columns(pl.lit(level).alias("level"))
+        )  # fmt: skip
+    pl.concat(levels, how="diagonal_relaxed").write_parquet(path / "areas.parquet")
+    home = {r["lad_cd"]: r for r in features.unique("lad_cd", keep="first").iter_rows(named=True)}
+    places = [
+        {"place_id": f"p{k:02d}", "name": name, "place_type": kind,
+         "local_authority": home[lad]["lad_nm"], "lsoa21cd": home[lad]["lsoa21cd"],
+         "lat": home[lad]["pwc_lat"], "lon": home[lad]["pwc_lon"]}
+        for k, (name, kind, lad) in enumerate(PLACES)
+    ]  # fmt: skip
+    pl.DataFrame(places).write_parquet(path / "places.parquet")
+    codes = {"LS6 3HN": "E08000035", "BT48 6DQ": "N09000005", "SW4 7AB": "E09000022"}
+    pl.DataFrame(
+        [{"postcode": pc, "postcode_norm": pc.replace(" ", ""), "lsoa21cd": home[lad]["lsoa21cd"],
+          "lat": home[lad]["pwc_lat"], "lon": home[lad]["pwc_lon"]} for pc, lad in codes.items()]
+    ).write_parquet(path / "postcodes.parquet")  # fmt: skip
+    return path
+
+
+@pytest.fixture
+def places(gazetteer_dir) -> Store:
+    return Store(serve_dir=gazetteer_dir)
+
+
+def within(store: Store, words: str) -> tuple[str, set[str]]:
+    """The label of a ranking within ``words`` and the councils its small areas are in."""
+    where, label, *_ = ranking._within(store, words, None)
+    return label, set(store.features.filter(where)["lad_nm"].to_list())
+
+
+class TestCountiesAsLoaded:
+    def test_a_sliver_of_a_council_is_not_a_part_of_the_county(self, places):
+        """One small area of North Somerset, 1% of it, made North Somerset the best
+        council "in Bristol" and its neighbourhood the fifth (#331)."""
+        assert within(places, "Bristol") == ("Bristol", {"Bristol, City of"})
+        somerset = places.features.filter(pl.col("lad_nm") == "North Somerset")
+        assert somerset["county"].unique().to_list() == ["Somerset"]
+        # The Tees really divides this one
+        tees = places.features.filter(pl.col("lad_nm") == "Stockton-on-Tees")
+        assert dict(tees.group_by("county").len().iter_rows()) == {
+            "County Durham": 7,
+            "North Yorkshire": 3,
+        }
+
+    def test_the_other_columns_and_the_order_are_the_packs(self, places, gazetteer_dir):
+        packed = pl.read_parquet(gazetteer_dir / "lsoa_features.parquet")
+        assert places.features.columns == packed.columns
+        assert places.features.drop("county").equals(packed.drop("county"))
+
+    @pytest.mark.parametrize(
+        ("town", "county"),
+        [
+            ("Inverness", "Inverness-shire"),
+            ("Dumfries", "Dumfriesshire"),
+            ("Nairn", "Nairnshire"),
+            ("Wigtown", "Wigtownshire"),
+        ],
+    )
+    def test_a_town_keeps_its_name_from_the_old_county(self, places, town, county):
+        """ "Within Inverness" ranked places 135 km away: the lieutenancy, not the city
+        (#330)."""
+        assert within(places, town)[0] == f"within 10 km of {town}"
+        assert within(places, county)[0] == county
+        # The packs to come may carry the longer names themselves
+        from lix_api.store import settle_counties
+
+        assert settle_counties(places.features).equals(places.features)
