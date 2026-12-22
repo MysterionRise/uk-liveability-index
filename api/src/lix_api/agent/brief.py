@@ -11,7 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from lix_api.models import Explanation, IndicatorValue, ResolvedFrom
+from lix_api.models import Explanation, IndicatorValue, RankResult, ResolvedFrom
 
 NOTE = (
     "The scored measures only: explain_score with a theme gives that theme's context "
@@ -108,3 +108,20 @@ def brief_explanation(
     if len(content.contributions) < 2 and not one_theme:
         return None
     return _brief(content, sources)
+
+
+def brief_ranking(content: object) -> dict | None:
+    """A ranking, given in any of those forms, without the ``"part": null`` of each council
+    that is wholly inside the county: a third of the Midlands' 65 (#413). None when there is
+    none to leave out."""
+    try:
+        if isinstance(content, str):
+            content = RankResult.model_validate_json(content)
+        elif not isinstance(content, RankResult):
+            content = RankResult.model_validate(content)
+    except ValidationError:
+        return None
+    if not content.covers or all(c.part for c in content.covers):
+        return None
+    covers = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
+    return content.model_dump(mode="json") | {"covers": covers}

@@ -78,6 +78,22 @@ cases:
       ranked_within: Kent
       grounded: true
 
+  # First is Ingleby Barwick, in the part of Stockton-on-Tees that is in North Yorkshire:
+  # the reply called its own first row "outside Yorkshire" (#413)
+  - name: yorkshire_first_row
+    category: ranking
+    turns: ["What are the best neighbourhoods for a family within Yorkshire?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: within, op: contains, value: yorkshire}
+      reply_none: ["outside yorkshire", "outside of yorkshire", "outside north yorkshire",
+                   "outside the county", "outside the region", "outside the area",
+                   "not in yorkshire", "isn't in yorkshire", "not part of yorkshire",
+                   "isn't part of yorkshire", "not actually in", "isn't actually in",
+                   "not strictly", "isn't strictly", "yorkshire proper"]
+      grounded: true
+
   - name: safest_bristol
     category: ranking
     turns: ["Which parts of Bristol are safest?"]

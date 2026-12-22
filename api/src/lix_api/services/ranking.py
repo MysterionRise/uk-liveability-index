@@ -172,6 +172,14 @@ def _key(column: str) -> pl.Expr:
     return pl.when(v.abs() < 10_000).then(v.round_sig_figs(7)).otherwise(v.round(3))
 
 
+# A model told a reader that its first Yorkshire row was "outside Yorkshire", and three of
+# County Durham's councils outside it with the list of them in hand (#413)
+COVERS_NOTE = (
+    "Every council in `covers` is inside the place asked for, in part where it has a `part`: "
+    "do not call one, or an area on this list, outside it"
+)
+
+
 def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     """How many areas have exactly the last listed row's figure, how many of them are
     listed and a line that says so, when the list leaves some of them off (#334). By the
@@ -550,11 +558,14 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
+    tie = _tied_at_the_end(measure, df, limit)
+    notes = [COVERS_NOTE if covers else None, tie.pop("note", None)]
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
-        candidates=candidates, results=results, **_tied_at_the_end(measure, df, limit),
+        candidates=candidates, results=results, **tie,
+        note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,
     )  # fmt: skip
 

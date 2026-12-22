@@ -5,9 +5,10 @@ import cy from "../messages/cy.json";
 import en from "../messages/en.json";
 import ga from "../messages/ga.json";
 import gd from "../messages/gd.json";
-import { acrossNations, comparesWithinNation, explainerScore, rankBars, tieAtTheCut } from "./cards";
-import type { RankedArea } from "./contracts.gen";
+import { acrossNations, comparesWithinNation, coversWords, explainerScore, rankBars, rowCouncil, tieAtTheCut } from "./cards";
+import type { RankedArea, RankResult } from "./contracts.gen";
 import type { Manifest } from "./data";
+import { joinNames } from "./format";
 
 describe("acrossNations", () => {
   const indicator_labels = { house_price: "Typical house price", no2: "NO₂", income_deprivation: "Income deprivation" };
@@ -121,5 +122,106 @@ describe("rankBars", () => {
     expect(rankBars(ranked("indicator:winter_mildness", [2.1, -0.4]))).toBeNull();
     expect(rankBars(ranked("indicator:flood_risk", [0, 0]))).toEqual([0, 0]);
     expect(rankBars(ranked("indicator:flood_risk", [4, null]))).toEqual([100, 0]);
+  });
+});
+
+describe("the councils a county's ranking took in", () => {
+  const CATALOGUES = { en, cy, gd, ga };
+  type Covers = NonNullable<RankResult["covers"]>;
+  const whole = (...names: string[]): Covers => names.map((name) => ({ name, part: null }));
+  const say = (covers: Covers | null | undefined, level: RankResult["level"] = "msoa", locale: keyof typeof CATALOGUES = "en") => {
+    const messages = CATALOGUES[locale];
+    const t = createTranslator({ locale, messages, namespace: "Ranked" });
+    return coversWords({ covers, level }, t as never, (names) => joinNames(names, locale, messages.Nations.and));
+  };
+  const TEES = { name: "Stockton-on-Tees", part: { inside: ["North Yorkshire"], outside: ["County Durham"] } };
+  const MORAY = { name: "Moray", part: { inside: ["Banffshire"], outside: ["Moray"] } };
+  const HIGHLAND = { name: "Highland", part: { inside: ["Caithness", "Sutherland"], outside: ["Inverness-shire", "Nairnshire", "Ross and Cromarty"] } };
+  const twenty = whole(...Array.from({ length: 20 }, (_, i) => `Council ${i + 1}`));
+
+  it("names one council, or two, on the line itself", () => {
+    expect(say(whole("Rutland"))).toEqual({ line: "Covers 1 council: Rutland", names: null, parts: [] });
+    expect(say(whole("Cardiff", "Vale of Glamorgan"))).toEqual({
+      line: "Covers 2 councils: Cardiff · Vale of Glamorgan", names: null, parts: [],
+    });
+  });
+
+  it("counts twenty on the line and names every one of them in the fold", () => {
+    const words = say(twenty)!;
+    expect(words.line).toBe("Covers 20 councils");
+    expect(words.names!.split(" · ")).toEqual(twenty.map((c) => c.name));
+    // Some councils' names have a comma in them
+    expect(say([...twenty, ...whole("Kingston upon Hull, City of")])!.names).toMatch(/ · Kingston upon Hull, City of$/);
+  });
+
+  it("says on the line that a council is in only partly, and why in the fold", () => {
+    const words = say([...twenty, TEES])!;
+    expect(words.line).toBe("Covers 21 councils, 1 only in part");
+    expect(words.names).toMatch(/Council 20 · Stockton-on-Tees \(in part\)$/);
+    expect(words.parts).toEqual([
+      "Stockton-on-Tees is only partly inside: its areas wholly or partly in North Yorkshire are ranked; the rest, in County Durham, are not.",
+    ]);
+  });
+
+  it("names both counties, or all three, that hold a part", () => {
+    expect(say([HIGHLAND, MORAY])).toEqual({
+      line: "Covers 2 councils, 2 only in part: Highland (in part) · Moray (in part)",
+      names: null,
+      parts: [
+        "Highland is only partly inside: its areas wholly or partly in Caithness and Sutherland are ranked; the rest, in the counties of Inverness-shire, Nairnshire and Ross and Cromarty, are not.",
+        // The council and the county of one name; and "Rothes and North Speyside", ranked
+        // whole, has four of its five small areas in the county of Moray
+        "Moray is only partly inside: its areas wholly or partly in Banffshire are ranked; the rest, in the county of Moray, are not.",
+      ],
+    });
+  });
+
+  it("does not say a part is left out where whole councils are ranked", () => {
+    // The council's row is its average over all of its areas, the ones outside included
+    expect(say([TEES], "lad")!.parts).toEqual([
+      "Stockton-on-Tees is only partly inside: the rest of it is in County Durham. Councils are ranked whole, by all of their areas.",
+    ]);
+    expect(say([MORAY], "lad")!.parts[0]).toMatch(/^Moray is only partly inside: the rest of it is in the county of Moray\./);
+  });
+
+  it("says nothing where the ranking was not of a county", () => {
+    expect([say(null), say(undefined), say([])]).toEqual([null, null, null]);
+    // The count is the whole list's, whatever its length
+    expect(say(whole(...Array.from({ length: 65 }, (_, i) => `C${i}`)))?.line).toBe("Covers 65 councils");
+  });
+
+  it.each(["en", "cy", "gd", "ga"] as const)("has every sentence in %s", (locale) => {
+    for (const n of [1, 2, 3, 6, 16, 65]) {
+      expect(say(whole(...Array.from({ length: n }, (_, i) => `C${i}`)), "msoa", locale)!.line).toContain(String(n));
+    }
+    for (const level of ["msoa", "lad"] as const) {
+      const { line, parts } = say([...twenty, TEES], level, locale)!;
+      expect(line).toMatch(/21.*1/);
+      expect(parts[0]).toContain("Stockton-on-Tees");
+      expect(parts[0]).toContain("County Durham");
+      expect(line + parts[0]).not.toMatch(/[{}]|Ranked\./);
+      if (locale !== "en") expect(parts[0]).not.toContain("only partly");
+      const county = { en: "the county of Moray", cy: "sir Moray", gd: "siorrachd Moray", ga: "contae Moray" }[locale];
+      expect(say([MORAY], level, locale)!.parts[0]).toContain(county);
+    }
+  });
+
+  it("says of a row's council, not of the row, that a part of it is in the county", () => {
+    const row = (local_authority: string, covers: Covers | null, locale: keyof typeof CATALOGUES = "en") => {
+      const messages = CATALOGUES[locale];
+      const t = createTranslator({ locale, messages, namespace: "Ranked" });
+      return rowCouncil(covers, { local_authority }, t as never, (names) => joinNames(names, locale, messages.Nations.and));
+    };
+    const covers = [...twenty, TEES];
+    expect(row("Stockton-on-Tees", covers)).toBe("Stockton-on-Tees (partly in North Yorkshire)");
+    expect(row("Council 3", covers)).toBe("Council 3");
+    expect(row("Stockton-on-Tees", null)).toBe("Stockton-on-Tees");
+    // "Moray (Banffshire)" stood under a neighbourhood that is mostly in the county of Moray
+    expect(row("Moray", [MORAY])).toBe("Moray (partly in Banffshire)");
+    expect(row("Highland", [HIGHLAND])).toBe("Highland (partly in Caithness and Sutherland)");
+    for (const locale of ["cy", "gd", "ga"] as const) {
+      expect(row("Moray", [MORAY], locale)).toMatch(/^Moray \(.+ Banffshire\)$/);
+      expect(row("Moray", [MORAY], locale)).not.toContain("partly");
+    }
   });
 });

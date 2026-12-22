@@ -5,24 +5,17 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useData } from "@/components/AppData";
 import { type DemoCity, coverageName, coverageShape, demoCities } from "@/lib/data";
+import { joinNames } from "@/lib/format";
 
 type NationKey = "uk" | "IE" | "E" | "W" | "S" | "N" | "I";
 type InKey = "in_uk" | "in_uk_I" | "in_I" | "in_E" | "in_W" | "in_S" | "in_N" | "in_E_W";
 type OfKey = "of_uk" | "of_uk_I" | "of_I" | "of_E" | "of_W" | "of_S" | "of_N" | "of_E_W";
 
-/** Joins names in the interface language: browsers have no list patterns for Welsh,
- * Gaelic or Irish, so the catalogue's own "and" is used, and Welsh contracts "a yr Alban"
- * to "a'r Alban" and takes "ac" before a vowel ("ac Iwerddon"). */
-function useListJoiner(): (names: string[]) => string {
+/** joinNames in the interface language. */
+export function useListJoiner(): (names: string[]) => string {
   const t = useTranslations("Nations");
-  const locale = useLocale().split("-")[0];
-  return (names) => {
-    const last = names[names.length - 1];
-    let joiner = `${t("and")} ${last}`;
-    if (locale === "cy" && /^yr /i.test(last)) joiner = `a'r ${last.slice(3)}`;
-    else if (locale === "cy" && /^[aeiouâêîôûŵŷ]/i.test(last)) joiner = `ac ${last}`;
-    return `${names.slice(0, -1).join(", ")} ${joiner}`;
-  };
+  const locale = useLocale();
+  return (names) => joinNames(names, locale, t("and"));
 }
 
 /** "England and Wales", "the UK and Ireland" in the interface language: the nations of

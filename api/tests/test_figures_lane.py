@@ -1,6 +1,7 @@
 """The figures a result carries: one area reads the same in its profile, a comparison, a
 ranking and an explanation (v0.7.3)."""
 
+import json
 import math
 import sys
 from decimal import ROUND_HALF_UP, Decimal
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 import polars as pl
 import pytest
 
+from lix_api.models import CouncilPart, CoveredCouncil
 from lix_api.services import areas, compare, explain, ranking
 from lix_api.services.scoring import figure, resolve_weights, scores_for
 from lix_api.store import Store
@@ -410,6 +412,72 @@ def test_the_cross_border_case_tells_a_ranking_from_a_refusal(reply, passes):
     checks = [e for e in evaluators_for(case["expect"]) if type(e).__name__ in reads_the_reply]
     failed = [v.reason for v in (e.evaluate(trace) for e in checks) if not v.value]
     assert (not failed) is passes, failed
+
+
+class TestCountyScope:
+    """#413: a county's ranking and what the model is told of the councils in it."""
+
+    COVERS = [
+        CoveredCouncil(name="Leeds"),
+        CoveredCouncil(
+            name="Stockton-on-Tees",
+            part=CouncilPart(inside=["North Yorkshire"], outside=["County Durham"]),
+        ),
+    ]
+
+    def test_the_note_says_the_councils_are_inside(self, demo):
+        inside = "Every council in `covers` is inside the place asked for"
+        county = ranking.rank_areas(demo, within="West Yorkshire", level="msoa", limit=5)
+        assert county.covers and county.note.startswith(inside)
+        assert ranking.rank_areas(demo, within="Leeds", level="msoa", limit=5).note is None
+        # Beside the line about a tie, not in its place
+        tied = ranking.rank_areas(
+            demo, within="East Sussex", level="msoa", sort_by="indicator:noise_exposure", limit=1
+        )
+        assert tied.tied_with_last and tied.note.startswith(inside)
+        assert "Before rounding, " in tied.note
+
+    def test_the_models_copy_leaves_out_what_is_null_and_the_pages_does_not(self, demo):
+        from pydantic_ai.messages import ModelRequest, ToolReturnPart
+
+        from lix_api.agent.agent import as_the_model_reads_it
+
+        result = ranking.rank_areas(demo, within="West Yorkshire", level="msoa", limit=2)
+        result = result.model_copy(update={"covers": self.COVERS})
+        whole = result.model_dump(mode="json")
+        # In its own turn the result, and in the next the text the page sends back
+        for content in (result, json.dumps(whole)):
+            part = ToolReturnPart(tool_name="rank_areas", content=content, tool_call_id="1")
+            context = SimpleNamespace(run_id="r1")
+            [message] = as_the_model_reads_it(context, [ModelRequest(parts=[part])])
+            read = json.loads(message.parts[0].model_response_str())
+            assert read["covers"] == [{"name": "Leeds"}, whole["covers"][1]]
+            assert {k: v for k, v in read.items() if k != "covers"} == {
+                k: v for k, v in whole.items() if k != "covers"
+            }
+            assert part.content is content
+        assert result.model_dump(mode="json") == whole and whole["covers"][0]["part"] is None
+
+    @pytest.mark.parametrize(
+        ("reply", "passes"),
+        [
+            # The test pass's own words for its first row
+            ("Ingleby Barwick West & South comes first, but it sits in Stockton-on-Tees, which is "
+             "outside Yorkshire, so the tool's Yorkshire boundary has included it.", False),
+            ("Ingleby Barwick comes from outside the county.", False),
+            ("Ingleby Barwick West & South in Stockton-on-Tees scores 71.6. Only the part of that "
+             "council in North Yorkshire is in this ranking.", True),
+            ("Ingleby Barwick, just outside Stockton, leads the list for Yorkshire.", True),
+        ],
+    )  # fmt: skip
+    def test_the_yorkshire_case_fails_a_reply_that_puts_its_first_row_outside(self, reply, passes):
+        sys.path.insert(0, str(get_project_root() / "api"))
+        from evals.evaluators import ReplyCheck, evaluators_for
+        from evals.run import load_cases
+
+        case = next(c for c in load_cases() if c["name"] == "yorkshire_first_row")
+        [check] = [e for e in evaluators_for(case["expect"]) if isinstance(e, ReplyCheck)]
+        assert check.evaluate(SimpleNamespace(output=SimpleNamespace(reply=reply))).value is passes
 
 
 class TestAges:

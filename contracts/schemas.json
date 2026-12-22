@@ -1398,7 +1398,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of a list that leaves such areas off (English)",
+          "description": "How to speak of the councils in `covers` and of a list that leaves tied areas off (English)",
           "title": "Note"
         },
         "place": {

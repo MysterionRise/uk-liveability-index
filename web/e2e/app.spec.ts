@@ -130,6 +130,21 @@ test("a ranking renders a card and outlines the areas on the map", async ({
     .toBeGreaterThan(10);
 });
 
+test("a county's ranking says which councils it took in", async ({ page }) => {
+  await mapReady(page);
+  const demo = await onDemo(page);
+  await ask(page, "What are the best areas in West Yorkshire?");
+  const card = page.getByTestId("ranked-list").first();
+  await expect(card.locator("li")).toHaveCount(5, { timeout: 30_000 });
+  // The demo has one of its five councils; RankedList.test.ts has Yorkshire's sixteen (#413)
+  const covers = card.getByTestId("covers");
+  await expect(covers).toContainText(demo ? "Covers 1 council: Leeds" : "Covers 5 councils");
+  if (!demo) {
+    await covers.locator("summary").click();
+    await expect(covers.getByText("Bradford · Calderdale · Kirklees · Leeds · Wakefield")).toBeVisible();
+  }
+});
+
 test("a ranking cut inside a tie says how many areas have the last one's figure", async ({ page }) => {
   await mapReady(page);
   // Eight of Belfast's areas have no one over the noise threshold; five are listed (#334)
