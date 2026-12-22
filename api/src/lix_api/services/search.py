@@ -359,16 +359,18 @@ def _candidates(
         column, row = divmod(idx, table.height)
         if kinds[row] == "nation":
             continue
-        # Equal scores go to a place before an area, then by the closer name, the name and
-        # the code, never by the order of the pack's rows: that changed with a pack, and
-        # "Hull" went from Hull to Solihull
+        # Equal scores go to a place before an area, then by the closer name, then to the
+        # one more people live by (Hyde Park in Leeds before Doncaster's), the name and the
+        # code, never by the order of the pack's rows: that changed with a pack, and "Hull"
+        # went from Hull to Solihull
         total, close = score + KIND_PRIORITY.get(kinds[row], 0), fuzz.ratio(bare, name)
-        ranked.append((-total, t, -close, names[row], table[code][row], column, row))
+        people = store.people_near[t][row]
+        ranked.append((-total, t, -close, -people, names[row], table[code][row], column, row))
     ranked.sort()
 
     room = [limit, limit // 2] if limit else [len(ranked)] * 2
     seen, out = set(), []
-    for _, t, _, _, code, column, row in ranked:
+    for _, t, *_, code, column, row in ranked:
         # One result per code: "Dùn Èideann" and "Dún Éideann" are the same Edinburgh
         if (t, code) in seen or not room[t]:
             continue

@@ -11,7 +11,7 @@ import polars as pl
 import pytest
 
 from lix_api.services import ranking, search
-from lix_api.store import Store
+from lix_api.store import Store, to_bng
 
 # code, council, region, [(county, small areas, residents of each)]
 COUNCILS = [
@@ -110,6 +110,9 @@ PLACES = [
     ("Easton", "Village", "E06000024"),
     ("Upper Easton", "Suburban Area", "E06000023"),
     ("Upper Weston", "Suburban Area", "E06000024"),
+    # Leeds has two small areas here and York one
+    ("Hyde Park", "Suburban Area", "E06000014"),
+    ("Hyde Park", "Suburban Area", "E08000035"),
 ]
 
 
@@ -120,6 +123,7 @@ def _features() -> pl.DataFrame:
         for county, areas, population in parts:
             for _ in range(areas):
                 lat, lon = 50.5 + NEXT_TO.get(lad, n) * 0.25, -4.0 + i * 0.02
+                x, y = to_bng(lon, lat)
                 rows.append({
                     "lsoa21cd": f"{lad[0]}01{n:03d}{i:03d}", "lsoa21nm": f"{name} {i + 1:03d}",
                     "msoa21cd": f"{lad[0]}02{n:06d}", "msoa_name": f"{name} centre",
@@ -127,6 +131,7 @@ def _features() -> pl.DataFrame:
                     "nation": lad[0], "ctry_cd": f"{lad[0]}92", "county": county,
                     "lad_nm_ga": "Cathair Chorcaí" if name == "Cork City" else None,
                     "population": population, "pwc_lat": lat, "pwc_lon": lon,
+                    "pwc_x": x, "pwc_y": y,
                     "bbox_w": lon - 0.01, "bbox_e": lon + 0.01,
                     "bbox_s": lat - 0.01, "bbox_n": lat + 0.01,
                 })  # fmt: skip
@@ -537,3 +542,19 @@ class TestAPostTown:
         assert [p.name for p in found[:3]] == ["Lower Easton", "Upper Easton", "Easton"]
         # But not another name that is only spelt nearly the same
         assert first(places, "Upper Weston, Bristol") == ("Upper Weston", "North Somerset")
+
+
+class TestPlacesOfTheSameName:
+    """ "Hyde Park" was Doncaster's and "Heaton" Bolton's, first by their codes, before
+    the ones in Leeds and Newcastle that most people mean."""
+
+    def test_the_one_more_people_live_by_is_first(self, places):
+        found = search.search_place(places, "Hyde Park")
+        assert [p.detail for p in found] == ["Leeds", "York"]
+        near = dict(zip(places.places["place_id"], places.people_near[0], strict=True))
+        assert [near[p.code] for p in found] == [4000, 2000]
+
+    def test_the_order_of_the_rows_still_does_not_matter(self, gazetteer_dir):
+        backwards = Store(serve_dir=gazetteer_dir)
+        backwards.places = backwards.places.reverse()
+        assert first(backwards, "Hyde Park") == ("Hyde Park", "Leeds")

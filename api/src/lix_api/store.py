@@ -35,6 +35,8 @@ COUNTY_RENAMES = {
 # that the county divides, but a border that runs a street inside the council's: the
 # smallest real part is 5% (Nairnshire in Highland), the slivers are under 1% (#331)
 MIN_COUNTY_PART = 0.02
+# How far from a place's point the people who live by it are counted
+NEAR_POINT_M = 2000
 
 
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
@@ -304,6 +306,27 @@ class Store:
         return cKDTree(np.column_stack([f["pwc_x"].to_numpy(), f["pwc_y"].to_numpy()]))
 
     @cached_property
+    def people_near(self) -> tuple[np.ndarray, np.ndarray]:
+        """For each place and for each area, the residents of the small areas centred
+        within ``NEAR_POINT_M`` of its point or its middle: of two places of one name, the
+        one more people live by is the one most people mean."""
+        residents = self.features["population"].fill_null(0).to_numpy()
+
+        def count(lon: pl.Series, lat: pl.Series) -> np.ndarray:
+            points = np.column_stack(lonlat_to_working(lon.to_numpy(), lat.to_numpy()))
+            people = []
+            for some in np.array_split(points, 20):  # all their lists at once are 30 MB
+                near = self.lsoa_tree.query_ball_point(some, NEAR_POINT_M)
+                people += [residents[areas].sum() for areas in near]
+            return np.array(people, dtype=np.int64)
+
+        box = self.areas.select(
+            lon=(pl.col("bbox_w") + pl.col("bbox_e")) / 2,
+            lat=(pl.col("bbox_s") + pl.col("bbox_n")) / 2,
+        ).fill_null(0)
+        return count(self.places["lon"], self.places["lat"]), count(box["lon"], box["lat"])
+
+    @cached_property
     def postcodes(self) -> pl.DataFrame:
         return pl.read_parquet(self.serve_dir / "postcodes.parquet")
 
@@ -396,7 +419,7 @@ class Store:
         """Load everything up front so the first request isn't slow."""
         for attr in (
             "manifest", "features", "lsoa_index", "postcodes", "places", "areas",
-            "place_search_names", "area_search_names",
+            "place_search_names", "area_search_names", "people_near",
         ):  # fmt: skip
             getattr(self, attr)
         self.poi_trees  # noqa: B018
