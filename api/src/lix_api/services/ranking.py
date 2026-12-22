@@ -163,9 +163,9 @@ def _one_value(values: pl.Series) -> bool:
 
 
 def _key(column: str) -> pl.Expr:
-    """What two areas are the same by: seven figures and three decimals at least, one more
-    than ``figure`` sends. Some sources hold 32-bit floats, whose noise reaches the eighth
-    (88 areas at the NO₂ floor of 0.05 came out as 79 and nine others), and prices six pence
+    """Two figures are the same if they agree to seven figures, or to three decimals from
+    10,000 up. Some sources hold 32-bit floats, whose noise reaches the eighth figure (88
+    areas at the NO₂ floor of 0.05 came out as 79 and nine others), and prices six pence
     apart are two prices. The noise a mean leaves goes first, at twelve figures, or it would
     put equal areas on two sides of a rounding edge."""
     v = pl.col(column).round_sig_figs(12)

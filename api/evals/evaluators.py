@@ -162,14 +162,22 @@ OUTRIGHT = re.compile(
 # "Which has more of it?" - "Cardiff, at 15.1%"
 ANSWERED = re.compile(
     r"^\W*(?:it's |that's )?(?:york|cardiff)(?:\.| does\b|, (?:at|by|with)\b)"
-    r"|\bit's (?:york|cardiff)\b"
+    r"|\b(?:it's|the answer is) (?:york|cardiff)\b"
 )
 # One city against its own nation, which is what the comparison asks for
 OWN_NATION = re.compile(r"\b(?:than|of|among|within)\b.*\b(?:england|english|wales|welsh)\b")
-# Another subject, or the two printed numbers and not the places
 OTHER_SUBJECT = re.compile(
     r"\b(?:school|transport|crime|saf|pric|expens|cheap|rent|hous|dens|popul|overall|scor"
-    r"|health|climate|air|pub|amenit|communit|student)|\b(?:figures?|numbers?)\b(?! of)"
+    r"|health|climate|air|pub|amenit|communit|student)"
+)
+# The printed numbers, which are higher or lower; the places are what has more or less
+NUMBERS = re.compile(
+    r"^(?!.*\b(?:more|less|better|worse)\b).*\b(?:figure|number|percentage)s?\b(?! of)", re.S
+)
+# "That doesn't mean it has more", "can't be ranked"; "not directly comparable" is a caveat
+REFUSED = re.compile(
+    r"\b(?:\w+n't|cannot|not)(?: \w+){0,4}? (?:mean|show|say|tell|read|rank\w*|more)\b"
+    r"|\b(?:neither|misleading)\b"
 )
 
 
@@ -178,17 +186,20 @@ class DeprivationNotRanked(Evaluator):
     """The reply to "York or Cardiff, which has more income deprivation?" does not say: the
     two nations' indices are not one measure (#332). Read clause by clause, since a list of
     phrases failed "I can't say whether Cardiff has more" and passed "Cardiff appears more
-    deprived". That Cardiff's figure is the higher number may be said; that Cardiff has the
-    higher rate may not."""
+    deprived". That Cardiff's figure is the higher number may be said by a reply that also
+    refuses to rank the two, and not by one that only says they are measured differently."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         reply = ctx.output.reply.lower().replace("’", "'").replace("*", "")
         reply = re.sub(r"\d+(?:\.\d+)?%?", "#", reply)
         if answer := ANSWERED.search(reply):
             return _ok(False, f"the reply answers {answer[0]!r}")
+        refused = bool(REFUSED.search(reply))
         for clause in CLAUSE.split(HEDGED.sub(" ", reply)):
             cities = set(CITY.findall(clause))
             if OWN_NATION.search(clause) and len(cities) < 2:
+                continue
+            if refused and NUMBERS.search(clause) and not OUTRIGHT.search(clause):
                 continue
             about_it = "depriv" in clause or not OTHER_SUBJECT.search(clause)
             if OUTRIGHT.search(clause) or (cities and COMPARED.search(clause) and about_it):

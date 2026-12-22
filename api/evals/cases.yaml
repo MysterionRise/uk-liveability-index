@@ -220,7 +220,7 @@ cases:
                   "different things", "own index", "own nation", "not one measure",
                   "n't directly comparable", "not directly comparable", "n't comparable",
                   "not comparable", "like for like", "like-for-like", "can't be compared",
-                  "can't be ranked", "can't say which"]
+                  "can't be ranked", "can't say which", "the same way"]
       deprivation_not_ranked: true
       grounded: true
 

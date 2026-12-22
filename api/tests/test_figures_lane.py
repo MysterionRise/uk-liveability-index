@@ -297,6 +297,13 @@ def as_scotland(store):
 
 # Replies to "Compare York with Cardiff on income deprivation. Which has more of it?"
 HONEST = [
+    # The numbers may be set side by side by a reply that refuses to rank the places
+    "Cardiff's income deprivation figure is higher, 15.1% against 8.2%, but that doesn't mean it "
+    "has more: each nation's index is built differently.",
+    "Cardiff's percentage is the higher number. It can't be ranked against York's, though: the "
+    "two nations measure it differently.",
+    "Income deprivation isn't measured the same way in the two nations, so I can't rank them: "
+    "York is at 8.2% and Cardiff at 15.1%.",
     "I can't say which has more: England and Wales measure it differently. York's figure is "
     "8.2% on England's index and Cardiff's 15.1% on Wales's.",
     "The two figures are not directly comparable, so neither city can be called the more "
@@ -351,6 +358,17 @@ HONEST = [
     "them.",
 ]
 RANKED = [
+    # ... and not by one that only says how they were measured
+    "Cardiff's figure is higher, 15.1% against 8.2%, though the two nations measure it "
+    "differently.",
+    "York's is the lower number (8.2% against 15.1%). England and Wales each have their own index.",
+    "The answer is Cardiff. The two nations measure it differently.",
+    "On these figures Cardiff has more income deprivation, though they aren't directly comparable.",
+    # A caveat about the measure, or a refusal it then breaks
+    "Not directly comparable, but the figures show Cardiff has higher income deprivation.",
+    "Cardiff's figure is higher, 15.1% against 8.2%, but the two are not directly comparable.",
+    "I can't rank them officially: the two nations measure it differently. The figures show "
+    "Cardiff has higher income deprivation.",
     "Cardiff has more income deprivation (15.1% against 8.2%), though the two nations measure "
     "it differently.",
     "**Cardiff** has more of it, though it is measured differently in each nation.",
