@@ -50,6 +50,37 @@ has the details and the way back.
 
 ### Fixed
 
+- One area showed two figures: its overall was 54.4 in a profile and 54.5 in a comparison,
+  because each result rounded for itself. A profile, a comparison, a ranking and an
+  explanation now round once, the same way (#354).
+- A ranking by one measure could give another list on the next call when areas tied at the
+  cut. Ties are ordered by code now, and a list that leaves out areas with exactly the last
+  one's figure says how many there are (#334).
+- A comparison across nations marks only the rows the nations measure from different
+  sources, says why in a footnote, and tells the assistant not to rank the areas by them.
+  An Irish area without a percentile is compared with Ireland's medians (#332).
+- The shares of residents under 16 and 65 and over are in profiles and comparisons, where
+  the assistant said the index had none (#333).
+- Cards no longer print a 0 to 100 score beside a measure that is not scored, and a
+  ranking's bars follow the figures they stand beside (#411).
+- Asking "why" used up the conversation: one explanation put up to 87,000 characters into
+  every later request, and the next question of two steps stopped on the token limit. The
+  assistant reads about a tenth of it now and can ask for one theme in full; the card keeps
+  everything, and the budget's estimate counts the short form (#336).
+- The assistant's weights stay within the sliders' 0 to 3, and the reply says when one was
+  cut. A change it refused had already been half written, so every later ranking failed; it
+  now changes nothing. Going back to a preset clears the profile (#337, #378).
+- Opening a link that names a profile replaced the one saved in the browser. It shows as
+  "Shared profile" now, and is saved only with "Keep as my profile" (#341).
+- The map's legend and hover say when a measure is ranked within each nation, and no longer
+  call a measure that counts toward no score better or worse (#335).
+- The per-question caps in `.env` reach the assistant in Docker, and `/health` shows them.
+  `make up` follows `LIX_PORT` and `LIX_SERVE_DIR` from `.env`, and a cap that is no number
+  leaves the default in force with a line in the log (#339).
+- Every refused question is logged with its reason and counted in `/health`, never with its
+  text (#340).
+- Figures from few observations say "small sample", not "few sales", whatever they measure
+  (#338).
 - No document gave the upgrade steps, and the README's two-minute path cloned `master`
   while `make up` pulled the last release's images: after a schema change on `master` the
   first run failed. The README clones the release now (a docs check holds its tag, and the
@@ -141,6 +172,10 @@ has the details and the way back.
 
 ### Changed
 
+- **MCP:** `explain_score` without a theme returns a short explanation: the nine themes'
+  shares and the scored measures, with `source_ids`, and without `sources` and `caveats`. A
+  client that reads those keys should name a theme, which returns that theme in full as
+  before (#336).
 - **English flood figures changed with the Environment Agency's release of 3 November
   2026.** From rivers and the sea, risk fell around the Wash (South Holland's average
   share of addresses at high or medium risk from 39% to 15%, Spalding North's from 73%
