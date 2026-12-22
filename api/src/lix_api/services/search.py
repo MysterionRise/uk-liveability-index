@@ -873,7 +873,16 @@ def search_place(
         return (_split(store, query, locale, near=False) or found)[:limit]
     plain = _plain(store, query)
     if plain != query and (named := search_place(store, plain, limit, locale)):
-        return named
+        # "Newcastle upon Tyne city centre" is the neighbourhood Newcastle City Centre
+        asked, town = set(_words(fold(query))), _councils_of(store, named[0])
+        centre = [
+            p
+            for p in found
+            if "centre" in (words := set(_words(fold(p.name)))) <= asked
+            and words - _COMMON_WORDS
+            and _councils_of(store, p) & town
+        ]
+        return (centre + named)[:limit]
     scoped = _split(store, query, locale)
     if scoped is not None:
         return scoped[:limit]

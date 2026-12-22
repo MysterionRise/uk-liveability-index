@@ -110,6 +110,7 @@ PLACES = [
     ("Easton", "Village", "E06000024"),
     ("Upper Easton", "Suburban Area", "E06000023"),
     ("Upper Weston", "Suburban Area", "E06000024"),
+    ("Leeds Bridge", "Town", "E07000110"),
     # Leeds has two small areas here and York one
     ("Hyde Park", "Suburban Area", "E06000014"),
     ("Hyde Park", "Suburban Area", "E08000035"),
@@ -536,6 +537,13 @@ class TestAScopeThatNamesNothing:
         monkeypatch.setattr(search, "_candidates", lambda *a, **k: scans.append(1) or scan(*a, **k))
         search.search_place(places, words)
         assert len(scans) <= 6
+
+    def test_a_city_centre_with_a_neighbourhood_of_its_own_is_that(self, places):
+        """ "Newcastle upon Tyne city centre" was the whole council, not the neighbourhood
+        Newcastle City Centre."""
+        assert first(places, "Leeds city centre") == ("Leeds centre", "Leeds")
+        # Another town's centre is not
+        assert first(places, "Leeds Bridge town centre") == ("Leeds Bridge", "Maidstone")
 
     def test_a_postcode_is_itself_whatever_follows_it(self, places):
         assert first(places, "LS6 3HN, somewhere") == ("LS6 3HN", None)
