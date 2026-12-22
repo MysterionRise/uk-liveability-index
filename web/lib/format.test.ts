@@ -42,3 +42,22 @@ describe("formatValue never prints a negative zero", () => {
     expect(formatValue(-0.04, "km")).toBe("0.0");
   });
 });
+
+describe("formatValue is the only rounding that decides a digit (#354)", () => {
+  it("prints the API's six significant figures as it prints the stored value", () => {
+    // stored value, as every result sends it, unit code, what the page prints
+    const cases: [number, number, string, string][] = [
+      [0.7545126353790613, 0.754513, "people_per_room", "0.75"],
+      [1.7482517482517483, 1.74825, "pct", "1.7%"],
+      [4.94752623688156, 4.94753, "pct", "4.9%"],
+      [16.74686736842105, 16.7469, "ugm3", "16.7"],
+      [888.497139532541, 888.497, "metres", "888 m"],
+      [0.14511586029247928, 0.145116, "index", "1.5/10"],
+      [212336.49578081068, 212336.496, "gbp", "£212,336"],
+    ];
+    for (const [stored, sent, unit, text] of cases) {
+      expect(formatValue(stored, unit)).toBe(text);
+      expect(formatValue(sent, unit)).toBe(text);
+    }
+  });
+});

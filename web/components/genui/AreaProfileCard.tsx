@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import { useData, useLiveability } from "@/components/AppData";
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
 import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
+import { comparesWithinNation } from "@/lib/cards";
 import type { AreaProfile, IndicatorValue } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { bboxOf } from "@/lib/state";
@@ -87,10 +88,8 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
   const tn = useTranslations("Nations");
   // The card's benchmark follows "compare against": within the nation or within the
   // urban/rural class when either is chosen, and within the nation by default where the
-  // nation's headline compares within itself (percentile_within from the API, #147)
-  const withinNation =
-    state.compare_within === "nation" ||
-    (state.compare_within === "uk" && profile.percentile_within === "nation");
+  // nation's headline compares within itself
+  const withinNation = comparesWithinNation(state.compare_within, profile, manifest);
   const withinUrbanRural = state.compare_within === "urban_rural";
   const nationName = tn(profile.nation as "E" | "W" | "S" | "N" | "I");
   const td = useTranslations("Demo");

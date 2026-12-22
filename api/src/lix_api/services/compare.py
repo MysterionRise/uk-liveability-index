@@ -1,5 +1,8 @@
 """Side-by-side comparison of 2–5 areas (LSOAs, or MSOAs / local authorities as averages)."""
 
+import re
+from itertools import combinations
+
 import polars as pl
 
 from lix_api.models import ComparedArea, Comparison
@@ -7,6 +10,8 @@ from lix_api.services.areas import stand_in
 from lix_api.services.names import localised
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
+    figure,
     percentile,
     resolve_weights,
     scores_for,
@@ -16,13 +21,65 @@ from lix_api.services.search import distinct_name, resolve_lsoa, search_place, s
 from lix_api.store import Store
 
 # v0.7.3 adds rent, crowding and students: asked which of two places is cheaper to rent
-# in, the assistant compared them and said the index has no rents (6 runs of 6)
+# in, the assistant compared them and said the index has no rents (6 runs of 6). The ages
+# are there for "which has the older population?" (#333)
 COMPARE_INDICATORS = [
     "house_price", "private_rent", "crime_violence", "crime_burglary", "no2", "gp_distance",
     "patients_per_gp", "primary_school_quality", "well_run_pubs", "supermarket_distance",
     "connectivity_overall", "income_deprivation", "population_density",
     "overcrowded_households", "persons_per_room", "students_share",
+    "under_16", "aged_20_34", "aged_65_plus",
 ]  # fmt: skip
+
+# Sources that place an area's figure rather than measure it: York's prices are the Land
+# Registry's and Edinburgh's the Registers of Scotland's, and the postcode lookup behind
+# both makes them no more one measure (#332)
+HELPER_SOURCES = frozenset({"nspl"})
+# Said in the result: a model reads what the tool returns and not the schema's descriptions
+ACROSS_NOTE = (
+    "These rows are not one measure in the nations compared: {rows}. Give each area's figure "
+    "as its own nation's, and do not say which area has more or less of it, or is higher, "
+    "lower, cheaper or safer by it."
+)
+
+
+def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
+    """The sources ``indicator_id`` is measured from in ``nation``, the main one first."""
+    known = store.manifest["sources"]
+    return [
+        s
+        for s in store.indicators[indicator_id].sources
+        if s not in HELPER_SOURCES and nation in (known.get(s, {}).get("coverage") or [nation])
+    ]
+
+
+def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
+    """Why ``nations`` (those with a figure in the row) do not share one measure of
+    ``indicator_id``, or None where they do. Only a measure ranked within the nation can
+    differ, and it does where two nations have no source in common: police.uk is England's
+    and Wales's alike, though England's rows name the deprivation index beside it."""
+    spec = store.indicators[indicator_id]
+    if spec.benchmark != "nation":
+        return None
+    by_nation = {n: _measured_by(store, indicator_id, n) for n in nations}
+    if all(set(by_nation[a]) & set(by_nation[b]) for a, b in combinations(nations, 2)):
+        return None
+    # "England and Wales: HM Land Registry Price Paid Data. Scotland: …"
+    named: dict[str, list[str]] = {}
+    for n in nations:
+        title = store.manifest["sources"][by_nation[n][0]]["title"] if by_nation[n] else "its own"
+        # The title without its edition or table: "(complete)", ", index and domain ranks"
+        named.setdefault(re.split(r" \(|, ", title)[0], []).append(store.nation_names.get(n, n))
+    sources = [
+        f"{' and '.join([', '.join(names[:-1]), names[-1]] if names[1:] else names)}: {title}."
+        for title, names in named.items()
+    ]
+    # Of the measure's caveat, what is about these nations: the rest says nothing of why
+    # they differ
+    spoken = [rf"(?<!Northern ){store.nation_names.get(n, n)}\b" for n in nations]
+    about = re.compile("|".join([r"\bnations\b", *spoken]))
+    reasons = [s for s in re.split(r"(?<=[.!?])\s+", spec.caveats or "") if about.search(s)]
+    return " ".join(["Not one measure.", *sources, *reasons])
 
 
 def compare_areas(
@@ -52,6 +109,7 @@ def compare_areas(
             str,
             float | None,
             float | None,
+            str,
             dict[str, float | None],
             dict[str, tuple[str | None, float | None]],
         ]
@@ -99,11 +157,8 @@ def compare_areas(
         def wmean(col: str, rows: pl.DataFrame = rows) -> float | None:
             return weighted_mean(rows[col], rows["population"])
 
-        # One small area keeps the one decimal its profile shows; an average keeps two,
-        # as a ranking and a profile's resolved_from do
-        overall = wmean("overall")
-        if level == "lsoa" and overall is not None:
-            overall = round(overall, 1)
+        def score(col: str, wmean=wmean, code: str = code) -> float | None:
+            return area_score(store, code, wmean(col))
 
         # What each nation lacks is flagged on every one of its rows alike, so the
         # first row says which indicator (or substitute) this area can show
@@ -111,11 +166,12 @@ def compare_areas(
         shown = {}
         for i in requested:
             pick = stand_in(store, first, i)
-            shown[i] = (pick, wmean(f"raw__{pick}") if pick else None)
+            shown[i] = (pick, figure(wmean(f"raw__{pick}")) if pick else None)
         picked.append((
-            code, label, level, overall,
+            code, label, level, score("overall"),
             percentile(wmean("overall_pct")) if level == "lsoa" else None,
-            {t: wmean(f"theme__{t}") for t in store.themes}, shown,
+            first["headline_within"],
+            {t: score(f"theme__{t}") for t in store.themes}, shown,
         ))  # fmt: skip
 
     if len(picked) < 2:
@@ -134,7 +190,7 @@ def compare_areas(
                 # The first requested indicator a substitute replaces names the row
                 stand_ins.setdefault(pick, i)
     areas = []
-    for code, label, level, overall, pct, themes_, shown in picked:
+    for code, label, level, overall, pct, within, themes_, shown in picked:
         values = {pick: value for pick, value in shown.values() if pick}
         areas.append(
             ComparedArea(
@@ -143,25 +199,26 @@ def compare_areas(
                 level=level,
                 overall=overall,
                 overall_percentile=pct,
+                percentile_within=None if pct is None else within,
                 themes=themes_,
                 indicators={i: values.get(i) for i in rows_shown},
             )  # fmt: skip
         )
-    # Areas in two nations: the rows ranked within the nation are not one measure in
-    # both (Ireland's students are everyone aged 15 and over whose main status is
-    # student; "Belfield has the bigger share: 92% against 77%" was said 3 times of 3)
-    nations = {code[:1] for code, *_ in picked}
-    across = {
-        i: store.indicators[i].caveats
-        or "The nations measure or record this differently, so it is ranked within each."
-        for i in rows_shown
-        if len(nations) > 1 and store.indicators[i].benchmark == "nation"
-    }
+    # Areas in two nations: a row the two measure from different sources is not one
+    # measure in both (Ireland's students are everyone aged 15 and over whose main status
+    # is student; "Belfield has the bigger share: 92% against 77%" was said 3 times of 3)
+    across = {}
+    for i in rows_shown:
+        nations = list(dict.fromkeys(a.code[:1] for a in areas if a.indicators[i] is not None))
+        if why := _across(store, i, nations):
+            across[i] = why
+    labels = {i: store.indicators[i].label for i in rows_shown}
     return Comparison(
         preset=name,
         areas=areas,
-        indicator_labels={i: store.indicators[i].label for i in rows_shown},
+        indicator_labels=labels,
         theme_labels={t: s.label for t, s in store.themes.items()},
         stand_ins=stand_ins,
         across_nations=across,
+        note=ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
     )

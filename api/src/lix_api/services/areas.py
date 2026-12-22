@@ -6,6 +6,8 @@ from lix_api.models import AreaProfile, IndicatorValue, Place, Point, ResolvedFr
 from lix_api.services.names import base_locale, english_if_different, localised, ruc_label
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
+    figure,
     percentile,
     resolve_weights,
     scores_for,
@@ -79,14 +81,14 @@ def with_substitutes(store: Store, row: dict, values: list[IndicatorValue]) -> l
 
 # The card's facts; v0.7.0 adds the four context measures its issues asked to see there
 # (the classes read as words: "Excellent (3.8)"); v0.7.3 adds rent, crowding, students
-# and the 20-to-34s, which a profile and a comparison did not carry at first: asked about
-# rents in a named place, the assistant said the index has none (23 of 62 runs in the
-# release's test pass)
+# and the residents' ages, which a profile and a comparison did not carry at first: asked
+# about rents in a named place, or children in Craigavon, the assistant said the index has
+# no figure (23 of 62 runs, and 6 of 6, in the release's test pass)
 KEY_FACTS = ["house_price", "private_rent", "council_tax", "crime_violence", "no2",
              "noise_exposure", "flood_risk", "tree_canopy", "sunshine", "gp_distance",
              "station_distance", "everyday_services", "gigabit_broadband", "well_run_pubs",
-             "households_with_children", "students_share", "aged_20_34",
-             "overcrowded_households", "hilliness", "protected_nature",
+             "households_with_children", "under_16", "students_share", "aged_20_34",
+             "aged_65_plus", "overcrowded_households", "hilliness", "protected_nature",
              "bathing_water_class", "river_status"]  # fmt: skip
 
 # A fact with nothing to say for many areas, and what the card shows instead: two thirds
@@ -97,8 +99,11 @@ KEY_FACT_FALLBACK = {
     "overcrowded_households": "persons_per_room",
 }
 # Facts left off the card where the nation publishes nothing for them, rather than shown
-# as a row of "not available" in three nations of five
-OPTIONAL_FACTS = frozenset({"private_rent", "students_share", "overcrowded_households"})
+# as a row of "not available" in three nations of five. Northern Ireland and Ireland count
+# no households with children: the share of residents under 16, above, answers there
+OPTIONAL_FACTS = frozenset(
+    {"private_rent", "households_with_children", "students_share", "overcrowded_households"}
+)
 
 
 def key_facts(store: Store, row: dict) -> list[IndicatorValue]:
@@ -164,7 +169,7 @@ def indicator_value(
     spec = store.indicators[indicator_id]
     return IndicatorValue(
         id=spec.id, label=spec.label, theme=spec.theme, unit=spec.unit,
-        value=_round(row.get(f"raw__{spec.id}"), 3), score=_round(row.get(f"n__{spec.id}")),
+        value=figure(row.get(f"raw__{spec.id}")), score=_round(row.get(f"n__{spec.id}")),
         quality=str(row.get(f"q__{spec.id}") or "ok"), role=spec.role, benchmark=spec.benchmark,
         unit_code=spec.unit_code, caveats=spec.caveats if caveats else None,
     )  # fmt: skip
@@ -198,8 +203,10 @@ def resolved_from(
         kind=level,
         code=area_code,
         name=name or named.name,
-        overall=weighted_mean(
-            every.filter(inside)["overall"], store.features.filter(inside)["population"]
+        overall=area_score(
+            store,
+            area_code,
+            weighted_mean(every.filter(inside)["overall"], members["population"]),
         ),
     )
 
@@ -311,7 +318,7 @@ def area_profile(
         overall_percentile_nation=_pct(scores.get("overall_pct_nation")),
         overall_percentile_urban_rural=_pct(scores.get("overall_pct_ruc_class")),
         overall_percentile_all=_pct(scores.get("overall_pct_all", pct)),
-        percentile_within=scores.get("headline_within") or "all",
+        percentile_within=None if pct is None else scores.get("headline_within") or "all",
         band=band_of(pct),
         overall_percentile_range=None if lo is None or hi is None else [_pct(lo), _pct(hi)],
         coverage=_round(scores.get("coverage"), 2),

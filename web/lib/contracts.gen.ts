@@ -99,9 +99,9 @@ export type OverallPercentileRange = [number, number] | null;
  */
 export type OverallPercentileUrbanRural = number | null;
 /**
- * What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest)
+ * What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest); None with no percentile
  */
-export type PercentileWithin = "all" | "nation";
+export type PercentileWithin = ("all" | "nation") | null;
 export type Population = number;
 export type Preset = string;
 export type Region = string;
@@ -160,6 +160,9 @@ export type Weaknesses = IndicatorValue[];
 export type Code1 = string;
 export type Level = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type Name1 = string;
+/**
+ * One decimal for a small area, as its profile gives it; two for an average of several, as a ranking gives it. The theme scores likewise
+ */
 export type Overall2 = number | null;
 export type OverallPercentile1 = number | null;
 /**
@@ -167,6 +170,10 @@ export type OverallPercentile1 = number | null;
  */
 export type PercentileWithin1 = ("all" | "nation") | null;
 export type Areas = ComparedArea[];
+/**
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other
+ */
+export type Note = string | null;
 export type Preset1 = string;
 /**
  * weight_share × score
@@ -289,7 +296,7 @@ export type Name4 = string;
 export type Rationale = string;
 export type Code2 = string;
 export type Name5 = string;
-export type Note = string | null;
+export type Note1 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
  * west, south, east, north
@@ -332,6 +339,10 @@ export type Covers = string[] | null;
  */
 export type Direction1 = "best" | "worst";
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
+/**
+ * How to speak of a list that leaves such areas off (English)
+ */
+export type Note2 = string | null;
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -386,6 +397,14 @@ export type SortLabel = string | null;
  * Unit of sort_value for an indicator
  */
 export type SortUnit = string | null;
+/**
+ * How many of those are listed
+ */
+export type TiedListed = number | null;
+/**
+ * Ranked by one measure: how many of the candidates have exactly the last listed row's figure, compared before rounding; set when the list leaves some off
+ */
+export type TiedWithLast = number | null;
 /**
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
@@ -522,7 +541,7 @@ export interface ComparedArea {
   themes: Themes1;
 }
 /**
- * Raw indicator values
+ * Raw indicator values, to the digits a profile and a ranking give
  */
 export interface Indicators {
   [k: string]: number | null;
@@ -538,12 +557,13 @@ export interface Comparison {
   across_nations?: AcrossNations;
   areas: Areas;
   indicator_labels: IndicatorLabels;
+  note?: Note;
   preset: Preset1;
   stand_ins?: StandIns;
   theme_labels: ThemeLabels;
 }
 /**
- * Set when the areas are in different nations: the rows those nations measure differently (indicator id → why, in English). Give each area's figure as its own nation's and do not say which area has more or less of it
+ * Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id → why, in English)
  */
 export interface AcrossNations {
   [k: string]: string;
@@ -712,7 +732,7 @@ export interface ShortlistItem {
   centre?: Point | null;
   code: Code2;
   name: Name5;
-  note?: Note;
+  note?: Note1;
 }
 /**
  * Overrides on top of the preset's theme weights
@@ -757,6 +777,7 @@ export interface RankResult {
   covers?: Covers;
   direction?: Direction1;
   level: Level1;
+  note?: Note2;
   place?: Place1;
   preset: Preset4;
   radius_km?: RadiusKm;
@@ -765,6 +786,8 @@ export interface RankResult {
   sort_label?: SortLabel;
   sort_unit?: SortUnit;
   theme_weights: ThemeWeights1;
+  tied_listed?: TiedListed;
+  tied_with_last?: TiedWithLast;
   within?: Within;
 }
 /**

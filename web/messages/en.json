@@ -361,6 +361,7 @@
     "typicalPrice": "typical price {price}",
     "note": "Click an area to show it on the map.",
     "closeCallNote": "“Close call”: small changes to the weights could swap it out of this list.",
+    "tie": "{tied, number} areas have exactly the same figure as the last one here, before rounding; {listed, number} of them {listed, plural, one {is} other {are}} listed.",
     "titleWorst": "Bottom {count, number} {tier} {where}",
     "withinKm": "within {km, number} km of {place}"
   },
@@ -368,6 +369,7 @@
     "title": "Side by side",
     "subtitle": "Weighting: {preset}",
     "overall": "Overall",
+    "acrossNations": "The nations measure these rows differently: read each figure within its own nation.",
     "note": "Bold marks the best score in each row. Larger areas and councils are population-weighted averages."
   },
   "Explainer": {
@@ -379,7 +381,10 @@
     "dataAsOf": "data as of {date}",
     "staleNewer": "a newer edition has been published",
     "staleOld": "older than its usual update cycle",
-    "note": "Scores per indicator are 0–100 (higher is better)."
+    "measure": "Measure",
+    "value": "Value",
+    "score": "Score",
+    "note": "Scores are 0–100 (higher is better). Measures marked (not scored) have none and count toward no score."
   },
   "Sql": {
     "title": "Query result",

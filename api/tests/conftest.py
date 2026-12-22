@@ -170,7 +170,8 @@ def build_serve_dir(path) -> None:
         "themes": {k: v.model_dump() for k, v in catalogue.themes.items()},
         "default_preset": weights.default_preset,
         "presets": {k: v.model_dump() for k, v in weights.presets.items()},
-        "sources": {s: {"title": s, "licence": "OGL-3.0", "attribution": f"Source {s}"}
+        "sources": {s: {"title": s, "licence": "OGL-3.0", "attribution": f"Source {s}",
+                        "coverage": list(registry[s].coverage)}
                     for i in catalogue.indicators for s in i.sources},
     }  # fmt: skip
     (path / "manifest.json").write_text(json.dumps(manifest, default=str))

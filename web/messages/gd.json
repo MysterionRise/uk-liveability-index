@@ -361,6 +361,7 @@
     "typicalPrice": "prìs àbhaisteach {price}",
     "note": "Briog air sgìre airson a sealltainn air a' mhapa.",
     "closeCallNote": "“Glè dhlùth”: dh'fhaodadh atharraichean beaga air na cuideaman a chur a-mach às an liosta seo.",
+    "tie": "Tha an dearbh fhigear aig {tied, number} sgìrean 's a tha aig an tè mu dheireadh an seo, mus tèid a chruinneachadh; tha {listed, number} dhiubh air an liosta.",
     "titleWorst": "{tier} {where}: na {count, number} as miosa",
     "withinKm": "taobh a-staigh {km, number} km de {place}"
   },
@@ -368,6 +369,7 @@
     "title": "Taobh ri taobh",
     "subtitle": "Cuideam: {preset}",
     "overall": "Iomlan",
+    "acrossNations": "Tha na nàiseanan a' tomhas nan sreathan seo ann an dòighean eadar-dhealaichte: leugh gach figear taobh a-staigh a nàisein fhèin.",
     "note": "Tha clò trom a' comharrachadh an sgòr as fheàrr anns gach sreath. Tha sgìrean nas motha agus comhairlean nan cuibheasachdan air an cuideamachadh a rèir sluaigh."
   },
   "Explainer": {
@@ -379,7 +381,10 @@
     "dataAsOf": "dàta mar a bha e {date}",
     "staleNewer": "chaidh eagran nas ùire fhoillseachadh",
     "staleOld": "nas sine na a chuairt ùrachaidh àbhaisteach",
-    "note": "Tha sgòran gach taisbeanair 0–100 (nas àirde nas fheàrr)."
+    "measure": "Tomhas",
+    "value": "Luach",
+    "score": "Sgòr",
+    "note": "Tha sgòran 0–100 (nas àirde nas fheàrr). Chan eil sgòr aig tomhasan air a bheil (gun sgòr), agus chan eil iad a' cunntadh ann an sgòr sam bith."
   },
   "Sql": {
     "title": "Toradh na ceiste",

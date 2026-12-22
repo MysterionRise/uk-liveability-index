@@ -117,6 +117,8 @@ def explain_score(
         preset=name,
         overall=None if scores.get("overall") is None else round(scores["overall"], 1),
         overall_percentile=percentile(scores.get("overall_pct")),
-        percentile_within=scores.get("headline_within") or "all",
+        percentile_within=None
+        if scores.get("overall_pct") is None
+        else scores.get("headline_within") or "all",
         contributions=contributions, caveats=caveats, sources=sources,
     )  # fmt: skip

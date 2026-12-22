@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Card, Muted, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
+import { explainerScore } from "@/lib/cards";
 import type { Explanation } from "@/lib/contracts.gen";
 import { BCP47, type Locale } from "@/lib/i18n";
 import { useLabels, usePresetLabel } from "@/lib/labels";
@@ -63,12 +64,20 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
             </button>
             {open === c.theme && (
               <table className="mb-2 w-full text-xs">
+                <thead>
+                  <tr className="text-[var(--text-secondary)]">
+                    <th scope="col" className="py-0.5 pr-2 text-left font-medium">{t("measure")}</th>
+                    <th scope="col" className="py-0.5 pr-2 text-right font-medium">{t("value")}</th>
+                    <th scope="col" className="py-0.5 text-right font-medium">{t("score")}</th>
+                    <td />
+                  </tr>
+                </thead>
                 <tbody className="tabular-nums">
                   {c.indicators.map((i) => (
                     <tr key={i.id} className={i.role === "context" ? "text-[var(--text-muted)]" : ""}>
                       <td className="py-0.5 pr-2">{labels.indicator(i.id)}{i.role === "context" && ` ${t("notScored")}`}</td>
                       <td className="py-0.5 pr-2 text-right"><ValueWithUnit value={i.value} id={i.id} unit={i.unit} /></td>
-                      <td className="py-0.5 text-right">{i.score?.toFixed(0) ?? "–"}</td>
+                      <td className="py-0.5 text-right">{explainerScore(i)}</td>
                       <td className="py-0.5 pl-1 text-[var(--text-muted)]">{qualityNote(i.quality) ?? ""}</td>
                     </tr>
                   ))}

@@ -11,6 +11,8 @@ from lix_api.models import Level, Point, RankedArea, RankResult
 from lix_api.services.names import base_locale
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
+    figure,
     match_indicator,
     match_theme,
     percentile,
@@ -105,13 +107,50 @@ class Measure:
     # ordered by it; a within-nation measure (an index of deprivation) cannot
     raw_comparable: bool = False
 
-    def value(self, row: dict) -> float | None:
-        """The figure to show beside the rank: the indicator's raw value, or the score."""
+    def value(self, store: Store, row: dict) -> float | None:
+        """The figure to show beside the rank: the indicator's raw value, or the theme's
+        score, each as the area's card and a comparison give it."""
         if self.sort_by == "overall":
             return None
-        v = row.get(self.raw_column or self.score_column)
-        # Scores to one decimal like the theme scores beside them; raw values to two
-        return None if v is None else round(float(v), 2 if self.raw_column else 1)
+        if self.raw_column:
+            return figure(row.get(self.raw_column))
+        return area_score(store, row["code"], row.get(self.score_column))
+
+
+def _one_value(values: pl.Series) -> bool:
+    """Whether a column holds one figure throughout. A council's one rate, averaged over
+    the small areas of each neighbourhood, comes out as three floats 4e-13 apart (#334)."""
+    lo, hi = values.min(), values.max()
+    return lo is not None and hi - lo <= 1e-9 * max(1.0, abs(hi))
+
+
+def _key(column: str) -> pl.Expr:
+    """What two areas are the same by: nine figures, past any measure's and short of the
+    noise a mean leaves, which would otherwise order the areas that tie."""
+    return pl.col(column).round_sig_figs(9)
+
+
+def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
+    """How many areas have exactly the last listed row's figure, how many of them are
+    listed and a line that says so, when the list leaves some of them off (#334). By the
+    figure before any rounding: eight areas that read 99 in education may be eight
+    different scores, and the reader sees only the 99. ``df`` is in the list's order."""
+    if measure.sort_by == "overall" or df.height <= limit:
+        return {}
+    figures = df.select(_key(measure.raw_column or measure.score_column)).to_series()
+    if figures[limit - 1] is None:
+        return {}
+    same = figures == figures[limit - 1]
+    tied, listed = int(same.sum()), int(same[:limit].sum())
+    if tied == listed:
+        return {}
+    return {
+        "tied_with_last": tied,
+        "tied_listed": listed,
+        "note": f"{tied} of the {df.height} areas have exactly the same figure as the last one "
+        f"listed (compared before rounding) and {listed} of them are on this list. Say so, and "
+        "do not present the ones listed as the only ones",
+    }
 
 
 def sort_measure(store: Store, sort_by: str | None) -> Measure:
@@ -393,13 +432,14 @@ def rank_areas(
     # breaks its ties.
     best = direction == "best"
     raw_desc = best if measure.raw_higher_better else not best
-    if measure.raw_column and candidates > 1 and df[measure.raw_column].n_unique() == 1:
+    if measure.raw_column and candidates > 1 and _one_value(df[measure.raw_column]):
         # A figure published for a whole council is the same in every neighbourhood of
         # it: 107 Leeds neighbourhoods at £1,148 a month came back in an order that
         # changed from call to call, eight of them highlighted
+        same = measure.value(store, df.row(0, named=True))
         raise ValueError(
             f"Every one of the {candidates} areas in {label or 'this scope'} has the same "
-            f"{measure.label} ({measure.value(df.row(0, named=True))} {measure.unit}): it is "
+            f"{measure.label} ({same} {measure.unit}): it is "
             "published for the area they share (a council), so it cannot rank the areas "
             'inside it. Rank councils instead (level="lad") over a county, a region or a '
             "nation, or say that the figure is one for the whole area"
@@ -415,7 +455,14 @@ def rank_areas(
         if measure.raw_column:
             by.append(measure.raw_column)
             descending.append(raw_desc)
-    df = df.sort(by, descending=descending, nulls_last=True)
+    # Areas that tie are listed by code: without it the group-by's order decided which
+    # eight of Edinburgh's greenest were shown, and changed from call to call (#334)
+    df = df.sort(
+        *(_key(c) for c in by),
+        "code",
+        descending=[*descending, False],
+        nulls_last=True,
+    )
     # How robust the top results are to the exact weights (lix_core.uncertainty); a list
     # ranked by one measure does not depend on the weights. The worst-first list is the
     # best-first list of the scores' complements.
@@ -432,7 +479,6 @@ def rank_areas(
     else:
         shares = np.ones(df.height)
     top = df.head(limit).with_columns(pl.Series("stability", shares[:limit]))
-    decimals = 2 if level in AGGREGATE_LEVELS else 1
     results = [
         RankedArea(
             rank=i + 1,
@@ -441,20 +487,20 @@ def rank_areas(
             name=_ranked_name(store, level, r),
             name_en=r["name_en"] if r["name_en"] != r["name"] else None,
             local_authority=r["lad_nm"],
-            # Two decimals for an average of small areas, as a comparison and a profile's
-            # resolved_from give it; one for a small area, as its profile does: each
-            # card then rounds the same figure once
-            overall=None if r["overall"] is None else round(r["overall"], decimals),
+            # Rounded as a comparison and a profile round it: each card then prints the
+            # same figure
+            overall=area_score(store, r["code"], r["overall"]),
             overall_percentile=percentile(r["overall_pct"]),
-            percentile_within=r.get("headline_within") or "all",
-            themes={
-                t: None if r[f"theme__{t}"] is None else round(r[f"theme__{t}"], 1)
-                for t in store.themes
-            },
-            median_price=r["raw__house_price"],
+            # A percentile and what it is within go together: an average of small areas
+            # has neither (its rows said "better than all scored areas", #332)
+            percentile_within=None
+            if r["overall_pct"] is None
+            else r.get("headline_within") or "all",
+            themes={t: area_score(store, r["code"], r[f"theme__{t}"]) for t in store.themes},
+            median_price=figure(r["raw__house_price"]),
             population=int(r["population"]),
             centre=Point(lat=r["pwc_lat"], lon=r["pwc_lon"]),
-            sort_value=measure.value(r),
+            sort_value=measure.value(store, r),
             sort_score=None
             if measure.sort_by == "overall" or r[measure.score_column] is None
             else round(r[measure.score_column], 1),
@@ -466,7 +512,8 @@ def rank_areas(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
-        candidates=candidates, results=results, bbox=bbox, covers=covers,
+        candidates=candidates, results=results, **_tied_at_the_end(measure, df, limit),
+        bbox=bbox, covers=covers,
     )  # fmt: skip
 
 

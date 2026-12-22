@@ -1,5 +1,6 @@
 """Scores for any weighting: preset, custom theme weights and indicator multipliers."""
 
+import math
 import re
 from functools import lru_cache
 
@@ -136,15 +137,42 @@ def percentile(v: float | None) -> float | None:
     return shown_percentile_of(v)
 
 
+def figure(v: float | None) -> float | None:
+    """An indicator's raw value as every result gives it: six significant figures (three
+    decimals at least, six at most), more than any print of it needs, so that the reader's
+    rounding is the only one that decides a digit. Cut to three decimals in a profile and
+    to two in a comparison or a ranking, 0.7545 people per room was printed as 0.76 on one
+    card and 0.75 on the next (#354)."""
+    if v is None:
+        return None
+    v = float(v)
+    if not math.isfinite(v):
+        return None
+    size = math.floor(math.log10(abs(v))) if v else 0
+    # A tiny negative left by the build's arithmetic is 0.0, not -0.0
+    return round(v, min(6, max(3, 5 - size))) + 0.0
+
+
+def area_score(store: Store, code: str, v: float | None) -> float | None:
+    """A 0–100 score of the area ``code`` as every result gives it: one decimal for a small
+    area, two for an average of several. Rounded here and nowhere before (#354)."""
+    if v is None:
+        return None
+    return round(float(v), 1 if code in store.lsoa_index else 2)
+
+
 def weighted_mean(values: pl.Series, weights: pl.Series) -> float | None:
     """The population-weighted mean an area larger than one small area is scored by
-    (compare, and the larger area a profile was asked about); None when no small area
-    has a value."""
+    (compare, and the larger area a profile was asked about), not rounded: ``area_score``
+    and ``figure`` do that once. None when no small area has a value, and the value itself
+    when only one has."""
     ok = values.is_not_null()
     if not ok.any():
         return None
+    if ok.sum() == 1:
+        return float(values.filter(ok)[0])
     w = weights.cast(pl.Float64)
-    return round(float((values.filter(ok) * w.filter(ok)).sum() / w.filter(ok).sum()), 2)
+    return float((values.filter(ok) * w.filter(ok)).sum() / w.filter(ok).sum())
 
 
 def match_preset(store: Store, preset: str) -> str:

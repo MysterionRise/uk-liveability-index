@@ -361,6 +361,7 @@
     "typicalPrice": "pris arferol {price}",
     "note": "Cliciwch ar ardal i'w dangos ar y map.",
     "closeCallNote": "“Agos iawn”: gallai newidiadau bach i'r pwysau ei symud allan o'r rhestr hon.",
+    "tie": "Mae gan {tied, number} ardal yn union yr un ffigur â'r olaf yma, cyn talgrynnu; mae {listed, number} ohonynt wedi'u rhestru.",
     "titleWorst": "{tier} {where}: y {count, number} gwaethaf",
     "withinKm": "o fewn {km, number} km i {place}"
   },
@@ -368,6 +369,7 @@
     "title": "Ochr yn ochr",
     "subtitle": "Pwysoli: {preset}",
     "overall": "Cyffredinol",
+    "acrossNations": "Mae'r cenhedloedd yn mesur y rhesi hyn yn wahanol: darllenwch bob ffigur o fewn ei chenedl ei hun.",
     "note": "Mae print trwm yn nodi'r sgôr orau ym mhob rhes. Mae ardaloedd mwy a chynghorau yn gyfartaleddau wedi'u pwysoli yn ôl poblogaeth."
   },
   "Explainer": {
@@ -379,7 +381,10 @@
     "dataAsOf": "data fel ar {date}",
     "staleNewer": "mae rhifyn mwy newydd wedi'i gyhoeddi",
     "staleOld": "yn hŷn na'i gylch diweddaru arferol",
-    "note": "Mae sgoriau pob dangosydd rhwng 0 a 100 (uwch yn well)."
+    "measure": "Mesur",
+    "value": "Gwerth",
+    "score": "Sgôr",
+    "note": "Mae sgoriau rhwng 0 a 100 (uwch yn well). Nid oes sgôr gan fesurau sydd wedi'u nodi (heb ei sgorio), ac nid ydynt yn cyfrif tuag at unrhyw sgôr."
   },
   "Sql": {
     "title": "Canlyniad yr ymholiad",

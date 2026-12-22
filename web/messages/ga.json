@@ -361,6 +361,7 @@
     "typicalPrice": "praghas tipiciúil {price}",
     "note": "Cliceáil ar cheantar lena thaispeáint ar an léarscáil.",
     "closeCallNote": "“An-ghar”: d'fhéadfadh athruithe beaga ar na hualaí é a chur as an liosta seo.",
+    "tie": "Tá an figiúr céanna go díreach ag {tied, number} ceantar agus atá ag an gceann deireanach anseo, roimh shlánú; tá {listed, number} díobh ar an liosta.",
     "titleWorst": "{tier} {where}: na {count, number} is measa",
     "withinKm": "laistigh de {km, number} km ó {place}"
   },
@@ -368,6 +369,7 @@
     "title": "Taobh le taobh",
     "subtitle": "Ualú: {preset}",
     "overall": "Iomlán",
+    "acrossNations": "Tomhaiseann na náisiúin na sraitheanna seo ar bhealaí éagsúla: léigh gach figiúr laistigh dá náisiún féin.",
     "note": "Marcálann cló trom an scór is fearr i ngach sraith. Is meáin ualaithe de réir daonra iad ceantair níos mó agus comhairlí."
   },
   "Explainer": {
@@ -379,7 +381,10 @@
     "dataAsOf": "sonraí amhail {date}",
     "staleNewer": "foilsíodh eagrán níos nuaí",
     "staleOld": "níos sine ná a ghnáth-thimthriall nuashonraithe",
-    "note": "Is scóir 0–100 iad scóir na dtáscairí (níos airde níos fearr)."
+    "measure": "Beart",
+    "value": "Luach",
+    "score": "Scór",
+    "note": "Is ó 0 go 100 iad na scóir (níos airde níos fearr). Níl aon scór ag bearta atá marcáilte (gan scór), agus ní áirítear in aon scór iad."
   },
   "Sql": {
     "title": "Toradh na ceiste",
