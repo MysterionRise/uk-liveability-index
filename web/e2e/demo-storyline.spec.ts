@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
+import { send } from "./send";
 
 /**
  * The demo storyline (docs/demo.md), for rehearsals against `make demo` or
@@ -13,8 +14,7 @@ const shots = "test-results/demo";
 async function ask(page: Page, text: string) {
   const chat = page.getByTestId("copilot-chat");
   const input = page.getByTestId("chat").locator("textarea").first();
-  await input.fill(text);
-  await input.press("Enter");
+  await send(input, text);
   // The run starts (it can be brief when replaying) and then finishes
   await expect(chat).toHaveAttribute("data-copilot-running", "true", { timeout: 10_000 }).catch(() => {});
   await expect(chat).toHaveAttribute("data-copilot-running", "false", { timeout: 120_000 });
