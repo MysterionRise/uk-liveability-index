@@ -417,10 +417,11 @@ async def run_agent(request: Request) -> Response:
     try:
         body = await request.json()  # the body is cached for the adapter
         turns = user_turns(body)
-        locale = str((body.get("state") or {}).get("locale") or "en")[:2]
+        state = body.get("state")
+        locale = str((state.get("locale") if isinstance(state, dict) else None) or "en")[:2]
         newest = len(newest_user_message(body))
         chars = conversation_chars(body)
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, RecursionError):
         turns, locale, newest, chars = 0, "en", 0, 0  # the adapter rejects the malformed request
     if newest > MAX_USER_MESSAGE_CHARS:
         refusal = limits.refuse(

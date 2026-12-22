@@ -30,7 +30,13 @@ from pydantic_ai.ui import StateDeps
 from lix_api.agent.brief import as_read
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
-from lix_api.agent.state import LiveabilityState, ProfileRef, ShortlistItem
+from lix_api.agent.state import (
+    MAX_SHORTLIST,
+    MAX_WEIGHT,
+    LiveabilityState,
+    ProfileRef,
+    ShortlistItem,
+)
 from lix_api.models import (
     AreaProfile,
     Comparison,
@@ -43,6 +49,7 @@ from lix_api.models import (
     RankResult,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
+from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
 from lix_api.store import get_store
 from lix_core.config import NATION_NAMES
@@ -278,6 +285,9 @@ def current_state(ctx: RunContext[Deps]) -> str:
 
 
 def _state_lines(s: LiveabilityState) -> str:
+    """The page's state as the assistant reads it: the weights, what is open and what is
+    saved, in the pack's own ids and names."""
+    store = get_store()
     lines = [coverage_note(), f"Current weighting: preset '{s.preset}'"]
     if language := language_instruction(s.locale):
         lines.insert(0, language)
@@ -291,14 +301,36 @@ def _state_lines(s: LiveabilityState) -> str:
             if s.profile.description
             else ""
         )
-        lines.append(f"  profile '{s.profile.name}': {s.profile.rationale}{described}")
+        if described or s.profile.rationale:
+            lines.append(f"  profile '{s.profile.name}': {s.profile.rationale}{described}")
+        else:
+            lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))
     if s.map.selected:
         lines.append(f"Area open on the page: {s.map.selected}")
-    if s.shortlist:
-        lines.append("Shortlist: " + ", ".join(f"{i.name} ({i.code})" for i in s.shortlist))
+    if saved := [n for i in s.shortlist if (n := _saved_area(store, i, s.locale))]:
+        lines.append("Shortlist: " + ", ".join(saved))
     lines.append("(the page's state as this turn began; your own tool calls change it)")
     return "\n".join(lines)
+
+
+def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
+    """An area of the shortlist under the name the page lists it by: the postcode it was
+    saved for, or what the pack calls it. None when the pack has no such area."""
+    name, code = item.name, item.code
+    if code in store.lsoa_index:
+        if not search.POSTCODE.match(search.normalise_postcode(name)):
+            row = store.features.row(store.lsoa_index[code], named=True)
+            parts = [localised(row, "msoa_name", locale) or row["lsoa21nm"]]
+            name = ", ".join([*parts, council_name(store, row["lad_nm"], locale)])
+        return f"{name} ({code})"
+    # A sector goes by its name alone: "LS1 1" is saved as LS11, which is a district too
+    if name == f"{code[:-1]} {code[-1:]}" and code in store.postcode_groups["sector"]:
+        return name
+    place = search.lookup_code(store, code) or search.lookup_postcode_group(store, code, locale)
+    if place is None:
+        return None
+    return code if place.name == code else f"{place.name} ({code})"
 
 
 def _weights(ctx: RunContext[Deps]) -> dict:
@@ -463,10 +495,6 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     return _with_state(ctx, result)
 
 
-# Where the sliders end, and the most the REST API takes (``models.Weight``)
-MAX_WEIGHT = 3
-
-
 def _on_the_sliders(weights: dict[str, float]) -> tuple[dict[str, float], list[str]]:
     """Weights as the page's sliders can show them, and what was changed for that. A number
     past the end is a model saying "a lot": it is taken as the end, since a refusal would
@@ -557,6 +585,17 @@ async def set_profile(ctx: RunContext[Deps], description: str) -> ToolReturn:
     return _with_state(ctx, profile.model_dump(mode="json"))
 
 
+def _layer(store, layer: str) -> str:
+    """The map layer a name means, read as leniently as ``sort_by`` is."""
+    try:
+        return ranking.sort_measure(store, layer).sort_by
+    except ValueError:
+        raise ValueError(
+            f'Unknown layer {layer!r}: use "overall", "theme:<id>" with one of '
+            f'{sorted(store.themes)}, or "indicator:<id>" with an id from list_indicators'
+        ) from None
+
+
 def _colours(layer: str) -> str:
     """What the map's colours mean on ``layer``: the legend's words (web/lib/layerWording.ts).
     The middle has no shade here: it is pale on the light theme and dark on the dark one."""
@@ -586,6 +625,8 @@ def show_on_map(
         layer: "overall", "theme:<theme>" (e.g. "theme:safety") or "indicator:<id>"
     """
     s = ctx.deps.state
+    # Read before anything is written, as set_weights does
+    colour = _layer(get_store(), layer) if layer else s.map.layer
     if area:
         places = search.search_place(get_store(), area, limit=1)
         if not places:
@@ -595,8 +636,7 @@ def show_on_map(
         elif places[0].centre:
             c = places[0].centre
             s.map.bbox = (c.lon - 0.03, c.lat - 0.02, c.lon + 0.03, c.lat + 0.02)
-    if layer:
-        s.map.layer = layer
+    s.map.layer = colour
     return _with_state(
         ctx, {"bbox": s.map.bbox, "layer": s.map.layer, "colours": _colours(s.map.layer)}
     )
@@ -614,9 +654,10 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     s = ctx.deps.state
     already = any(i.code == code for i in s.shortlist)
     if not already:
-        s.shortlist.append(
-            ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
-        )
+        if len(s.shortlist) >= MAX_SHORTLIST:
+            raise ValueError(f"The shortlist is full ({MAX_SHORTLIST} areas): remove one first")
+        saved = ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
+        s.shortlist = [*s.shortlist, saved]
     # Say what happened, so the reply does not call a fresh addition "already there"
     return _with_state(
         ctx,
