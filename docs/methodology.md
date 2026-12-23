@@ -307,6 +307,7 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 |---|---|---|
 | Greater Manchester Police publishes no crime data (since 2019) | Rates for its 1,702 LSOAs are estimated from IoD 2025's crime domain score, using a monotone fit on the rest of England | `imputed` |
 | police.uk moves every record to one of a fixed set of map points, and an area is given none of them (14 in London and Cardiff) | Takes its MSOA's rate, over all the MSOA's residents, rather than none | `broadcast_msoa` |
+| The SIMD withholds a data zone's crime rate for small counts (501 of 6,976 zones of 2011) | Read off the zones around it in the SIMD's crime rank; the 107 that rank below every published rate take the lowest one | `imputed` where they hold most of the 2022 zone |
 | Forces missing months (Gloucestershire stopped reporting in January 2026) | Each force's counts are divided by the months it reported, then annualised | — |
 | British Transport Police records crime on the railway | Excluded | — |
 | Few house sales | The LSOA median is blended with its MSOA's median, weighted as if the MSOA were 5 extra sales | `low_n` (fewer than 5 sales) |

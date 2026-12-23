@@ -167,8 +167,9 @@ def _scotland() -> pl.DataFrame:
     the income and employment rates stay rates; values cross from the 2011 zones as
     population-weighted means (``dz11_dz22``), and the overall rank and decile are
     recomputed on the 2022 zones. Extra columns feed the Scottish substitutes:
-    ``access_score`` (geographic access) and ``crime_rate_1000`` (recorded crimes per
-    1,000 people a year).
+    ``access_score`` (geographic access), ``crime_rate_1000`` (recorded crimes per
+    1,000 people a year) and ``crime_imputed`` (the share of the zone whose rate the SIMD
+    withholds).
     """
     from lix_pipeline.geo.crosswalk import crosswalk
 
@@ -189,11 +190,19 @@ def _scotland() -> pl.DataFrame:
         # crime_rate is per 10,000 people; per 1,000 matches the police.uk indicators
         (pl.col("crime_rate").cast(pl.Float64, strict=False) / 10).alias("crime_rate_1000"),
     )
-    columns = [*SIMD_RANKS.values(), "income_score", "employment_score", "crime_rate_1000"]
+    columns = [
+        *SIMD_RANKS.values(), "income_score", "employment_score", "crime_rate_1000",
+        "crime_imputed",
+    ]  # fmt: skip
     values = scores.join(rates, on="dz11cd", how="full", coalesce=True)
-    # The SIMD suppresses the crime rate in about 5% of zones; the crime domain rank is
-    # published for every zone, so a missing rate takes the rate zones of the same rank
-    # have (interpolated along the rank)
+    # The SIMD suppresses the crime rate in 501 of its 6,976 zones, for small counts; the
+    # crime domain rank is published for every zone, so a missing rate takes the rate zones
+    # of the same rank have (interpolated along the rank). 107 of them rank below every
+    # published rate and take the lowest one: 97 share a single rank, so a trend carried
+    # further would only move the tie (#346)
+    values = values.with_columns(
+        pl.col("crime_rate_1000").is_null().cast(pl.Float64).alias("crime_imputed")
+    )
     values = values.with_columns(_interpolate(values, "crime_score", "crime_rate_1000"))
     weights = pl.read_parquet(data_dir("staged") / "dz11_dz22.parquet")
     out = crosswalk(values, weights, columns, how="mean")
@@ -207,7 +216,7 @@ def _scotland() -> pl.DataFrame:
         pl.lit(None, pl.Float64).alias("outdoors_score"),
     )
     logger.info(f"SIMD 2020v2 on {out.height:,} Data Zones 2022")
-    return out.select(*COLUMNS, "access_score", "crime_rate_1000")
+    return out.select(*COLUMNS, "access_score", "crime_rate_1000", "crime_imputed")
 
 
 # NIMDM 2017 rank columns → harmonised domain names (ranks become within-NI scores)

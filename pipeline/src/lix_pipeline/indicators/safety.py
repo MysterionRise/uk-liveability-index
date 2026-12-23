@@ -78,3 +78,17 @@ def crime_rate(ctx, types: list[str], wider_in: list[str] | None = None) -> pl.D
         .otherwise(pl.lit("ok"))
         .alias("quality"),
     )
+
+
+def recorded_crime(ctx) -> pl.DataFrame:
+    """Scotland's recorded crimes per 1,000 residents (SIMD 2020), flagged ``imputed``
+    where most of the zone's rate was withheld for small counts and estimated from the
+    crime rank (#346)."""
+    return ctx.staged("deprivation").select(
+        "lsoa21cd",
+        pl.col("crime_rate_1000").alias("value"),
+        pl.when(pl.col("crime_imputed") > 0.5)
+        .then(pl.lit("imputed"))
+        .otherwise(pl.lit("ok"))
+        .alias("quality"),
+    )

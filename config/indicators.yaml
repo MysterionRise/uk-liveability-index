@@ -56,7 +56,7 @@ indicators:
     params: {types: ["Violence and sexual offences"], wider_in: [I]}
     log1p: true
     weight: 1.5
-    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
     overlap_group: violence_disorder
 
   - id: crime_burglary
@@ -71,7 +71,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Burglary"], wider_in: [I]}
     log1p: true
-    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_asb
     theme: safety
@@ -85,7 +85,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Anti-social behaviour"], wider_in: [I]}
     log1p: true
-    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_theft
     theme: safety
@@ -99,7 +99,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"], wider_in: [I]}
     log1p: true
-    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_damage_disorder
     theme: safety
@@ -115,7 +115,7 @@ indicators:
     log1p: true
     role: context
     overlap_group: violence_disorder
-    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: road_danger
     theme: safety
@@ -155,13 +155,12 @@ indicators:
     benchmark: nation
     coverage: [S]
     sources: [simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nspl]
-    builder: common:deprivation
-    params: {column: crime_rate_1000}
+    builder: safety:recorded_crime
     log1p: true
     weight: 2.0
     overlap_group: crime
     substitute_for: [crime_violence, crime_burglary, crime_asb, crime_theft]
-    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere.
+    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere. The SIMD withholds the rate of about 7% of zones for small counts; a figure resting mostly on one is estimated from its crime rank, and the zones with the least crime share one rank, so one figure.
 
   - id: no2
     theme: environment

@@ -87,6 +87,44 @@ def test_simd_rank_becomes_a_within_scotland_score():
     assert scores == pytest.approx([100.0, 200 / 3, 100 / 3])  # most deprived scores most
 
 
+def test_a_withheld_crime_rate_says_it_is_estimated(tmp_path, monkeypatch):
+    """#346: the SIMD prints "*" for the crime rate of 501 zones; it is filled in from the
+    crime rank, and read "ok"."""
+    from lix_core.config import load_indicators
+    from lix_pipeline.indicators import Context, build_indicator
+    from lix_pipeline.stage import deprivation
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    zones = ["S01000001", "S01000002", "S01000003"]
+    ranks = {c: [1, 2, 3] for c in deprivation.SIMD_RANKS}
+    sheets = {
+        "SIMD 2020v2 ranks": pl.DataFrame({"Data_Zone": zones, **ranks}),
+        "Data": pl.DataFrame({
+            "Data_Zone": zones, "Income_rate": [0.3, 0.2, 0.1], "Employment_rate": [0.3, 0.2, 0.1],
+            "crime_rate": ["400", "100", "*"],
+        }),
+    }  # fmt: skip
+    monkeypatch.setattr(deprivation, "raw_file", lambda slug, ext: slug)
+    monkeypatch.setattr(deprivation, "_sheet", lambda path, sheet, key: sheets[sheet])
+    (tmp_path / "staged").mkdir()
+    new = ["S01010001", "S01010002", "S01010003"]
+    pl.DataFrame({
+        "dz11cd": ["S01000001", "S01000002", "S01000003", "S01000002", "S01000003"],
+        "dz22cd": [new[0], new[1], new[1], new[2], new[2]],
+        "weight": [1.0, 0.8, 0.2, 0.1, 0.9], "dominant": [True, True, False, False, True],
+    }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
+    pl.DataFrame({
+        "lsoa21cd": new, "msoa21cd": ["S02000001"] * 3, "nation": ["S"] * 3,
+        "population": [900] * 3,
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    deprivation._scotland().write_parquet(tmp_path / "staged" / "deprivation.parquet")
+    spec = next(i for i in load_indicators().indicators if i.id == "recorded_crime")
+    out = {r[1]: r[2:] for r in build_indicator(spec, Context()).iter_rows()}
+    assert out[new[0]] == (40.0, "ok")
+    assert out[new[1]] == (10.0, "ok")  # a fifth of the zone is an estimate
+    assert out[new[2]] == (10.0, "imputed")
+
+
 def test_scottish_census_table_maps_onto_census_2021_columns(tmp_path, monkeypatch):
     from lix_pipeline.stage.census import read_scottish_table, scotland_census_table
 
