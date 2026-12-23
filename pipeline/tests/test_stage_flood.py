@@ -75,6 +75,35 @@ def data(tmp_path: Path, monkeypatch) -> Path:
     return tmp_path
 
 
+def test_homes_at_risk_from_rivers_are_among_those_at_risk_from_any_source():
+    """East Lindsey 005D: 100% from rivers and the sea alone, 9.8% from any source (#316)."""
+    from lix_pipeline.stage.environment import _part_of_any_source
+
+    df = pl.DataFrame({
+        "lsoa21cd": ["park", "town", "hill", "half"],
+        "res_high": [900, 5, None, 9], "res_medium": [182, 3, None, 0],
+        "any_high": [60, 12, 2, 4], "any_medium": [38, 8, 1, 8],
+    })  # fmt: skip
+    out = _part_of_any_source(df)
+    assert out["res_high"].to_list() == [60, 5, 0, 4]
+    assert out["res_medium"].to_list() == [38, 3, 0, 5]
+
+
+def test_a_rounded_estimate_keeps_the_part_within_the_whole(monkeypatch):
+    """Counted in bands, an area of Wales had 295 homes at risk from rivers and the sea and
+    294 from any source."""
+    from lix_core import codes
+    from lix_pipeline.stage import environment
+
+    wales = {"res_high": 35, "res_medium": 260, "any_high": 57, "any_medium": 237}
+    rest = dict.fromkeys(set(environment.COUNT_COLUMNS) - set(wales), 0)
+    frame = pl.DataFrame([{"lsoa21cd": "W01000654", **wales, **rest, "estimated": True}])
+    monkeypatch.setattr(codes, "active_nations", lambda: ("W",))
+    monkeypatch.setattr(environment, "_nrw_homes_at_risk", lambda: frame)
+    row = stage_flood().collect().row(0, named=True)
+    assert (row["res_high"], row["res_medium"]) == (35, 259)
+
+
 def test_flood_unions_england_counts_and_estimates_wales(data):
     df = stage_flood().collect().sort("lsoa21cd")
     assert df["lsoa21cd"].to_list() == ["E01000001", "W01000001"]  # one row per LSOA

@@ -539,7 +539,9 @@ has.
   connectivity scores.
 - **Flood risk** allows for flood defences and leaves out groundwater and sewer
   flooding. In England the counts are addresses rather than homes, so a flood-prone
-  high street's shops count alongside its flats. In Scotland the SEPA coastal extent
+  high street's shops count alongside its flats. The share at risk from rivers and the sea
+  alone comes from a second file, which counts every pitch of a holiday park and every room
+  of a hall as a home, so it is held at the share for all sources. In Scotland the SEPA coastal extent
   touches very few property points, so coastal risk there is under-counted until the
   layer is understood better; surface water dominates the Scottish figures.
 - **Crime rates per resident** overstate risk in town centres, where visitors
