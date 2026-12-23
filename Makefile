@@ -116,8 +116,8 @@ format:
 # builds from this checkout instead. Before anything is started, the pack's schema must be
 # the one this release reads; the containers that mount the pack carry its build stamp
 # (LIX_PACK, a label), so a pack unpacked under a running app recreates them, and the
-# app must then serve the stamp on disk (#326). When the start fails and something else
-# answers on the port (curl's 7: nobody does), that is what is said
+# app must then serve the stamp on disk (#326). When the start fails with the API well,
+# the proxy not running and something on the port (curl's 7: nothing), the port is the cause
 SERVE := $(or $(LIX_SERVE_DIR),$(call dotenv,LIX_SERVE_DIR),data/serve)
 # The downloads fill ./data/serve, so a pack kept elsewhere has to be copied there
 OWN_FOLDER := $(if $(filter-out data/serve ./data/serve fixtures/demo/serve ./fixtures/demo/serve,$(SERVE)), (LIX_SERVE_DIR names a folder of your own and the download fills ./data/serve: copy ./data/serve to $(SERVE) before make up))
@@ -134,8 +134,9 @@ up:
 	fi
 	$(if $(BUILD),,docker compose pull --quiet --ignore-pull-failures api web proxy)
 	@LIX_PACK="$(call manifest_field,generated_at,$(SERVE)/manifest.json)" docker compose up -d $(if $(BUILD),--build,) --remove-orphans --wait || { \
-	  if [ -z "$$(docker compose ps -q --status running proxy 2>/dev/null)" ] && \
-	    { curl -s -m 3 -o /dev/null http://127.0.0.1:$(APP_PORT)/; [ $$? -ne 7 ]; }; then \
+	  if [ "$$(docker compose ps --format '{{.Health}}' api 2>/dev/null)" = healthy ] && \
+	    [ -z "$$(docker compose ps -q --status running proxy 2>/dev/null)" ] && \
+	    { curl -s --noproxy '*' -m 3 -o /dev/null http://127.0.0.1:$(APP_PORT)/; [ $$? -ne 7 ]; }; then \
 	    echo "The app did not start: another program uses port $(APP_PORT). Stop it, or run the same command with LIX_PORT=$(if $(filter 3100,$(APP_PORT)),3200,3100) in front of it (or put that in .env)"; exit 1; \
 	  fi; \
 	  echo "The app did not start. The API's last lines:"; docker compose logs --no-log-prefix --tail 5 api; exit 1; }

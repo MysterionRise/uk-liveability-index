@@ -29,7 +29,6 @@ from pydantic_ai.messages import (
     ModelResponse,
     TextPart,
     ToolCallPart,
-    ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
@@ -118,30 +117,23 @@ def without_preamble(response: ModelResponse) -> ModelResponse:
     return replace(response, parts=[p for p in response.parts if not isinstance(p, TextPart)])
 
 
-def with_the_weights(messages: list[ModelMessage]) -> list[ModelMessage]:
-    """The turn with each profile set as the weights that it came to. Building a profile
-    asks a model of its own, so a replay, which has none, fell back to the rules: the Welsh,
-    Gaelic and Irish family questions ranked on balanced weights under a reply about a family
-    profile (v0.7.3 pass)."""
-    built = {
-        p.tool_call_id: p.content
-        for m in messages
-        if isinstance(m, ModelRequest)
-        for p in m.parts
-        if isinstance(p, ToolReturnPart) and p.tool_name == "set_profile"
-    }
+# Added to the assistant's own instructions while it is recorded. Building a profile asks a
+# model of its own, which a replay does not have: it fell back to the rules, and the Welsh,
+# Gaelic and Irish family questions ranked on balanced weights under a reply about a family
+# profile (v0.7.3 pass)
+RECORDING = """This answer is kept and shown again later beside the same tool results, without
+a model. So set weights with set_weights, never with set_profile, and do not speak of a
+profile. Say only what the results of this turn show: no rating, order, figure, street or
+direction that is not in them, and call an area close, top, best or highest only where its
+place in the list or its own score says so. Scotland's food hygiene scheme passes a pub or
+does not, without a number, and Ireland publishes no ratings. Do not mention that you are
+recorded."""
 
-    def as_weights(part):
-        profile = built.get(getattr(part, "tool_call_id", None))
-        if not isinstance(part, ToolCallPart) or not isinstance(profile, dict):
-            return part
-        weights = ("preset", "theme_weights", "indicator_weights")
-        return replace(part, tool_name="set_weights", args={k: profile[k] for k in weights})
 
-    return [
-        replace(m, parts=[as_weights(p) for p in m.parts]) if isinstance(m, ModelResponse) else m
-        for m in messages
-    ]
+def needs_a_model(turn: list[ModelResponse]) -> bool:
+    return any(
+        isinstance(p, ToolCallPart) and p.tool_name == "set_profile" for m in turn for p in m.parts
+    )
 
 
 async def record(model_name: str, path: Path = CASSETTES, only: str | None = None) -> dict:
@@ -164,12 +156,16 @@ async def record(model_name: str, path: Path = CASSETTES, only: str | None = Non
         result = await agent.run(
             item["text"],
             deps=deps,
+            instructions=RECORDING,
             model=model_name,
             model_settings=model_settings(),
             usage_limits=usage_limits(),
         )
-        turn = with_the_weights(result.new_messages())
-        turn = [without_preamble(m) for m in turn if isinstance(m, ModelResponse)]
+        turn = [without_preamble(m) for m in result.new_messages() if isinstance(m, ModelResponse)]
+        if needs_a_model(turn):
+            raise SystemExit(
+                f"{item['text']!r} built a profile, which a replay cannot: record it again"
+            )
         cassettes[normalise(item["text"])] = json.loads(ModelMessagesTypeAdapter.dump_json(turn))
         tools = [p.tool_name for m in turn for p in m.parts if isinstance(p, ToolCallPart)]
         print(f"recorded {item['text'][:60]!r}: {tools or 'no tools'}")

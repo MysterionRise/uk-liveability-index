@@ -494,35 +494,13 @@ def test_every_suggestion_chip_has_a_recording():
 def test_a_recording_needs_no_model_to_play():
     """A profile is built by a model of its own; without a key the rules built another one,
     and the reply described a ranking that the card did not show (v0.7.3 pass)."""
-    from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
 
-    from lix_api.agent.replay import load_cassettes, with_the_weights
+    from lix_api.agent.replay import load_cassettes, needs_a_model
 
-    called = {
-        (prompt, part.tool_name)
-        for prompt, turn in load_cassettes().items()
-        for response in turn
-        for part in response.parts
-        if isinstance(part, ToolCallPart)
-    }
-    assert called and not [c for c in called if c[1] == "set_profile"]
-
-    weights = {"preset": "family", "theme_weights": {"safety": 2}, "indicator_weights": {}}
-    call = ToolCallPart("set_profile", {"description": "two kids"}, tool_call_id="a")
-    refused = ToolCallPart("set_profile", {"description": "?"}, tool_call_id="b")
-    ranked = ToolCallPart("rank_areas", {"within": "Leeds"}, tool_call_id="c")
-    turn = [
-        ModelResponse(parts=[call, refused, ranked]),
-        ModelRequest(
-            parts=[
-                ToolReturnPart("set_profile", weights | {"name": "Family"}, tool_call_id="a"),
-                ToolReturnPart("set_profile", "Say who you are", tool_call_id="b"),
-            ]
-        ),
-    ]
-    first, second, third = with_the_weights(turn)[0].parts
-    assert (first.tool_name, first.args, first.tool_call_id) == ("set_weights", weights, "a")
-    assert second is refused and third is ranked
+    assert needs_a_model([ModelResponse(parts=[ToolCallPart("set_profile", {})])])
+    recorded = load_cassettes()
+    assert recorded and not [prompt for prompt, turn in recorded.items() if needs_a_model(turn)]
 
 
 def test_explaining_an_area_shows_it_on_the_map(client):

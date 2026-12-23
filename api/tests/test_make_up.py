@@ -59,7 +59,7 @@ def test_a_pack_of_this_schema_goes_on_to_docker(tmp_path):
     assert result.returncode != 0 and called.exists()  # the stub docker fails
 
 
-def _failed_start(tmp_path: Path, port: int) -> str:
+def _failed_start(tmp_path: Path, port: int, api: str = "healthy") -> str:
     """`make up` when `docker compose up` fails and the proxy is not running."""
     serve = tmp_path / "serve"
     serve.mkdir()
@@ -67,7 +67,8 @@ def _failed_start(tmp_path: Path, port: int) -> str:
     (serve / "manifest.json").write_text(json.dumps(manifest, indent=2))
     docker = tmp_path / "docker"
     docker.write_text(
-        '#!/bin/sh\ncase "$*" in *" up "*) exit 1;; *" logs "*) echo "an API line";; esac\n'
+        '#!/bin/sh\ncase "$*" in *" up "*) exit 1;; *" logs "*) echo "an API line";; '
+        f"*Health*) echo {api};; esac\n"
     )
     docker.chmod(0o755)
     env = os.environ | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
@@ -97,4 +98,13 @@ def test_a_start_that_fails_with_the_port_free_shows_the_apis_lines(tmp_path):
         other.bind(("127.0.0.1", 0))
         port = other.getsockname()[1]
     out = _failed_start(tmp_path, port)
+    assert "an API line" in out and "another program" not in out
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
+def test_an_api_that_failed_is_not_blamed_on_the_port(tmp_path):
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        out = _failed_start(tmp_path, other.getsockname()[1], api="unhealthy")
     assert "an API line" in out and "another program" not in out
