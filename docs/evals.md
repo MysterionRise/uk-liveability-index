@@ -1,6 +1,6 @@
 # Assistant evals
 
-The assistant is tested with real models on the full build, using 74 cases in
+The assistant is tested with real models on the full build, using 75 cases in
 [api/evals/cases.yaml](../api/evals/cases.yaml):
 
 | Category | Cases | What is checked |
@@ -141,8 +141,8 @@ For a stakeholder demo where every answer counts, Opus 5.5 is worth its cost.
 
 ```bash
 make eval MODEL=openrouter:anthropic/claude-haiku-5.5 CASES=family_leeds_budget,compare_two
-make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 74 cases, about $0.05
-make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 74 cases, about $1.60
+make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 75 cases, about $0.05
+make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 75 cases, about $1.60
 make eval MODEL=anthropic:claude-haiku-5-5                  # Anthropic's own API (ANTHROPIC_API_KEY)
 ```
 
