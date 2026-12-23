@@ -28,7 +28,7 @@ from pathlib import Path
 
 from pydantic_core import to_json
 
-from lix_api.agent.brief import brief_explanation
+from lix_api.agent.brief import as_read
 from lix_api.agent.messages import message
 from lix_api.agent.settings import number
 from lix_core.log import setup_logging
@@ -366,31 +366,31 @@ def newest_user_message(body: dict) -> str:
     return _text(users[-1].get("content")) if users else ""
 
 
-def _explanations(messages: list[dict]) -> set[str]:
-    """The ids of the calls that asked for an explanation of a score."""
-    found = set()
+def _calls(messages: list[dict]) -> dict[str, str]:
+    """The name of the tool behind each call's id."""
+    found = {}
     for m in messages:
         calls = m.get("toolCalls")
         for call in calls if isinstance(calls, list) else []:
             function = call.get("function") if isinstance(call, dict) else None
-            if isinstance(function, dict) and function.get("name") == "explain_score":
-                found.add(str(call.get("id")))
+            if isinstance(function, dict):
+                found[str(call.get("id"))] = str(function.get("name"))
     return found
 
 
 def conversation_chars(body: dict) -> int:
-    """The conversation's length as the model will read it: an explanation of a score comes
-    back from the page whole and goes to the model in brief (`agent.as_the_model_reads_it`)."""
+    """The conversation's length as the model will read it: the page sends every tool result
+    back whole, and some go to the model in another form (`brief.as_read`)."""
+    from lix_api.store import get_store
+
     messages = body.get("messages") or []
-    explained = _explanations(messages)
+    called = _calls(messages)
 
     def length(m: dict) -> int:
         text = _text(m.get("content"))
-        if m.get("role") == "tool" and str(m.get("toolCallId")) in explained:
-            brief = brief_explanation(text)
-            if brief is not None:
-                return len(to_json(brief).decode())
-        return len(text)
+        tool = called.get(str(m.get("toolCallId"))) if m.get("role") == "tool" else None
+        read = as_read(tool, text, get_store()) if tool else text
+        return len(text) if read is text else len(to_json(read).decode())
 
     return sum(length(m) for m in messages)
 
