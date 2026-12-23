@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
+import { send } from "./send";
 
 /**
  * The map, its hover and its legend (v0.7.4). Every case holds on the demo dataset, which
@@ -30,14 +31,16 @@ async function open(page: Page, path = "/") {
   if (await skip.isVisible()) await skip.click();
 }
 
-/** The map at rest: nothing moving, every tile in view here. */
+const frames = (page: Page) =>
+  page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+/** The map at rest: nothing moving, every tile in view here, and drawn. The map asks for the
+ * tiles of a new view with its next frame, so before that one they all seem to be here. */
 async function settled(page: Page) {
-  await page.waitForFunction(() => {
-    const m = (window as any).__map;
-    return !m.isMoving() && ["lad", "msoa", "lsoa"].every((s) => m.isSourceLoaded(s));
-  });
-  // One more frame: the tiles that have just come are drawn
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await page.waitForFunction(() => !(window as any).__map.isMoving());
+  await frames(page);
+  await page.waitForFunction(() => ["lad", "msoa", "lsoa"].every((s) => (window as any).__map.isSourceLoaded(s)));
+  await frames(page);
 }
 
 async function look(page: Page, center: [number, number], zoom: number) {
@@ -188,7 +191,9 @@ test("a council chosen in the search box leaves no other area's card open", asyn
   await expect(panel).toHaveText(en.AreaPanel.emptyFor.replace("{name}", "City of Edinburgh"));
   // Neither the address nor the map keeps the old area
   expect(decodeURIComponent(page.url())).not.toContain('"s":');
-  const outlined = await page.evaluate(() => JSON.stringify((window as any).__map.getFilter("lsoa-highlight")));
+  const outlined = await page.evaluate(() =>
+    JSON.stringify(["lad", "msoa", "lsoa"].map((tier) => (window as any).__map.getFilter(`${tier}-highlight`))),
+  );
   expect(outlined).toContain("S12000036");
   expect(outlined).not.toMatch(/E01\d{6}/);
 
@@ -359,4 +364,122 @@ test("a background map that is only in the browser's cache is said to be missing
   const asked = server.styles;
   await page.waitForTimeout(5_000);
   expect(server.styles).toBe(asked);
+});
+
+/** Answers the next question with a view of the map, as a ranking or a comparison does. */
+async function reply(page: Page, map: object) {
+  await page.route(
+    "**/api/copilotkit/**/run",
+    async (route) => {
+      const { threadId, runId, state } = route.request().postDataJSON();
+      const events = [
+        { type: "RUN_STARTED", threadId, runId },
+        { type: "STATE_SNAPSHOT", snapshot: { ...state, map: { ...state.map, ...map } } },
+        { type: "RUN_FINISHED", threadId, runId, outcome: { type: "success" } },
+      ];
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""),
+      });
+    },
+    { times: 1 },
+  );
+  await page.getByTestId("tab-assistant").click();
+  await send(page.getByTestId("chat").locator("textarea").first(), "Where?");
+}
+
+/** The areas marked on the map right now, by an outline or a dot in its frame. */
+const marked = (page: Page) =>
+  page.evaluate(() => {
+    const m = (window as any).__map;
+    const layers = m.getStyle().layers.map((l: { id: string }) => l.id).filter((id: string) => /-(highlight|dot)$/.test(id));
+    const found = m.queryRenderedFeatures({ layers }).map((f: any) => f.properties.code ?? f.id);
+    return [...new Set(found as string[])].sort();
+  });
+
+/** Small areas of Leeds, spread over the city. */
+async function smallAreas(page: Page, count: number) {
+  await look(page, LEEDS, 11);
+  const codes = await page.evaluate(() => {
+    const found = (window as any).__map.queryRenderedFeatures({ layers: ["lsoa-fill"] }).map((f: any) => String(f.id));
+    return [...new Set(found as string[])].sort();
+  });
+  expect(codes.length).toBeGreaterThan(count * 5);
+  return codes.filter((_, i) => i % Math.floor(codes.length / count) === 0).slice(0, count).sort();
+}
+
+const LEEDS_BOX = [-1.8, 53.7, -1.29, 53.95];
+
+for (const [width, height] of [[1280, 800], [375, 667], [667, 375]]) {
+  test(`every area of a ranking is marked where its flight lands, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const codes = await smallAreas(page, 10);
+    // Outlined from the first zoom their tiles have, not only from where they are coloured:
+    // a small map lands between the two (#362)
+    await reply(page, { highlighted: codes, bbox: LEEDS_BOX });
+    await expect.poll(() => marked(page), { timeout: 20_000 }).toEqual(codes);
+    await settled(page);
+    expect(await marked(page)).toEqual(codes);
+    // All of England and Wales: nothing of a small area is in the tiles there, a dot is
+    await reply(page, { highlighted: codes, bbox: [-5.7, 50, 1.8, 55.8] });
+    await page.waitForFunction(() => (window as any).__map.getZoom() < 7);
+    await expect.poll(() => marked(page), { timeout: 20_000 }).toEqual(codes);
+  });
+}
+
+test("a comparison marks its neighbourhoods on the opening view, which it does not leave", async ({ page }) => {
+  await open(page);
+  await send(page.getByTestId("chat").locator("textarea").first(), "Compare Headingley and Cathays");
+  await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as any).__map.getZoom())).toBeLessThan(6);
+  await expect.poll(() => marked(page), { timeout: 20_000 }).toEqual(["E02002373", "W02000394"]);
+  // Zoomed in, the outline takes over from the dot
+  await look(page, [-1.578, 53.82], 11);
+  const dots = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["msoa-dot", "lsoa-dot"] }).length);
+  expect(dots).toBe(0);
+  expect(await marked(page)).toEqual(["E02002373"]);
+});
+
+test("a flight leaves room for the areas on a map a few hundred pixels small", async ({ page }) => {
+  // At 400% zoom a 1280×800 window is 320×200, and its map 90 px high: 60 px on each side
+  // of the box is more than there is, and MapLibre did not fly at all
+  await page.setViewportSize({ width: 320, height: 200 });
+  await open(page);
+  await reply(page, { bbox: LEEDS_BOX });
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 10_000 }).toBeGreaterThan(6.5);
+  expect(await page.evaluate(() => (window as any).__map.getBounds().contains([-1.55, 53.82]))).toBe(true);
+});
+
+test("a place asked for again takes the map back to it, and an answer about something else does not", async ({ page }) => {
+  await open(page);
+  const centre = () => page.evaluate(() => (window as any).__map.getCenter().lng as number);
+  const zoom = () => page.evaluate(() => (window as any).__map.getZoom() as number);
+  const away = async () => {
+    const box = (await page.getByTestId("map").boundingBox())!;
+    for (let i = 0; i < 2; i++) {
+      await page.mouse.move(box.x + 100, box.y + 300);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 700, box.y + 320, { steps: 8 });
+      await page.mouse.up();
+    }
+    await settled(page);
+  };
+  await choose(page, "Leeds", "Council");
+  await expect.poll(zoom).toBeGreaterThan(8);
+  await settled(page);
+  const leeds = await centre();
+  await away();
+  const elsewhere = await centre();
+  expect(Math.abs(elsewhere - leeds)).toBeGreaterThan(0.5);
+
+  // The assistant's answers repeat the view the page is on: not a wish to go there (#285)
+  await send(page.getByTestId("chat").locator("textarea").first(), "Use family weights please");
+  await expect(page.getByText(en.Registry.weightsSet)).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1_200);
+  expect(await centre()).toBeCloseTo(elsewhere, 5);
+
+  // Choosing Leeds again did nothing, since the map had last flown there
+  await choose(page, "Leeds", "Council");
+  await expect.poll(centre, { timeout: 10_000 }).toBeCloseTo(leeds, 2);
 });

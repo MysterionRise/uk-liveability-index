@@ -208,6 +208,18 @@ export function normaliseState(s: Partial<WireState> | undefined, manifest?: Man
   });
 }
 
+/**
+ * An answer's state with the page's own box when it has the same corners. The assistant sends
+ * the whole state with every answer, about the weights as about a place, and the map flies to
+ * a box that is new to it: a repeated one must not take the map back from where the reader
+ * has moved it since.
+ */
+export function sameBox(page: LiveabilityState, answer: LiveabilityState): LiveabilityState {
+  const [was, is] = [page.map.bbox, answer.map.bbox];
+  if (was === is || !was || !is || !was.every((n, i) => n === is[i])) return answer;
+  return { ...answer, map: { ...answer.map, bbox: was } };
+}
+
 /** Preset weights with the user's overrides on top. */
 export function effectiveWeights(manifest: Manifest, state: LiveabilityState) {
   const preset = manifest.presets[cleanPreset(state.preset, manifest)];

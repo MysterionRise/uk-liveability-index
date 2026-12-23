@@ -41,7 +41,7 @@ import {
   scoreLsoas,
 } from "@/lib/scoring";
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
-import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState } from "@/lib/state";
+import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState, sameBox } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
@@ -230,7 +230,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     setSeenAgentState(agent.state);
     const incoming = agent.state as Partial<WireState> | undefined;
     if (incoming && Object.keys(incoming).length && !pushedByPage.has(incoming)) {
-      setState(normaliseState(incoming, manifest));
+      setState(sameBox(held, normaliseState(incoming, manifest)));
     }
   }
 

@@ -7,7 +7,7 @@ import type { LiveabilityState as WireState } from "./contracts.gen";
 import type { Manifest } from "./data";
 import { cleanProfile } from "./profileStore";
 import { readShortlist } from "./shortlistStore";
-import { DEFAULT_STATE, cleanShortlist, effectiveWeights, normaliseState, oneLine } from "./state";
+import { DEFAULT_STATE, cleanShortlist, effectiveWeights, normaliseState, oneLine, sameBox } from "./state";
 import { decodeHash, encodeHash } from "./urlState";
 
 const manifest = JSON.parse(
@@ -190,6 +190,25 @@ describe("a name", () => {
       expect(oneLine(text, 40)).toBe(kept);
       expect(oneLine(kept, 40)).toBe(kept);
       expect(decodeHash(link({ n: text })).profile?.name ?? "").toBe(kept);
+    }
+  });
+});
+
+describe("the box of an answer", () => {
+  const at = (bbox: [number, number, number, number] | null) =>
+    normaliseState({ map: { layer: "overall", highlighted: [], selected: null, pois: [], bbox } });
+
+  it("is the page's own when it has the same corners: the map flies only to a new one (#285)", () => {
+    const page = at([-1.8, 53.7, -1.3, 53.9]);
+    const answer = { ...at([-1.8, 53.7, -1.3, 53.9]), preset: "family" };
+    expect(answer.map.bbox).not.toBe(page.map.bbox);
+    expect(sameBox(page, answer).map.bbox).toBe(page.map.bbox);
+    expect(sameBox(page, answer).preset).toBe("family");
+  });
+
+  it("is the answer's when it is another, or either has none", () => {
+    for (const [was, is] of [[at([-1.8, 53.7, -1.3, 53.9]), at([-3.3, 55.9, -3.1, 56])], [at(null), at([-3.3, 55.9, -3.1, 56])], [at([-3.3, 55.9, -3.1, 56]), at(null)]]) {
+      expect(sameBox(was, is)).toBe(is);
     }
   });
 });

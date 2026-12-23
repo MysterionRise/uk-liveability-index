@@ -17,10 +17,11 @@ import { usePanel } from "@/components/PanelContext";
 import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/placeLabels";
 import { useTheme } from "@/components/ThemeProvider";
 import { followBasemap } from "@/lib/basemap";
+import { centreOf, findCentres } from "@/lib/centres";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
 import { hoverWording, layerReading, legendBase, ownNations } from "@/lib/layerWording";
-import { LAYERS, type MapLevel, levelAt } from "@/lib/mapLayers";
+import { LAYERS, type MapLevel, flightPadding, levelAt } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -38,7 +39,9 @@ let protocolAdded = false;
 // What the map opens with: nothing under the areas until the basemap is here
 const NO_BASEMAP: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [] };
 
-const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois"]);
+// Where the dots of the areas are that are too small to have a shape at this zoom
+const DOTS = "dots";
+const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois", DOTS]);
 
 function ours(layerId: string): boolean {
   return layerId === "pois" || layerId.startsWith(LABEL_PREFIX) || LAYERS.some((l) => layerId.startsWith(`${l.id}-`));
@@ -101,6 +104,8 @@ function addOverlay(map: maplibregl.Map, dark: boolean): void {
     map.setPaintProperty(`${layer.id}-fill`, "fill-color", fillColorExpression(dark) as never);
     map.setPaintProperty(`${layer.id}-line`, "line-color", chrome.surface);
     map.setPaintProperty(`${layer.id}-highlight`, "line-color", chrome.accent);
+    map.setPaintProperty(`${layer.id}-dot`, "circle-color", chrome.accent);
+    map.setPaintProperty(`${layer.id}-dot`, "circle-stroke-color", chrome.surface);
   }
   map.setPaintProperty("pois", "circle-color", chrome.accent);
   map.setPaintProperty("pois", "circle-stroke-color", chrome.surface);
@@ -132,18 +137,31 @@ function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"])
       paint: { "line-color": chrome.surface, "line-width": 0.3, "line-opacity": 0.6 },
     });
   }
+  map.addSource(DOTS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   // Over every tier's fill, whether or not a basemap comes between them (carryOverlay)
   for (const layer of LAYERS) {
-    // Outlines stay visible when zoomed past the layer's own band (an MSOA picked from a
-    // ranking is still outlined once its LSOAs are showing)
+    // Outlines are there from the first zoom that has the shapes, which a ranking's flight
+    // can land on before they are coloured (#362), and stay when zoomed past the layer's own
+    // band (an MSOA picked from a ranking is still outlined once its LSOAs are showing).
+    // Hidden while there is nothing to outline, or its tiles would load for nothing
     map.addLayer({
       id: `${layer.id}-highlight`,
       type: "line",
       source: layer.id,
       "source-layer": layer.id,
-      minzoom: layer.minzoom,
+      minzoom: layer.tiles,
       filter: ["in", ["get", layer.key], ["literal", []]],
+      layout: { visibility: "none" },
       paint: { "line-color": chrome.accent, "line-width": 2.5 },
+    });
+    // Below that zoom a dot stands for the shape
+    map.addLayer({
+      id: `${layer.id}-dot`,
+      type: "circle",
+      source: DOTS,
+      maxzoom: layer.tiles,
+      filter: ["==", ["get", "tier"], layer.id],
+      paint: { "circle-radius": 4, "circle-color": chrome.accent, "circle-stroke-width": 1.5, "circle-stroke-color": chrome.surface },
     });
   }
   map.addSource("pois", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -261,7 +279,7 @@ export function LiveabilityMap() {
     });
   };
   const hover = pointed && hoverText(pointed);
-  const appliedBbox = useRef<string>("");
+  const appliedBbox = useRef<unknown>(null);
   // The basemap's server did not answer: the legend says so, and it is asked again
   const [basemapMissing, setBasemapMissing] = useState(false);
 
@@ -347,7 +365,7 @@ export function LiveabilityMap() {
       // The view applied went with this map: a new one (StrictMode's remount in
       // development) must fly to the same area again. A shared link whose area was found
       // before the map's chunk loaded otherwise left the new map on the opening view
-      appliedBbox.current = "";
+      appliedBbox.current = null;
     };
   }, []);
 
@@ -417,15 +435,26 @@ export function LiveabilityMap() {
     performance.measure("lix-recolour", "lix-recolour-start");
   }, [ready, styleVersion, values, scores]);
 
-  // Outline highlighted and selected areas
+  // Highlighted and selected areas, by tier (a Northern Irish area is in two)
+  const outlined = useMemo((): Record<MapLevel, string[]> => {
+    if (!scores) return { lad: [], msoa: [], lsoa: [] };
+    const codes = [...state.map.highlighted, ...(state.map.selected ? [state.map.selected] : [])];
+    const [lads, msoas] = [new Set(scores.lad), new Set(scores.msoa)];
+    return {
+      lad: codes.filter((c) => lads.has(c)),
+      msoa: codes.filter((c) => msoas.has(c)),
+      lsoa: codes.filter((c) => scores.index.has(c)),
+    };
+  }, [scores, state.map.highlighted, state.map.selected]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const codes = [...state.map.highlighted, ...(state.map.selected ? [state.map.selected] : [])];
     for (const layer of LAYERS) {
+      const codes = outlined[layer.id];
       map.setFilter(`${layer.id}-highlight`, ["in", ["get", layer.key], ["literal", codes]]);
+      map.setLayoutProperty(`${layer.id}-highlight`, "visibility", codes.length ? "visible" : "none");
     }
-  }, [ready, styleVersion, state.map.highlighted, state.map.selected]);
+  }, [ready, styleVersion, outlined]);
 
   // Markers for places the assistant found
   useEffect(() => {
@@ -442,22 +471,56 @@ export function LiveabilityMap() {
     });
   }, [ready, styleVersion, state.map.pois]);
 
-  // Fly to the area the assistant (or a list click) asked for
+  // Fly to the area the assistant (or a list click) asked for. By the box itself, not its
+  // corners: the same place asked for again is a new box, and the map may have been moved
+  // away from it since (#285); an answer that only repeats the view keeps the box (sameBox)
   useEffect(() => {
     const map = mapRef.current;
     const bbox = bboxOf(state.map.bbox);
-    if (!map || !bbox) return;
-    const key = bbox.join(",");
-    if (key === appliedBbox.current) return;
-    appliedBbox.current = key;
+    if (!map || !bbox || state.map.bbox === appliedBbox.current) return;
+    appliedBbox.current = state.map.bbox;
     map.fitBounds(
       [
         [bbox[0], bbox[1]],
         [bbox[2], bbox[3]],
       ],
-      { padding: 60, maxZoom: 14, duration: 800 },
+      { padding: flightPadding(map.getContainer().clientWidth, map.getContainer().clientHeight), maxZoom: 14, duration: 800 },
     );
   }, [state.map.bbox]);
+
+  // The dots, where the map comes to rest zoomed out past the shapes. After the flight
+  // above on purpose: on its way there the map is moving, and most flights land where the
+  // shapes are and need no centres looked up
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    let live = true;
+    const draw = () => {
+      const features = LAYERS.flatMap(({ id }) =>
+        outlined[id].flatMap((code) => {
+          const centre = centreOf(code);
+          return centre
+            ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [centre.lon, centre.lat] }, properties: { code, tier: id } }]
+            : [];
+        }),
+      );
+      (map.getSource(DOTS) as maplibregl.GeoJSONSource).setData({ type: "FeatureCollection", features });
+    };
+    const mark = async () => {
+      if (map.isMoving()) return;
+      const bare = LAYERS.filter((l) => map.getZoom() < l.tiles).flatMap((l) => outlined[l.id]);
+      if (!bare.some((code) => !centreOf(code))) return;
+      await findCentres(bare);
+      if (live) draw();
+    };
+    draw();
+    void mark();
+    map.on("moveend", mark);
+    return () => {
+      live = false;
+      map.off("moveend", mark);
+    };
+  }, [ready, styleVersion, outlined]);
 
   // Click to select; hover to see which area it is, and its value
   useEffect(() => {
