@@ -76,14 +76,26 @@ def _in_packages(obj, packages: Iterable[str]) -> bool:
     return any(module == p or module.startswith(f"{p}.") for p in packages)
 
 
+def _owner(fn) -> type | None:
+    """The class a method is written in, or the class itself: what its ``self`` is."""
+    if inspect.isclass(fn):
+        return fn
+    found = sys.modules.get(getattr(fn, "__module__", None) or "")
+    for name in getattr(fn, "__qualname__", "").split(".")[:-1]:
+        found = getattr(found, name, None)
+    return found if inspect.isclass(found) else None
+
+
 def _named_objects(fn, tree: ast.AST, instances: dict[str, type]) -> list:
     """What ``fn``'s body names, directly or as ``module.attr`` (so a dispatch table like
     ``{"geo_ew": geo_ew.build}`` is followed), including names the body imports itself.
     A parameter or a local variable hides the module's function of the same name.
     ``instances`` gives the class behind a parameter's name, so that ``ctx.access`` is
-    followed to ``Context.access``."""
+    followed to ``Context.access``, and ``self.origins`` in there to ``Context.origins``."""
     import importlib
 
+    if (owner := _owner(fn)) is not None:
+        instances = {**instances, "self": owner}
     scope = dict(_globals(fn))
     if (code := getattr(fn, "__code__", None)) is not None:
         for name in (*code.co_varnames, *code.co_cellvars):
@@ -196,14 +208,25 @@ def _stable_repr(value) -> str | None:
     return None
 
 
+def _without_comments(source: str) -> str:
+    """Python source as its parsed code, without comments, docstrings or layout: a comment
+    in ``load_boundaries`` re-staged 35 tables (#319)."""
+    tree = ast.parse(textwrap.dedent(source))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
+            if ast.get_docstring(node, clean=False) is not None:
+                node.body = node.body[1:] or [ast.Pass()]
+    return ast.unparse(tree)
+
+
 def _assignment(module: str, name: str) -> str | None:
-    """The source of a module-level assignment, for a constant that is not plain data (a
+    """The code of a module-level assignment, for a constant that is not plain data (a
     compiled pattern, a table of expressions)."""
     source = inspect.getsource(sys.modules[module])
     for node in ast.parse(source).body:
         targets = getattr(node, "targets", None) or [getattr(node, "target", None)]
         if any(isinstance(t, ast.Name) and t.id == name for t in targets):
-            return ast.get_source_segment(source, node)
+            return ast.unparse(node)
     return None
 
 
@@ -232,15 +255,16 @@ def code_digest(
     whole: bool = False,
     instances: dict[str, type] | None = None,
 ) -> str:
-    """A digest of the code ``root`` reaches (``_code_reached``) and of the module
-    constants it names: a file pattern or a band table is code too (the Belfast
-    International pattern fix did not cascade until it was)."""
+    """A digest of the code ``root`` reaches (``_code_reached``), its comments and
+    docstrings left out, and of the module constants it names: a file pattern or a band
+    table is code too (the Belfast International pattern fix did not cascade until it
+    was)."""
     h = hashlib.sha256()
     for f, source in sorted(
         _code_reached(root, packages, whole, instances),
         key=lambda x: (x[0].__module__, x[0].__qualname__),
     ):
-        h.update(f"{f.__module__}.{f.__qualname__}\n{source}\n".encode())
+        h.update(f"{f.__module__}.{f.__qualname__}\n{_without_comments(source)}\n".encode())
         for name, text in _constants_named(f, source, whole):
             h.update(f"{name} = {text}\n".encode())
     return h.hexdigest()

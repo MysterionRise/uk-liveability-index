@@ -357,13 +357,13 @@ class TestIndicatorsServeTiles:
 @pytest.fixture
 def edited(monkeypatch):
     """``edited(fn)``: from now on the planner reads ``fn``'s source with a line added, as
-    after an edit to its file. ``edited()`` undoes it."""
+    after an edit to its file (``line`` for another one). ``edited()`` undoes it."""
     real = graph.inspect.getsource
     caches = (graph._code_hash, p._function_hash)
 
-    def edit(*functions):
+    def edit(*functions, line="    edited = True\n"):
         def getsource(obj):
-            return real(obj) + ("    # edited\n" if obj in functions else "")
+            return real(obj) + (line if obj in functions else "")
 
         monkeypatch.setattr(graph.inspect, "getsource", getsource)
         for cache in caches:
@@ -416,6 +416,31 @@ class TestCodeOfAnIndicator:
         assert {"gp_distance", "well_run_pubs"} <= set(plan())
         assert not {"gp_list_size", "house_price"} & set(plan())
 
+    def test_an_edit_to_how_homes_are_read_lists_all_that_is_measured_from_them(self, plan, edited):
+        """``ctx.access`` reads ``self.origins``: the 30 distances and access scores built
+        through it were not listed."""
+        from lix_pipeline.geo import access
+
+        edited(access.poi_access)
+        through_access = set(plan())
+        assert len(through_access) >= 30
+        edited(access.residential_postcodes)
+        listed = set(plan())
+        assert through_access | {"gp_list_size", "primary_school_quality"} <= listed
+        assert not {"house_price", "crime_theft"} & listed
+
+    def test_a_comment_or_a_docstring_is_not_code(self, plan, edited):
+        from lix_pipeline.geo import access
+
+        edited(access.poi_access, line="    # a note\n")
+        assert plan() == {}
+        assert graph._without_comments('def f(x):\n    """What."""\n    return x  # as is\n') == (
+            graph._without_comments("def f(x):\n\n    return x\n")
+        )
+        assert graph._without_comments("def f(x):\n    return -x\n") != (
+            graph._without_comments("def f(x):\n    return x\n")
+        )
+
     def test_a_constant_and_a_parameter_are_code_too(self, registry, data, monkeypatch, edited):
         from lix_pipeline.indicators import housing
 
@@ -442,6 +467,8 @@ def test_an_edited_geo_helper_restages_the_tables_that_reach_it(registry, data, 
     def listed() -> dict[str, str]:
         return {s.name: s.reason for s in p.stage_steps({}, registry, nations, order)[0]}
 
+    assert listed() == {}
+    edited(crosswalk.crosswalk, line="    # a note\n")
     assert listed() == {}
     edited(crosswalk.crosswalk)
     code = [name for name, reason in listed().items() if reason == "code changed"]

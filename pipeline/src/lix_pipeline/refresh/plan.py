@@ -11,7 +11,6 @@ plan and the tests can exercise it without data. The sidecars are:
 
 import functools
 import hashlib
-import inspect
 import json
 import os
 from collections.abc import Callable, Iterable
@@ -227,7 +226,7 @@ def indicator_code_hash(spec: IndicatorSpec) -> str:
 
     given = json.dumps([spec.builder, spec.params, spec.coverage], sort_keys=True, default=str)
     code = _function_hash(indicators._builder(spec))
-    parts = [code, inspect.getsource(indicators.build_indicator), given]
+    parts = [code, graph.code_digest(indicators.build_indicator, ()), given]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
