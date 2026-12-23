@@ -25,8 +25,8 @@
   },
   "dependencies": {
     "@ag-ui/client": "1.0.2",
-    "@copilotkit/react-core": "1.84.1",
-    "@copilotkit/runtime": "1.84.1",
+    "@copilotkit/react-core": "1.93.0",
+    "@copilotkit/runtime": "1.93.0",
     "hyparquet": "1.35.1",
     "maplibre-gl": "6.22.0",
     "next": "16.5.3",
