@@ -108,6 +108,10 @@ export type Region = string;
 export type Code = string;
 export type Kind = "msoa" | "lad";
 /**
+ * Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`
+ */
+export type MedianPrice = number | null;
+/**
  * The area's own name, in the locale asked for
  */
 export type Name = string;
@@ -395,7 +399,10 @@ export type RadiusKm = number | null;
 export type Code4 = string;
 export type Level2 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type LocalAuthority1 = string;
-export type MedianPrice = number | null;
+/**
+ * Typical house price: a small area's is the median of its sales, a larger area's the population-weighted mean of its small areas', as a comparison gives it
+ */
+export type MedianPrice1 = number | null;
 /**
  * In the locale asked for
  */
@@ -551,6 +558,7 @@ export interface IndicatorValue {
 export interface ResolvedFrom {
   code: Code;
   kind: Kind;
+  median_price?: MedianPrice;
   name: Name;
   overall?: Overall1;
 }
@@ -883,7 +891,7 @@ export interface RankedArea {
   code: Code4;
   level: Level2;
   local_authority: LocalAuthority1;
-  median_price?: MedianPrice;
+  median_price?: MedianPrice1;
   name: Name8;
   name_en?: NameEn1;
   overall: Overall4;

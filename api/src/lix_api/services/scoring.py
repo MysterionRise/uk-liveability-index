@@ -161,18 +161,24 @@ def area_score(store: Store, code: str, v: float | None) -> float | None:
     return round(float(v), 1 if code in store.lsoa_index else 2)
 
 
+def weighted_mean_of(column: str) -> pl.Expr:
+    """The figure an area larger than one small area has for ``column``, from the rows of its
+    small areas: their mean by residents, null where none has a value. It is the one rule for
+    every score and measure in every result (a ranking and its filters, a comparison, the
+    larger area a profile names), the typical house price included: a ranking that gave the
+    middle of the small areas' prices put an area under a budget that the comparison beside
+    it had over (#284). Not rounded: ``area_score`` and ``figure`` do that once."""
+    value, people = pl.col(column).cast(pl.Float64), pl.col("population").cast(pl.Float64)
+    known = value.is_not_null()
+    mean = (value * people).sum() / people.filter(known).sum()
+    # Of one value, the value itself: times and over the residents can end a digit away
+    return pl.when(known.sum() == 1).then(value.max()).otherwise(mean).fill_nan(None)
+
+
 def weighted_mean(values: pl.Series, weights: pl.Series) -> float | None:
-    """The population-weighted mean an area larger than one small area is scored by
-    (compare, and the larger area a profile was asked about), not rounded: ``area_score``
-    and ``figure`` do that once. None when no small area has a value, and the value itself
-    when only one has."""
-    ok = values.is_not_null()
-    if not ok.any():
-        return None
-    if ok.sum() == 1:
-        return float(values.filter(ok)[0])
-    w = weights.cast(pl.Float64)
-    return float((values.filter(ok) * w.filter(ok)).sum() / w.filter(ok).sum())
+    """``weighted_mean_of`` for one area: its small areas' values and their residents."""
+    rows = pl.DataFrame({"value": values, "population": weights})
+    return rows.select(weighted_mean_of("value")).item()
 
 
 def match_preset(store: Store, preset: str) -> str:

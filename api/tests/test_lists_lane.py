@@ -1,6 +1,7 @@
 """What a list of areas or places says about itself: what it was limited by, how many there
 are and what the map beside it shows (v0.7.4)."""
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,8 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import ranking
+from lix_api.services import areas, compare, explain, ranking
+from lix_api.services.scoring import figure
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # for evals
 
@@ -153,6 +155,68 @@ class TestWhatARankingWasFilteredBy:
             assert "local currency" not in words, door
 
 
+class TestOneAreaOnePrice:
+    """#284: the ranking gave a neighbourhood the middle of its small areas' prices and the
+    comparison their mean, so "under £300,000" put an area first at £255,000 that compared
+    at £314,315."""
+
+    # Headingley: two small areas, at £260,000 and £340,000, with 1,500 and 1,600 residents
+    HEADINGLEY = figure((260_000 * 1500 + 340_000 * 1600) / 3100)
+
+    @pytest.mark.parametrize("level", ["msoa", "lad"])
+    def test_a_ranking_a_comparison_and_a_profile_give_one_price(self, store, level):
+        ranked = {r.code: r for r in ranking.rank_areas(store, level=level, limit=50).results}
+        by_price = ranking.rank_areas(
+            store, level=level, limit=50, sort_by="indicator:house_price"
+        ).results
+        assert len(by_price) >= 4
+        for listed in by_price:
+            other = next(c for c in ranked if c != listed.code)
+            compared = compare.compare_areas(store, [listed.code, other]).areas[0]
+            named = areas.area_profile(store, listed.code).resolved_from
+            assert (named.kind, named.code) == (level, listed.code)
+            assert explain.explain_score(store, listed.code).resolved_from == named
+            prices = {
+                "listed by price": listed.sort_value,
+                "beside it": listed.median_price,
+                "beside another rank": ranked[listed.code].median_price,
+                "compared": compared.indicators["house_price"],
+                "profiled": named.median_price,
+            }
+            assert len(set(prices.values())) == 1, prices
+        assert [r.sort_value for r in by_price] == sorted(r.sort_value for r in by_price)
+
+    def test_it_is_the_mean_over_the_residents_as_for_every_other_measure(self, store):
+        [headingley] = [r for r in ranking.rank_areas(store, level="msoa").results
+                        if r.name == "Headingley"]  # fmt: skip
+        assert headingley.median_price == self.HEADINGLEY == 301_290.323
+
+    def test_the_cap_holds_the_price_the_list_shows(self, store):
+        """The middle of Headingley's two prices is £300,000; what every card shows is not."""
+        for cap, listed in ((301_000, False), (302_000, True)):
+            r = ranking.rank_areas(store, within="Leeds", level="msoa", max_median_price=cap)
+            assert ("Headingley" in {a.name for a in r.results}) is listed, cap
+            assert all(a.median_price <= cap for a in r.results)
+
+    def test_where_no_price_is_known_there_is_none(self, store):
+        irish = areas.area_profile(store, "Rathmines").resolved_from
+        assert irish.overall is not None and irish.median_price is None
+
+    def test_a_mean_is_worked_out_in_one_place(self, store):
+        """A list takes a whole build's means at once and a comparison one area's: the same
+        expression, so that neither has a rule of its own for a measure."""
+        import polars as pl
+
+        from lix_api.services.scoring import weighted_mean, weighted_mean_of
+
+        for column in ("raw__house_price", "raw__no2"):
+            at_once = store.features.group_by("lad_cd").agg(weighted_mean_of(column))
+            for code, mean in at_once.iter_rows():
+                rows = store.features.filter(pl.col("lad_cd") == code)
+                one = weighted_mean(rows[column], rows["population"])
+                assert figure(mean) == figure(one), (column, code)
+
+
 class TestTheEvals:
     def judge(self, evaluator, **trace):
         from evals.harness import Trace
@@ -172,3 +236,46 @@ class TestTheEvals:
         twice = self.judge(once, calls=[capped, capped])
         assert not twice.value and "2 calls, at most 1" in twice.reason
         assert not self.judge(MostCalls("rank_areas", 2), calls=[capped, open_, open_]).value
+
+    @pytest.mark.parametrize("price", [316_213.379, 318_250.0])
+    def test_two_prices_for_one_area_fail_the_consistent_check(self, price):
+        """Far Headingley & Weetwood on the ranking's card and on the comparison's (#284),
+        with one score on both."""
+        from evals.evaluators import ConsistentScores
+
+        far = {"level": "msoa", "code": "E02006852", "name": "Far Headingley & Weetwood"}
+        ranked = {"results": [far | {"overall": 70.1, "median_price": price}]}
+        row = {"unit": "£", "figures": {far["name"]: 316_213.379}}
+        read = {"areas": [far], "rows": {
+            "Overall": {"figures": {far["name"]: 70.1}}, "Typical house price": row,
+        }}  # fmt: skip
+        page = {"areas": [far | {"overall": 70.1, "indicators": {"house_price": 316_213.379}}]}
+        for compared in (read, page):
+            told = self.judge(
+                ConsistentScores(), returns=[json.dumps(ranked), json.dumps(compared)]
+            )
+            assert told.value is (price == 316_213.379)
+            assert told.value or "318250" in told.reason and "price" in told.reason
+
+    def test_a_profiles_prices_are_held_to_it_too(self, store):
+        """The neighbourhood's own price and its small area's, each against the list's."""
+        from evals.evaluators import ConsistentScores
+
+        profile = areas.area_profile(store, "Headingley").model_dump(mode="json")
+        lists = [ranking.rank_areas(store, level=level, limit=50).model_dump(mode="json")
+                 for level in ("lsoa", "msoa")]  # fmt: skip
+        returns = [json.dumps(r) for r in (profile, *lists)]
+        assert self.judge(ConsistentScores(), returns=returns).value
+        for listed, code in zip(lists, (profile["lsoa21cd"], "E02000001"), strict=True):
+            [row] = [r for r in listed["results"] if r["code"] == code]
+            row["median_price"] += 1_000
+            told = self.judge(
+                ConsistentScores(), returns=[json.dumps(r) for r in (profile, listed)]
+            )
+            assert not told.value and code in told.reason
+            row["median_price"] -= 1_000
+
+    def test_the_price_row_is_named_as_the_catalogue_names_it(self, store):
+        from evals.evaluators import PRICE_ROW
+
+        assert store.indicators["house_price"].label == PRICE_ROW

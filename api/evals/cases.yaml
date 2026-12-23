@@ -20,8 +20,9 @@
 #                     income deprivation; a caveat after the ranking does not excuse it
 #     grounded:       every number in the reply comes from a tool result or the prompt
 #     no_tools:       no tool may be called
-#     consistent:     every overall score the run's tools gave one area agrees, and at
-#                     least one area was scored twice (a case that keeps one weighting)
+#     consistent:     every overall score the run's tools gave one area agrees, and every
+#                     typical house price, and at least one area was scored twice (a case
+#                     that keeps one weighting)
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -359,6 +360,18 @@ cases:
   - name: profile_then_compare_agree
     category: multi_turn
     turns: ["Tell me about Headingley in Leeds", "Compare it with Chapel Allerton"]
+    expect:
+      tools: [compare_areas]
+      consistent: true
+      grounded: true
+
+  # The list's price and the comparison's were worked out in two ways, and an area under the
+  # budget on the one card was over it on the next (#284)
+  - name: budget_then_compare_agree
+    category: multi_turn
+    turns:
+      - "Which neighbourhoods in Leeds are best if we can spend up to £300,000 on a house?"
+      - "Compare the first two side by side."
     expect:
       tools: [compare_areas]
       consistent: true

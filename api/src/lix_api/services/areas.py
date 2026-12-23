@@ -208,6 +208,7 @@ def resolved_from(
             area_code,
             weighted_mean(every.filter(inside)["overall"], members["population"]),
         ),
+        median_price=figure(weighted_mean(members["raw__house_price"], members["population"])),
     )
 
 

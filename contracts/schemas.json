@@ -1634,6 +1634,7 @@
             }
           ],
           "default": null,
+          "description": "Typical house price: a small area's is the median of its sales, a larger area's the population-weighted mean of its small areas', as a comparison gives it",
           "title": "Median Price"
         },
         "name": {
@@ -1784,6 +1785,19 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "median_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`",
+          "title": "Median Price"
         },
         "name": {
           "description": "The area's own name, in the locale asked for",

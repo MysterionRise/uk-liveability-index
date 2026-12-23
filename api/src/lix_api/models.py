@@ -128,6 +128,11 @@ class ResolvedFrom(BaseModel):
         description="Its own overall score under the same weighting: the population-weighted "
         "mean of its small areas, the figure compare_areas and rank_areas give for it",
     )
+    median_price: float | None = Field(
+        None,
+        description="Its own typical house price, which those two give for it as well: the "
+        "small area's is among the profile's `key_facts`",
+    )
 
 
 class AreaProfile(BaseModel):
@@ -212,7 +217,11 @@ class RankedArea(BaseModel):
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
     themes: dict[str, float | None]
-    median_price: float | None = None
+    median_price: float | None = Field(
+        None,
+        description="Typical house price: a small area's is the median of its sales, a larger "
+        "area's the population-weighted mean of its small areas', as a comparison gives it",
+    )
     population: int
     centre: Point
     sort_value: float | None = Field(

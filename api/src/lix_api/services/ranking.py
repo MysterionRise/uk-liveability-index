@@ -26,6 +26,7 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    weighted_mean_of,
 )
 from lix_api.services.search import (
     WideScope,
@@ -465,7 +466,9 @@ def rank_areas(
         df = df.filter(where)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
-    numeric = list(dict.fromkeys(["overall", *theme_cols, *measure.feature_columns]))
+    numeric = list(
+        dict.fromkeys(["overall", *theme_cols, "raw__house_price", *measure.feature_columns])
+    )
 
     def in_locale(column: str) -> pl.Expr:
         """The column in the locale asked for where the row has that form."""
@@ -485,23 +488,15 @@ def rank_areas(
             pl.col("lad_nm").first().alias("lad_nm_en"),
             pl.col("nation").first(),
             w.sum().alias("population"),
-            # In 64 bits, as scoring.weighted_mean has it: the same sum, the same digits
-            *[((pl.col(c).cast(pl.Float64) * w).sum()
-               / w.filter(pl.col(c).is_not_null()).sum()).alias(c)
-              for c in numeric if c != "raw__house_price"],
+            *[weighted_mean_of(c).alias(c) for c in numeric],
             # The share of its people in urban small areas: urban or rural as a whole
-            (100 * (pl.col("urban").cast(pl.Float64) * w).sum()
-             / w.filter(pl.col("urban").is_not_null()).sum()).alias("urban_share"),
-            pl.col("raw__house_price").median(),  # the price itself: a median, once
+            (100 * weighted_mean_of("urban")).alias("urban_share"),
             ((pl.col("pwc_lat") * w).sum() / w.sum()).alias("pwc_lat"),
             ((pl.col("pwc_lon") * w).sum() / w.sum()).alias("pwc_lon"),
         ).rename({code_col: "code"})  # fmt: skip
         # Percentiles among the areas in the result set would mislead; use the small
-        # areas' scale. A mean over no values (0/0) is no value, not NaN sorted first.
-        df = df.with_columns(
-            pl.lit(None, pl.Float64).alias("overall_pct"),
-            *[pl.col(c).fill_nan(None) for c in [*numeric, "urban_share"] if c in df.columns],
-        )
+        # areas' scale
+        df = df.with_columns(pl.lit(None, pl.Float64).alias("overall_pct"))
     else:
         # "Area (neighbourhood)", or the area alone where it is its own tier
         own_tier = pl.col("msoa21cd") == pl.col("code")
