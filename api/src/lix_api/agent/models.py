@@ -69,8 +69,6 @@ def build_model() -> Model:
     ]
     try:
         primary = model_for(name)
-        others = [model_for(m) for m in fallbacks]
-        return FallbackModel(primary, *others) if others else primary
     except (UserError, ValueError, ImportError) as e:
         MODEL_PROBLEM = f"{name}: {e}"
         # No key is the documented way to try the demo; anything else is a fault to see
@@ -82,6 +80,15 @@ def build_model() -> Model:
         from lix_api.agent.replay import replay_model
 
         return replay_model(fallback=_explain(MODEL_PROBLEM))
+    others = []
+    for fallback in fallbacks:
+        # Docker's default one is on OpenRouter: someone with another provider's key has no
+        # use for it, and it must not turn off the model that they do have a key for (#470)
+        try:
+            others.append(model_for(fallback))
+        except (UserError, ValueError, ImportError) as e:
+            logger.warning(f"Without the fallback model {fallback}: {e}")
+    return FallbackModel(primary, *others) if others else primary
 
 
 def _explain(problem: str):
