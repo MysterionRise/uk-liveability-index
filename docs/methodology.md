@@ -176,8 +176,8 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   smaller areas: council tax per billing authority (`broadcast_lad`), household income
   per MSOA, Northern Ireland's house prices per ward (`broadcast_msoa`, or `broadcast_lad`
   where the council's figure stands in), and in Ireland the deprivation index, unemployment
-  and gigabit coverage per Electoral Division and recorded crime per Garda sub-district
-  (`broadcast_msoa`). `lix validate indicators`
+  and gigabit coverage per Electoral Division, where it holds more than one small area, and
+  recorded crime per Garda sub-district (`broadcast_msoa`). `lix validate indicators`
   refuses a build in which a wider area's figure is flagged as the area's own.
 - **Listed buildings** (context) are the statutory lists' points within 1 km of homes,
   per km²: Historic England's, Cadw's, Historic Environment Scotland's, the Department for
@@ -428,8 +428,9 @@ for the DfT connectivity index, its living environment domain for housing condit
 the PSNI's street-level crime on police.uk, whose records carry no area code and are
 placed by their coordinates, and the PSNI's injury collisions; Land & Property Services'
 annual sale prices by electoral ward (a zone takes the ward its centroid falls in; a
-ward with a suppressed year takes its five years pooled, and a ward suppressed in every
-year takes the council's sales-weighted figure, flagged council-wide), its domestic
+ward with too few sales in the latest year takes the average of the medians published in
+the last five, and one with none in any takes the council's sales-weighted figure, flagged
+council-wide), its domestic
 properties by capital-value band, and the regional and district rates, which give a
 typical home's domestic rates bill in place of council tax; the Business Services
 Organisation's GP practices with their list sizes, dentists and pharmacies; the

@@ -56,7 +56,7 @@ indicators:
     params: {types: ["Violence and sexual offences"], wider_in: [I]}
     log1p: true
     weight: 1.5
-    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
     overlap_group: violence_disorder
 
   - id: crime_burglary
@@ -71,7 +71,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Burglary"], wider_in: [I]}
     log1p: true
-    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_asb
     theme: safety
@@ -85,7 +85,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Anti-social behaviour"], wider_in: [I]}
     log1p: true
-    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_theft
     theme: safety
@@ -99,7 +99,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"], wider_in: [I]}
     log1p: true
-    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_damage_disorder
     theme: safety
@@ -1161,7 +1161,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (the last five years' together where the latest year had too few sales to publish one), or its council's sales-weighted figure where the ward has none in any of the five years.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing

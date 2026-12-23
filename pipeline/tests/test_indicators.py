@@ -198,19 +198,44 @@ def test_a_rates_bill_is_the_areas_own():
 
 
 def test_figures_published_by_division_say_so_in_ireland():
-    """Ireland's division-wide figures came through with no flag (#343)."""
+    """Ireland's division-wide figures came through with no flag (#343). Area 3 is the whole
+    of its division: the figure is its own."""
     table = pl.DataFrame({
-        "lsoa21cd": ["I01000001", "I01000002", "E01000001"],
-        "gigabit_pct": [40.0, 40.0, 90.0], "imd_score": [3.0, 3.0, 20.0],
-        "employment_score": [0.1, 0.1, 0.2], "pobal_index": [-3.0, -3.0, None],
+        "lsoa21cd": ["I01000001", "I01000002", "I01000003", "E01000001"],
+        "msoa21cd": ["I02000001", "I02000001", "I02000002", "E02000001"],
+        "gigabit_pct": [40.0, 40.0, 70.0, 90.0], "imd_score": [3.0, 3.0, 4.0, 20.0],
+        "employment_score": [0.1, 0.1, 0.3, 0.2], "pobal_index": [-3.0, -3.0, 5.0, None],
     })  # fmt: skip
-    ctx = FakeContext(geo_lsoa=table.select("lsoa21cd"), ofcom_broadband=table, deprivation=table)
+    geo = table.select("lsoa21cd", "msoa21cd")
+    ctx = FakeContext(geo_lsoa=geo, ofcom_broadband=table, deprivation=table)
     specs = {i.id: i for i in load_indicators().indicators}
     for iid in ("gigabit_broadband", "imd", "employment_deprivation", "pobal_deprivation"):
         out = build_indicator(specs[iid], ctx)
         flags = dict(out.select("lsoa21cd", "quality").iter_rows())
         assert flags["I01000001"] == flags["I01000002"] == "broadcast_msoa", iid
+        assert flags["I01000003"] == "ok", iid
         assert flags["E01000001"] == ("missing" if iid == "pobal_deprivation" else "ok"), iid
+
+
+def test_every_irish_crime_rate_says_it_is_a_wider_areas():
+    """Garda counts are spread over a sub-district: all four scored crime rates say so, and
+    their caveat says what the wider area is (#343)."""
+    geo = pl.DataFrame({
+        "lsoa21cd": ["I01000001", "I01000002"], "msoa21cd": ["I02000001", "I02000002"],
+        "population": [300, 300], "pfa_cd": [None, None],
+    }, schema_overrides={"pfa_cd": pl.Utf8})  # fmt: skip
+    specs = [i for i in load_indicators().indicators if i.builder == "safety:crime_rate"]
+    irish = [i for i in specs if "I" in i.coverage]
+    iod = pl.DataFrame(schema={"lsoa21cd": pl.Utf8, "crime_score": pl.Float64})
+    assert {i.id for i in irish} == {"crime_violence", "crime_burglary", "crime_asb", "crime_theft"}
+    for spec in irish:
+        police = pl.DataFrame({
+            "lsoa21cd": geo["lsoa21cd"], "crime_type": [spec.params["types"][0]] * 2,
+            "n": [3, 3], "force_months": [12, 12], "low_n": [False, False],
+        })  # fmt: skip
+        out = build_indicator(spec, FakeContext(geo_lsoa=geo, police_crime=police, iod_2025=iod))
+        assert out["quality"].to_list() == ["broadcast_msoa"] * 2, spec.id
+        assert "Garda sub-district" in spec.caveats, spec.id
 
 
 class TestPatientsPerGp:

@@ -372,8 +372,9 @@ def validate_serve(serve_dir: Path | None = None) -> list[str]:
 
 
 # An area's own figure rarely equals another area's of the same council: over this share of
-# a nation's areas repeating one is a wider area's figure copied down. The highest true
-# measure is at 65% (night noise in Scotland, November 2026), the lowest copied one at 86%
+# a nation's areas repeating one is a wider area's figure copied down. In December 2026 the
+# highest true measure is at 71% (radon in Ireland, a map of 10 km squares; the next, night
+# noise in Scotland, 65%) and the lowest copied one at 86% (prices by ward)
 MAX_REPEATED_SHARE = 0.8
 MIN_AREAS_TO_JUDGE = 100
 

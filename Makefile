@@ -168,6 +168,7 @@ PACK ?= dist/lix-serve.tar.gz
 RELEASES := https://github.com/MysterionRise/uk-liveability-index/releases/download
 SCHEMA := $(shell sed -n 's/^SERVE_SCHEMA_VERSION = //p' core/src/lix_core/config.py)
 data-pack:
+	uv run lix validate indicators
 	uv run lix validate serve
 	mkdir -p dist
 	tar -czf $(PACK) -C data serve -C $(CURDIR) ATTRIBUTION.md DATA-LICENCE.md
