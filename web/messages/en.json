@@ -215,7 +215,12 @@
     "eachNation": "Each area against its own nation",
     "eachNationDemo": "Each area against the demo's areas in its nation",
     "noData": "No data",
-    "ownNation": "{nations}: against areas {in}"
+    "ownNation": "{nations}: against areas {in}",
+    "level": {
+      "lad": "Councils: the average of their small areas. Zoom in for neighbourhoods",
+      "msoa": "Neighbourhoods: the average of their small areas. Zoom in for small areas",
+      "lsoa": "Small areas"
+    }
   },
   "Map": {
     "hover": "{name}: better than {pct, number}% {of}",
@@ -232,7 +237,15 @@
     "layerUnavailable": "{layer} cannot be mapped; showing the overall score",
     "noWeights": "No theme has any weight: raise at least one",
     "hoverNoData": "{name}: no data for {layer}",
-    "hoverNoScore": "{name}: no overall score"
+    "hoverNoScore": "{name}: no overall score",
+    "hoverAverage": "{name}: its small areas average better than {pct, number}% {of}",
+    "hoverAverageIn": "{name}: its small areas average better than {pct, number}% of areas {coverageIn}",
+    "hoverAverageNation": "{name}: its small areas average better than {pct, number}% of its nation",
+    "hoverAverageUrbanRural": "{name}: its small areas average better than {pct, number}% of similar urban/rural areas",
+    "higherAverage": "{name}: its small areas average higher than {pct, number}% {of}",
+    "higherAverageIn": "{name}: its small areas average higher than {pct, number}% of areas {coverageIn}",
+    "higherAverageNation": "{name}: its small areas average higher than {pct, number}% of its nation",
+    "higherAverageUrbanRural": "{name}: its small areas average higher than {pct, number}% of similar urban/rural areas"
   },
   "Docs": {
     "nav": "Documentation",

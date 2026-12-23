@@ -138,3 +138,27 @@ test.describe("by touch", () => {
     await expect(page.getByTestId("map-hover")).toHaveCount(0);
   });
 });
+
+test("a council's and a neighbourhood's hover is an average, and the legend names the tier drawn", async ({ page }) => {
+  await open(page);
+  const hover = page.getByTestId("map-hover");
+  const legend = page.getByTestId("legend");
+  // Leeds's own figure beats 71% of councils, and the text said "better than 60%" of
+  // everywhere: 60 is the mean of its small areas' percentiles (#358)
+  await look(page, LEEDS, 5);
+  await expect(legend).toContainText(en.Legend.level.lad);
+  await look(page, LEEDS, 6.5);
+  await pointAtCentre(page);
+  await expect(hover).toHaveText(/^Leeds: its small areas average better than \d+% of /);
+  await look(page, LEEDS, 8);
+  await expect(legend).toContainText(en.Legend.level.msoa);
+  await expect(legend).not.toContainText(en.Legend.level.lad);
+  await expect(hover).toHaveText(/: its small areas average better than \d+% of /);
+  await look(page, LEEDS, 11);
+  await expect(legend).toContainText(en.Legend.level.lsoa);
+  await expect(legend).not.toContainText("average");
+  await expect(hover).toHaveText(/^Leeds \d+\w: better than \d+% of /);
+  // Northern Ireland has no tier between: its areas are the same ones at both zooms
+  await look(page, BELFAST, 8);
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of /);
+});

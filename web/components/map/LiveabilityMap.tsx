@@ -19,7 +19,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
 import { hoverWording, layerReading, legendBase } from "@/lib/layerWording";
-import { LAYERS, type MapLevel } from "@/lib/mapLayers";
+import { LAYERS, type MapLevel, levelAt } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
@@ -187,6 +187,8 @@ export function LiveabilityMap() {
   // What the mouse is over, not what is said of it: the sentence is worded as the page
   // draws, from the values, the base and the language of the moment (#360)
   const [pointed, setPointed] = useState<Pointed | null>(null);
+  // The tier of areas in view, which the legend names
+  const [level, setLevel] = useState<MapLevel>("lad");
   const dark = useTheme().mode === "dark";
   const locale = useLocale();
   const { manifest, scores } = useData();
@@ -258,6 +260,8 @@ export function LiveabilityMap() {
       // Nations whose headline compares within themselves (#147): "of Ireland"
       ownHeadline: headlineWithin(manifest)[nation] === "nation",
       limited: layerNations !== null,
+      // Northern Ireland's neighbourhoods are its small areas: each has its own figure
+      average: level !== "lsoa" && !scores.index.has(code),
     });
     return t(key, {
       name: [name, measure].filter(Boolean).join(" · "),
@@ -334,6 +338,9 @@ export function LiveabilityMap() {
       placeLabels(map, darkRef.current ? "dark" : "light", localeRef.current);
       setStyleVersion((v) => v + 1);
     });
+    const onZoom = () => setLevel(levelAt(map.getZoom()));
+    onZoom();
+    map.on("zoom", onZoom);
     mapRef.current = map;
     // Exposed for end-to-end tests and debugging (not in production builds unless asked)
     if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_EXPOSE_MAP === "1") {
@@ -530,7 +537,7 @@ export function LiveabilityMap() {
           {hover}
         </div>
       )}
-      {values && <MapLegend label={values.notice ?? values.label} against={against} reading={reading} dark={dark} />}
+      {values && <MapLegend label={values.notice ?? values.label} against={against} level={level} reading={reading} dark={dark} />}
     </div>
   );
 }

@@ -215,7 +215,12 @@
     "eachNation": "Pob ardal yn erbyn ei chenedl ei hun",
     "eachNationDemo": "Pob ardal yn erbyn ardaloedd y data enghreifftiol yn ei chenedl",
     "noData": "Dim data",
-    "ownNation": "{nations}: yn erbyn ardaloedd {in}"
+    "ownNation": "{nations}: yn erbyn ardaloedd {in}",
+    "level": {
+      "lad": "Cynghorau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld cymdogaethau",
+      "msoa": "Cymdogaethau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld ardaloedd bach",
+      "lsoa": "Ardaloedd bach"
+    }
   },
   "Map": {
     "hover": "{name}: yn well na {pct, number}% {of}",
@@ -232,7 +237,15 @@
     "layerUnavailable": "Ni ellir mapio {layer}; dangosir y sgôr gyffredinol",
     "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un",
     "hoverNoData": "{name}: dim data ar gyfer {layer}",
-    "hoverNoScore": "{name}: dim sgôr gyffredinol"
+    "hoverNoScore": "{name}: dim sgôr gyffredinol",
+    "hoverAverage": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% {of}",
+    "hoverAverageIn": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o'r ardaloedd {coverageIn}",
+    "hoverAverageNation": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o'i genedl",
+    "hoverAverageUrbanRural": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
+    "higherAverage": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% {of}",
+    "higherAverageIn": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
+    "higherAverageNation": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o'i genedl",
+    "higherAverageUrbanRural": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o ardaloedd trefol/gwledig tebyg"
   },
   "Docs": {
     "nav": "Dogfennaeth",

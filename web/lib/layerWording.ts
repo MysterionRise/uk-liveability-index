@@ -49,26 +49,41 @@ export function legendEnds({ top }: LayerReading): [End, End] {
 const HOVER = {
   better: { of: "hover", in: "hoverIn", nation: "hoverNation", urban_rural: "hoverUrbanRural" },
   figure: { of: "higher", in: "higherIn", nation: "higherNation", urban_rural: "higherUrbanRural" },
+  betterAverage: {
+    of: "hoverAverage",
+    in: "hoverAverageIn",
+    nation: "hoverAverageNation",
+    urban_rural: "hoverAverageUrbanRural",
+  },
+  figureAverage: {
+    of: "higherAverage",
+    in: "higherAverageIn",
+    nation: "higherAverageNation",
+    urban_rural: "higherAverageUrbanRural",
+  },
 } as const;
 
-export type HoverKey = (typeof HOVER)[keyof typeof HOVER][keyof (typeof HOVER)["better"]];
+type Sentences = (typeof HOVER)[keyof typeof HOVER];
+export type HoverKey = Sentences[keyof Sentences];
 
 /**
  * The hover's sentence (a key of the "Map" catalogue) and its percentile for an area at
  * `value` on the layer. `ownHeadline`: the area's nation compares its areas among
- * themselves by default (#147); `limited`: the layer covers some of the build's nations.
+ * themselves by default (#147); `limited`: the layer covers some of the build's nations;
+ * `average`: the area is a council or a neighbourhood, whose value is the mean of its small
+ * areas' percentiles and no rank among councils (#358).
  * The `of` keys take what the area is compared against as `of`.
  */
 export function hoverWording(
   { eachNation, top }: LayerReading,
   value: number,
   compare: CompareWithin,
-  { ownHeadline, limited }: { ownHeadline: boolean; limited: boolean },
+  { ownHeadline, limited, average }: { ownHeadline: boolean; limited: boolean; average: boolean },
 ): { key: HoverKey; pct: number; ownNation: boolean } {
   const ownNation = eachNation || (compare === "uk" && ownHeadline);
   const against = ownNation ? "of" : compare !== "uk" ? compare : limited ? "in" : "of";
   return {
-    key: HOVER[top === "better" ? "better" : "figure"][against],
+    key: HOVER[`${top === "better" ? "better" : "figure"}${average ? "Average" : ""}`][against],
     pct: pctRank(top === "lower" ? 100 - value : value),
     ownNation,
   };

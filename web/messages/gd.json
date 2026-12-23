@@ -215,7 +215,12 @@
     "eachNation": "Gach sgìre an aghaidh a nàisein fhèin",
     "eachNationDemo": "Gach sgìre an aghaidh nan sgìrean san dàta taisbeanaidh na nàisean",
     "noData": "Gun dàta",
-    "ownNation": "{nations}: an aghaidh sgìrean {in}"
+    "ownNation": "{nations}: an aghaidh sgìrean {in}",
+    "level": {
+      "lad": "Comhairlean: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson nàbachdan fhaicinn",
+      "msoa": "Nàbachdan: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson sgìrean beaga fhaicinn",
+      "lsoa": "Sgìrean beaga"
+    }
   },
   "Map": {
     "hover": "{name}: nas fheàrr na {pct, number}% {of}",
@@ -232,7 +237,15 @@
     "layerUnavailable": "Chan urrainnear {layer} a mhapadh; a' sealltainn an sgòr iomlan",
     "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon",
     "hoverNoData": "{name}: gun dàta airson {layer}",
-    "hoverNoScore": "{name}: gun sgòr iomlan"
+    "hoverNoScore": "{name}: gun sgòr iomlan",
+    "hoverAverage": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% {of}",
+    "hoverAverageIn": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
+    "hoverAverageNation": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de a nàisean",
+    "hoverAverageUrbanRural": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "higherAverage": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% {of}",
+    "higherAverageIn": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de na sgìrean {coverageIn}",
+    "higherAverageNation": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de a nàisean",
+    "higherAverageUrbanRural": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de sgìrean bailteil/dùthchail coltach"
   },
   "Docs": {
     "nav": "Sgrìobhainnean",

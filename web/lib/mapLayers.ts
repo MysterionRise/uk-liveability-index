@@ -6,3 +6,8 @@ export const LAYERS = [
 ] as const;
 
 export type MapLevel = (typeof LAYERS)[number]["id"];
+
+/** The tier drawn at a zoom. */
+export function levelAt(zoom: number): MapLevel {
+  return (LAYERS.findLast((l) => zoom >= l.minzoom) ?? LAYERS[0]).id;
+}

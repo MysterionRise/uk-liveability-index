@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { gradientCss } from "@/lib/colors";
 import { type LayerReading, legendEnds } from "@/lib/layerWording";
+import type { MapLevel } from "@/lib/mapLayers";
 
 /**
  * The diverging ramp as it appears on the map: worse than typical ← typical → better, or
@@ -23,7 +24,20 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function MapLegend({ label, against, reading, dark }: { label: string; against: string; reading: LayerReading; dark: boolean }) {
+export function MapLegend({
+  label,
+  against,
+  level,
+  reading,
+  dark,
+}: {
+  label: string;
+  against: string;
+  /** The tier of areas in view */
+  level: MapLevel;
+  reading: LayerReading;
+  dark: boolean;
+}) {
   const [left, right] = legendEnds(reading);
   const t = useTranslations("Legend");
   const [open, setOpen] = useState(false);
@@ -53,7 +67,8 @@ export function MapLegend({ label, against, reading, dark }: { label: string; ag
         <div className="font-medium text-[var(--text-primary)]">{label}</div>
       )}
       <div id="legend-body" className={open ? "block" : "hidden sm:block"} data-testid="legend-body">
-      <div className="mb-2 text-[var(--text-muted)]">{against}</div>
+      <div className="text-[var(--text-muted)]">{against}</div>
+      <div className="mb-2 text-[var(--text-muted)]">{t(`level.${level}`)}</div>
       <div className="h-2.5 rounded-sm" style={{ background: gradientCss(dark) }} />
       <div className="mt-1 grid grid-cols-3 text-[var(--text-secondary)]">
         <span>{t(left.word)}</span>
