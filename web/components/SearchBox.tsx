@@ -3,11 +3,12 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { useLiveability } from "@/components/AppData";
+import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
 import { searchPlaces } from "@/lib/api";
 import type { Place } from "@/lib/contracts.gen";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
+import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
@@ -23,6 +24,11 @@ const TYPE_KEYS: Record<string, "city" | "town" | "village" | "hamlet" | "suburb
   "Other Settlement": "other",
 };
 
+// No larger than the small area they are in, as a rule
+const SMALL_PLACES = ["Village", "Hamlet", "Other Settlement"];
+// The longest search the API reads (main.py's /search)
+const MAX_QUERY = 200;
+
 function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
@@ -37,7 +43,8 @@ export function SearchBox() {
   const demoCities = useDemoCityList();
   const level = useLevelWords();
   const { update } = useLiveability();
-  const { setTab } = usePanel();
+  const { manifest } = useData();
+  const { setTab, setSearched } = usePanel();
   const [query, setQuery] = useState("");
   // Results remember the query they answer, so Enter never picks a stale one
   const [found, setFound] = useState<{ query: string; places: Place[] }>({
@@ -91,7 +98,9 @@ export function SearchBox() {
       map: {
         ...s.map,
         bbox: box ?? s.map.bbox,
-        selected: place.lsoa21cd ?? s.map.selected,
+        // A council, a neighbourhood, a region or a nation has no small area of its own:
+        // the card of the last one must not stay beside it (#353)
+        selected: place.lsoa21cd ?? null,
         highlighted: place.lsoa21cd
           ? []
           : place.code
@@ -99,6 +108,19 @@ export function SearchBox() {
             : s.map.highlighted,
       },
     }));
+    // A small area and a postcode are answered by the card itself; for anything else the
+    // Area tab says what was searched for
+    const code = place.lsoa21cd ?? place.code;
+    const itself = place.kind === "lsoa" || place.kind === "postcode";
+    setSearched(
+      code && !itself
+        ? {
+            name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
+            code,
+            within: SMALL_PLACES.includes(place.place_type ?? ""),
+          }
+        : null,
+    );
     if (place.lsoa21cd) setTab("area");
     setQuery(place.name);
     setOpen(false);
@@ -109,6 +131,7 @@ export function SearchBox() {
       <input
         className="input w-full text-sm"
         type="search"
+        maxLength={MAX_QUERY}
         placeholder={t("placeholder")}
         aria-label={t("placeholder")}
         role="combobox"
@@ -146,9 +169,11 @@ export function SearchBox() {
             <li className="px-3 py-2 text-[var(--text-muted)]">
               {found.query !== query.trim()
                 ? t("searching")
-                : demoCities
-                  ? t("notInDemo", { cities: demoCities })
-                  : t("noMatches", { coverageIn })}
+                : manifest?.geography.active.includes("I") && looksLikeEircode(query)
+                  ? t("eircode")
+                  : demoCities
+                    ? t("notInDemo", { cities: demoCities })
+                    : t("noMatches", { coverageIn })}
             </li>
           )}
           {results.map((p, i) => (

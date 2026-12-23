@@ -131,7 +131,8 @@
       "hamlet": "Gráig",
       "suburb": "Ceantar bruachbhailteach",
       "other": "Lonnaíocht"
-    }
+    },
+    "eircode": "Gan aon mheaitseáil. Ní sonraí oscailte iad na hÉirchóid, mar sin ní féidir iad a chuardach: bain triail as ainm an bhaile."
   },
   "BuildInfo": {
     "version": "Leagan {version}",
@@ -305,7 +306,8 @@
     "nationMedian": "airmheán {nation}",
     "limitedData": "Sonraí teoranta: ní fhoilsíonn an náisiún seo a dhóthain don téama seo, mar sin fágtar as an iomlán é",
     "subtitleOwnTier": "{ruc} · {population, number} cónaitheoir",
-    "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla"
+    "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
+    "smallAreaWith": "Tá {name} sa cheantar beag seo."
   },
   "Poi": {
     "phases": {
@@ -415,7 +417,8 @@
   "AreaPanel": {
     "empty": "Cliceáil ar cheantar ar an léarscáil (zúmáil isteach le comharsanachtaí a fheiceáil) nó fiafraigh den chúntóir faoi áit.",
     "loading": "Á lódáil…",
-    "error": "Níorbh fhéidir linn an ceantar seo a lódáil: {error}"
+    "error": "Níorbh fhéidir linn an ceantar seo a lódáil: {error}",
+    "emptyFor": "Níl cárta dá chuid féin ag {name}: zúmáil isteach agus cliceáil ar cheann dá cheantair bheaga ar an léarscáil."
   },
   "Shortlist": {
     "empty": "Níl aon cheantar sábháilte go fóill. Úsáid “Cuir leis an ngearrliosta” ar cheantar, nó iarr ar an gcúntóir ceann a shábháil.",

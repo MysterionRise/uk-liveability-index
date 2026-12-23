@@ -131,7 +131,8 @@
       "hamlet": "Hamlet",
       "suburb": "Suburban area",
       "other": "Settlement"
-    }
+    },
+    "eircode": "No matches. Eircodes are not open data, so they cannot be searched: try the name of the town."
   },
   "BuildInfo": {
     "version": "Version {version}",
@@ -305,7 +306,8 @@
     "nationMedian": "{nation} median",
     "limitedData": "Limited data: this nation publishes too little for this theme, so it is left out of the overall",
     "subtitleOwnTier": "{ruc} · {population, number} residents",
-    "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas"
+    "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas",
+    "smallAreaWith": "{name} is in this small area."
   },
   "Poi": {
     "phases": {
@@ -415,7 +417,8 @@
   "AreaPanel": {
     "empty": "Click an area on the map (zoom in to see neighbourhoods) or ask the assistant about a place.",
     "loading": "Loading…",
-    "error": "Couldn't load this area: {error}"
+    "error": "Couldn't load this area: {error}",
+    "emptyFor": "{name} has no card of its own: zoom in and click one of its small areas on the map."
   },
   "Shortlist": {
     "empty": "No saved areas yet. Use “Add to shortlist” on an area, or ask the assistant to save one.",

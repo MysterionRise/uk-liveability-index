@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
+import type { Searched } from "@/components/PanelContext";
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
 import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
@@ -80,7 +81,14 @@ function CopyLink({ code }: { code: string }) {
   );
 }
 
-export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
+export function AreaProfileCard({
+  profile,
+  searched,
+}: {
+  profile: AreaProfile;
+  /** What the search box was asked for, when it is not this small area by name */
+  searched?: Searched | null;
+}) {
   const { state, update } = useLiveability();
   const { manifest } = useData();
   const t = useTranslations("Profile");
@@ -136,7 +144,7 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
       {/* Asked about a town, a neighbourhood or a council, the card is one small area of
           it: say so, with the larger place's own score, which is the figure a ranking or
           a comparison shows for it (#228) */}
-      {profile.resolved_from && (
+      {profile.resolved_from ? (
         <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
           {profile.resolved_from.overall == null
             ? t("oneSmallAreaOnly", { name: profile.resolved_from.name })
@@ -146,6 +154,14 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
                 overall: profile.resolved_from.overall.toFixed(0),
               })}
         </p>
+      ) : (
+        // The Area tab asks for the card by the small area's code, so the API cannot know
+        // that a town or a postcode district was searched for (#353)
+        searched && (
+          <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
+            {t(searched.within ? "smallAreaWith" : "oneSmallAreaOnly", { name: searched.name })}
+          </p>
+        )
       )}
       <div className="mt-1">
         <Band

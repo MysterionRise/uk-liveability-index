@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
+import { usePanel } from "@/components/PanelContext";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
 import { fetchProfile } from "@/lib/api";
 import type { AreaProfile } from "@/lib/contracts.gen";
@@ -18,6 +19,7 @@ interface Loaded {
 export function AreaPanel() {
   const { state } = useLiveability();
   const { manifest, error } = useData();
+  const { searched } = usePanel();
   const t = useTranslations("AreaPanel");
   const locale = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -45,8 +47,11 @@ export function AreaPanel() {
   }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey]);
 
   if (!code) {
+    // The search box outlines what it found; once something else is, this is no longer about it
+    const [outlined, ...others] = state.map.highlighted;
+    const chosen = searched && !others.length && searched.code === outlined ? searched.name : null;
     return (
-      <p className="p-4 text-sm text-[var(--text-secondary)]">{t("empty")}</p>
+      <p className="p-4 text-sm text-[var(--text-secondary)]">{chosen ? t("emptyFor", { name: chosen }) : t("empty")}</p>
     );
   }
   // Results for a previous selection are ignored until the new one arrives
@@ -62,7 +67,7 @@ export function AreaPanel() {
     );
   return (
     <div className="p-2">
-      <AreaProfileCard profile={loaded.profile!} />
+      <AreaProfileCard profile={loaded.profile!} searched={searched?.code === code ? searched : null} />
     </div>
   );
 }

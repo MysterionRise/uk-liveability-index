@@ -131,7 +131,8 @@
       "hamlet": "Clachan",
       "suburb": "Sgìre fho-bhailteil",
       "other": "Tuineachadh"
-    }
+    },
+    "eircode": "Gun mhaidseadh. Chan eil còdan Eircode nan dàta fosgailte, agus mar sin cha ghabh an lorg: feuch ainm a' bhaile."
   },
   "BuildInfo": {
     "version": "Tionndadh {version}",
@@ -305,7 +306,8 @@
     "nationMedian": "meadhanach {nation}",
     "limitedData": "Dàta cuingealaichte: chan eil an nàisean seo a' foillseachadh gu leòr airson a' chuspair seo, agus tha e air fhàgail a-mach às an iomlan",
     "subtitleOwnTier": "{ruc} · {population, number} luchd-còmhnaidh",
-    "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach"
+    "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "smallAreaWith": "Tha {name} san sgìre bheag seo."
   },
   "Poi": {
     "phases": {
@@ -415,7 +417,8 @@
   "AreaPanel": {
     "empty": "Briog air sgìre air a' mhapa (sùm a-steach airson nàbachdan fhaicinn) no faighnich dhen chuidiche mu àite.",
     "loading": "A' luchdachadh…",
-    "error": "Cha b' urrainn dhuinn an sgìre seo a luchdachadh: {error}"
+    "error": "Cha b' urrainn dhuinn an sgìre seo a luchdachadh: {error}",
+    "emptyFor": "Chan eil cairt aig {name} fhèin: sùm a-steach agus briog air tè de na sgìrean beaga ann air a' mhapa."
   },
   "Shortlist": {
     "empty": "Gun sgìrean air an sàbhaladh fhathast. Cleachd “Cuir ris a' gheàrr-liosta” air sgìre, no iarr air a' chuidiche tè a shàbhaladh.",

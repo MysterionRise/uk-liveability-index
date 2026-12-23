@@ -162,3 +162,64 @@ test("a council's and a neighbourhood's hover is an average, and the legend name
   await look(page, BELFAST, 8);
   await expect(hover).toHaveText(/^[^:]+: better than \d+% of /);
 });
+
+/** Types into the search box and takes the first result of a kind ("Council", "Place"). */
+async function choose(page: Page, text: string, kind: string) {
+  const input = page.getByTestId("search").locator("input");
+  await input.fill(text);
+  await page.getByRole("option").filter({ hasText: kind }).first().click({ timeout: 15_000 });
+  await expect(page.getByRole("listbox")).toBeHidden();
+}
+
+test("a council chosen in the search box leaves no other area's card open", async ({ page }) => {
+  await open(page);
+  await choose(page, "LS6 3AA", en.Search.kinds.postcode);
+  const panel = page.locator("#panel-area");
+  await expect(panel.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  // A postcode is in its own small area: nothing larger was asked for
+  await expect(panel.getByTestId("resolved-from")).toHaveCount(0);
+
+  // The map went to Edinburgh and the card stayed Leeds's (#353)
+  await choose(page, "Edinburgh", "Council area");
+  await expect(panel.getByTestId("area-profile")).toHaveCount(0);
+  await expect(panel).toHaveText(en.AreaPanel.emptyFor.replace("{name}", "City of Edinburgh"));
+  // Neither the address nor the map keeps the old area
+  expect(decodeURIComponent(page.url())).not.toContain('"s":');
+  const outlined = await page.evaluate(() => JSON.stringify((window as any).__map.getFilter("lsoa-highlight")));
+  expect(outlined).toContain("S12000036");
+  expect(outlined).not.toMatch(/E01\d{6}/);
+
+  // A small area chosen next has its card, with nothing of the council in it
+  await choose(page, "EH3 9SR", en.Search.kinds.postcode);
+  await expect(panel.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  await expect(panel).not.toContainText(en.AreaPanel.emptyFor.split(": ")[1]);
+});
+
+test("a card opened by a district or a place says what was searched for", async ({ page }) => {
+  await open(page);
+  const line = page.locator("#panel-area").getByTestId("resolved-from");
+  await choose(page, "LS6", en.Search.kinds.postcode_district);
+  await expect(line).toHaveText("This is one small area of LS6.", { timeout: 30_000 });
+  await choose(page, "Headingley", en.Search.types.suburb);
+  await expect(line).toHaveText("This is one small area of Headingley, Leeds.", { timeout: 30_000 });
+  // The same small area clicked on the map is not an answer to that search
+  await page.getByTestId("tab-weights").click();
+  await look(page, [-1.5433, 53.8288], 13);
+  const box = (await page.getByTestId("map").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator("#panel-area").getByTestId("area-profile")).toContainText("Chapel Allerton", { timeout: 30_000 });
+  await expect(line).toHaveCount(0);
+});
+
+test("the search box says why an Eircode finds nothing, and stops at what the API reads", async ({ page }) => {
+  await open(page);
+  const input = page.getByTestId("search").locator("input");
+  await input.fill("D02 X285");
+  await expect(page.getByRole("listbox")).toHaveText(en.Search.eircode, { timeout: 15_000 });
+  await input.fill("Qwertyville");
+  await expect(page.getByRole("listbox")).not.toHaveText(en.Search.eircode, { timeout: 15_000 });
+  // The API refuses more than 200 characters, which the box called "Search is unavailable"
+  await input.fill("");
+  await input.pressSequentially("ab ".repeat(70), { delay: 0 });
+  expect((await input.inputValue()).length).toBe(200);
+});
