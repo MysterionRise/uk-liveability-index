@@ -673,6 +673,16 @@ def test_the_model_is_told_which_area_is_best_in_each_row_of_a_comparison(demo, 
     assert {(False, True), (False, False), (True, False)} <= seen
 
 
+def test_the_evals_read_the_same_scores_in_a_comparison_as_the_model_does(demo):
+    """The check that one area shows one score (#228) found no comparison any more, in every
+    run of every model, once the model's copy kept its scores in rows."""
+    from evals.evaluators import scored_areas
+
+    page, read = _compared(demo, "Headingley, Leeds", "Chapel Allerton, Leeds")
+    found = scored_areas([json.dumps(read)])
+    assert found == scored_areas([json.dumps(page)]) and len(found) == 2
+
+
 def test_no_area_is_best_in_a_row_that_is_not_one_measure(demo):
     page, read = _compared(demo, "Headingley, Leeds", "Morningside, Edinburgh")
     assert page["across_nations"] and read["note"] == page["note"]

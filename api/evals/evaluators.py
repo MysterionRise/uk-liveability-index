@@ -335,10 +335,14 @@ def scored_areas(returns: list[str]) -> dict[tuple[str, str], list[tuple[str, fl
             add("profile", "lsoa", data["lsoa21cd"], data.get("overall"))
             named = data.get("resolved_from") or {}
             add("profile", named.get("kind"), named.get("code"), named.get("overall"))
+        # A comparison as the model reads it keeps the scores in rows, by the areas' names
+        row = (data.get("rows") or {}).get("Overall") if isinstance(data.get("rows"), dict) else {}
+        by_name = (row or {}).get("figures") or {}
         for source, key in (("compare", "areas"), ("rank", "results")):
             for area in data.get(key) or []:
                 if isinstance(area, dict):
-                    add(source, area.get("level"), area.get("code"), area.get("overall"))
+                    overall = area.get("overall", by_name.get(area.get("name")))
+                    add(source, area.get("level"), area.get("code"), overall)
     return out
 
 
