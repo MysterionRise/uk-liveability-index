@@ -204,6 +204,21 @@ def test_the_nearest_place_counts_every_practice_in_it():
         assert df["value"].to_list() == [8_000.0, 8_000.0]
 
 
+def test_the_nearest_place_is_one_place():
+    """Two practices 290 m apart but almost as far from a home are not one place: Lancaster
+    004B read 25,702 patients a practice from two of them, the nearest having 18,955."""
+    home = pl.DataFrame({"lsoa21cd": ["a"], "east1m": [500_000.0], "north1m": [200_000.0]})
+    pois = pl.DataFrame({
+        "x": [504_000.0, 504_000.0], "y": [200_000.0, 200_250.0], "v": [18_955.0, 32_449.0],
+    })  # fmt: skip
+    for order in (pois, pois.reverse()):
+        assert nearby_mean(home, order, "v", radius_m=1000)["value"].to_list() == [18_955.0]
+    # Exactly as near: the western one, whatever the order
+    tied = pl.DataFrame({"x": [504_000.0, 496_000.0], "y": [200_000.0] * 2, "v": [1.0, 3.0]})
+    for order in (tied, tied.reverse()):
+        assert nearby_mean(home, order, "v", radius_m=1000)["value"].to_list() == [3.0]
+
+
 def test_nearby_max_takes_the_busiest_stop_in_range():
     df = nearby_max(ORIGINS, POIS, "v", radius_m=300).sort("lsoa21cd")
     assert df["value"].to_list() == [80.0, 0.0]

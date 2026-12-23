@@ -217,8 +217,8 @@ def residential_postcodes(*extra: str) -> pl.DataFrame:
     )
 
 
-# Practices of one health centre, or schools of one campus, are one place: "the nearest"
-# is every one that is as near as the nearest, to within this many metres
+# Practices of one health centre, or schools of one campus, are one place: every one within
+# this many metres of the one that is nearest
 SAME_PLACE_M = 10.0
 
 
@@ -236,15 +236,17 @@ def nearby_mean(
 
     Each origin averages ``value`` over the POIs within ``radius_m``, weighted by a
     Gaussian decay with distance (``sigma_m``, default half the radius); with none in
-    range it takes the plain mean of the nearest place's POIs, all of them: one alone was
-    whichever the file named first (#317). Origins are then averaged per ``by``.
+    range it takes the plain mean of the nearest place's POIs: the nearest one and those
+    within ``SAME_PLACE_M`` of it, as one alone was whichever the file named first (#317).
+    Of two places exactly as near it takes the western one, then the southern. Origins are
+    then averaged per ``by``.
     """
     sigma = sigma_m if sigma_m is not None else radius_m / 2
     ox, oy = origin_xy
     px, py = poi_xy
     pois = pois.filter(
         pl.col(px).is_not_null() & pl.col(py).is_not_null() & pl.col(value).is_not_null()
-    )
+    ).sort(px, py)
     origins = origins.filter(pl.col(ox).is_not_null() & pl.col(oy).is_not_null())
     o_xy = np.column_stack([origins[ox].to_numpy(), origins[oy].to_numpy()]).astype(float)
     p_xy = np.column_stack([pois[px].to_numpy(), pois[py].to_numpy()]).astype(float)
@@ -259,8 +261,10 @@ def nearby_mean(
     mean = num / np.where(den > 0, den, 1)
     far = np.flatnonzero(den == 0)
     distance, _ = tree.query(o_xy[far], k=1)
-    nearest = tree.query_ball_point(o_xy[far], distance + SAME_PLACE_M)
-    mean[far] = [np.sort(v[place]).mean() for place in nearest]
+    # The millimetre is for rounding; the first of a tie is the western one (sorted above)
+    nearest = [min(tied) for tied in tree.query_ball_point(o_xy[far], distance + 0.001)]
+    at_place = np.array([np.sort(v[p]).mean() for p in tree.query_ball_point(p_xy, SAME_PLACE_M)])
+    mean[far] = at_place[nearest]
     per_origin = pl.DataFrame({by: origins[by], "mean": mean}, nan_to_null=True)
     return per_origin.group_by(by).agg(pl.col("mean").mean().alias("value")).sort(by)
 
