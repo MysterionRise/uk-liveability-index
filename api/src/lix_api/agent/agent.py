@@ -83,6 +83,9 @@ How to work:
   no headings or bullet lists. Go longer only when the user asks for detail.
 - Names can be ambiguous ("Clapham" is in London and in North Yorkshire). If a tool
   picks a place the user probably didn't mean, say which one you used.
+- An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
+  next tool by its `code`: its name can be another area's. A place the user names goes in
+  the user's words.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
   belongs to, with that area's own overall score and typical house price (`median_price`),
@@ -382,8 +385,8 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
     earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
 
     Args:
-        area: a postcode, place name or LSOA code (a place resolves to the neighbourhood
-            it sits in)
+        area: the `code` of an area a tool has returned, or a postcode or place name (a
+            place resolves to the neighbourhood it sits in)
     """
     profile: AreaProfile = areas.area_profile(get_store(), area, **_weights(ctx), **_locale(ctx))
     ctx.deps.state.map.selected = profile.lsoa21cd
@@ -445,7 +448,12 @@ def rank_areas(
 @agent.tool
 @_recoverable
 def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
-    """Compare 2–5 areas side by side (postcodes, places, neighbourhoods or local authorities)."""
+    """Compare 2–5 areas side by side.
+
+    Args:
+        areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
+            or a postcode, place, neighbourhood or local authority
+    """
     result: Comparison = compare.compare_areas(get_store(), areas, **_weights(ctx), **_locale(ctx))
     _show_areas(ctx, [a.code for a in result.areas])
     return _with_state(ctx, result)
@@ -465,7 +473,7 @@ def nearest_pois(
             supermarket, convenience_store, pharmacy, dentist, cafe, restaurant, bar, park,
             playground, gym, sports_centre, library, cinema, theatre, museum, post_office,
             bakery, ev_charging, ...
-        near: a postcode, place or area
+        near: the `code` of an area a tool has returned, or a postcode or place name
         max_km: search radius, at most 20
     """
     result: PoiResult = pois.nearest_pois(get_store(), category, near, max_km, min(limit, 25))
@@ -492,7 +500,7 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
 
     Args:
-        area: a postcode, place name or LSOA code
+        area: the `code` of an area a tool has returned, or a postcode or place name
         theme: limit the explanation to one theme (e.g. "safety"), with its context
             measures, caveats and sources as well
     """

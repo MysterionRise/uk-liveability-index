@@ -117,7 +117,7 @@ def compare_areas(
             dict[str, tuple[str | None, float | None]],
         ]
     ] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[str] = set()
     for ref in refs:
         place = (search_place(store, ref, limit=1) or [None])[0]
         if place and place.kind in ("msoa", "lad"):
@@ -153,9 +153,11 @@ def compare_areas(
                 None if own_tier else localised(r, "msoa_name", locale),
             )
             level = "lsoa"
-        if (level, code) in seen:  # the same area under another reference
+        # The same area under another reference: a neighbourhood of Northern Ireland is a
+        # small area as well, by the one code
+        if code in seen:
             continue
-        seen.add((level, code))
+        seen.add(code)
 
         def wmean(col: str, rows: pl.DataFrame = rows) -> float | None:
             return weighted_mean(rows[col], rows["population"])

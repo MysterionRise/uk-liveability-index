@@ -96,6 +96,8 @@ def _check(actual: Any, op: str, value: Any) -> bool:
             return abs(float(actual) - float(value)) <= 0.1 * abs(float(value))
         except (TypeError, ValueError):
             return False
+    if op == "codes":
+        return bool(actual) and all(re.fullmatch(r"[EWSNI]\d{8}", str(a)) for a in actual)
     if op == "len":
         return hasattr(actual, "__len__") and len(actual) == int(value)
     if op == "gte":

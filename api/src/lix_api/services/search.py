@@ -266,8 +266,10 @@ def _area_place(
         # A name shared within the council: the code tells the areas apart
         detail = f"{council} ({row['code']})"
     shown = name or row["name"]
+    # A neighbourhood of Northern Ireland is a small area too, with a card of its own
+    small = row["code"] if store is not None and row["code"] in store.lsoa_index else None
     return Place(kind=row["level"], name=shown, code=row["code"], detail=detail,
-                 centre=centre, bbox=bbox,
+                 centre=centre, bbox=bbox, lsoa21cd=small,
                  name_en=row["name"] if shown != row["name"] else None)  # fmt: skip
 
 
@@ -288,6 +290,53 @@ def lookup_area_name(store: Store, text: str, locale: str | None = None) -> Plac
         return None
     row = max(rows, key=lambda r: KIND_PRIORITY.get(r["level"], 0))
     return _area_place(row, store=store, locale=locale)
+
+
+def lookup_label(store: Store, text: str, locale: str | None = None) -> Place | None:
+    """The neighbourhood or the small area that a result prints this way: "Crookes, Sheffield",
+    "Crookes (Sheffield)", "Leeds 003A (Headingley)", "Togher 001 (Togher, I01013732)", with
+    the names in any language; and a small area's bare name, which nothing else has. None when
+    it is no label, or one that two areas share.
+
+    A result that was printed has to come back as itself (#352). A neighbourhood's bare name is
+    left to the search: a town or a suburb is meant by it first."""
+
+    def read(level: str, i: int, rest: str) -> bool:
+        row = store.features.row(i, named=True)
+
+        def names(column: str) -> list[str]:
+            forms = (row.get(column), *(row.get(f"{column}_{x}") for x in ("cy", "gd", "ga")))
+            return [fold(name) for name in forms if name]
+
+        code = row["msoa21cd" if level == "msoa" else "lsoa21cd"].lower()
+        rest = rest.removesuffix(code).rstrip() if rest.endswith(code) else rest or "?"
+        council = names("lad_nm")
+        after = {"", *council}
+        if level == "lsoa":
+            around = names("msoa_name")
+            after |= {*around, *(f"{a} {c}" for a in around for c in council)}
+        return rest in after
+
+    found = set()
+    for cut in re.finditer(r"[,(]", text):
+        name, rest = fold(text[: cut.start()]), fold(text[cut.end() :])
+        for level, i in store.labelled_areas.get(name, ()) if rest else ():
+            if read(level, i, rest):
+                found.add((level, i))
+    if not found:
+        found = {hit for hit in store.labelled_areas.get(fold(text), ()) if hit[0] == "lsoa"}
+        if fold(text) in store.whole_names:
+            return None
+    # Ten small areas of Fife have their neighbourhood's name with no number after it
+    found = {hit for hit in found if hit[0] == "msoa"} or found
+    if len(found) != 1:
+        return None
+    level, i = found.pop()
+    if level == "lsoa":
+        return lookup_code(store, store.features["lsoa21cd"][i])
+    code = store.features["msoa21cd"][i]
+    row = store.areas.filter((pl.col("code") == code) & (pl.col("level") == level))
+    return _area_place(row.row(0, named=True), store=store, locale=locale)
 
 
 def _words(folded: str) -> list[str]:
@@ -1129,9 +1178,28 @@ def _uses_every_word(query: str, place: Place) -> bool:
     )
 
 
+# "Portswood (Southampton)", as search results and lists of the nearest places are labelled
+_IN_BRACKETS = re.compile(r"^([^()]+) \((.+)\)$")
+
+
 def search_place(
     store: Store, query: str, limit: int = 8, locale: str | None = None
 ) -> list[Place]:
+    """What a text may mean, best first (see ``_search``). The neighbourhood or small area
+    whose printed label it is comes before anything else, unless the first result means it
+    already: "Headingley, Leeds" stays the suburb, which has a card to open."""
+    query = _reference(query)
+    found = _search(store, query, limit, locale)
+    printed = lookup_label(store, query, locale)
+    if printed is None:
+        return found
+    own = (printed.kind, printed.code)
+    if found and own in ((found[0].kind, found[0].code), named_area(store, found[0])):
+        return found
+    return [printed, *(p for p in found if p.code != printed.code)][:limit]
+
+
+def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Place]:
     """Rank candidate places for free text, best first.
 
     A postcode, an area code or a nation's name is exact. "Place, Scope" (one or more
@@ -1141,9 +1209,11 @@ def search_place(
     that names nothing known finds nothing ("Perth, Australia"). "Rye East Sussex" without
     the comma is tried as "Rye, East Sussex" when no name has all the words.
     """
-    query = _reference(query)
     if not query:
         return []
+    label = _IN_BRACKETS.match(query)
+    if label and fold(query) not in store.whole_names:
+        query = f"{label[1]}, {label[2]}"
     for exact in (
         lookup_postcode(store, query),
         lookup_postcode_group(store, query, locale),
@@ -1156,7 +1226,7 @@ def search_place(
     area = bare_scope(store, query)  # "the South East of England", "E Yorks"
     if fold(area) != fold(query) and "," not in query:
         if fold(area) in store.region_councils or fold(area) in store.council_codes:
-            return search_place(store, area, limit, locale)
+            return _search(store, area, limit, locale)
     if (found := _in_postcode(store, query, locale)) is not None:
         return found[:limit]
     code = _CODE_AT_START.match(query)  # "SE22 London" is "SE22, London"
@@ -1203,7 +1273,7 @@ def search_place(
         # "London Bridge" is London Bridge & Bermondsey West before it is London
         return (longer + [p for p in found if p not in longer])[:limit]
     plain = _plain(store, query)
-    if plain != query and (named := search_place(store, plain, limit, locale)):
+    if plain != query and (named := _search(store, plain, limit, locale)):
         # "Newcastle upon Tyne city centre" is the neighbourhood Newcastle City Centre
         asked, town = set(_words(fold(query))), _councils_of(store, named[0])
         centre = [
@@ -1220,10 +1290,10 @@ def search_place(
     if _COUNTY_WORDS.match(query):
         # A county that the pack does not hold is not a town that shares its name
         county = bare_county(store, query)
-        return search_place(store, county, limit, locale) if county != query else []
+        return _search(store, county, limit, locale) if county != query else []
     town = fold(query).removesuffix("shire")
     if not found and len(town) >= 6 and town in store.whole_names:
-        return search_place(store, town, limit, locale)  # "Stirlingshire": Stirling
+        return _search(store, town, limit, locale)  # "Stirlingshire": Stirling
     # A region is only itself: "the West of England" is not the East of England
     return [p for p in found if p.kind != "region" or _is_named(query, p)][:limit]
 

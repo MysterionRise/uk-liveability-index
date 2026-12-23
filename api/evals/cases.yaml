@@ -10,7 +10,8 @@
 #     tools:          tool names that must be called, in this order (others may interleave)
 #     forbid_tools:   tool names that must not be called
 #     args:           [{tool, arg, op, value}] on the first call of that tool;
-#                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte, lte
+#                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte,
+#                     lte, codes (a list of area codes and nothing else)
 #     most_calls:     [{tool, most, arg}] the tool is called at most that often; with an
 #                     arg, only the calls that give it count
 #     state:          [{path, op, value}] on the final shared state (dotted path)
@@ -369,6 +370,18 @@ cases:
       tools: [compare_areas]
       args:
         - {tool: compare_areas, arg: areas, op: len, value: 2}
+      grounded: true
+
+  # Belfast's rows went back by name, and no name in Northern Ireland was in the search:
+  # "Ormiston P" was compared as a village in East Lothian (#352)
+  - name: compare_top_two_by_code
+    category: multi_turn
+    turns: ["What are the best neighbourhoods in Belfast?", "Compare the top two"]
+    expect:
+      tools: [compare_areas]
+      args:
+        - {tool: compare_areas, arg: areas, op: len, value: 2}
+        - {tool: compare_areas, arg: areas, op: codes}
       grounded: true
 
   # After a "why" about one of them, the reply called another area the best for schools,

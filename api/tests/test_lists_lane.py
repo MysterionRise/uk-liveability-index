@@ -775,3 +775,74 @@ class TestAPlaceIsInOnePlace:
     )
     def test_the_city_a_council_is_named_for(self, council, city):
         assert search.town_of(council) == city
+
+
+class TestAPrintedNameComesBackAsItself:
+    """#352: a row handed back as the list printed it was another area: "Crookes, Sheffield" the
+    next neighbourhood, "York (York)" the council, and any row of Belfast's nothing at all."""
+
+    @pytest.fixture(scope="class")
+    def neighbourhoods(self, cities):
+        rows = cities.features.select("msoa21cd", "msoa_name", "lad_nm").unique("msoa21cd")
+        return list(rows.sort("msoa21cd").iter_rows())
+
+    def meant(self, store, ref):
+        """The area a comparison would take the reference as."""
+        place = search.search_place(store, ref, limit=1)[0]
+        return (search.named_area(store, place) or (place.kind, place.code))[1]
+
+    @pytest.mark.parametrize("label", ["{}, {}", "{} ({})"])
+    def test_every_neighbourhood_with_its_council(self, cities, neighbourhoods, label):
+        wrong = [
+            label.format(name, council)
+            for code, name, council in neighbourhoods
+            if self.meant(cities, label.format(name, council)) != code
+        ]
+        assert not wrong
+
+    def test_every_row_of_a_ranking_of_small_areas(self, cities):
+        rows = ranking.rank_areas(cities, level="lsoa", limit=50).results
+        assert [self.meant(cities, r.name) for r in rows] == [r.code for r in rows]
+
+    def test_a_small_area_as_a_comparison_heads_its_column(self, cities):
+        found = compare.compare_areas(cities, ["LS6 3HN", "E01033010"]).areas
+        assert all(a.level == "lsoa" and "(" in a.name for a in found)
+        assert [self.meant(cities, a.name) for a in found] == [a.code for a in found]
+
+    def test_a_neighbourhood_in_northern_ireland_is_found_and_has_a_card(self, cities):
+        rows = ranking.rank_areas(cities, within="Belfast", limit=2).results
+        assert all(r.code[0] == "N" for r in rows)
+        for r in rows:
+            place = search.search_place(cities, r.name)[0]
+            assert (place.kind, place.code, place.lsoa21cd) == ("msoa", r.code, r.code)
+        # Its name and its code are one area, not two columns
+        both = [rows[0].name, rows[0].code, rows[1].code]
+        compared = compare.compare_areas(cities, both).areas
+        assert [a.code for a in compared] == [r.code for r in rows]
+
+    def test_a_comma_inside_a_name_is_not_where_its_council_begins(self, cities, neighbourhoods):
+        code, name, council = next(n for n in neighbourhoods if "," in n[1])
+        assert self.meant(cities, f"{name}, {council}") == code
+
+    def test_a_suburb_stays_first_where_it_means_the_same_area(self, cities):
+        """It has a card to open; the neighbourhood has none."""
+        first = search.search_place(cities, "Headingley, Leeds")[0]
+        assert (first.kind, first.name) == ("place", "Headingley")
+
+    def test_a_name_two_areas_have_is_neither(self, cities, neighbourhoods):
+        assert search.lookup_label(cities, "Headingley") is None  # a bare name is a search
+        assert search.lookup_label(cities, "Headingley, Sheffield") is None
+
+    def test_a_suburb_is_still_ranked_with_what_is_around_it(self, cities):
+        _, label, *_ = ranking._within(cities, "Headingley, Leeds", None)
+        assert label == "within 10 km of Headingley"
+
+    def test_the_model_is_told_to_pass_a_code(self):
+        assert "goes to the\n  next tool by its `code`" in assistant.INSTRUCTIONS
+        tools = assistant.agent._function_toolset.tools
+        for name, argument in (
+            ("get_area_profile", "area"), ("explain_score", "area"),
+            ("compare_areas", "areas"), ("nearest_pois", "near"),
+        ):  # fmt: skip
+            schema = tools[name].function_schema.json_schema
+            assert "`code` of an area" in schema["properties"][argument]["description"], name

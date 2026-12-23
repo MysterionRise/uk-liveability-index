@@ -379,7 +379,45 @@ class Store:
 
     @cached_property
     def areas(self) -> pl.DataFrame:
-        return pl.read_parquet(self.serve_dir / "areas.parquet")
+        """The neighbourhoods, councils, regions and nations. The pack has no row for Northern
+        Ireland's neighbourhoods, which are its small areas (#352): they are put in here, or
+        no search finds one by the name a ranking gives it."""
+        areas = pl.read_parquet(self.serve_dir / "areas.parquet")
+        listed = areas.filter(pl.col("level") == "msoa")["code"]
+        missing = self.features.filter(~pl.col("msoa21cd").is_in(listed.implode()))
+        # Only where the two are one: a neighbourhood of several has a box of its own
+        missing = missing.filter(pl.col("msoa21cd") == pl.col("lsoa21cd"))
+        rows = missing.select(
+            pl.col("msoa21cd").alias("code"),
+            pl.col("msoa_name").alias("name"),
+            pl.lit("msoa").alias("level"),
+            pl.lit(1).alias("lsoas"),
+            *(c for c in areas.columns if c in missing.columns),
+        )
+        return pl.concat([areas, rows], how="diagonal_relaxed") if rows.height else areas
+
+    @cached_property
+    def labelled_areas(self) -> dict[str, list[tuple[str, int]]]:
+        """Each neighbourhood's and small area's folded name, in every language → its level
+        and the row of ``features`` that has it: what a printed label is read by."""
+        from lix_api.services.text import fold
+
+        out: dict[str, list[tuple[str, int]]] = {}
+        own = (self.features["msoa21cd"] == self.features["lsoa21cd"]).to_list()
+        for level, code, column in (
+            ("msoa", "msoa21cd", "msoa_name"),
+            ("lsoa", "lsoa21cd", "lsoa21nm"),
+        ):
+            forms = [column, *(f"{column}_{lang}" for lang in ("cy", "gd", "ga"))]
+            forms = [c for c in forms if c in self.features.columns]
+            seen = set()
+            for i, (area, *names) in enumerate(self.features.select(code, *forms).iter_rows()):
+                if area in seen or (level == "lsoa" and own[i]):
+                    continue
+                seen.add(area)
+                for name in {fold(n) for n in names if n}:
+                    out.setdefault(name, []).append((level, i))
+        return out
 
     @cached_property
     def place_name_columns(self) -> list[str]:

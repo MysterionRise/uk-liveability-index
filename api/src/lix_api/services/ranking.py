@@ -120,6 +120,13 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     if not places:
         raise not_found(store, asked)
     place = places[0]
+    if place.kind == "msoa":
+        # "Crookes, Sheffield" is how a list prints the neighbourhood; to rank within, it is
+        # the suburb and what is around it, as any suburb's name is
+        there = (fold(place.name), place.detail)
+        place = next(
+            (p for p in places if p.kind == "place" and (fold(p.name), p.detail) == there), place
+        )
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[
             place.kind

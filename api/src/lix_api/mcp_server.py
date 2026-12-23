@@ -49,7 +49,8 @@ mcp = FastMCP(
         "the data pack says which nations are covered (see get_area_profile.nation_name). "
         "Scores are 0–100, higher is better, with country-wide and within-nation "
         "percentiles. Use search_place to resolve names, then profile, rank, compare or "
-        "explain areas."
+        "explain areas. Refer to an area a tool has returned by its code: its name can be "
+        "another area's."
     ),
 )
 
