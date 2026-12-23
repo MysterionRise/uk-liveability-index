@@ -135,6 +135,23 @@ def test_an_ae_placed_elsewhere_than_its_row_says_is_named():
     ]
 
 
+def test_a_sliver_of_a_council_in_a_second_county_fails():
+    """#467: a street of North Somerset in the county of Bristol."""
+    from lix_pipeline.qa.validate import county_sliver_problems
+
+    areas = pl.DataFrame(
+        {
+            "lad_cd": ["a", "a", "b", "b", "c"],
+            "lad_nm": ["North Somerset", "North Somerset", "Highland", "Highland", "Mid Ulster"],
+            "county": ["Bristol", "Somerset", "Nairnshire", "Inverness-shire", None],
+            "population": [1_000, 99_000, 5_000, 95_000, 150_000],
+        }
+    )
+    assert county_sliver_problems(areas) == [
+        "North Somerset has 1.0% of its residents in the county Bristol, the rest in Somerset"
+    ]
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry

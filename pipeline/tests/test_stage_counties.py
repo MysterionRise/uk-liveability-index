@@ -5,7 +5,7 @@ import geopandas as gpd
 import polars as pl
 from shapely.geometry import box
 
-from lix_pipeline.stage.counties import area_counties
+from lix_pipeline.stage.counties import area_counties, settle_slivers
 
 
 def _counties() -> gpd.GeoDataFrame:
@@ -59,3 +59,21 @@ def test_a_centre_just_offshore_takes_the_nearest_county():
 def test_a_centre_on_a_border_gets_one_county():
     out = area_counties(_areas([("E01000001", 100.0, 50.0)]), _counties())
     assert out.height == 1
+
+
+def test_a_sliver_of_a_council_takes_the_county_of_the_rest():
+    """One small area of North Somerset lay in Bristol and made the council the best one
+    "in Bristol"; the part of Highland that is Nairnshire is a real one (#467)."""
+    counties = pl.DataFrame(
+        {
+            "lsoa21cd": ["E01000001", "E01000002", "E01000003", "S01000001", "S01000002"],
+            "county": ["Bristol", "Somerset", "Bristol", "Nairnshire", "Inverness-shire"],
+        }
+    )
+    geo = counties.select("lsoa21cd").with_columns(
+        lad_cd=pl.Series(["E06000024", "E06000024", "E06000023", "S12000017", "S12000017"]),
+        population=pl.Series([1_000, 99_000, 1_500, 5_000, 95_000]),
+    )
+    assert settle_slivers(counties, geo)["county"].to_list() == [
+        "Somerset", "Somerset", "Bristol", "Nairnshire", "Inverness-shire",
+    ]  # fmt: skip

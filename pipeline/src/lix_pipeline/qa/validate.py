@@ -542,11 +542,31 @@ def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
     return pl.concat(places, how="vertical_relaxed").drop_nulls("x")
 
 
+def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
+    """No county holds a sliver of a council: one small area of North Somerset made it a
+    council "in Bristol" (#467). ``areas``: ``lad_cd``, ``lad_nm``, ``county``,
+    ``population``."""
+    from lix_pipeline.stage.counties import MIN_COUNTY_PART, county_parts
+
+    slivers = county_parts(areas).filter(pl.col("share") < MIN_COUNTY_PART)
+    names = areas.select("lad_cd", "lad_nm").unique("lad_cd")
+    return [
+        f"{council} has {share:.1%} of its residents in the county {county}, the rest in {rest}"
+        for council, share, county, rest in slivers.join(names, on="lad_cd")
+        .sort("lad_nm")
+        .select("lad_nm", "share", "county", "rest")
+        .rows()
+    ]
+
+
 def validate_indicators() -> list[str]:
     """The flags of the indicator table are true of their areas, no large council is without
-    an A&E in reach, and the listed A&Es are where their rows say. A check on a build, not
-    on a pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those up
-    to data-2026-11.1 carry the flags and the missing hospitals this refuses."""
+    an A&E in reach, the listed A&Es are where their rows say, and no county holds a sliver
+    of a council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate
+    serve`` on published packs, and those up to data-2026-11.1 carry the flags, the missing
+    hospitals and the slivers this refuses."""
+    from lix_pipeline.serve.scores import small_area_counties
+
     long = pl.read_parquet(data_dir("indicators") / "long.parquet")
     geo = pl.read_parquet(
         data_dir("staged") / "geo_lsoa.parquet",
@@ -562,6 +582,7 @@ def validate_indicators() -> list[str]:
         + unmeasured_crime_problems(long)
         + ae_reach_problems(long, geo)
         + ae_position_problems(listed, sites, _ae_own_places(sites))
+        + county_sliver_problems(geo.join(small_area_counties(geo), on="lsoa21cd"))
     )
 
 

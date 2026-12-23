@@ -29,8 +29,10 @@ lie in ten councils. In Great Britain each small area takes the ceremonial count
 Boundary-Line: England's lieutenancies, the Welsh preserved counties, the Scottish
 lieutenancy areas) that its population-weighted centre lies in, so a county is a set of
 small areas, and a council a county boundary divides is divided: Stockton-on-Tees north of
-the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. Nine
-councils lie in more than one county. Ireland's counties come from a curated list of its
+the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. A part
+with under 2% of a council's residents is no such division (one street of North Somerset
+lies in Bristol) and takes the county of the rest. Eight councils lie in more than one
+county. Ireland's counties come from a curated list of its
 councils (Dublin is four). A county's own name is the county, a word that ends several
 counties' names is all of them ("Yorkshire", "Sussex"), and a name that is exactly a place
 stays the place ("Durham" is the city, "County Durham" the county). Outside England a
