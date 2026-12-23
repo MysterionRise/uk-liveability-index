@@ -73,7 +73,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     label names an area in the locale asked for where the pack has that form."""
     if not within:
         return pl.lit(True), None, None, None, None, None
-    within = bare_scope(store, within)
+    asked, within = within, bare_scope(store, within)
     wide = county_scope(store, within)
     if wide and radius_km is not None:
         # A circle needs a middle: "Kent" was measured from a hamlet in the New Forest
@@ -99,7 +99,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
         # 33 boroughs, not ten kilometres around Charing Cross
         places = [p for p in places if p.kind == "region"] or places
     if not places:
-        raise not_found(store, within)
+        raise not_found(store, asked)
     place = places[0]
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[

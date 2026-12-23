@@ -141,6 +141,7 @@ PLACES = [
     # Names that hold another's
     ("Hull Bridge", "Village", "E06000010"),
     ("Hullbridge", "Town", "E07000110"),
+    ("Portishead Bridge", "Village", "E06000023"),
     ("Allerton Bywater Common", "Suburban Area", "E08000035"),
     ("Harbour", "Town", "E07000110"),
     ("The Harbour", "Village", "E07000110"),
@@ -544,6 +545,8 @@ class TestAScopeThatNamesNothing:
                 "Perth, Australia",
                 "Couldn't find 'Australia'. There is a Perth in Perth and Kinross.",
             ),
+            # Not Dublin Pike, spelt nearly so
+            ("Dublin, IE", "Couldn't find 'IE'. There is a Dublin in Dublin City."),
             (
                 "Bristol, Connecticut, USA",
                 "Couldn't find 'Connecticut'. There is a Bristol in Bristol, City of.",
@@ -586,6 +589,11 @@ class TestAScopeThatNamesNothing:
                 answer()
             assert str(refused.value) == said
 
+    def test_a_county_that_is_not_here_is_not_the_town_of_its_name(self, places):
+        """The pack has no county for Northern Ireland, and a town called Antrim."""
+        assert first(places, "Antrim") == ("Antrim", "Antrim and Newtownabbey")
+        assert first(places, "County Antrim") is None
+
     @pytest.mark.parametrize("words", ["Portishead, Isle of Skye", "East Anglia"])
     def test_the_assistants_tools_say_it_too(self, places, words, monkeypatch):
         """The map did not move, and nobody was told; the shortlist gave no reason."""
@@ -597,6 +605,11 @@ class TestAScopeThatNamesNothing:
                 tool(ctx, words)
             assert str(refused.value) == said
         assert ctx.deps.state.map.bbox is None and ctx.deps.state.shortlist == []
+
+    @pytest.mark.parametrize("words", ["Nowhereham Yorks", "Nowhereham, Yorks", "E Nowhereham"])
+    def test_the_error_has_the_words_as_they_were_written(self, places, words):
+        with pytest.raises(LookupError, match=f"^Couldn't find '{words}'$"):
+            within(places, words)
 
     def test_the_error_blames_only_what_it_knows(self, places):
         with pytest.raises(LookupError) as refused:
@@ -622,6 +635,11 @@ class TestAScopeThatNamesNothing:
             # The longest name comes first, and keeps the words that are its own
             ("Beeston Hill LS6", "Beeston Hill", "Leeds"),
             ("New Town Somerset", "New Town", "North Somerset"),
+            ("Muir Head Derry City and Strabane", "Muir Head", "Derry City and Strabane"),
+            # Not Armthorpe North, in Yorkshire
+            ("Thorpe North Yorkshire", "Thorpe", "North Yorkshire"),
+            # A name nearly as written, and not Portishead by a place called Bridge
+            ("Portishead Bridgge", "Portishead Bridge", "Bristol, City of"),
             # A scope with a postcode, or that is one
             ("Derry BT48", "Derry", "Derry City and Strabane"),
             ("Derry, BT48", "Derry", "Derry City and Strabane"),
@@ -633,6 +651,9 @@ class TestAScopeThatNamesNothing:
             ("Headingley, City of Leeds", "Headingley", "Leeds"),
             ("Clapham, London Borough of Lambeth", "Clapham", "Lambeth"),
             ("Perth city centre", "Perth", "Perth and Kinross"),
+            ("Headingley, Leeds England", "Headingley", "Leeds"),
+            ("Perth, Perthshire", "Perth", "Perth and Kinross"),
+            ("Yarm, TS15", "Yarm", "Stockton-on-Tees"),
             # Another place as the scope
             ("Headingley, Beeston", "Headingley", "Leeds"),
             # Still being typed: Lee is a place in London too
@@ -691,14 +712,30 @@ class TestAPostTown:
     def test_a_place_far_from_it_is_not(self, places, words):
         assert first(places, words) is None
 
+    def test_a_town_as_a_scope_is_the_one_with_the_whole_name(self, places):
+        """ "Shotton, Chester" was by Chester-le-Street, which people also call Chester, and
+        "Radstock, Wells" was looked for in Tunbridge Wells only."""
+        assert first(places, "Newcastle, Dumfries") is None
+        assert first(places, "Newcastle, Galloway")[0] == "Newcastle upon Tyne"
+
     def test_the_towns_own_place_comes_first(self, places):
         found = search.search_place(places, "Clifton, Bristol")
         assert [(p.name, p.detail) for p in found] == [("Clifton", "Bristol, City of")]
-        # A longer name in the town, then the place near it
-        found = search.search_place(places, "Easton, Bristol")
-        assert [p.name for p in found[:3]] == ["Lower Easton", "Upper Easton", "Easton"]
         # But not another name that is only spelt nearly the same
         assert first(places, "Upper Weston, Bristol") == ("Upper Weston", "North Somerset")
+
+    def test_the_name_itself_next_door_comes_before_a_longer_one_inside(self, places):
+        """ "Sunderland, Co. Durham" was the village of Sunderland Bridge and "Sutton,
+        Surrey" Sutton Green: a county of old, or the council beside the town."""
+        found = search.search_place(places, "Portishead, Bristol")
+        assert [p.name for p in found] == ["Portishead", "Portishead Bridge"]
+        found = search.search_place(places, "Easton, Bristol")
+        assert [p.name for p in found] == ["Easton", "Lower Easton", "Upper Easton"]
+
+    def test_a_name_that_is_only_spelt_nearly_so_is_not_put_in_its_place(self, places):
+        """ "Gillingham, Essex" was the village of Tillingham."""
+        assert first(places, "Gillingham, Essex") is None
+        assert first(places, "Hollywood, Northern Ireland") == ("Holywood", "Ards and North Down")
 
 
 class TestPlacesOfTheSameName:
@@ -745,10 +782,124 @@ class TestPlacesOfTheSameName:
     def test_a_town_is_found_by_the_name_people_shorten_it_to(self, places, words):
         assert first(places, words) == ("Royal Leamington Spa", "Solihull")
 
+    def test_a_town_said_to_be_a_spa_is_the_town(self, places):
+        """ "Bath Spa" was refused: the pack calls it Bath."""
+        assert first(places, "York Spa") == ("York", None)
+
     def test_the_order_of_the_rows_still_does_not_matter(self, gazetteer_dir):
         backwards = Store(serve_dir=gazetteer_dir)
         backwards.places = backwards.places.reverse()
         assert first(backwards, "Hyde Park") == ("Hyde Park", "Leeds")
+
+
+class TestTheWaysAPersonWritesAnAddress:
+    """Forms the first reading of a name and a scope got wrong, or refused, and the old
+    search did not."""
+
+    @pytest.mark.parametrize("scope", ["London", "Yorkshire and The Humber", "South West"])
+    @pytest.mark.parametrize("words", ["{region} {name}", "{region}, {name}", "{name}, {region}"])
+    def test_a_region_may_come_first(self, places, scope, words):
+        """ "London Hackney" ranked 10 km around the middle of London."""
+        council = {"London": "Lambeth", "South West": "North Somerset"}.get(scope, "York")
+        words = words.format(region=scope, name=council)
+        assert first(places, words) == (council, None)
+        assert within(places, words)[0] == council
+
+    def test_a_place_in_a_region_that_comes_first(self, places):
+        assert first(places, "London Clapham") == ("Clapham", "Lambeth")
+        assert first(places, "London, Clapham") == ("Clapham", "Lambeth")
+        assert first(places, "London, UK") == ("London", "Lambeth")
+        # Not in the region, and the region is not in it
+        assert first(places, "London Portishead") is None
+        assert first(places, "London, Portishead") is None
+        assert first(places, "London, Hertsmere") is None
+
+    @pytest.mark.parametrize(
+        ("words", "found"),
+        [
+            ("London SW4", "SW4"),
+            ("London, SW4", "SW4"),
+            ("SW4 London", "SW4"),
+            ("Leeds LS7", "LS7"),
+            ("Leeds, LS7", "LS7"),
+            ("Leeds LS7 4PL", "LS7 4PL"),
+            ("Leeds, LS6 3HN", "LS6 3HN"),
+            ("Bristol BS20", "BS20"),  # North Somerset, and a Bristol postcode
+            ("12 Acacia Avenue, Leeds LS6 3HN", "LS6 3HN"),
+            ("10 Nowhere Street, London, SW4 7AB", "SW4 7AB"),
+        ],
+    )
+    def test_a_postcode_after_a_city_is_the_postcode(self, places, words, found):
+        """ "London SE22" was refused, and "London, SE22" was London Bridge."""
+        assert first(places, words)[0] == found
+        assert within(places, words)[0] == f"within 10 km of {found}"
+
+    @pytest.mark.parametrize("words", ["York LS7", "York, LS7 4PL", "Perth SW4"])
+    def test_a_postcode_of_somewhere_else_is_not(self, places, words):
+        assert first(places, words) is None
+
+    @pytest.mark.parametrize(
+        ("words", "scope"),
+        [
+            ("the South East of England", "South East"),
+            ("the North East of England", "North East"),
+            ("South West of England", "South West"),
+            ("West Yorks", "West Yorkshire"),
+            ("E. Sussex", "East Sussex"),
+            ("E Yorks", "East Riding of Yorkshire"),
+            ("East Yorkshire", "East Riding of Yorkshire"),
+            ("E Sussex, U.K.", "East Sussex"),
+            ("Tyne & Wear", "Tyne and Wear"),
+            ("N. Ireland", "Northern Ireland"),
+        ],
+    )
+    def test_a_scope_to_rank_within(self, places, words, scope):
+        """ "the South East of England" was the region East of England."""
+        assert within(places, words)[0] == scope
+
+    def test_the_search_finds_the_region_too(self, places):
+        assert first(places, "the Midlands, UK")[0] in ("East Midlands", "West Midlands")
+        assert first(places, "the South East of England") == ("South East", None)
+        assert first(places, "the West of England") is None
+        assert first(places, "N Yorks") == ("North Yorkshire", None)
+
+    def test_a_short_word_is_no_near_spelling(self, places):
+        assert first(places, "Inner London") == ("London", "Lambeth")  # not Pinner
+
+    def test_a_name_with_all_the_words_comes_before_a_city_with_one(self, places):
+        """ "London Bridge" found nothing, for London came first and has not every word."""
+        assert first(places, "London Bridge") == ("London Bridge and Bankside", "Lambeth")
+        assert first(places, "North London") == ("London", "Lambeth")
+
+    @pytest.mark.parametrize(
+        ("words", "place", "council"),
+        [
+            ("Portishead, Avon", "Portishead", "North Somerset"),
+            ("Bangor, North Wales", "Bangor", "Gwynedd"),
+            ("Bangor, N. Wales", "Bangor", "Gwynedd"),
+            ("Bangor, N. Ireland", "Bangor", "Ards and North Down"),
+            ("Perth, Scottish Highlands", "Perth", "Perth and Kinross"),
+            ("Nairn, the Highlands", "Nairn", "Highland"),
+            ("Yarm, Teesside", "Yarm", "Stockton-on-Tees"),
+            ("Newcastle, Tyne & Wear", "Newcastle upon Tyne", None),
+            ("Rye, E. Sussex", "Rye", "Rother"),
+            ("Rye, E Sussex, U.K.", "Rye", "Rother"),
+            ("Perth, U.K.", "Perth", "Perth and Kinross"),
+            ("Clapham, N Yorks", "Clapham", "North Yorkshire"),
+            ("Dingle, West Kerry", "Dingle", "Kerry"),
+            ("Hull Bridge, East Yorkshire", "Hull Bridge", "Kingston upon Hull, City of"),
+        ],
+    )
+    def test_an_informal_area_or_a_short_form_after_a_name(self, places, words, place, council):
+        assert first(places, words) == (place, council)
+
+    @pytest.mark.parametrize("scope", ["East Yorkshire", "E Yorks", "East Riding of Yorkshire"])
+    def test_hull_is_the_city_in_its_county_too(self, places, scope):
+        """ "Hull, East Yorkshire" was the village of Hull Bridge."""
+        assert first(places, f"Hull, {scope}")[0] == "Kingston upon Hull, City of"
+
+    def test_the_shire_of_a_town_that_is_no_county_is_the_town(self, places):
+        assert first(places, "Stirlingshire") == ("Stirling", "Perth and Kinross")
 
 
 # What a pattern or a scan can go over again and again, each about LONG characters of it
