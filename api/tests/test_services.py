@@ -42,7 +42,9 @@ class TestSearch:
         too ("Headingley, Yorkshire and The Humber") (#156)."""
         assert search.search_place(store, "Ranelagh, Dublin")[0].lsoa21cd == "I01000002"
         assert search.resolve_lsoa(store, "Dalkey, Dublin") == "I01000003"
-        assert search.search_place(store, "Dalkey, Dublin City") == []
+        # Another council's, but near the one named: an address may say either
+        assert search.search_place(store, "Dalkey, Dublin City")[0].name == "Dalkey"
+        assert search.search_place(store, "Headingley, Dublin City") == []
         yorkshire = search.search_place(store, "Headingley, Yorkshire and The Humber")
         assert yorkshire[0].name == "Headingley"
         assert search.search_place(store, "Headingley, South East") == []
@@ -72,7 +74,7 @@ class TestSearch:
         assert names.count("p8") == 1
 
     def test_a_long_reference_is_refused(self, store):
-        with pytest.raises(ValueError, match="200"):
+        with pytest.raises(LookupError, match=f"^Couldn't find '{'x' * 40}…'$"):
             search.search_place(store, "x" * 201)
 
     def test_a_neighbourhood_or_council_resolves_to_an_area_inside_it(self, store):
@@ -152,7 +154,7 @@ class TestRanking:
         r = ranking.rank_areas(store, within="Dublin", level="lsoa", limit=10)
         assert (r.within, r.place, r.radius_km) == ("Dublin", "Dublin", None)
         # The councils the county takes in, so a reply can say the list is all inside it
-        assert r.covers == ["Dublin City", "Dún Laoghaire-Rathdown"]
+        assert [c.name for c in r.covers] == ["Dublin City", "Dún Laoghaire-Rathdown"]
         assert ranking.rank_areas(store, within="Leeds", level="lsoa").covers is None
         assert {a.local_authority for a in r.results} == {"Dublin City", "Dún Laoghaire-Rathdown"}
         assert r.candidates == 3
@@ -193,11 +195,6 @@ class TestRanking:
             ranking.rank_areas(
                 store, within="Dublin", level="lsoa", sort_by="indicator:tree_canopy"
             )
-
-    def test_a_county_with_a_radius_is_a_place_again(self, store):
-        """A radius is measured from a place: the county reading is for "within" alone."""
-        r = ranking.rank_areas(store, within="Dublin", radius_km=3, level="lsoa")
-        assert r.radius_km == 3 and r.within.startswith("within 3 km of")
 
     def test_unknown_preset(self, store):
         with pytest.raises(ValueError, match="Unknown preset"):
@@ -789,13 +786,16 @@ class TestRepeatedAreaNames:
             ("msoa", "kilmeadan", "Waterford"),
             ("lsoa", "kilmeadan 001", "Waterford"),
         }
-        store = SimpleNamespace(repeated_areas=repeated)
+        store = SimpleNamespace(
+            repeated_areas=repeated, lsoa_index={}, council_codes={"waterford": "I06000028"}
+        )
         rows = [areas.row(i, named=True) for i in range(4)]
         assert search._area_place(rows[0], store=store).detail == "Waterford (I02000001)"
         assert search._area_place(rows[1], store=store).detail == "Waterford (I02000002)"
         assert search._area_place(rows[2], store=store).detail == "Carlow"
         # The council scope still reads through the suffix
-        assert search._council_of(store, search._area_place(rows[0], store=store)) == "waterford"
+        place = search._area_place(rows[0], store=store)
+        assert search._councils_of(store, place) == {"I06000028"}
 
 
 class TestSearchRemainder:

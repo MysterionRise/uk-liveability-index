@@ -52,6 +52,7 @@ from lix_api.models import (
     WeightProfile,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
+from lix_api.services.search import MAX_REF
 from lix_api.services.sql import SqlError, get_guard
 from lix_api.store import SchemaMismatch, get_store
 from lix_core.paths import data_dir
@@ -71,13 +72,11 @@ async def lifespan(app: FastAPI):
         yield
 
 
-# The longest reference a request may carry (a postcode, a code, "Place, Scope") and the
-# largest body a REST call or an MCP tool call may send: anything bigger is a mistake or an
-# attack, and search time grows with it (/mcp had the assistant's room until one 4 MB call
+# The largest body a REST call or an MCP tool call may send: anything bigger is a mistake or
+# an attack, and search time grows with it (/mcp had the assistant's room until one 4 MB call
 # with 420,000 weights stalled the API for ten seconds, v0.7.2 pass). The assistant's own
 # endpoint carries the whole conversation each turn (every answer and tool result so far),
 # so it has room for a long one
-MAX_REF = 200
 MAX_BODY_BYTES = 16_384
 MAX_AGENT_BODY_BYTES = 8 * 1024 * 1024
 # A weights map in a query string: a few ids and numbers, never a thousand brackets

@@ -148,7 +148,12 @@ def build_serve_dir(path) -> None:
         "generated_at": "2026-10-07T00:00:00+00:00",
         "geography": {
             "build": nations.build.model_dump(),
-            "countries": {k: v.model_dump() for k, v in nations.countries.items()},
+            # With each country's nations, as serve/scores.py writes them: "UK" is a scope
+            "countries": {
+                k: v.model_dump()
+                | {"nations": [c for c, n in nations.nations.items() if n.country == k]}
+                for k, v in nations.countries.items()
+            },
             "nations": {
                 code: {"name": n.name, "ctry_cd": n.ctry_cd, "bbox": list(n.bbox),
                        "levels": {lv: {"official": s.official, "count": s.count,

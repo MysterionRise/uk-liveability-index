@@ -6,6 +6,7 @@ category for nearest-place queries.
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -21,6 +22,45 @@ from lix_core.paths import data_dir
 # A name's English form and the other languages' forms, as the pack's columns call them
 # The English name, its alternative ("Londonderry" for Derry) and the other languages
 NAME_COLUMNS = ("name", "name_alt", "name_cy", "name_gd", "name_ga")
+
+# Counties whose whole name is also a city's or a town's: they take their longer name, so
+# the bare one keeps meaning the place, as "Durham" and "Clackmannan" do since the
+# pipeline named them (stage/counties.py). A pack that has these names is unchanged (#330)
+COUNTY_RENAMES = {
+    "Inverness": "Inverness-shire",
+    "Dumfries": "Dumfriesshire",
+    "Nairn": "Nairnshire",
+    "Wigtown": "Wigtownshire",
+}
+# A part of a council with a smaller share of its residents than this is not a council
+# that the county divides, but a border that runs a street inside the council's: the
+# smallest real part is 5% (Nairnshire in Highland), the slivers are under 1% (#331)
+MIN_COUNTY_PART = 0.02
+# How far from a place's point the things called after it are counted, and its residents
+NEAR_POINT_M = 2000
+
+
+def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
+    """The ``county`` column as every scope reads it: a sliver of a council takes the
+    county most of the council lives in (one small area of North Somerset made it the
+    best council "in Bristol"), and four counties leave their short name to the town."""
+    # Three columns of the hundreds: a copy of the whole table is 220 MB at start-up
+    lived_in = features.select("lad_cd", "county", "population")
+    parts = (
+        lived_in.filter(pl.col("county").is_not_null())
+        .group_by("lad_cd", "county")
+        .agg(pl.col("population").sum())
+        .sort("lad_cd", "population", "county", descending=[False, True, False])
+        .with_columns(
+            (pl.col("population") / pl.col("population").sum().over("lad_cd")).alias("share"),
+            pl.col("county").first().over("lad_cd").alias("rest"),
+        )
+    )
+    slivers = parts.filter(pl.col("share") < MIN_COUNTY_PART).select("lad_cd", "county", "rest")
+    county = lived_in.join(
+        slivers, on=["lad_cd", "county"], how="left", maintain_order="left"
+    ).select(pl.coalesce("rest", "county").replace(COUNTY_RENAMES).alias("county"))
+    return features.with_columns(county["county"])
 
 
 def to_bng(lon: float, lat: float) -> tuple[float, float]:
@@ -54,6 +94,9 @@ def schema_problem(found, needed: int) -> str:
 class Store:
     serve_dir: Path = field(default_factory=lambda: data_dir("serve"))
     score_cache: dict = field(default_factory=dict, repr=False)
+    # What ``known`` has counted: each name is one scan of the points of interest
+    called_after: dict = field(default_factory=dict, repr=False)
+    known_places: dict = field(default_factory=dict, repr=False)
     # The rules engine's phrase table per locale (services.profiles), built on first use
     profile_tables: dict = field(default_factory=dict, repr=False)
 
@@ -187,6 +230,27 @@ class Store:
         return {fold(n) for n in self.features["lad_nm"].unique().to_list() if n}
 
     @cached_property
+    def council_codes(self) -> dict[str, str]:
+        """Every council's folded name, in every language → its code."""
+        from lix_api.services.text import fold
+
+        lads = self.areas.filter(pl.col("level") == "lad").select("code", *self.area_name_columns)
+        return {fold(name): row[0] for row in lads.iter_rows() for name in row[1:] if name}
+
+    @cached_property
+    def whole_names(self) -> frozenset[str]:
+        """Every place's and area's folded name, for whether words name something whole."""
+        return frozenset(self.place_search_names) | frozenset(self.area_search_names)
+
+    @cached_property
+    def town_names(self) -> frozenset[str]:
+        """Every city's and town's folded name: an address may give one as its post town."""
+        from lix_api.services.text import fold
+
+        towns = self.places.filter(pl.col("place_type").is_in(["City", "Town"]))
+        return frozenset(fold(name) for name in towns["name"])
+
+    @cached_property
     def applicable(self) -> dict[str, list[str]]:
         """Scored indicator → the nations it is built for (the manifest's coverage)."""
         scored = set(self.manifest["scored_indicators"])
@@ -230,7 +294,8 @@ class Store:
 
     @cached_property
     def features(self) -> pl.DataFrame:
-        return pl.read_parquet(self.serve_dir / "lsoa_features.parquet")
+        features = pl.read_parquet(self.serve_dir / "lsoa_features.parquet")
+        return settle_counties(features) if "county" in features.columns else features
 
     @cached_property
     def base_features(self) -> pl.DataFrame:
@@ -252,6 +317,23 @@ class Store:
         """Population-weighted centroids on the working grid, for nearest-area lookups."""
         f = self.features
         return cKDTree(np.column_stack([f["pwc_x"].to_numpy(), f["pwc_y"].to_numpy()]))
+
+    def known(self, name: str, row: int) -> tuple[int, int]:
+        """How well the place in a row of ``places`` is known by a name: the points of
+        interest within ``NEAR_POINT_M`` of it that have the name in theirs ("Portobello
+        Library"), and the residents of the small areas centred as near."""
+        if (name, row) not in self.known_places:
+            if name not in self.called_after:
+                # "King's Heath" and "Kings Heath Library"
+                word = re.escape(name).replace("\\ ", " ").replace("'", "['’]?")
+                named = self.pois.filter(pl.col("name").str.contains(rf"\b{word}\b"))
+                self.called_after[name] = named.select("x", "y").to_numpy()
+            x, y = to_bng(self.places["lon"][row], self.places["lat"][row])
+            after = np.hypot(*(self.called_after[name] - (x, y)).T) <= NEAR_POINT_M
+            near = self.lsoa_tree.query_ball_point((x, y), NEAR_POINT_M)
+            people = self.features["population"][near].sum() if near else 0
+            self.known_places[name, row] = int(after.sum()), int(people or 0)
+        return self.known_places[name, row]
 
     @cached_property
     def postcodes(self) -> pl.DataFrame:

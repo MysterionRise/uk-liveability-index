@@ -546,6 +546,60 @@
       "title": "Contribution",
       "type": "object"
     },
+    "CouncilPart": {
+      "description": "The two sides of a council that the edge of a ranking's scope divides.",
+      "properties": {
+        "inside": {
+          "description": "The counties of the scope that hold its part inside",
+          "items": {
+            "type": "string"
+          },
+          "title": "Inside",
+          "type": "array"
+        },
+        "outside": {
+          "description": "The counties that hold the rest of it",
+          "items": {
+            "type": "string"
+          },
+          "title": "Outside",
+          "type": "array"
+        }
+      },
+      "required": [
+        "inside",
+        "outside"
+      ],
+      "title": "CouncilPart",
+      "type": "object"
+    },
+    "CoveredCouncil": {
+      "description": "A council with small areas inside the county, or counties, a ranking covers.",
+      "properties": {
+        "name": {
+          "description": "The council's name in the locale asked for, as a row's `local_authority`",
+          "title": "Name",
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CouncilPart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Set when only a part of the council is inside the scope (Stockton-on-Tees lies in County Durham and in North Yorkshire): a list of small areas has that part alone; null when all of the council is inside"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "CoveredCouncil",
+      "type": "object"
+    },
     "Explanation": {
       "properties": {
         "caveats": {
@@ -1301,7 +1355,7 @@
           "anyOf": [
             {
               "items": {
-                "type": "string"
+                "$ref": "#/$defs/CoveredCouncil"
               },
               "type": "array"
             },
@@ -1310,7 +1364,7 @@
             }
           ],
           "default": null,
-          "description": "When the scope is a county (or several): the councils it takes in. All of them are inside the scope named in `within`, including any that share the county's name with it (the council County Durham is one of four in the county County Durham)",
+          "description": "When the scope is a county (or several): every council it takes in, however many. All of them are inside the scope named in `within`, including any that share the county's name with it (the council County Durham is one of four in the county County Durham); one that is only partly inside has its `part` set",
           "title": "Covers"
         },
         "direction": {

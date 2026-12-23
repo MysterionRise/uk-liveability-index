@@ -187,10 +187,22 @@ export type Theme2 = string;
  * Share of the overall weight, 0–1
  */
 export type WeightShare = number;
+/**
+ * The counties of the scope that hold its part inside
+ */
+export type Inside = string[];
+/**
+ * The counties that hold the rest of it
+ */
+export type Outside = string[];
+/**
+ * The council's name in the locale asked for, as a row's `local_authority`
+ */
+export type Name2 = string;
 export type Caveats1 = string[];
 export type Contributions = Contribution[];
 export type Lsoa21Cd1 = string;
-export type Name2 = string;
+export type Name3 = string;
 export type Overall3 = number | null;
 export type OverallPercentile2 = number | null;
 /**
@@ -276,7 +288,7 @@ export type Layer = string;
 export type Category = string;
 export type DistanceM = number;
 export type Licence1 = string;
-export type Name3 = string | null;
+export type Name4 = string | null;
 export type Source = string;
 /**
  * Markers to show
@@ -292,10 +304,10 @@ export type Preset3 = string;
  * What the user typed; kept on the page, never stored
  */
 export type Description1 = string;
-export type Name4 = string;
+export type Name5 = string;
 export type Rationale = string;
 export type Code2 = string;
-export type Name5 = string;
+export type Name6 = string;
 export type Note1 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
@@ -313,7 +325,7 @@ export type Lsoa21Cd2 = string | null;
 /**
  * The form that matched (Welsh or Gaelic when the query was)
  */
-export type Name6 = string;
+export type Name7 = string;
 /**
  * The English name when `name` is another language's
  */
@@ -331,9 +343,9 @@ export type Bbox3 = [unknown, unknown, unknown, unknown] | null;
  */
 export type Candidates = number;
 /**
- * When the scope is a county (or several): the councils it takes in. All of them are inside the scope named in `within`, including any that share the county's name with it (the council County Durham is one of four in the county County Durham)
+ * When the scope is a county (or several): every council it takes in, however many. All of them are inside the scope named in `within`, including any that share the county's name with it (the council County Durham is one of four in the county County Durham); one that is only partly inside has its `part` set
  */
-export type Covers = string[] | null;
+export type Covers = CoveredCouncil[] | null;
 /**
  * best: highest first · worst: lowest first
  */
@@ -359,7 +371,7 @@ export type MedianPrice = number | null;
 /**
  * In the locale asked for
  */
-export type Name7 = string;
+export type Name8 = string;
 /**
  * The English name when `name` is another language's
  */
@@ -418,7 +430,7 @@ export type Engine = "model" | "rules";
  */
 export type EngineReason = ("free_model" | "no_key" | "budget" | "model_error") | null;
 export type Locale1 = "en" | "cy" | "gd" | "ga";
-export type Name8 = string;
+export type Name9 = string;
 /**
  * Base preset id
  */
@@ -593,6 +605,29 @@ export interface Contribution {
   weight_share: WeightShare;
 }
 /**
+ * The two sides of a council that the edge of a ranking's scope divides.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "CouncilPart".
+ */
+export interface CouncilPart {
+  inside: Inside;
+  outside: Outside;
+}
+/**
+ * A council with small areas inside the county, or counties, a ranking covers.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "CoveredCouncil".
+ */
+export interface CoveredCouncil {
+  name: Name2;
+  /**
+   * Set when only a part of the council is inside the scope (Stockton-on-Tees lies in County Durham and in North Yorkshire): a list of small areas has that part alone; null when all of the council is inside
+   */
+  part?: CouncilPart | null;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Explanation".
  */
@@ -600,7 +635,7 @@ export interface Explanation {
   caveats: Caveats1;
   contributions: Contributions;
   lsoa21cd: Lsoa21Cd1;
-  name: Name2;
+  name: Name3;
   overall: Overall3;
   overall_percentile: OverallPercentile2;
   percentile_within?: PercentileWithin2;
@@ -706,7 +741,7 @@ export interface Poi {
   detail?: Detail;
   distance_m: DistanceM;
   licence: Licence1;
-  name: Name3;
+  name: Name4;
   point: Point;
   source: Source;
 }
@@ -721,7 +756,7 @@ export interface Detail {
  */
 export interface ProfileRef {
   description?: Description1;
-  name: Name4;
+  name: Name5;
   rationale?: Rationale;
 }
 /**
@@ -731,7 +766,7 @@ export interface ProfileRef {
 export interface ShortlistItem {
   centre?: Point | null;
   code: Code2;
-  name: Name5;
+  name: Name6;
   note?: Note1;
 }
 /**
@@ -753,7 +788,7 @@ export interface Place {
   detail?: Detail1;
   kind: Kind2;
   lsoa21cd?: Lsoa21Cd2;
-  name: Name6;
+  name: Name7;
   name_en?: NameEn;
   place_type?: PlaceType;
 }
@@ -800,7 +835,7 @@ export interface RankedArea {
   level: Level2;
   local_authority: LocalAuthority1;
   median_price?: MedianPrice;
-  name: Name7;
+  name: Name8;
   name_en?: NameEn1;
   overall: Overall4;
   overall_percentile: OverallPercentile3;
@@ -830,7 +865,7 @@ export interface WeightProfile {
   engine_reason?: EngineReason;
   indicator_weights?: IndicatorWeights1;
   locale?: Locale1;
-  name: Name8;
+  name: Name9;
   preset: Preset5;
   rationale: Rationale1;
   theme_weights?: ThemeWeights2;
