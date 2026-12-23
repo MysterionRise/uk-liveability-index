@@ -48,6 +48,7 @@ def test_a_town_just_off_its_councils_outline_keeps_its_council(monkeypatch, cap
     }
     places = pl.DataFrame({
         "osm_id": range(len(found)), "name": list(found), "name_ga": [""] * len(found),
+        "name_alt": [f"{n} Harbour" for n in found],
         "place_type": [k for _, _, k in found.values()],
         "lon": [float(x) for x, _, _ in found.values()],
         "lat": [float(y) for _, y, _ in found.values()],
@@ -66,6 +67,40 @@ def test_a_town_just_off_its_councils_outline_keeps_its_council(monkeypatch, cap
     north = {"Larne": "Mid and East Antrim", "Carrickfergus": "Mid and East Antrim"}
     assert councils_of("N") == north
     assert councils_of("I") == {"Lifford": "Donegal", "Buncrana": "Donegal"}
+    # The search reads the second name, so it has to leave this step: "Londonderry" (#375)
+    staged = places_osm.osm_places("N")
+    assert staged["name_alt"].to_list() == ["Larne Harbour", "Carrickfergus Harbour"]
     # A build without the neighbour cannot tell the border from the shore
     monkeypatch.setattr(places_osm, "active_nations", lambda: ("N",))
     assert councils_of("N") == {"Larne": "Mid and East Antrim"}
+
+
+def test_a_place_is_found_by_its_other_name_too():
+    """ "Londonderry" found a suburb of Sandwell and not Derry (#375)."""
+    from lix_pipeline.stage.places_osm import names_of
+
+    def names(name, **tags):
+        return names_of({"name": name, **{k.replace("__", ":"): v for k, v in tags.items()}})
+
+    assert names("Derry/Londonderry", name__ga="Doire") == ("Derry", "Londonderry")
+    assert names("Tobercurry", alt_name="Tubbercurry") == ("Tobercurry", "Tubbercurry")
+    assert names("Casla", name__en="Casla", alt_name__en="Costello") == ("Casla", "Costello")
+    assert names("Portlaoise", alt_name="Port Laoise;Maryborough") == ("Portlaoise", "Maryborough")
+    # The same name again, or the Irish one, which has its own column
+    assert names("Doctors Bungalows 7", alt_name="12") == ("Doctors Bungalows 7", None)
+    assert names("Bangor Erris", alt_name="Bangor-Erris") == ("Bangor Erris", None)
+    assert names("Rathangan", alt_name="Ráth Iomgháin", name__ga="Ráth Iomgháin")[1] is None
+    assert names("Dingle / Daingean Uí Chúis", name__ga="Daingean Uí Chúis") == ("Dingle", None)
+    assert names("Larne") == ("Larne", None)
+
+
+def test_another_places_own_name_is_not_an_other_name():
+    import polars as pl
+
+    from lix_pipeline.stage.places_osm import without_taken_names
+
+    df = pl.DataFrame({
+        "name": ["Drumconrath", "Drumcondra", "Derry"],
+        "name_alt": ["Drumcondra", None, "Londonderry"],
+    })  # fmt: skip
+    assert without_taken_names(df)["name_alt"].to_list() == [None, None, "Londonderry"]

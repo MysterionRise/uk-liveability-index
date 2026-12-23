@@ -9,6 +9,7 @@ Licence: derived from OpenStreetMap, © OpenStreetMap contributors, ODbL.
 """
 
 import logging
+import re
 
 import geopandas as gpd
 import osmium
@@ -35,6 +36,32 @@ PLACE_TYPES = {
 }
 
 
+def _plain(name: str | None) -> str:
+    return re.sub(r"[\W_]+", "", name or "").casefold()
+
+
+def names_of(tags) -> tuple[str, str | None]:
+    """The name a place is shown by and the other one it is found by. "Derry/Londonderry"
+    is one node with both; elsewhere the second is OpenStreetMap's alternative name
+    (Tubbercurry for Tobercurry), unless that only spells the first or the Irish name
+    another way."""
+    shown, _, second = (tags.get("name:en") or tags["name"]).partition("/")
+    others = [second, *(tags.get("alt_name:en") or tags.get("alt_name") or "").split(";")]
+    known = {_plain(shown), _plain(tags.get("name:ga")), ""}
+    # A house number has been tagged as a name, too
+    names = [n.strip() for n in others if not n.strip().isdigit()]
+    alt = next((n for n in names if _plain(n) not in known), None)
+    return shown.strip(), alt
+
+
+def without_taken_names(df: pl.DataFrame) -> pl.DataFrame:
+    """The places without the other names that are another place's own: "Drumcondra" is a
+    suburb of Dublin before it is Drumconrath in Meath."""
+    taken = {_plain(n) for n in df["name"]}
+    kept = [None if _plain(n) in taken else n for n in df["name_alt"]]
+    return df.with_columns(name_alt=pl.Series(kept, dtype=pl.Utf8))
+
+
 class _PlaceNodes(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
@@ -45,14 +72,12 @@ class _PlaceNodes(osmium.SimpleHandler):
         name = n.tags.get("name")
         if not kind or not name or not n.location.valid():
             return
-        # "Derry/Londonderry" is one node with two names: the first is the name, the
-        # second the alternative (as OS Open Names carries name_alt)
-        shown, _, alt = (n.tags.get("name:en") or name).partition("/")
+        shown, alt = names_of(n.tags)
         self.rows.append(
             {
                 "osm_id": n.id,
-                "name": shown.strip(),
-                "name_alt": alt.strip() or None,
+                "name": shown,
+                "name_alt": alt,
                 "name_ga": n.tags.get("name:ga"),
                 "place_type": kind,
                 "lon": n.location.lon,
@@ -62,7 +87,7 @@ class _PlaceNodes(osmium.SimpleHandler):
 
 
 def places_from_pbf(pbf) -> pl.DataFrame:
-    """Every named place node of an extract: osm_id, name, name_ga, place_type, lon, lat."""
+    """Every named place node of an extract: osm_id, its names, place_type, lon, lat."""
     handler = _PlaceNodes()
     handler.apply_file(str(pbf))
     schema = {
@@ -174,7 +199,7 @@ def osm_places(nation: str) -> pl.DataFrame:
     if not pbfs:
         raise FileNotFoundError(f"No OpenStreetMap extract fetched for nation {nation}")
     frames = [places_from_pbf(p) for p in pbfs]
-    df = pl.concat(frames).unique("osm_id", keep="first")
+    df = without_taken_names(pl.concat(frames).unique("osm_id", keep="first"))
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     country = load_nations().nations[nation].name
@@ -201,6 +226,7 @@ def osm_places(nation: str) -> pl.DataFrame:
     out = df.select(
         pl.concat_str([pl.lit("osm:"), pl.col("osm_id").cast(pl.Utf8)]).alias("place_id"),
         capital_article(pl.col("name")),
+        capital_article(pl.col("name_alt")),
         pl.lit(None, pl.Utf8).alias("name_cy"),
         pl.lit(None, pl.Utf8).alias("name_gd"),
         capital_article(pl.col("name_ga")),
