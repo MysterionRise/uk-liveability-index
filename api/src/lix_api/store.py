@@ -243,6 +243,14 @@ class Store:
         return frozenset(self.place_search_names) | frozenset(self.area_search_names)
 
     @cached_property
+    def town_names(self) -> frozenset[str]:
+        """Every city's and town's folded name: an address may give one as its post town."""
+        from lix_api.services.text import fold
+
+        towns = self.places.filter(pl.col("place_type").is_in(["City", "Town"]))
+        return frozenset(fold(name) for name in towns["name"])
+
+    @cached_property
     def applicable(self) -> dict[str, list[str]]:
         """Scored indicator → the nations it is built for (the manifest's coverage)."""
         scored = set(self.manifest["scored_indicators"])

@@ -172,6 +172,11 @@ PLACES = [
     ("Galloway", "Town", "E08000021"),
     ("Thorpe", "Village", "E06000065"),
     ("Armthorpe North", "Suburban Area", "E06000014"),
+    # Lambeth is next door to Hertsmere, in another county
+    ("Milford-on-Sea", "Village", "E07000098"),
+    ("Milford", "Hamlet", "E09000022"),
+    ("Sutton", "Town", "E09000022"),
+    ("Sutton Green", "Village", "E07000098"),
 ]
 # So many shops, schools and pubs that are called after a place stand by it
 CALLED_AFTER = [
@@ -883,6 +888,7 @@ class TestTheWaysAPersonWritesAnAddress:
             ("Nairn, the Highlands", "Nairn", "Highland"),
             ("Yarm, Teesside", "Yarm", "Stockton-on-Tees"),
             ("Portree, Skye", "Portree", "Highland"),
+            ("Muir, Derry", "Muir", "Derry City and Strabane"),
             ("Portree, Isle of Skye", "Portree", "Highland"),
             ("Portree, Isle of Skye, Scotland", "Portree", "Highland"),
             ("Newcastle, Tyne & Wear", "Newcastle upon Tyne", None),
@@ -907,6 +913,36 @@ class TestTheWaysAPersonWritesAnAddress:
     )
     def test_a_towns_station_is_the_town(self, places, words, place):
         assert first(places, words)[0] == place
+
+    def test_a_hamlet_next_door_gives_way_to_the_name_in_full_in_the_county(self, places):
+        """ "Upton, Worcestershire" was a hamlet over the border, not Upton upon Severn; a
+        town next door ("Sutton, Surrey") still comes first."""
+        found = search.search_place(places, "Milford, Hertfordshire")
+        assert [p.name for p in found] == ["Milford-on-Sea", "Milford"]
+        assert first(places, "Sutton, Hertfordshire") == ("Sutton", "Lambeth")
+
+    def test_no_place_is_next_door_to_a_nation(self, places, monkeypatch):
+        """ "Berwick-upon-Tweed, Scotland" is refused, however near the border is."""
+        monkeypatch.setattr(search, "NEXT_DOOR_KM", 30)
+        assert first(places, "Kentish Town, Scotland") is None
+
+    @pytest.mark.parametrize("council", ["Bristol, City of", "bristol , city of"])
+    def test_a_council_is_understood_the_way_a_ranking_prints_it(self, places, council):
+        assert first(places, f"Clifton, {council}") == ("Clifton", "Bristol, City of")
+        assert within(places, council)[0] == "Bristol, City of"
+
+    @pytest.mark.parametrize(
+        ("name", "kind", "short"),
+        [
+            ("Kingston upon Hull", "City", ["Hull"]),
+            ("Great Yarmouth", "Town", ["Yarmouth"]),
+            ("Royal Leamington Spa", "Town", ["Leamington Spa", "Leamington"]),
+            ("Stockton-on-Tees", "Town", ["Stockton"]),
+            ("Bourton-on-the-Water", "Village", []),
+        ],
+    )
+    def test_the_short_names_of_a_town(self, name, kind, short):
+        assert search._short_names(name, kind, None) == short
 
     @pytest.mark.parametrize("scope", ["East Yorkshire", "E Yorks", "East Riding of Yorkshire"])
     def test_hull_is_the_city_in_its_county_too(self, places, scope):

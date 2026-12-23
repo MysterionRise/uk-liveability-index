@@ -345,7 +345,8 @@ def _short_names(name: str, kind: str, council: str | None) -> list[str]:
     words = words[1:] if words[0] in ("Royal", "Great") else words
     end = next((i for i, word in enumerate(words) if i and word in _JOINING), len(words))
     short = " ".join(words[:end])
-    return [n for n in (short, short.removesuffix(" Spa")) if len(n) < len(name)]
+    shorter = dict.fromkeys((short, short.removesuffix(" Spa")))
+    return [n for n in shorter if len(n) < len(name)]
 
 
 # How much more a city or a town is meant by its name than a suburb or a village is
@@ -552,7 +553,8 @@ _SHORT_COUNTIES = {
     "beds": "bedfordshire", "berks": "berkshire", "bucks": "buckinghamshire",
     "cambs": "cambridgeshire", "cards": "cardiganshire", "carms": "carmarthenshire",
     "eng": "england", "glos": "gloucestershire", "hants": "hampshire",
-    "herefs": "herefordshire", "herts": "hertfordshire", "lancs": "lancashire",
+    "herefs": "herefordshire", "herts": "hertfordshire", "iow": "isle of wight",
+    "lancs": "lancashire",
     "leics": "leicestershire", "lincs": "lincolnshire", "mids": "midlands",
     "northants": "northamptonshire", "notts": "nottinghamshire", "oxon": "oxfordshire",
     "pembs": "pembrokeshire",
@@ -711,7 +713,9 @@ def bare_scope(store: Store, words: str) -> str:
 
 # Northern Ireland's counties, which the pack does not hold (#315): a town written with one
 # ("Portrush, Co. Antrim") is at least in Northern Ireland
-_NI_COUNTIES = frozenset({"antrim", "armagh", "down", "fermanagh", "londonderry", "tyrone"})
+_NI_COUNTIES = frozenset(
+    {"antrim", "armagh", "derry", "down", "fermanagh", "londonderry", "tyrone"}
+)
 # What follows a town's name and is no county, council or region of the pack → the
 # counties, councils or nations that hold it: counties that are gone, and areas with no
 # border of their own
@@ -751,13 +755,20 @@ _INFORMAL = {
     "western isles": ("Na h-Eileanan an Iar",),
     "hebrides": ("Na h-Eileanan an Iar", "Highland", "Argyll and Bute"),
     "connemara": ("Galway",),
+    "snowdonia": ("Gwynedd", "Clwyd"),
+    "eryri": ("Gwynedd", "Clwyd"),
+    "tayside": ("Dundee City", "Angus", "Perth and Kinross"),
+    "grampian": ("Aberdeen City", "Aberdeenshire", "Moray"),
+    "strathclyde": ("Glasgow City", "Lanarkshire", "Renfrewshire", "Ayrshire",
+                    "Dunbartonshire", "Inverclyde", "Argyll and Bute"),
 }  # fmt: skip
 # Islands that are part of a council. Only after a town's name: alone, "Isle of Lewis" would
 # be Lewisham, and "Isle of Skye" one neighbourhood of Skye's three
 _ISLANDS = {
     "Highland": ("skye", "raasay"),
-    "North Ayrshire": ("arran",),
-    "Argyll and Bute": ("coll", "colonsay", "iona", "islay", "jura", "mull", "tiree"),
+    "North Ayrshire": ("arran", "cumbrae"),
+    "Kent": ("sheppey", "thanet"),
+    "Argyll and Bute": ("bute", "coll", "colonsay", "iona", "islay", "jura", "mull", "tiree"),
     "Na h-Eileanan an Iar": ("barra", "benbecula", "harris", "lewis", "lewis and harris",
                              "north uist", "south uist"),
 }  # fmt: skip
@@ -1031,7 +1042,16 @@ def _within_scopes(
         if not whole and any(p in inside for p in called):
             keep = inside
             continue
-        first = [p for p in called if p in inside] or _next_door(store, called, scope, codes)
+        first = [p for p in called if p in inside]
+        near = [] if first else _next_door(store, called, scope, codes)
+        # After a county, only a town next door is likelier than a longer name inside:
+        # "Sutton, Surrey", but not the hamlet of Upton for "Upton, Worcestershire" (Upton
+        # upon Severn). A name that is a town's too ("Hull") is a post town's
+        county = bare_county(store, scope)
+        if named_counties(store, county) and fold(county) not in store.town_names:
+            first += [p for p in near if p.kind == "lad" or p.place_type in ("City", "Town")]
+        else:
+            first += near
         # "Gillingham, Essex" is not Tillingham: the name is a place's, only not there. But
         # "Hollywood, Northern Ireland" is Holywood
         rest = [
@@ -1042,6 +1062,7 @@ def _within_scopes(
             or (_is_named(name, p) and fold(p.name)[:1] == fold(name)[:1])
         ]
         keep = first + [p for p in rest if p not in first]
+        keep += [p for p in near if p not in keep]
     return keep
 
 
@@ -1129,6 +1150,8 @@ def search_place(
         return found[:limit]
     code = _CODE_AT_START.match(query)  # "SE22 London" is "SE22, London"
     parts = [p.strip() for p in (code.groups() if code else query.split(",")) if p.strip()]
+    # A ranking prints councils as "Bristol, City of" and "Herefordshire, County of"
+    parts = [p for p in parts if fold(p) not in ("city of", "county of")]
     if len(parts) >= 2:
         # "London, Hackney" is Hackney
         if inside := _in_region(store, parts[1], parts[0], locale):
