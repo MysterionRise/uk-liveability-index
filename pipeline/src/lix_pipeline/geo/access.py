@@ -306,7 +306,9 @@ def nearest_k_mean(
     """Per-``by`` mean of a POI attribute over each origin's ``k`` nearest POIs.
 
     Nearer POIs count more (Gaussian weights with ``sigma_m``); POIs beyond ``max_m`` are
-    ignored unless none is that close, when the single nearest is used. Unlike counting
+    ignored unless none is that close, when the single nearest is used. POIs as near as
+    the last one taken count too: of schools on one site the file's order chose which was
+    the ``k``-th (#485). Unlike counting
     POIs in a radius, a remote home with one good school nearby scores as well as a
     city home with ten.
     """
@@ -318,15 +320,15 @@ def nearest_k_mean(
     p_xy = np.column_stack([pois[px].to_numpy(), pois[py].to_numpy()]).astype(float)
     v = pois[value].to_numpy().astype(float)
     tree = cKDTree(p_xy)
-    k = min(k, len(p_xy))
-    dist, idx = tree.query(o_xy, k=k)
-    if k == 1:
-        dist, idx = dist[:, None], idx[:, None]
-    in_range = dist <= max_m
-    in_range[:, 0] |= ~in_range.any(axis=1)  # nothing close: use the nearest anyway
-    w = np.exp(-(dist**2) / (2 * sigma_m**2)) * in_range
-    # A nearest POI far beyond sigma would get ~0 weight; keep it counting on its own
-    w[:, 0] = np.where(w.sum(axis=1) == 0, 1.0, w[:, 0])
-    mean = (w * v[idx]).sum(axis=1) / w.sum(axis=1)
+    nearest, last = tree.query(o_xy, k=[1, min(k, len(p_xy))])[0].T
+    # Nothing close: use the nearest anyway. The millimetre is for rounding
+    reach = np.where(nearest <= max_m, np.minimum(last, max_m), nearest) + 0.001
+    taken = tree.query_ball_point(o_xy, reach)
+    origin = np.repeat(np.arange(len(o_xy)), [len(t) for t in taken])
+    poi = np.concatenate(taken).astype(int)
+    d2 = ((o_xy[origin] - p_xy[poi]) ** 2).sum(axis=1)
+    # Weights relative to the nearest one's, which would be ~0 far beyond sigma
+    w = np.exp((nearest[origin] ** 2 - d2) / (2 * sigma_m**2))
+    mean = np.bincount(origin, weights=w * v[poi]) / np.bincount(origin, weights=w)
     per_origin = pl.DataFrame({by: origins[by], "mean": mean})
     return per_origin.group_by(by).agg(pl.col("mean").mean().alias("value")).sort(by)

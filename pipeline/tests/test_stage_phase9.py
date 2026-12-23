@@ -222,3 +222,23 @@ def test_nearest_k_mean_uses_the_nearest_few_and_falls_back():
     assert 0.5 < near < 0.9  # the two nearest only; the 0.1 school is third
     # Nothing within 5km: the single nearest school (0.7, 15km away) counts
     assert remote == pytest.approx(0.7)
+
+
+def test_nearest_k_mean_takes_a_tie_whole():
+    """#485: an infant and a junior school on one site tie for the last place taken, and
+    the file's order chose between them: 1,248 areas moved when it was shuffled."""
+    from lix_pipeline.geo.access import nearest_k_mean
+
+    pois = pl.DataFrame({
+        "x": [500_050.0, 500_300.0, 500_300.0, 501_000.0, 535_000.0, 535_000.0],
+        "y": [200_000.0] * 6,
+        "q": [0.9, 0.8, 0.2, 0.1, 0.7, 0.3],
+    })  # fmt: skip
+    one_school = pois[[0, 1, 4]].with_columns(pl.Series("q", [0.9, 0.5, 0.5]))
+    for order in (pois, pois.reverse()):
+        df = nearest_k_mean(ORIGINS, order, "q", k=2, sigma_m=1e6, max_m=5000).sort("lsoa21cd")
+        near, remote = df["value"].to_list()
+        assert near == pytest.approx((0.9 + 0.8 + 0.2) / 3)  # all three, not one of the pair
+        assert remote == pytest.approx(0.5)  # beyond the limit: both schools of the nearest site
+    alone = nearest_k_mean(ORIGINS, one_school, "q", k=2, sigma_m=1e6, max_m=5000)
+    assert alone.sort("lsoa21cd")["value"].to_list() == pytest.approx([0.7, 0.5])
