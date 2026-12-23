@@ -68,7 +68,7 @@ This project's outputs are built from the datasets below. Reuse must keep these 
 - © SEPA 2025; SEPA Flood Maps, licensed under the Open Government Licence v3.0; contains Ordnance Survey data © Crown copyright and database right. (`sepa_flood_river`, `sepa_flood_coastal`, `sepa_flood_surface_extent`)
 - Office of Rail and Road, Estimates of station usage, licensed under the Open Government Licence v3.0. (`orr_station_usage`)
 - Office of Rail and Road, Station attributes, licensed under the Open Government Licence v3.0. (`orr_station_attributes`)
-- Contains Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data © OpenStreetMap contributors (ODbL 1.0). (`ae_sites`)
+- Contains NHS England, Welsh Government and Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data © OpenStreetMap contributors (ODbL 1.0). (`ae_sites`)
 - Gaelic council names from Wikidata (CC0 1.0). (`council_names_gd`)
 - Contains Met Office HadUK-Grid data © Crown copyright and database right 2026, licensed under the Open Government Licence v3.0. (`haduk_grid`)
 - Contains Ordnance Survey of Northern Ireland information licensed under the Open Government Licence v3.0; NISRA, Census 2021 geography. (`nisra_sdz21_boundaries`)

@@ -19,7 +19,7 @@ from lix_core.config import (
     load_nations,
     load_registry,
 )
-from lix_core.paths import data_dir
+from lix_core.paths import data_dir, get_project_root
 from lix_core.quality import QUALITY_LEVELS
 from lix_core.text import capitals_problems, stray_name_problems
 
@@ -446,16 +446,123 @@ def unmeasured_crime_problems(long: pl.DataFrame) -> list[str]:
     ]
 
 
+# A council this large has an emergency department within this distance of one of its small
+# areas. Both limits stand clear of the list of December 2026, so that neither a new count
+# of residents nor a moved building fails a complete list: the councils further off than
+# this have 65,000 people at most or are the exceptions, which have urgent care only, and
+# the furthest of the others, Canterbury, is at 12.5 km
+AE_COUNCIL_RESIDENTS = 80_000
+AE_COUNCIL_METRES = 14_000
+AE_COUNCIL_EXCEPTIONS = {
+    "E07000147": "North Norfolk",  # Cromer has a minor injury unit; 17.5 km
+    "N09000009": "Mid Ulster",  # no hospital of its own on the list; 18.6 km, to Craigavon
+    "W06000023": "Powys",  # minor injury units only (StatsWales); 14.9 km
+}
+# A site further than this from its own postcode, or from the map object its row names, has
+# another place's position. The South West Acute Hospital is 1.6 km from its postcode's
+AE_POSITION_METRES = 2_500
+
+
+def ae_reach_problems(long: pl.DataFrame, geo: pl.DataFrame) -> list[str]:
+    """A large council with no small area near an A&E: more likely a department missing from
+    config/data/ae_sites.csv than a real gap (Worcester read 32 km from an A&E with one in
+    the city, #342)."""
+    distance = long.filter(pl.col("indicator_id") == "hospital_ae_distance")
+    far = (
+        geo.join(distance.select("lsoa21cd", "value"), on="lsoa21cd")
+        .group_by("lad_cd", "lad_nm")
+        .agg(pl.col("population").sum(), pl.col("value").min())
+        .filter(
+            (pl.col("population") > AE_COUNCIL_RESIDENTS)
+            & (pl.col("value") > AE_COUNCIL_METRES)
+            & ~pl.col("lad_cd").is_in(list(AE_COUNCIL_EXCEPTIONS))
+        )
+        .sort("value", descending=True)
+    )
+    return [
+        f"{council} ({residents:,} residents) has no area within {AE_COUNCIL_METRES / 1000:.0f} km "
+        f"of an A&E (nearest {metres / 1000:.1f} km): is one missing from ae_sites.csv?"
+        for council, residents, metres in far.select("lad_nm", "population", "value").rows()
+    ]
+
+
+def ae_position_problems(
+    listed: pl.DataFrame, staged: pl.DataFrame, own: pl.DataFrame
+) -> list[str]:
+    """Sites of config/data/ae_sites.csv that are not where their row says. ``own`` holds the
+    places their postcode or OpenStreetMap object is at (``name``, ``source``, ``x``, ``y``);
+    a row without one is checked against its nation only (#342)."""
+    key = ["name", "source"]
+    lost = listed.join(staged, on=key, how="anti")
+    abroad = staged.filter(pl.col("lsoa21cd").str.slice(0, 1) != pl.col("nation"))
+    metres = ((pl.col("x") - pl.col("x_own")) ** 2 + (pl.col("y") - pl.col("y_own")) ** 2).sqrt()
+    away = (
+        staged.join(own, on=key, suffix="_own")
+        .with_columns(metres=metres)
+        .filter(pl.col("metres") > AE_POSITION_METRES)
+        .unique(key, keep="first", maintain_order=True)
+    )
+    return (
+        [
+            f"{name} is on the list but not in the staged table: its position is in no small "
+            "area, or the list has changed since"
+            for name in lost["name"]
+        ]
+        + [
+            f"{name} is placed in {code}, outside its nation ({nation})"
+            for name, code, nation in abroad.select("name", "lsoa21cd", "nation").rows()
+        ]
+        + [
+            f"{name} is placed {far / 1000:.1f} km from its own postcode or map object"
+            for name, far in away.select("name", "metres").rows()
+        ]
+    )
+
+
+def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
+    """Where each site's postcode and OpenStreetMap object are, for those that have them."""
+    from lix_pipeline.stage.health import geocode_postcodes
+
+    key = ["name", "source"]
+    by_postcode = geocode_postcodes(sites.select(*key, "postcode").drop_nulls("postcode"))
+    pois = pl.read_parquet(
+        data_dir("staged") / "osm_pois.parquet", columns=["osm_type", "osm_id", "x", "y"]
+    ).unique(["osm_type", "osm_id"])
+    named = pl.col("source").str.extract_groups(r"OpenStreetMap (n|w|r)[a-z]+ (\d+)")
+    by_object = (
+        sites.select(
+            *key,
+            osm_type=named.struct.field("1"),
+            osm_id=named.struct.field("2").cast(pl.Int64),
+        )
+        .drop_nulls("osm_id")
+        .join(pois, on=["osm_type", "osm_id"])
+    )
+    places = [by_postcode.select(*key, "x", "y"), by_object.select(*key, "x", "y")]
+    return pl.concat(places, how="vertical_relaxed").drop_nulls("x")
+
+
 def validate_indicators() -> list[str]:
-    """The flags of the indicator table are true of their areas. A check on a build, not
-    on a pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those
-    up to data-2026-11.1 carry the flags this refuses."""
+    """The flags of the indicator table are true of their areas, no large council is without
+    an A&E in reach, and the listed A&Es are where their rows say. A check on a build, not
+    on a pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those up
+    to data-2026-11.1 carry the flags and the missing hospitals this refuses."""
     long = pl.read_parquet(data_dir("indicators") / "long.parquet")
     geo = pl.read_parquet(
-        data_dir("staged") / "geo_lsoa.parquet", columns=["lsoa21cd", "lad_cd", "nation"]
+        data_dir("staged") / "geo_lsoa.parquet",
+        columns=["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
+    )
+    sites = pl.read_parquet(data_dir("staged") / "ae_sites.parquet")
+    listed = pl.read_csv(
+        get_project_root() / "config" / "data" / "ae_sites.csv", infer_schema_length=0
     )
     classes = [i.id for i in load_indicators().indicators if i.unit.startswith("class")]
-    return flag_problems(long, geo, classes) + unmeasured_crime_problems(long)
+    return (
+        flag_problems(long, geo, classes)
+        + unmeasured_crime_problems(long)
+        + ae_reach_problems(long, geo)
+        + ae_position_problems(listed, sites, _ae_own_places(sites))
+    )
 
 
 def validate_places() -> list[str]:

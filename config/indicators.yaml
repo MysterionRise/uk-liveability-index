@@ -530,7 +530,7 @@ indicators:
     bad: 40000
     log1p: true
     weight: 0.75
-    caveats: Scotland's departments come from Public Health Scotland's list; England's and Wales's from OpenStreetMap hospitals tagged with an emergency department, which may include some minor injury units. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: England's and Wales's departments come from the official A&E attendance returns, Scotland's from Public Health Scotland's list. Departments for children only are not counted. A few of those counted see adults only (Chorley and Southport among them), or close or are led by nurses at night (Cheltenham, Chorley, Stafford and Weston-super-Mare). The nearest one may be across a border. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: hospital_distance
     theme: health
@@ -543,7 +543,7 @@ indicators:
     builder: common:nearest
     params: {slug: ae_sites, column: type, values: [type1, other], beyond_cap: 50000}
     role: context
-    caveats: Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Departments for children only are not counted. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: gp_distance
     theme: health
