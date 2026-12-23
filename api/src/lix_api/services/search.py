@@ -321,6 +321,93 @@ def _unfinished(asked: str, names: list[str]) -> list[tuple[str, float, int]]:
     ]
 
 
+# The words that begin what people leave out of a name ("Stockton-on-Tees",
+# "Weston-super-Mare", "Ashby-de-la-Zouch")
+_JOINING = frozenset({"by", "de", "en", "in", "le", "next", "on", "super", "under", "upon"})
+
+
+def _short_names(name: str, kind: str, council: str | None) -> list[str]:
+    """What people call a city, a town or a council whose name is longer: "Southend" for
+    Southend-on-Sea, "Leamington Spa" and "Leamington" for Royal Leamington Spa, "Hull" for
+    Kingston upon Hull; and "Kingston" for the centre of the London borough, which the pack
+    calls neither a city nor a town."""
+    if "Kingston upon Hull" in name:
+        return ["Hull"]
+    if kind not in ("City", "Town", "lad") and name != council:
+        return []
+    words = re.split(r"[ -]", name)
+    words = words[1:] if words[0] in ("Royal", "Great") else words
+    end = next((i for i, word in enumerate(words) if i and word in _JOINING), len(words))
+    short = " ".join(words[:end])
+    return [n for n in (short, short.removesuffix(" Spa")) if len(n) < len(name)]
+
+
+# How much more a city or a town is meant by its name than a suburb or a village is
+_TOWN_WEIGHT = {"City": 3, "Town": 2.5}
+# So many residents near a place count as one thing called after it
+RESIDENTS_EACH = 50_000
+# Names whose places come out close, or the wrong way round → the council of the one meant
+_BEST_KNOWN = {
+    "bangor": "Gwynedd",
+    "gillingham": "Medway",
+    "st ives": "Cornwall",
+    "stoke": "Stoke-on-Trent",
+}
+# A place that so many things nearby are called after stands as high as a town, before the
+# neighbourhoods but not a council: the pack has Stratford and Clapham as "Other Settlement"
+WELL_KNOWN = 10
+
+
+def _best_known_first(store: Store, asked: str, ranked: list[tuple]) -> list[tuple]:
+    """The ranked rows, with the places of one name (the name asked for, else the first
+    place's) in the order they are known in. A place is known by how many shops, schools,
+    libraries and pubs near it are called after it, and a little by its residents:
+    "Portobello" is Edinburgh's before Dublin's, which more people live by. A city or a
+    town counts for more, and so does a place whose whole name it is ("Newcastle" is upon
+    Tyne all the same, before the one in County Down)."""
+    first = next((row for row in ranked if row[1] == 0), None)
+    if not first:
+        return ranked
+    columns = ("name", "place_type", "local_authority")
+    name_of, kind_of, council_of = (store.places[column] for column in columns)
+
+    def namesakes(name: str) -> dict[int, tuple[str, bool]]:
+        """Positions in ``ranked`` → the name as the place spells it, and whether whole."""
+        found = {}
+        for i, (_, t, *_, row, folded) in enumerate(ranked):
+            if t == 0 and folded == name:
+                found[i] = (name_of[row], True)
+            elif t == 0 and name in folded:
+                for short in _short_names(name_of[row], kind_of[row], council_of[row]):
+                    if fold(short) == name:
+                        found[i] = (short, False)
+        return found
+
+    of_asked = namesakes(asked)
+    same = of_asked or namesakes(first[-1])
+    order = []
+    for i, (name, whole) in same.items():
+        row = ranked[i][-2]
+        after, people = store.known(name, row)
+        meant = _BEST_KNOWN.get(fold(name), "?") in council_of[row]
+        weight = _TOWN_WEIGHT.get(kind_of[row], 1) * (1 + whole)
+        kind = KIND_PRIORITY.get(kind_of[row], 0)
+        order.append((meant, (after + people / RESIDENTS_EACH) * weight, kind, -i, after))
+    order.sort(reverse=True)
+    out = list(ranked)
+    for i, (*_, was, _) in zip(same, order, strict=True):
+        out[i] = ranked[-was]
+    if of_asked and order[0][-1] >= WELL_KNOWN:  # "Battersea Park" is not Battersea
+        was = next(iter(same))
+        above = [
+            i
+            for i, (total, t, *_, row, _) in enumerate(out[:was])
+            if total < -100.0 - KIND_PRIORITY["Town"] or (t and store.areas["level"][row] == "lad")
+        ]
+        out.insert(max(above, default=-1) + 1, out.pop(was))
+    return out
+
+
 def _candidates(
     store: Store, query: str, limit: int | None = 40, locale: str | None = None
 ) -> list[Place]:
@@ -381,18 +468,17 @@ def _candidates(
         column, row = divmod(idx, table.height)
         if kinds[row] == "nation":
             continue
-        # Equal scores go to a place before an area, then by the closer name, then to the
-        # one more people live by (Hyde Park in Leeds before Doncaster's), the name and the
-        # code, never by the order of the pack's rows: that changed with a pack, and "Hull"
-        # went from Hull to Solihull
+        # Equal scores go to a place before an area, then by the closer name, the name and
+        # the code, never by the order of the pack's rows: that changed with a pack, and
+        # "Hull" went from Hull to Solihull
         total, close = score + KIND_PRIORITY.get(kinds[row], 0), fuzz.ratio(bare, name)
-        people = store.people_near[t][row]
-        ranked.append((-total, t, -close, -people, names[row], table[code][row], column, row))
+        ranked.append((-total, t, -close, names[row], table[code][row], column, row, name))
     ranked.sort()
+    ranked = _best_known_first(store, bare, ranked)
 
     room = [limit, limit // 2] if limit else [len(ranked)] * 2
     seen, out = set(), []
-    for _, t, *_, code, column, row in ranked:
+    for _, t, *_, code, column, row, _ in ranked:
         # One result per code: "Dùn Èideann" and "Dún Éideann" are the same Edinburgh
         if (t, code) in seen or not room[t]:
             continue

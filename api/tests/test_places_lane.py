@@ -59,9 +59,15 @@ COUNCILS = [
     ("I06000008", "Dún Laoghaire-Rathdown", "Ireland", [("Dublin", 1, 2000)]),
     ("I06000012", "Kerry", "Ireland", [("Kerry", 1, 2000)]),
     ("I06000019", "Louth", "Ireland", [("Louth", 1, 2000)]),
+    ("E08000021", "Newcastle upon Tyne", "North East", [("Tyne and Wear", 1, 2000)]),
+    ("E06000033", "Southend-on-Sea", "East of England", [("Essex", 1, 2000)]),
+    ("E07000098", "Hertsmere", "East of England", [("Hertfordshire", 1, 2000)]),
 ]  # fmt: skip
-# Councils stand 28 km apart, in the order above, except this one: 11 km from Bristol
-NEXT_TO = {"E06000024": 8.4}
+# Councils stand 28 km apart, in the order above, except these: 11 km from Bristol and from
+# Lambeth
+NEXT_TO = {"E06000024": 8.4, "E07000098": 16.4}
+# The neighbourhood of a council that is not called its centre
+NEIGHBOURHOOD = {"Derby": "Stratford Park"}
 # name, type, council
 PLACES = [
     ("Solihull", "Town", "E08000029"),
@@ -124,6 +130,63 @@ PLACES = [
     # Leeds has two small areas here and York one
     ("Hyde Park", "Suburban Area", "E06000014"),
     ("Hyde Park", "Suburban Area", "E08000035"),
+    ("Portobello", "Suburban Area", "E08000035"),
+    ("Portobello", "Suburban Area", "E06000014"),
+    ("Stratford", "Town", "E07000091"),
+    ("Stratford", "Other Settlement", "E09000022"),
+    ("Stratford-upon-Avon", "Town", "E08000029"),
+    ("Pinner", "Suburban Area", "E09000022"),
+    ("Royal Leamington Spa", "Town", "E08000029"),
+    ("Amington", "Suburban Area", "E08000029"),
+    # Names that hold another's
+    ("Hull Bridge", "Village", "E06000010"),
+    ("Hullbridge", "Town", "E07000110"),
+    ("Allerton Bywater Common", "Suburban Area", "E08000035"),
+    ("Harbour", "Town", "E07000110"),
+    ("The Harbour", "Village", "E07000110"),
+    ("Antrim", "Town", "N09000001"),
+    ("Holywood", "Town", "N09000011"),
+    ("Hollywood", "Village", "I06000008"),
+    ("Stirling", "City", "S12000048"),
+    ("Newcastle upon Tyne", "City", "E08000021"),
+    ("Newcastle", "Town", "N09000011"),
+    ("Muir", "Village", "N09000005"),
+    ("Muir Head", "Village", "N09000005"),
+    ("Bridge", "Village", "E06000023"),
+    ("Stratford Fields", "Village", "E07000110"),
+    ("Nairn", "Suburban Area", "E08000035"),
+    ("Dublin Pike", "Suburban Area", "I06000004"),
+    ("Stockton-on-Tees", "Other Settlement", "E06000004"),
+    ("Stockton", "Village", "E06000019"),
+    # The name of a neighbourhood too
+    ("Solihull centre", "Hamlet", "E06000015"),
+    ("Solihull centre", "Other Settlement", "E08000029"),
+    ("Midland", "Village", "S12000048"),
+    ("Lemington", "Suburban Area", "E08000021"),
+    ("London Bridge and Bankside", "Hamlet", "E09000022"),
+    ("Gillingham", "Town", "E06000035"),
+    ("Tillingham", "Village", "E06000033"),
+    ("Dumfries-by-Tyne", "Town", "E08000021"),
+    ("Galloway", "Town", "E08000021"),
+    ("Thorpe", "Village", "E06000065"),
+    ("Armthorpe North", "Suburban Area", "E06000014"),
+]
+# So many shops, schools and pubs that are called after a place stand by it
+CALLED_AFTER = [
+    ("E06000014", "Portobello Library", 3),
+    # Not after Portobello
+    ("E08000035", "Portobellos Pizza", 5),
+    ("E09000022", "Stratford Station", 12),
+    ("E08000029", "Stratford Theatre", 7),
+    ("N09000011", "Bangor Pharmacy", 3),
+    ("W06000002", "Bangor Library", 1),
+    ("S12000017", "Nairn Museum", 1),
+    ("E08000035", "Nairn Arms", 2),
+    ("E06000004", "Stockton Library", 12),
+    ("E08000029", "Solihull Centre Garage", 12),
+    ("E08000029", "Solihull centre School", 12),
+    ("E06000010", "Hull Museum", 12),
+    ("E08000029", "Leamington Dental Practice", 12),
 ]
 
 
@@ -137,7 +200,8 @@ def _features() -> pl.DataFrame:
                 x, y = to_bng(lon, lat)
                 rows.append({
                     "lsoa21cd": f"{lad[0]}01{n:03d}{i:03d}", "lsoa21nm": f"{name} {i + 1:03d}",
-                    "msoa21cd": f"{lad[0]}02{n:06d}", "msoa_name": f"{name} centre",
+                    "msoa21cd": f"{lad[0]}02{n:06d}",
+                    "msoa_name": NEIGHBOURHOOD.get(name, f"{name} centre"),
                     "lad_cd": lad, "lad_nm": name, "rgn_cd": f"R{region}", "rgn_nm": region,
                     "nation": lad[0], "ctry_cd": f"{lad[0]}92", "county": county,
                     "lad_nm_ga": "Cathair Chorcaí" if name == "Cork City" else None,
@@ -179,14 +243,25 @@ def gazetteer_dir(serve_dir, tmp_path_factory):
     places = [
         {"place_id": f"p{k:02d}", "name": name, "place_type": kind,
          "local_authority": home[lad]["lad_nm"], "lsoa21cd": home[lad]["lsoa21cd"],
-         "lat": home[lad]["pwc_lat"], "lon": home[lad]["pwc_lon"]}
+         "lat": home[lad]["pwc_lat"], "lon": home[lad]["pwc_lon"],
+         # Yarm's own district, whose one postcode here is over the river
+         "postcode_district": {"Yarm": "TS15", "Bristol": "BS1"}.get(name)}
         for k, (name, kind, lad) in enumerate(PLACES)
     ]  # fmt: skip
     pl.DataFrame(places).write_parquet(path / "places.parquet")
-    codes = {"LS6 3HN": "E08000035", "BT48 6DQ": "N09000005", "SW4 7AB": "E09000022"}
+    named = [(lad, name) for lad, name, times in CALLED_AFTER for _ in range(times)]
     pl.DataFrame(
-        [{"postcode": pc, "postcode_norm": pc.replace(" ", ""), "lsoa21cd": home[lad]["lsoa21cd"],
-          "lat": home[lad]["pwc_lat"], "lon": home[lad]["pwc_lon"]} for pc, lad in codes.items()]
+        [{"poi_id": f"n{k}", "category": "pub", "name": name, "x": home[lad]["pwc_x"],
+          "y": home[lad]["pwc_y"], "detail": None} for k, (lad, name) in enumerate(named)]
+    ).write_parquet(path / "pois.parquet")  # fmt: skip
+    codes = {"LS6 3HN": "E08000035", "BT48 6DQ": "N09000005", "SW4 7AB": "E09000022",
+             "TS15 9AA": "E06000047", "BS20 7AA": "E06000024"}  # fmt: skip
+    rows = [(pc, home[lad]) for pc, lad in codes.items()]
+    # In the other half of Leeds, away from the city's point
+    rows.append(("LS7 4PL", features.filter(pl.col("lad_nm") == "Leeds").row(1, named=True)))
+    pl.DataFrame(
+        [{"postcode": pc, "postcode_norm": pc.replace(" ", ""), "lsoa21cd": at["lsoa21cd"],
+          "lat": at["pwc_lat"], "lon": at["pwc_lon"]} for pc, at in rows]
     ).write_parquet(path / "postcodes.parquet")  # fmt: skip
     return path
 
@@ -335,6 +410,18 @@ class TestWholeWords:
         assert first(places, "the Cotswolds")[0] == "Cotswold"
         assert first(places, "the Highlands") == first(places, "Highlands") == ("Highland", None)
         assert first(places, "Perth & Kinross")[0] == "Perth and Kinross"
+        # Unless a place has it for its own
+        assert first(places, "The Harbour")[0] == "The Harbour"
+        assert first(places, "Harbour")[0] == "Harbour"
+
+    def test_a_name_with_the_word_comes_before_one_that_only_begins_with_it(self, places):
+        found = [p.name for p in search.search_place(places, "Hull")]
+        assert found[:2] == ["Kingston upon Hull, City of", "Kingston upon Hull"]
+        assert {"Hull Bridge", "Hullbridge"} < set(found)
+
+    def test_the_closer_name_comes_first(self, places):
+        found = [p.name for p in search.search_place(places, "Allerton")]
+        assert found == ["Chapel Allerton", "Allerton Bywater Common"]
 
 
 class TestTheWaysAPersonWritesACounty:
@@ -621,8 +708,42 @@ class TestPlacesOfTheSameName:
     def test_the_one_more_people_live_by_is_first(self, places):
         found = search.search_place(places, "Hyde Park")
         assert [p.detail for p in found] == ["Leeds", "York"]
-        near = dict(zip(places.places["place_id"], places.people_near[0], strict=True))
-        assert [near[p.code] for p in found] == [4000, 2000]
+
+    def test_the_one_more_things_are_called_after_comes_before_it(self, places):
+        """ "Portobello" was Dublin's, in a crowded street, and not Edinburgh's."""
+        found = search.search_place(places, "Portobello")
+        assert [p.detail for p in found] == ["York", "Leeds"]
+        # Residents only, and what is called after each
+        known = [places.known("Portobello", PLACES.index(("Portobello", "Suburban Area", lad)))
+                 for lad in ("E08000035", "E06000014")]  # fmt: skip
+        assert known == [(0, 4000), (3, 2000)]
+
+    def test_a_well_known_place_stands_as_high_as_a_town(self, places):
+        # And before a town that people only shorten to the name, Stratford-upon-Avon
+        assert first(places, "Stratford") == ("Stratford", "Lambeth")
+        found = search.search_place(places, "Solihull centre")
+        assert [(p.kind, p.detail) for p in found[:2]] == [
+            ("place", "Solihull"),
+            ("msoa", "Solihull"),
+        ]
+        # Its own council stays first: "Hull", like "Leeds", is all of it
+        assert first(places, "Hull") == ("Kingston upon Hull, City of", None)
+        assert first(places, "Stockton") == ("Stockton-on-Tees", "Stockton-on-Tees")
+        # But not above a name that is nearer to the words
+        assert first(places, "Stratford Park") == ("Stratford Park", "Derby")
+        assert first(places, "Stratford Feilds") == ("Stratford Fields", "Maidstone")
+
+    def test_a_town_counts_for_more_than_a_suburb(self, places):
+        assert first(places, "Nairn") == ("Nairn", "Highland")
+
+    def test_the_few_that_come_out_wrong_are_in_a_table(self, places):
+        """More things by Bangor in County Down are called after it."""
+        assert first(places, "Bangor") == ("Bangor", "Gwynedd")
+        assert len(search._BEST_KNOWN) <= 10
+
+    @pytest.mark.parametrize("words", ["Leamington", "Leamington Spa", "Leamington, West Midlands"])
+    def test_a_town_is_found_by_the_name_people_shorten_it_to(self, places, words):
+        assert first(places, words) == ("Royal Leamington Spa", "Solihull")
 
     def test_the_order_of_the_rows_still_does_not_matter(self, gazetteer_dir):
         backwards = Store(serve_dir=gazetteer_dir)

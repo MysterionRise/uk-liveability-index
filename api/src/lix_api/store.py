@@ -6,6 +6,7 @@ category for nearest-place queries.
 """
 
 import json
+import re
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -35,7 +36,7 @@ COUNTY_RENAMES = {
 # that the county divides, but a border that runs a street inside the council's: the
 # smallest real part is 5% (Nairnshire in Highland), the slivers are under 1% (#331)
 MIN_COUNTY_PART = 0.02
-# How far from a place's point the people who live by it are counted
+# How far from a place's point the things called after it are counted, and its residents
 NEAR_POINT_M = 2000
 
 
@@ -93,6 +94,9 @@ def schema_problem(found, needed: int) -> str:
 class Store:
     serve_dir: Path = field(default_factory=lambda: data_dir("serve"))
     score_cache: dict = field(default_factory=dict, repr=False)
+    # What ``known`` has counted: each name is one scan of the points of interest
+    called_after: dict = field(default_factory=dict, repr=False)
+    known_places: dict = field(default_factory=dict, repr=False)
     # The rules engine's phrase table per locale (services.profiles), built on first use
     profile_tables: dict = field(default_factory=dict, repr=False)
 
@@ -306,26 +310,22 @@ class Store:
         f = self.features
         return cKDTree(np.column_stack([f["pwc_x"].to_numpy(), f["pwc_y"].to_numpy()]))
 
-    @cached_property
-    def people_near(self) -> tuple[np.ndarray, np.ndarray]:
-        """For each place and for each area, the residents of the small areas centred
-        within ``NEAR_POINT_M`` of its point or its middle: of two places of one name, the
-        one more people live by is the one most people mean."""
-        residents = self.features["population"].fill_null(0).to_numpy()
-
-        def count(lon: pl.Series, lat: pl.Series) -> np.ndarray:
-            points = np.column_stack(lonlat_to_working(lon.to_numpy(), lat.to_numpy()))
-            people = []
-            for some in np.array_split(points, 20):  # all their lists at once are 30 MB
-                near = self.lsoa_tree.query_ball_point(some, NEAR_POINT_M)
-                people += [residents[areas].sum() for areas in near]
-            return np.array(people, dtype=np.int64)
-
-        box = self.areas.select(
-            lon=(pl.col("bbox_w") + pl.col("bbox_e")) / 2,
-            lat=(pl.col("bbox_s") + pl.col("bbox_n")) / 2,
-        ).fill_null(0)
-        return count(self.places["lon"], self.places["lat"]), count(box["lon"], box["lat"])
+    def known(self, name: str, row: int) -> tuple[int, int]:
+        """How well the place in a row of ``places`` is known by a name: the points of
+        interest within ``NEAR_POINT_M`` of it that have the name in theirs ("Portobello
+        Library"), and the residents of the small areas centred as near."""
+        if (name, row) not in self.known_places:
+            if name not in self.called_after:
+                # "King's Heath" and "Kings Heath Library"
+                word = re.escape(name).replace("\\ ", " ").replace("'", "['’]?")
+                named = self.pois.filter(pl.col("name").str.contains(rf"\b{word}\b"))
+                self.called_after[name] = named.select("x", "y").to_numpy()
+            x, y = to_bng(self.places["lon"][row], self.places["lat"][row])
+            after = np.hypot(*(self.called_after[name] - (x, y)).T) <= NEAR_POINT_M
+            near = self.lsoa_tree.query_ball_point((x, y), NEAR_POINT_M)
+            people = self.features["population"][near].sum() if near else 0
+            self.known_places[name, row] = int(after.sum()), int(people or 0)
+        return self.known_places[name, row]
 
     @cached_property
     def postcodes(self) -> pl.DataFrame:
@@ -420,7 +420,7 @@ class Store:
         """Load everything up front so the first request isn't slow."""
         for attr in (
             "manifest", "features", "lsoa_index", "postcodes", "places", "areas",
-            "place_search_names", "area_search_names", "people_near",
+            "place_search_names", "area_search_names",
         ):  # fmt: skip
             getattr(self, attr)
         self.poi_trees  # noqa: B018
