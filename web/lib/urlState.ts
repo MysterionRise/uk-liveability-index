@@ -4,7 +4,7 @@
  * never enter a link: the name is enough to label the weights it carries.
  */
 import type { LiveabilityState as WireState } from "./contracts.gen";
-import type { LiveabilityState } from "./state";
+import { MAX_PROFILE_NAME, type LiveabilityState, cleanLayer, cleanPreset, cleanSelected, cleanWeights, oneLine } from "./state";
 
 interface HashState {
   p?: string;
@@ -23,21 +23,6 @@ interface HashState {
 
 const some = (o?: Record<string, number>) => o && Object.keys(o).length > 0;
 
-/** Weights a link or a saved profile may carry: finite numbers in the sliders' range,
- * nothing else. */
-export function weights(o: unknown, max = 3): Record<string, number> | undefined {
-  if (!o || typeof o !== "object" || Array.isArray(o)) return undefined;
-  const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(o as Record<string, unknown>)) {
-    if (typeof v !== "number" || !Number.isFinite(v) || typeof k !== "string") continue;
-    out[k] = Math.min(max, Math.max(0, v));
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-
-const text = (v: unknown, max = 60): string | undefined =>
-  typeof v === "string" && v.length > 0 ? v.slice(0, max) : undefined;
-
 /** The shareable part of the state as the hash text (without the "#"). */
 export function encodeHash(state: LiveabilityState): string {
   const h: HashState = {
@@ -53,7 +38,9 @@ export function encodeHash(state: LiveabilityState): string {
   return encodeURIComponent(JSON.stringify(h));
 }
 
-/** The state a hash describes; nothing for an empty or unreadable one. */
+/** The state a hash describes; nothing for an empty or unreadable one. The manifest is not
+ * there yet when the page opens, so this keeps what is written as an id, a number or a
+ * name, and `normaliseState` what the manifest knows once it is. */
 export function decodeHash(hash: string): Partial<WireState> {
   const hashText = hash.startsWith("#") ? hash.slice(1) : hash;
   if (!hashText) return {};
@@ -62,16 +49,13 @@ export function decodeHash(hash: string): Partial<WireState> {
     if (!h || typeof h !== "object" || Array.isArray(h)) return {};
     // A link is data from anywhere: every field is checked for type and range before it
     // reaches the page (a number as the layer, a nested object as a weight)
-    const w = weights(h.w);
-    const i = weights(h.i);
-    const preset = text(h.p);
-    const name = text(h.n, 40);
-    const layer = text(h.l, 80);
-    const selected = text(h.s, 20);
+    const w = cleanWeights(h.w);
+    const i = cleanWeights(h.i);
+    const name = oneLine(h.n, MAX_PROFILE_NAME);
     return {
-      ...(preset ? { preset } : {}),
-      ...(w ? { theme_weights: w } : {}),
-      ...(i ? { indicator_weights: i } : {}),
+      ...(typeof h.p === "string" ? { preset: cleanPreset(h.p) } : {}),
+      ...(some(w) ? { theme_weights: w } : {}),
+      ...(some(i) ? { indicator_weights: i } : {}),
       ...(name ? { profile: { name, description: "", rationale: "" } } : {}),
       ...(h.c === 1 || h.c === "urban_rural"
         ? { compare_within: "urban_rural" as const, compare_within_urban_rural: true }
@@ -80,9 +64,9 @@ export function decodeHash(hash: string): Partial<WireState> {
           : {}),
       map: {
         bbox: null,
-        layer: layer ?? "overall",
+        layer: cleanLayer(h.l),
         highlighted: [],
-        selected: selected ?? null,
+        selected: cleanSelected(h.s),
         pois: [],
       },
     };

@@ -6,9 +6,19 @@
  */
 import { useSyncExternalStore } from "react";
 
-import type { WeightProfile } from "./contracts.gen";
-import type { LiveabilityState } from "./state";
-import { weights } from "./urlState";
+import type { ProfileRef, WeightProfile } from "./contracts.gen";
+import type { Manifest } from "./data";
+import {
+  MAX_DESCRIPTION,
+  MAX_PROFILE_NAME,
+  MAX_RATIONALE,
+  type LiveabilityState,
+  cleanPreset,
+  cleanWeights,
+  knownMeasures,
+  knownThemes,
+  oneLine,
+} from "./state";
 
 export const KEY = "lix.profile";
 /** The preset picker's value while a profile is active */
@@ -32,26 +42,34 @@ const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
 let cached: SavedProfile | null = null;
 
+/** A profile with only values the page knows, by the rules the page's state follows
+ * (`normaliseState`); null for what is no profile. */
+export function cleanProfile(p: unknown, manifest?: Manifest | null): SavedProfile | null {
+  const from = (p && typeof p === "object" ? p : {}) as Partial<Record<keyof SavedProfile, unknown>>;
+  const name = oneLine(from.name, MAX_PROFILE_NAME);
+  if (!name) return null;
+  // In the sliders' range, as the address gives them back on a reload: until v0.7.3 the
+  // assistant could save a weight of 4, and the page then took the reader's own profile
+  // for somebody else's
+  const weights = (v: Partial<Record<"theme_weights" | "indicator_weights", unknown>>) => ({
+    theme_weights: cleanWeights(v.theme_weights, knownThemes(manifest)),
+    indicator_weights: cleanWeights(v.indicator_weights, knownMeasures(manifest)),
+  });
+  const kept: SavedProfile = {
+    name,
+    description: oneLine(from.description, MAX_DESCRIPTION),
+    rationale: oneLine(from.rationale, MAX_RATIONALE),
+    engine: from.engine === "model" || from.engine === "rules" ? from.engine : undefined,
+    preset: cleanPreset(from.preset, manifest),
+    ...weights(from),
+  };
+  return from.tweaks && typeof from.tweaks === "object" ? { ...kept, tweaks: weights(from.tweaks) } : kept;
+}
+
 function parse(raw: string | null): SavedProfile | null {
   if (!raw) return null;
   try {
-    const p = JSON.parse(raw);
-    if (!p || typeof p !== "object" || typeof p.name !== "string" || typeof p.preset !== "string") return null;
-    return {
-      name: p.name,
-      description: typeof p.description === "string" ? p.description : "",
-      rationale: typeof p.rationale === "string" ? p.rationale : "",
-      engine: p.engine === "model" || p.engine === "rules" ? p.engine : undefined,
-      preset: p.preset,
-      // In the sliders' range, as the address gives them back on a reload: until v0.7.3 the
-      // assistant could save a weight of 4, and the page then took the reader's own profile
-      // for somebody else's
-      theme_weights: weights(p.theme_weights) ?? {},
-      indicator_weights: weights(p.indicator_weights) ?? {},
-      ...(p.tweaks
-        ? { tweaks: { theme_weights: weights(p.tweaks.theme_weights) ?? {}, indicator_weights: weights(p.tweaks.indicator_weights) ?? {} } }
-        : {}),
-    };
+    return cleanProfile(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -72,10 +90,13 @@ export function readSavedProfile(): SavedProfile | null {
   return cached;
 }
 
-/** Keep a profile (or forget it with null) and tell the hooks. */
+/** Keep a profile (or forget it with null) and tell the hooks, unless it is the one the
+ * browser has, to the letter. */
 export function saveProfile(profile: SavedProfile | null): void {
+  const text = profile && JSON.stringify(profile);
   try {
-    if (profile) localStorage.setItem(KEY, JSON.stringify(profile));
+    if (text === localStorage.getItem(KEY)) return;
+    if (text) localStorage.setItem(KEY, text);
     else localStorage.removeItem(KEY);
   } catch {
     /* storage blocked: the profile lives in the page state for this visit */
@@ -100,9 +121,9 @@ const sameWeights = (a: Record<string, number>, b: Record<string, number>) =>
 /** What a freshly generated profile becomes in storage. */
 export function savedFromProfile(p: WeightProfile, description: string): SavedProfile {
   return {
-    name: p.name,
-    description,
-    rationale: p.rationale,
+    name: oneLine(p.name, MAX_PROFILE_NAME),
+    description: oneLine(description, MAX_DESCRIPTION),
+    rationale: oneLine(p.rationale, MAX_RATIONALE),
     engine: p.engine,
     preset: p.preset,
     theme_weights: { ...(p.theme_weights ?? {}) },
@@ -153,14 +174,35 @@ export function isLinked(s: Pick<LiveabilityState, "profile">, link: SavedProfil
   return !!link && s.profile?.name === link.name && !s.profile.description && !s.profile.rationale;
 }
 
+/** Whether the active profile is the saved one, whatever its sliders say. */
+const isSaved = (active: ProfileRef, saved: SavedProfile): boolean =>
+  saved.name === active.name && (!active.rationale || active.rationale === saved.rationale);
+
+/**
+ * The state as this browser keeps it. A saved profile can hold a weight that this data pack
+ * has no theme or measure for: the page neither shows it nor sends it to the assistant, but
+ * it stays in the saved copy, and in the address by which a reload knows that copy, for the
+ * pack that has it.
+ */
+export function asKept(s: LiveabilityState, saved: SavedProfile | null, link: SavedProfile | null, manifest: Manifest | null): LiveabilityState {
+  if (!manifest || !saved || !s.profile || isLinked(s, link) || !isSaved(s.profile, saved)) return s;
+  const others = (weights: Record<string, number>, known: (id: string) => boolean) =>
+    Object.fromEntries(Object.entries(weights).filter(([id]) => !known(id)));
+  const last = saved.tweaks ?? saved;
+  return {
+    ...s,
+    preset: cleanPreset(saved.preset, manifest) === saved.preset ? s.preset : saved.preset,
+    theme_weights: { ...s.theme_weights, ...others(last.theme_weights, knownThemes(manifest)) },
+    indicator_weights: { ...s.indicator_weights, ...others(last.indicator_weights, knownMeasures(manifest)) },
+  };
+}
+
 /** The saved copy after a state change while a profile is active: the same profile keeps
  * its generated weights and records the sliders as tweaks; a new one (the assistant built
  * it) is kept as generated from the state; one that a link brought leaves it alone. */
 export function savedFromState(s: LiveabilityState, prev: SavedProfile | null, link: SavedProfile | null = null): SavedProfile | null {
   if (!s.profile || isLinked(s, link)) return prev;
-  const same =
-    prev && prev.name === s.profile.name && (s.profile.rationale === "" || s.profile.rationale === prev.rationale);
-  if (same && prev) {
+  if (prev && isSaved(s.profile, prev)) {
     const tweaked = isTweaked(prev, s);
     const { tweaks: _old, ...rest } = prev;
     void _old;

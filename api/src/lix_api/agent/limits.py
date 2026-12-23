@@ -383,8 +383,7 @@ def conversation_chars(body: dict) -> int:
     back whole, and some go to the model in another form (`brief.as_read`)."""
     from lix_api.store import get_store
 
-    messages = body.get("messages") or []
-    called = _calls(messages)
+    called: dict[str, str] = {}
 
     def length(m: dict) -> int:
         text = _text(m.get("content"))
@@ -392,7 +391,12 @@ def conversation_chars(body: dict) -> int:
         read = as_read(tool, text, get_store()) if tool else text
         return len(text) if read is text else len(to_json(read).decode())
 
-    return sum(length(m) for m in messages)
+    chars = 0
+    for m in body.get("messages") or []:
+        if m.get("role") == "assistant":
+            called |= _calls([m])  # a result is of the latest call before it
+        chars += length(m)
+    return chars
 
 
 def reply_model(text: str):

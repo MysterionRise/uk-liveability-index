@@ -43,7 +43,7 @@ import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
 import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
-import { type SavedProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
+import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
 import { readHash, writeHash } from "@/lib/urlState";
 
@@ -122,6 +122,10 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
  * - the URL hash mirrors the shareable part, and a shared link seeds the first state;
  *   without one, the profile this browser keeps (lix.profile) does, and while a profile
  *   is active the saved copy follows the sliders, unless a link brought the profile;
+ * - the state the page gives out holds only the themes, measures, presets and layers of
+ *   the manifest (`normaliseState`). The address and the saved copies are read before the
+ *   manifest arrives, so they are checked again when it does; a weight of the saved
+ *   profile that this manifest has nothing for stays in the saved copy (`asKept`);
  * - the shortlist this browser keeps (lix.shortlist) seeds the first state and follows
  *   every change, so an area saved before the Shortlist tab opens is never lost.
  */
@@ -134,12 +138,15 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const seed = saved ? profileState(saved) : {};
     return { state: normaliseState({ ...DEFAULT_STATE, ...seed } as Partial<WireState>), link: null };
   });
-  const [state, setState] = useState<LiveabilityState>(opening.state);
+  const { manifest, scores } = useData();
+  const [held, setState] = useState<LiveabilityState>(opening.state);
+  // The same object while there is nothing to take out of it
+  const state = useMemo(() => normaliseState(held, manifest), [held, manifest]);
   const [arrived, setArrived] = useState<SavedProfile | null>(opening.link);
-  const link = isLinked(state, arrived) ? arrived : null;
+  const shared = useMemo(() => cleanProfile(arrived, manifest), [arrived, manifest]);
+  const link = isLinked(state, shared) ? shared : null;
   const latest = useRef(state);
   const pushedTo = useRef<unknown>(null);
-  const { scores } = useData();
 
   // The agent of the moment. Anything asynchronous (the lookup below) must not keep the
   // agent it started with: after the swap a write to the placeholder is lost, and the page
@@ -194,6 +201,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
       const hash = readHash();
       if (!Object.keys(hash).length) return;
       const s = latest.current;
+      // The saved copy is whole, so it is compared before the manifest has its say (`state`)
       const { state: next, link: brought } = fromLink(
         normaliseState({
           ...DEFAULT_STATE,
@@ -221,25 +229,26 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     setSeenAgentState(agent.state);
     const incoming = agent.state as Partial<WireState> | undefined;
     if (incoming && Object.keys(incoming).length && !pushedByPage.has(incoming)) {
-      setState(normaliseState(incoming));
+      setState(normaliseState(incoming, manifest));
     }
   }
 
   const restored = useRef(false);
   useEffect(() => {
+    // Something was taken out: the assistant's copy goes without it too
+    if (state !== held) push(agentRef.current, state);
     latest.current = state;
-    writeHash(state);
+    const saved = readSavedProfile();
+    const own = asKept(state, saved, link, manifest);
+    writeHash(own);
     // Never write the empty first frame over a saved list: persist once it has been read
     if (restored.current || state.shortlist.length) {
       restored.current = true;
       saveShortlist(state.shortlist);
     }
-    if (state.profile) {
-      const prev = readSavedProfile();
-      const next = savedFromState(state, prev, link);
-      if (next && JSON.stringify(next) !== JSON.stringify(prev)) saveProfile(next);
-    }
-  }, [state, link]);
+    const next = savedFromState(own, saved, link);
+    if (next) saveProfile(next);
+  }, [state, held, link, manifest]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {

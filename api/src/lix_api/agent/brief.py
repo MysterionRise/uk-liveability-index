@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, ValidationError
+from pydantic_core import to_json
 
 from lix_api.models import Comparison, Explanation, IndicatorValue, RankResult, ResolvedFrom
 from lix_core.config import IndicatorSpec
@@ -29,6 +30,9 @@ NOTE = (
 # A figure with one of these stands as it is; any other quality is an estimate of some
 # kind, and its caveat goes with it
 PLAIN_QUALITIES = {"ok", "not_available", "missing"}
+# What compare_areas gives at most: the areas it takes, and the length of an area's name.
+# Each row of the table repeats every name
+MAX_COMPARED, MAX_NAME = 5, 200
 
 
 class BriefIndicator(BaseModel):
@@ -150,6 +154,12 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
             content = Comparison.model_validate(content)
     except ValidationError:
         return None
+    if (
+        len(content.areas) > MAX_COMPARED
+        or any(len(a.name) + len(a.code) > MAX_NAME for a in content.areas)
+        or len(content.indicator_labels) + len(content.theme_labels) > 2 * len(specs)
+    ):
+        return None  # no comparison of ours
     names = [a.name for a in content.areas]
     called = [a.name if names.count(a.name) == 1 else f"{a.name} ({a.code})" for a in content.areas]
     best: dict[str, list[str]] = {name: [] for name in called}
@@ -230,14 +240,22 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
 def as_read(tool: str | None, content: object, store: "Store", *, earlier: bool = True) -> object:
     """A tool's result as the model reads it: ``content`` itself where it has no other form.
     ``earlier``: it is from an earlier turn of the conversation. One function for what is sent
-    (`agent.as_the_model_reads_it`) and what is counted (`limits.conversation_chars`)."""
-    if tool == "rank_areas":
-        brief = brief_ranking(content)
-    elif tool == "compare_areas":
-        brief = brief_comparison(content, store.indicators)
-    elif tool in ("explain_score", "get_area_profile"):
-        brief = brief_explanation(content, one_theme=earlier) if tool == "explain_score" else None
-        brief = with_the_town(content if brief is None else brief, store.town_parts) or brief
-    else:
+    (`agent.as_the_model_reads_it`) and what is counted (`limits.conversation_chars`). A text
+    that cannot be read as that tool's result is given as it came."""
+    try:
+        brief = _other_form(tool, content, store, earlier)
+        to_json(brief)  # half a character, or lists too deep, cannot be written out again
+    except (TypeError, ValueError, RecursionError):
         return content
     return content if brief is None else brief
+
+
+def _other_form(tool: str | None, content: object, store: "Store", earlier: bool) -> dict | None:
+    if tool == "rank_areas":
+        return brief_ranking(content)
+    if tool == "compare_areas":
+        return brief_comparison(content, store.indicators)
+    if tool in ("explain_score", "get_area_profile"):
+        brief = brief_explanation(content, one_theme=earlier) if tool == "explain_score" else None
+        return with_the_town(content if brief is None else brief, store.town_parts) or brief
+    return None

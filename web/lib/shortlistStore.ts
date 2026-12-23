@@ -3,16 +3,13 @@
  * made and written whenever it changes, so an area saved before the Shortlist tab is
  * opened never overwrites the list saved last time.
  */
-import type { ShortlistItem } from "./contracts.gen";
+import { type ShortlistItem, cleanShortlist } from "./state";
 
 export const SHORTLIST_KEY = "lix.shortlist";
 
 export function readShortlist(): ShortlistItem[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(SHORTLIST_KEY) ?? "[]");
-    return Array.isArray(saved)
-      ? saved.filter((i): i is ShortlistItem => !!i && typeof i === "object" && typeof i.code === "string")
-      : [];
+    return cleanShortlist(JSON.parse(localStorage.getItem(SHORTLIST_KEY) ?? "[]"));
   } catch {
     return [];
   }

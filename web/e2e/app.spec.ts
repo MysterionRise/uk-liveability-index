@@ -631,6 +631,116 @@ const SAVED = [
   { code: "N21000251", name: "Botanic A", centre: { lat: 54.584, lon: -5.934 } },
 ];
 
+/** What the page sends the assistant from here on, as text. */
+function sent(page: Page): string[] {
+  const bodies: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/agent/")) bodies.push(r.postData() ?? "");
+  });
+  return bodies;
+}
+
+/** An area opens and the assistant ranks, as they do with nothing unknown in the state. */
+async function areaAndAssistantWork(page: Page, tab = true) {
+  if (tab) await page.getByTestId("tab-area").click();
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-assistant").click();
+  await ask(page, "What are the best areas in Leeds?");
+  await expect(page.getByTestId("ranked-list").first()).toBeVisible({ timeout: 30_000 });
+}
+
+test("the page keeps only the themes, measures, presets and layers it knows", async ({ page }) => {
+  const bodies = sent(page);
+  // One pack's link in another: a measure, a theme and a preset that this one lacks
+  const link = { p: "zz_preset", w: { zz_theme: 3, safety: 2 }, i: { zz_measure: 2, sunshine: 2 }, n: "Ann and Joe", l: "indicator:zz_layer", s: LSOA };
+  await page.goto(`/${encode(link)}`);
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await areaAndAssistantWork(page);
+  await expect(page.getByTestId("legend")).toContainText("Overall");
+  const address = JSON.parse(decodeURIComponent(page.url().split("#")[1]));
+  expect(address).toEqual({ p: "balanced", w: { safety: 2 }, i: { sunshine: 2 }, n: "Ann and Joe", s: LSOA });
+  // Kept as the reader's own, it is kept without them too
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("weight-safety")).toHaveValue("2");
+  await page.getByTestId("profile-keep").click();
+  expect(await savedProfile(page)).toMatchObject({ theme_weights: { safety: 2 }, indicator_weights: { sunshine: 2 } });
+  expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("zz_");
+  // ... and so is one pasted into the open tab
+  await page.evaluate((hash) => { window.location.hash = hash; }, encode({ ...link, w: { zz_theme: 3, health: 2.5 }, n: "Bea" }).slice(1));
+  await areaAndAssistantWork(page, false);
+  await expect(page.getByTestId("ranked-list")).toHaveCount(2, { timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("weight-health")).toHaveValue("2.5");
+  expect(decodeURIComponent(page.url())).not.toContain("zz_");
+  expect((await savedProfile(page)).name).toBe("Ann and Joe");
+  expect(bodies.length).toBeGreaterThan(1);
+  expect(bodies.join("")).not.toContain("zz_");
+});
+
+test("a preset, a theme and a layer the data has nothing under open the page without them", async ({ page }) => {
+  await page.goto(`/${encode({ p: "constructor", w: { constructor: 3 }, l: "theme:constructor", s: LSOA })}`);
+  await expect(page.getByTestId("legend")).toContainText("Overall", { timeout: 30_000 });
+  await areaAndAssistantWork(page);
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("preset-select")).toHaveValue("balanced");
+});
+
+test("a profile's name is cut between characters, and the assistant still answers", async ({ page }) => {
+  const name = `${"a".repeat(39)}🌞`;
+  const bodies = sent(page);
+  await page.goto(`/${encode({ p: "family", w: { safety: 2 }, n: `${name}🌞`, s: LSOA })}`);
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await areaAndAssistantWork(page);
+  expect(bodies.join("")).toContain(name);
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("preset-select").locator("option[value='__profile__']")).toHaveText(`Shared profile: ${name}`);
+});
+
+test("a profile and a shortlist saved with something unknown in them still work", async ({ page }) => {
+  const bodies = sent(page);
+  await page.addInitScript(() => {
+    if (localStorage.getItem("lix.profile")) return;
+    const profile = {
+      name: "Sunny parent", description: "two kids", rationale: "Sun and schools.", engine: "rules", preset: "family",
+      theme_weights: { education: 2, zz_theme: 3 }, indicator_weights: { sunshine: 2, zz_measure: 1 },
+      tweaks: { theme_weights: { education: 2, safety: "high", zz_theme: 3 }, indicator_weights: { sunshine: 2, zz_measure: 1 } },
+    };
+    localStorage.setItem("lix.profile", JSON.stringify(profile));
+    localStorage.setItem("lix.shortlist", JSON.stringify([{ code: "E01011350", name: { zz: 1 }, note: { zz: 1 }, centre: "x" }]));
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("profile-card")).toContainText("Sun and schools.");
+  await expect(page.getByTestId("weight-education")).toHaveValue("2");
+  // Nothing was moved, so there is nothing to reset
+  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  await page.getByTestId("tab-shortlist").click();
+  await page.getByTestId("shortlist").getByRole("button", { name: LSOA }).click();
+  await areaAndAssistantWork(page, false);
+  expect(bodies.length).toBeGreaterThan(0);
+  expect(bodies.join("")).not.toContain("zz");
+  expect(await page.evaluate(() => localStorage.getItem("lix.shortlist"))).not.toContain("zz");
+  // The profile stays whole for the pack that has the rest of it
+  const whole = {
+    name: "Sunny parent", description: "two kids", rationale: "Sun and schools.", engine: "rules", preset: "family",
+    theme_weights: { education: 2, zz_theme: 3 }, indicator_weights: { sunshine: 2, zz_measure: 1 },
+  };
+  expect(await savedProfile(page)).toEqual(whole);
+  // ... and is the reader's own after a slider and a reload, with its sentence and its Reset
+  await page.getByTestId("tab-weights").click();
+  await page.getByTestId("weight-safety").fill("3");
+  await page.reload();
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("profile-card")).toContainText("Sun and schools.");
+  await expect(page.getByTestId("weight-safety")).toHaveValue("3");
+  await page.getByTestId("weights-reset").click();
+  await expect(page.getByTestId("weight-safety")).toHaveValue("2");
+  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  expect(await savedProfile(page)).toEqual(whole);
+});
+
 test("a saved shortlist survives adding an area before the tab is opened", async ({ page }) => {
   // Seeded once: the app's own writes must survive the reload below
   await page.addInitScript((saved) => {

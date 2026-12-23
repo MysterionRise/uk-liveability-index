@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
-import { useLiveability } from "@/components/AppData";
+import { useData, useLiveability } from "@/components/AppData";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
 import { fetchProfile } from "@/lib/api";
 import type { AreaProfile } from "@/lib/contracts.gen";
@@ -17,6 +17,7 @@ interface Loaded {
 /** The area selected on the map (or by the assistant), fetched for the current preset. */
 export function AreaPanel() {
   const { state } = useLiveability();
+  const { manifest, error } = useData();
   const t = useTranslations("AreaPanel");
   const locale = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -25,8 +26,11 @@ export function AreaPanel() {
   const multipliersKey = JSON.stringify(state.indicator_weights ?? {});
   const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}`;
 
+  // The weights are the manifest's themes and measures once it is here, and the API refuses
+  // any other; without a manifest the page says what is wrong and the card still opens
+  const ready = manifest !== null || error !== null;
   useEffect(() => {
-    if (!code) return;
+    if (!code || !ready) return;
     let cancelled = false;
     const themeWeights = JSON.parse(weightsKey) as Record<string, number>;
     const indicatorWeights = JSON.parse(multipliersKey) as Record<string, number>;
@@ -38,7 +42,7 @@ export function AreaPanel() {
     return () => {
       cancelled = true;
     };
-  }, [code, state.preset, key, locale, weightsKey, multipliersKey]);
+  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey]);
 
   if (!code) {
     return (

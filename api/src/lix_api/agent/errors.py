@@ -6,10 +6,13 @@ do (as an assistant message) and the run finishes normally; the real error is lo
 """
 
 import asyncio
+import json
+import re
 from collections.abc import AsyncIterator
 
 from ag_ui.core import (
     BaseEvent,
+    RunAgentInput,
     RunFinishedEvent,
     TextMessageContentEvent,
     TextMessageEndEvent,
@@ -82,7 +85,34 @@ class FriendlyEventStream(AGUIEventStream):
         )
 
 
+# Half of a character cut in two, as JSON.stringify writes it; also half of a whole one
+# written as two escapes, which _whole tells apart
+_HALF = re.compile(rb"\\u[dD][89a-fA-F]")
+
+
+def _whole(body: bytes) -> bytes:
+    """A request without the halves of characters in it. The library's JSON reader refuses
+    the request for one, and with it every later question of the conversation."""
+    if not _HALF.search(body):
+        return body
+    try:
+        return json.dumps(json.loads(body), ensure_ascii=False).encode("utf-8", "ignore")
+    except (ValueError, RecursionError):
+        return body  # not JSON at all: the reader says so
+
+
 class FriendlyAGUIAdapter(AGUIAdapter):
+    @classmethod
+    def build_run_input(cls, body: bytes) -> RunAgentInput:
+        run_input = super().build_run_input(_whole(body))
+        # The library's own records of a run are no part of the conversation the page sends
+        run_input.messages = [
+            m
+            for m in run_input.messages
+            if not (m.role == "activity" and m.activity_type.startswith("pydantic_ai_"))
+        ]
+        return run_input
+
     def build_event_stream(self) -> FriendlyEventStream:
         return FriendlyEventStream(
             self.run_input, accept=self.accept, ag_ui_version=self.ag_ui_version
