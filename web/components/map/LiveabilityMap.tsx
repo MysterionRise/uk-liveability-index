@@ -475,7 +475,7 @@ export function LiveabilityMap() {
 
   // Fly to the area the assistant (or a list click) asked for. By the box itself, not its
   // corners: the same place asked for again is a new box, and the map may have been moved
-  // away from it since (#285); an answer that only repeats the view keeps the box (sameBox)
+  // away from it since (#285); an answer that sets no box keeps the page's (withPageBox)
   useEffect(() => {
     const map = mapRef.current;
     const bbox = bboxOf(state.map.bbox);

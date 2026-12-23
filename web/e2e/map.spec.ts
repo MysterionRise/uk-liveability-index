@@ -428,10 +428,10 @@ for (const [width, height] of [[1280, 800], [375, 667], [667, 375]]) {
   });
 }
 
-test("a comparison marks its neighbourhoods on the opening view, which it does not leave", async ({ page }) => {
+test("neighbourhoods far apart are marked on a view of the whole country", async ({ page }) => {
   await open(page);
-  await send(page.getByTestId("chat").locator("textarea").first(), "Compare Headingley and Cathays");
-  await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 30_000 });
+  // Headingley in Leeds and Cathays in Cardiff
+  await reply(page, { highlighted: ["E02002373", "W02000394"] });
   expect(await page.evaluate(() => (window as any).__map.getZoom())).toBeLessThan(6);
   await expect.poll(() => marked(page), { timeout: 20_000 }).toEqual(["E02002373", "W02000394"]);
   // Zoomed in, the outline takes over from the dot
@@ -451,37 +451,51 @@ test("a flight leaves room for the areas on a map a few hundred pixels small", a
   expect(await page.evaluate(() => (window as any).__map.getBounds().contains([-1.55, 53.82]))).toBe(true);
 });
 
+const lng = (page: Page) => page.evaluate(() => (window as any).__map.getCenter().lng as number);
+
+/** Drags the map to the east by most of its width. */
+async function dragAway(page: Page) {
+  const from = await lng(page);
+  const box = (await page.getByTestId("map").boundingBox())!;
+  await page.mouse.move(box.x + 100, box.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 700, box.y + 320, { steps: 8 });
+  await page.mouse.up();
+  await settled(page);
+  expect(Math.abs((await lng(page)) - from)).toBeGreaterThan(0.3);
+}
+
 test("a place asked for again takes the map back to it, and an answer about something else does not", async ({ page }) => {
   await open(page);
-  const centre = () => page.evaluate(() => (window as any).__map.getCenter().lng as number);
-  const zoom = () => page.evaluate(() => (window as any).__map.getZoom() as number);
-  const away = async () => {
-    const box = (await page.getByTestId("map").boundingBox())!;
-    for (let i = 0; i < 2; i++) {
-      await page.mouse.move(box.x + 100, box.y + 300);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 700, box.y + 320, { steps: 8 });
-      await page.mouse.up();
-    }
-    await settled(page);
-  };
   await choose(page, "Leeds", "Council");
-  await expect.poll(zoom).toBeGreaterThan(8);
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom())).toBeGreaterThan(8);
   await settled(page);
-  const leeds = await centre();
-  await away();
-  const elsewhere = await centre();
-  expect(Math.abs(elsewhere - leeds)).toBeGreaterThan(0.5);
+  const leeds = await lng(page);
+  await dragAway(page);
+  const elsewhere = await lng(page);
 
-  // The assistant's answers repeat the view the page is on: not a wish to go there (#285)
+  // Every answer carries the whole view, whatever it is about: not a wish to go there (#285)
   await send(page.getByTestId("chat").locator("textarea").first(), "Use family weights please");
   await expect(page.getByText(en.Registry.weightsSet)).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1_200);
-  expect(await centre()).toBeCloseTo(elsewhere, 5);
+  expect(await lng(page)).toBeCloseTo(elsewhere, 5);
 
   // Choosing Leeds again did nothing, since the map had last flown there
   await choose(page, "Leeds", "Council");
-  await expect.poll(centre, { timeout: 10_000 }).toBeCloseTo(leeds, 2);
+  await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(leeds, 2);
+});
+
+test("the same comparison asked for twice takes the map back to its areas", async ({ page }) => {
+  await open(page);
+  // Its answer sets the box, equal to the last one or not (#361)
+  const comparison = { highlighted: ["E02002373"], bbox: [-3.3, 51.4, -1.5, 53.9] };
+  await reply(page, comparison);
+  await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(-2.4, 1);
+  await settled(page);
+  const compared = await lng(page);
+  await dragAway(page);
+  await reply(page, comparison);
+  await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(compared, 2);
 });
 
 for (const [width, height] of [[1280, 800], [800, 900], [390, 844]]) {

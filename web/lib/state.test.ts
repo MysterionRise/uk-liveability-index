@@ -7,7 +7,7 @@ import type { LiveabilityState as WireState } from "./contracts.gen";
 import type { Manifest } from "./data";
 import { cleanProfile } from "./profileStore";
 import { readShortlist } from "./shortlistStore";
-import { DEFAULT_STATE, cleanShortlist, effectiveWeights, normaliseState, oneLine, sameBox } from "./state";
+import { DEFAULT_STATE, cleanShortlist, effectiveWeights, normaliseState, oneLine, withPageBox, withoutBox } from "./state";
 import { decodeHash, encodeHash } from "./urlState";
 
 const manifest = JSON.parse(
@@ -197,18 +197,35 @@ describe("a name", () => {
 describe("the box of an answer", () => {
   const at = (bbox: [number, number, number, number] | null) =>
     normaliseState({ map: { layer: "overall", highlighted: [], selected: null, pois: [], bbox } });
+  const LEEDS: [number, number, number, number] = [-1.8, 53.7, -1.3, 53.9];
+  const page = at([...LEEDS]);
 
-  it("is the page's own when it has the same corners: the map flies only to a new one (#285)", () => {
-    const page = at([-1.8, 53.7, -1.3, 53.9]);
-    const answer = { ...at([-1.8, 53.7, -1.3, 53.9]), preset: "family" };
-    expect(answer.map.bbox).not.toBe(page.map.bbox);
-    expect(sameBox(page, answer).map.bbox).toBe(page.map.bbox);
-    expect(sameBox(page, answer).preset).toBe("family");
+  it("does not go out with the question, and nothing else is left out", () => {
+    const asked = withoutBox(page);
+    expect(asked).toEqual({ ...page, map: { ...page.map, bbox: null } });
+    expect(page.map.bbox).toEqual(LEEDS);
+    // An agent that has been given nothing yet
+    expect(withoutBox({})).toEqual({});
+    expect(withoutBox(undefined)).toBeUndefined();
   });
 
-  it("is the answer's when it is another, or either has none", () => {
-    for (const [was, is] of [[at([-1.8, 53.7, -1.3, 53.9]), at([-3.3, 55.9, -3.1, 56])], [at(null), at([-3.3, 55.9, -3.1, 56])], [at([-3.3, 55.9, -3.1, 56]), at(null)]]) {
-      expect(sameBox(was, is)).toBe(is);
+  it("is new to the map when a tool set it, with the page's corners or others (#361)", () => {
+    for (const box of [LEEDS, [-3.3, 55.9, -3.1, 56]] as [number, number, number, number][]) {
+      const answer = at([...box]);
+      expect(withPageBox(page, withoutBox(page), answer).map.bbox).toBe(answer.map.bbox);
     }
+  });
+
+  it("is the page's own when no tool set one: the map stays where the reader has it (#285)", () => {
+    const answer = { ...at(null), preset: "family" };
+    const next = withPageBox(page, withoutBox(page), answer);
+    expect(next.map.bbox).toBe(page.map.bbox);
+    expect(next.preset).toBe("family");
+  });
+
+  it("is the page's own when a later tool of the same run repeats it", () => {
+    const ranked = at([...LEEDS]);
+    const shown = withPageBox(page, withoutBox(page), ranked);
+    expect(withPageBox(shown, ranked, at([...LEEDS])).map.bbox).toBe(shown.map.bbox);
   });
 });

@@ -208,16 +208,26 @@ export function normaliseState(s: Partial<WireState> | undefined, manifest?: Man
   });
 }
 
+/** The state a question leaves with: without the map's box, so that a box in its answer is
+ * one that a tool has set. (The API never reads the page's own.) */
+export function withoutBox<T>(state: T): T {
+  const s = state as { map?: object } | undefined;
+  return s?.map ? { ...state, map: { ...s.map, bbox: null } } : state;
+}
+
 /**
- * An answer's state with the page's own box when it has the same corners. The assistant sends
- * the whole state with every answer, about the weights as about a place, and the map flies to
- * a box that is new to it: a repeated one must not take the map back from where the reader
- * has moved it since.
+ * An answer's state with the page's own box unless a tool has set one. Every answer carries
+ * the whole state, whatever it is about, and the map flies to a box that is new to it: an
+ * answer about the weights must not take the map back from where the reader has moved it,
+ * and the same comparison asked for twice must (#361). So corners equal to the page's say
+ * nothing. No box says that no tool has set one, and the box of `before`, what the agent held
+ * before, is an earlier tool's of the same run, repeated.
  */
-export function sameBox(page: LiveabilityState, answer: LiveabilityState): LiveabilityState {
-  const [was, is] = [page.map.bbox, answer.map.bbox];
-  if (was === is || !was || !is || !was.every((n, i) => n === is[i])) return answer;
-  return { ...answer, map: { ...answer.map, bbox: was } };
+export function withPageBox(page: LiveabilityState, before: unknown, answer: LiveabilityState): LiveabilityState {
+  const is = answer.map.bbox;
+  const was = isObject(before) && isObject(before.map) ? bboxOf(before.map.bbox) : null;
+  if (is && !was?.every((n, i) => n === is[i])) return answer;
+  return { ...answer, map: { ...answer.map, bbox: page.map.bbox } };
 }
 
 /** Preset weights with the user's overrides on top. */

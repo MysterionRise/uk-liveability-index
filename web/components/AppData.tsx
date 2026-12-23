@@ -41,7 +41,7 @@ import {
   scoreLsoas,
 } from "@/lib/scoring";
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
-import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState, sameBox } from "@/lib/state";
+import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState, withPageBox, withoutBox } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
@@ -230,7 +230,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     setSeenAgentState(agent.state);
     const incoming = agent.state as Partial<WireState> | undefined;
     if (incoming && Object.keys(incoming).length && !pushedByPage.has(incoming)) {
-      setState(sameBox(held, normaliseState(incoming, manifest)));
+      setState(withPageBox(held, seenAgentState, normaliseState(incoming, manifest)));
     }
   }
 
@@ -256,6 +256,25 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     if (pushedTo.current === agent) return;
     pushedTo.current = agent;
     push(agent, latest.current);
+  }, [agent]);
+
+  // A question leaves without the map's box (withoutBox). What the agent holds from then to
+  // the first event of its answer is still the page's own, and not a snapshot
+  useEffect(() => {
+    let leaving = false;
+    const { unsubscribe } = agent.subscribe({
+      onRunInitialized: ({ state }) => {
+        leaving = true;
+        return { state: withoutBox(state) };
+      },
+      onStateChanged: ({ agent: { state } }) => {
+        if (leaving && state && typeof state === "object") pushedByPage.add(state);
+      },
+      onEvent: () => {
+        leaving = false;
+      },
+    });
+    return unsubscribe;
   }, [agent]);
 
   // The shortlist this browser keeps joins the state right after mount (not in the first
