@@ -43,8 +43,10 @@ def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
     """The ``county`` column as every scope reads it: a sliver of a council takes the
     county most of the council lives in (one small area of North Somerset made it the
     best council "in Bristol"), and four counties leave their short name to the town."""
+    # Three columns of the hundreds: a copy of the whole table is 220 MB at start-up
+    lived_in = features.select("lad_cd", "county", "population")
     parts = (
-        features.filter(pl.col("county").is_not_null())
+        lived_in.filter(pl.col("county").is_not_null())
         .group_by("lad_cd", "county")
         .agg(pl.col("population").sum())
         .sort("lad_cd", "population", "county", descending=[False, True, False])
@@ -54,11 +56,10 @@ def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
         )
     )
     slivers = parts.filter(pl.col("share") < MIN_COUNTY_PART).select("lad_cd", "county", "rest")
-    return (
-        features.join(slivers, on=["lad_cd", "county"], how="left", maintain_order="left")
-        .with_columns(pl.coalesce("rest", "county").replace(COUNTY_RENAMES).alias("county"))
-        .drop("rest")
-    )
+    county = lived_in.join(
+        slivers, on=["lad_cd", "county"], how="left", maintain_order="left"
+    ).select(pl.coalesce("rest", "county").replace(COUNTY_RENAMES).alias("county"))
+    return features.with_columns(county["county"])
 
 
 def to_bng(lon: float, lat: float) -> tuple[float, float]:
