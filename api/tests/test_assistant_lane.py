@@ -618,3 +618,161 @@ def test_the_message_says_which_limit_stopped_the_answer():
         text = friendly_message(size[0], locale, questions=2)
         assert text != friendly_message(steps[0], locale, questions=2)
         assert locale == "en" or text != friendly_message(size[0], "en", questions=2)
+
+
+# --- what the last release tester found: the best of a comparison, a town's part, the colours
+
+
+def _compared(demo, *areas: str) -> tuple[dict, dict]:
+    """A comparison as the page gets it and as the model reads it."""
+    from lix_api.agent.agent import agent
+
+    model = Scripted(("compare_areas", {"areas": list(areas)}))
+    with agent.override(model=model.model):
+        events = _ask(demo, "Which of them is best?")
+    page = next(e for e in events if e["type"] == "TOOL_CALL_RESULT")["content"]
+    [_, [read]] = model.read
+    return json.loads(page), json.loads(read)
+
+
+def test_the_model_is_told_which_area_is_best_in_each_row_of_a_comparison(demo, demo_store):
+    """Given each area's figures in a block of its own, the model named the wrong area as the
+    best for schools, against the card beside it (#455)."""
+    page, read = _compared(demo, "Headingley, Leeds", "Chapel Allerton, Leeds", "Harehills, Leeds")
+    assert "indicators" in page["areas"][0] and "best_on" not in page["areas"][0]
+    names = [a["name"] for a in page["areas"]]
+    assert [a["name"] for a in read["areas"]] == names
+    stands = {a["name"]: a for a in read["areas"]}
+
+    def leaders(values: dict, pick) -> set[str]:
+        known = {n: v for n, v in values.items() if v is not None}
+        first = {n for n, v in known.items() if v == pick(known.values())}
+        return first if len(first) < len(known) else set()
+
+    def said(key: str, label: str) -> set[str]:
+        return {n for n, a in stands.items() if label in a[key]}
+
+    for theme, label in page["theme_labels"].items():
+        values = {a["name"]: a["themes"][theme] for a in page["areas"]}
+        assert read["rows"][label]["figures"] == values
+        assert said("best_on", label) == leaders(values, max)
+    seen = set()
+    for i, label in page["indicator_labels"].items():
+        spec = demo_store.indicators[i]
+        values = {a["name"]: a["indicators"][i] for a in page["areas"]}
+        assert read["rows"][label]["figures"] == values
+        assert read["rows"][label]["unit"] == spec.unit
+        lower = spec.direction == "lower_better"
+        if spec.role == "context":  # the residents' ages: a highest and no best
+            assert said("highest_on", label) == leaders(values, max)
+            assert not said("best_on", label) and "better" not in read["rows"][label]
+        else:
+            shown = f"{label} (lower)" if lower else label
+            assert said("best_on", shown) == leaders(values, min if lower else max)
+        seen.add((spec.role == "context", lower))
+    assert {(False, True), (False, False), (True, False)} <= seen
+
+
+def test_no_area_is_best_in_a_row_that_is_not_one_measure(demo):
+    page, read = _compared(demo, "Headingley, Leeds", "Morningside, Edinburgh")
+    assert page["across_nations"] and read["note"] == page["note"]
+    for i, why in page["across_nations"].items():
+        label = page["indicator_labels"][i]
+        assert read["rows"][label]["not_one_measure"] == why
+        assert "better" not in read["rows"][label]
+        for a in read["areas"]:
+            assert not {label, f"{label} (lower)"} & {*a["best_on"], *a["highest_on"]}
+
+
+def test_areas_that_are_level_are_both_named_and_all_level_is_no_lead(demo, demo_store):
+    from lix_api.agent.brief import brief_comparison
+
+    page, _ = _compared(demo, "Headingley, Leeds", "Chapel Allerton, Leeds", "Harehills, Leeds")
+    a, b, c = page["areas"]
+    b["name"] = a["name"]  # two areas of one name are told apart
+    for area, safety in ((a, 50.0), (b, 50.0), (c, 40.0)):
+        area["themes"] |= {"safety": safety, "climate": 60.0}
+    c["themes"]["education"] = None
+    read = brief_comparison(json.dumps(page), demo_store.indicators)
+    first, second, third = read["areas"]
+    assert first["name"] != second["name"]
+    labels = page["theme_labels"]
+    assert labels["safety"] in first["best_on"] and labels["safety"] in second["best_on"]
+    assert labels["safety"] not in third["best_on"]
+    assert not any(labels["climate"] in x["best_on"] for x in read["areas"])
+    assert read["rows"][labels["education"]]["figures"][third["name"]] is None
+
+
+@pytest.mark.parametrize("content", ["not json", "[1, 2]", '{"areas": 5}', {"areas": [None]}, None])
+def test_a_tool_result_that_is_no_comparison_is_left_as_it_is(content, demo_store):
+    from lix_api.agent.brief import brief_comparison, with_the_town
+
+    assert brief_comparison(content, demo_store.indicators) is None
+    assert with_the_town(content, {}) is None
+
+
+def test_the_budget_counts_a_comparison_as_the_model_reads_it(demo):
+    from lix_api.agent.limits import conversation_chars
+
+    page, read = _compared(demo, "Headingley, Leeds", "Chapel Allerton, Leeds")
+    call = {"id": "c", "function": {"name": "compare_areas", "arguments": "{}"}}
+    counted = conversation_chars({"messages": [
+        {"role": "assistant", "content": "", "toolCalls": [call]},
+        {"role": "tool", "content": json.dumps(page), "toolCallId": "c"},
+    ]})  # fmt: skip
+    assert counted == len(json.dumps(read, ensure_ascii=False, separators=(",", ":")))
+
+
+@pytest.mark.parametrize("tool", ["explain_score", "get_area_profile"])
+def test_what_is_of_one_part_of_a_town_says_so(demo, tool, monkeypatch, demo_store):
+    """ "Is Exmouth prone to flooding?" was answered with the figure of the driest of the
+    town's five parts, the one in the ranking before, and the reply did not say so."""
+    from lix_api.agent.agent import agent
+
+    code = next(
+        c for c, n in demo_store.features.select("msoa21cd", "msoa_name").iter_rows()
+        if n == "Headingley"
+    )  # fmt: skip
+    monkeypatch.setitem(demo_store.town_parts, code, ("Anytown", ["Anytown North", "Anytown Quay"]))
+    model = Scripted((tool, {"area": "Headingley, Leeds"}))
+    with agent.override(model=model.model):
+        events = _ask(demo, "Is it prone to flooding?")
+    page = next(e for e in events if e["type"] == "TOOL_CALL_RESULT")["content"]
+    [_, [read]] = model.read
+    told = json.loads(read)["one_part_of_a_town"]
+    assert "Headingley is only one part of Anytown" in told and "Anytown Quay" in told
+    assert "one_part_of_a_town" not in json.loads(page)  # the page gets the result as it was
+    elsewhere = Scripted((tool, {"area": "Chapel Allerton, Leeds"}))
+    with agent.override(model=elsewhere.model):
+        _ask(demo, "Is it prone to flooding?")
+    assert "one_part_of_a_town" not in json.loads(elsewhere.read[1][0])
+
+
+def test_the_parts_of_a_town_carry_its_name_and_share_its_council(demo_store):
+    names = dict(demo_store.features.select("msoa21cd", "msoa_name").iter_rows())
+    councils = dict(demo_store.features.select("msoa21cd", "lad_cd").iter_rows())
+    codes = {(councils[c], n): c for c, n in names.items()}
+    assert demo_store.town_parts
+    for code, (town, others) in demo_store.town_parts.items():
+        assert others and names[code] not in others
+        assert names[code].startswith(town) and names[code] != town
+        for other in others:
+            assert other.startswith(town)
+            assert demo_store.town_parts[codes[councils[code], other]][0] == town
+
+
+def test_the_map_tool_says_what_the_colours_mean(demo, demo_store):
+    """The legend's words: teal is the better end of every scored layer, and of a measure that
+    nobody judges the higher figures, or the lower where those score higher (#335)."""
+    from lix_api.agent.agent import _colours
+
+    assert _colours("overall") == _colours("theme:safety")
+    assert "teal: better" in _colours("overall") and "orange: worse" in _colours("overall")
+    for i, spec in demo_store.indicators.items():
+        said = _colours(f"indicator:{i}")
+        if spec.role != "context":
+            assert said == _colours("overall")
+        elif spec.direction == "lower_better":
+            assert "teal: lower figures" in said and "orange: higher figures" in said
+        else:
+            assert "teal: higher figures" in said and "orange: lower figures" in said

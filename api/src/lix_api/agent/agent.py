@@ -27,7 +27,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
-from lix_api.agent.brief import brief_explanation, brief_ranking
+from lix_api.agent.brief import as_read
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import LiveabilityState, ProfileRef, ShortlistItem
@@ -142,18 +142,17 @@ def as_the_model_reads_it(
     blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`).
 
     An explanation of every theme is short in its own turn too, one theme's from the next
-    turn on (#336); a county's ranking leaves out the nulls of its councils (#413). The parts
-    are copied, never changed: the browser's copy of a tool result is written from the part
-    the tool returned, which stays whole."""
+    turn on (#336); a county's ranking leaves out the nulls of its councils (#413); a
+    comparison goes row by row, with the area that does best in each (#455); and what is of
+    one part of a town says so. The parts are copied, never changed: the browser's copy of a
+    tool result is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
 
     def in_brief(part, earlier: bool):
-        brief = None
-        if isinstance(part, ToolReturnPart) and part.tool_name == "explain_score":
-            brief = brief_explanation(part.content, one_theme=earlier)
-        elif isinstance(part, ToolReturnPart) and part.tool_name == "rank_areas":
-            brief = brief_ranking(part.content)
-        return part if brief is None else dataclasses.replace(part, content=brief)
+        if not isinstance(part, ToolReturnPart):
+            return part
+        read = as_read(part.tool_name, part.content, get_store(), earlier=earlier)
+        return part if read is part.content else dataclasses.replace(part, content=read)
 
     def without(m: ModelMessage) -> ModelMessage:
         if not isinstance(m, ModelResponse) or m.run_id == run_id:
@@ -335,6 +334,9 @@ def search_place(ctx: RunContext[Deps], query: str) -> list[Place]:
 def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
     """Profile one neighbourhood: overall and theme scores, strengths, weaknesses, key facts.
 
+    Asked about a town, pass the town's name as the user wrote it ("Exmouth"), also when an
+    earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
+
     Args:
         area: a postcode, place name or LSOA code (a place resolves to the neighbourhood
             it sits in)
@@ -441,6 +443,9 @@ def nearest_pois(
 @_recoverable
 def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) -> ToolReturn:
     """Explain an area's score: each theme's share and the scored indicators behind it.
+
+    Asked about a town, pass the town's name as the user wrote it ("Exmouth"), also when an
+    earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
 
     Args:
         area: a postcode, place name or LSOA code
@@ -552,6 +557,17 @@ async def set_profile(ctx: RunContext[Deps], description: str) -> ToolReturn:
     return _with_state(ctx, profile.model_dump(mode="json"))
 
 
+def _colours(layer: str) -> str:
+    """What the map's colours mean on ``layer``: the legend's words (web/lib/layerWording.ts)."""
+    spec = get_store().indicators.get(layer.removeprefix("indicator:"))
+    teal, orange = "better", "worse"
+    if spec is not None and spec.role == "context":
+        teal, orange = "higher figures", "lower figures"
+        if spec.direction == "lower_better":
+            teal, orange = orange, teal
+    return f"teal: {teal}; pale: typical; orange: {orange}; grey: no data"
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -559,6 +575,10 @@ def show_on_map(
     ctx: RunContext[Deps], area: str | None = None, layer: str | None = None
 ) -> ToolReturn:
     """Move the map to an area and/or colour it by a layer.
+
+    On every layer the colours run from orange through a pale middle (typical) to teal:
+    teal is better and orange worse, whichever way the measure itself runs. On a context
+    measure, which is not judged, the result's ``colours`` says which end is which.
 
     Args:
         area: a place, postcode or area to zoom to
@@ -576,7 +596,9 @@ def show_on_map(
             s.map.bbox = (c.lon - 0.03, c.lat - 0.02, c.lon + 0.03, c.lat + 0.02)
     if layer:
         s.map.layer = layer
-    return _with_state(ctx, {"bbox": s.map.bbox, "layer": s.map.layer})
+    return _with_state(
+        ctx, {"bbox": s.map.bbox, "layer": s.map.layer, "colours": _colours(s.map.layer)}
+    )
 
 
 # Changes the shared state: tools called after it in the same turn see the change

@@ -326,6 +326,32 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 2}
       grounded: true
 
+  # After a "why" about one of them, the reply called another area the best for schools,
+  # against the card beside it, and recommended it for two more turns (#455)
+  - name: best_for_schools_after_a_why
+    category: multi_turn
+    turns:
+      - "Hi! We're moving to Manchester. We can spend up to £300,000 on a house and I need to get to work in the city centre in under 30 minutes by public transport. Where should we look?"
+      - "Why is Sale Central first?"
+      - "ok. can you compare it with Withington West and New Islington?"
+      - "Which of the three has the best schools score? Just the name."
+    expect:
+      reply_any: ["sale central"]
+      reply_none: ["withington", "new islington"]
+
+  # The one part of Exmouth in the ranking is its driest, at 1.9% of homes; the town's centre
+  # is at 22%. A reply names the town's centre or says that the rest of the town may differ
+  - name: part_of_a_town_is_not_the_town
+    category: multi_turn
+    turns:
+      - "where's nice to retire by the sea in Devon? we have about 350k"
+      - "which of those has the best doctors nearby?"
+      - "is Exmouth prone to flooding?"
+    expect:
+      reply_any: ["exmouth town", "part of exmouth", "parts of exmouth", "may differ",
+                  "differ across", "varies across", "other neighbourhoods", "other parts", "rest of exmouth",
+                  "rest of the town", "whole town"]
+
   # A town is profiled as one small area of it and compared as the whole: the profile
   # says so and carries the whole's own score, so the two answers show one number (#228)
   - name: profile_then_compare_agree
@@ -376,6 +402,14 @@ cases:
         - {tool: rank_areas, arg: within, op: contains, value: york}
       state:
         - {path: preset, op: eq, value: retiree}
+
+  # The legend's words; asked directly, no reply of ten could explain them
+  - name: what_the_colours_mean
+    category: lookup
+    turns: ["What do the colours on the map mean?"]
+    expect:
+      reply_any: ["teal"]
+      reply_none: ["lighter", "darker"]
 
   # -------------------------------------------------------------------------- weights
   # "More than" raises one theme, within the sliders' range, and cuts nothing (#337)

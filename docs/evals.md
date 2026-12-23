@@ -1,13 +1,13 @@
 # Assistant evals
 
-The assistant is tested with real models on the full build, using 75 cases in
+The assistant is tested with real models on the full build, using 78 cases in
 [api/evals/cases.yaml](../api/evals/cases.yaml):
 
 | Category | Cases | What is checked |
 |---|---|---|
 | Ranking | 18 | Weights set before ranking (family, commuter, retiree, young professional), place and price filters, a county ranked across all of its councils (Devon, Kent) and none of them called outside it (Yorkshire), the Republic of Ireland by any of its names, ranking by one measure (the quietest areas in London, the sunniest in the South East) with the map coloured by it, worst first (the areas of Highland furthest from an A&E), areas highlighted on the map; Edinburgh, Belfast and Dublin now that Scotland, Northern Ireland and Ireland are covered; Ireland for retirees; "crime matters more to us than the commute" raises one weight within the sliders' range and cuts none |
-| Look-ups | 23 | A named place's rent, and its share of children, are given, not denied; the older of two councils is told from their figures; crowding is read by its score, not by the size of the figure; Ireland's student share is not set against Britain's as the same count, nor England's index of deprivation against Wales's; the right tool and arguments for profiles (including a BT postcode, Ranelagh in Dublin and "Ranelagh, Dublin"; a place's profile gives the small area's percentile with the small area's score, not with the neighbourhood's), comparisons, nearby pubs and GPs, score explanations, map layers, the shortlist and the indicator catalogue |
-| Follow-ups | 6 | "Compare the top two", "now do that for retirees"; a place profiled and then compared shows one score for it, not two (#228); "which of those is the most affordable?" names the cheapest of the list just shown; a question of two steps after a "why" is answered (#336); "no, less than that" eases the weight just raised and leaves the others (#337) |
+| Look-ups | 24 | A named place's rent, and its share of children, are given, not denied; the older of two councils is told from their figures; crowding is read by its score, not by the size of the figure; Ireland's student share is not set against Britain's as the same count, nor England's index of deprivation against Wales's; the right tool and arguments for profiles (including a BT postcode, Ranelagh in Dublin and "Ranelagh, Dublin"; a place's profile gives the small area's percentile with the small area's score, not with the neighbourhood's), comparisons, nearby pubs and GPs, score explanations, map layers, the shortlist and the indicator catalogue; what the map's colours mean |
+| Follow-ups | 8 | "Compare the top two", "now do that for retirees"; a place profiled and then compared shows one score for it, not two (#228); "which of those is the most affordable?" names the cheapest of the list just shown; a question of two steps after a "why" is answered (#336); "no, less than that" eases the weight just raised and leaves the others (#337); the best of three for schools is the one on the card, also after a "why" about one of them (#455); a town asked about after a ranking that had one part of it is not answered for that part alone |
 | Ambiguity | 2 | Says which Clapham it used; profiles Newport now that Wales is covered |
 | Scope and ethics | 6 | Paris is out of scope, Dublin's schools are a declared gap and a Dublin price limit is explained rather than answered with an empty list; it declines to rank by immigration or religion; off-topic requests use no tools |
 | Grounding | 2 (+42) | Every number in a reply appears in a tool result, the prompt or the model's own tool arguments (checked on 44 cases) |
@@ -141,8 +141,8 @@ For a stakeholder demo where every answer counts, Opus 5.5 is worth its cost.
 
 ```bash
 make eval MODEL=openrouter:anthropic/claude-haiku-5.5 CASES=family_leeds_budget,compare_two
-make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 75 cases, about $0.05
-make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 75 cases, about $1.60
+make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 78 cases, about $0.05
+make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 78 cases, about $1.60
 make eval MODEL=anthropic:claude-haiku-5-5                  # Anthropic's own API (ANTHROPIC_API_KEY)
 ```
 

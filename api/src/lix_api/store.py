@@ -251,6 +251,29 @@ class Store:
         return frozenset(fold(name) for name in towns["name"])
 
     @cached_property
+    def town_parts(self) -> dict[str, tuple[str, list[str]]]:
+        """Neighbourhood code → the town it carries the name of and the council's other
+        neighbourhoods that do: "Exmouth Brixington" is one of five of Exmouth."""
+        from lix_api.services.text import fold
+
+        towns: dict[tuple[str, str], list[tuple[str, str]]] = {}
+        named = self.features.select("msoa21cd", "msoa_name", "lad_cd").unique("msoa21cd")
+        for code, name, council in named.drop_nulls().sort("msoa_name").iter_rows():
+            words = name.split()
+            # The longest that is a town: "Newton Abbot, Town Centre" is of Newton Abbot
+            for n in range(len(words) - 1, 0, -1):
+                town = " ".join(words[:n]).rstrip(" ,-")
+                if fold(town) in self.town_names:
+                    towns.setdefault((council, town), []).append((code, name))
+                    break
+        return {
+            code: (town, [name for other, name in parts if other != code])
+            for (_, town), parts in towns.items()
+            if len(parts) > 1
+            for code, _ in parts
+        }
+
+    @cached_property
     def applicable(self) -> dict[str, list[str]]:
         """Scored indicator → the nations it is built for (the manifest's coverage)."""
         scored = set(self.manifest["scored_indicators"])
