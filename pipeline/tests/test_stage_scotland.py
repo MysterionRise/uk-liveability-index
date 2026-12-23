@@ -284,38 +284,49 @@ def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones
         ("S01000002", "2023", "Count", "100"), ("S01000002", "2023", "Median", "280000"),
         ("S01000003", "2023", "Count", "12"), ("S01000003", "2023", "Median", "150000"),
         ("S01000004", "2021", "Count", "6"), ("S01000004", "2021", "Median", "98000"),
-        ("S01000005", "2023", "Count", "2"), ("S01000006", "2023", "Count", "1"),
+        ("S01000005", "2023", "Count", "2"),
+        # The medians published for whole Intermediate Zones, and two that share a name
+        ("S02000001", "2022", "Median", "84000"), ("S02000001", "2023", "Median", "91500"),
+        ("S02000002", "2023", "Median", "250000"), ("S02000003", "2023", "Median", "400000"),
     ]  # fmt: skip
+    # The file has no row for 2011 zone 6, which never had a sale
+    names = {
+        "S01000001": "Ferguslie - 01", "S01000002": "Ralston - 01", "S01000003": "Ferguslie - 02",
+        "S01000004": "Drumchapel North - 01", "S01000005": "Drumchapel North - 02",
+        "S02000001": "Drumchapel North", "S02000002": "Ferguslie", "S02000003": "Ferguslie",
+    }  # fmt: skip
     (tmp_path / "raw" / "ros_house_prices").mkdir(parents=True)
     pl.DataFrame({
-        "GeographyCode": [r[0] for r in rows], "GeographyType": ["2011 Data Zones"] * len(rows),
+        "GeographyCode": [r[0] for r in rows], "GeographyName": [names[r[0]] for r in rows],
+        "GeographyType": [
+            "2011 Data Zones" if r[0] < "S02" else "2011 Intermediate Zones" for r in rows
+        ],
         "DateCode": [r[1] for r in rows], "Measurement": [r[2] for r in rows],
         "Value": [r[3] for r in rows],
     }).write_csv(tmp_path / "raw" / "ros_house_prices" / price_paid.ROS_FILE)  # fmt: skip
     (tmp_path / "staged").mkdir()
     pl.DataFrame({
         "dz11cd": [f"S0100000{i}" for i in range(1, 7)],
-        "dz22cd": ["S01019376", "S01019376", "S01019371", "S01017654", "S01017651", "S01017266"],
+        "dz22cd": ["S01019376", "S01019376", "S01019371", "S01017654", "S01017651", "S01017653"],
         "weight": [0.963, 0.037, 1.0, 1.0, 1.0, 1.0], "dominant": [True] * 6,
     }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
     pl.DataFrame({
-        "lsoa21cd": ["S01019371", "S01019376", "S01017654", "S01017651", "S01017266"],
-        "msoa21cd": ["S02003587"] * 2 + ["S02003276"] * 2 + ["S02003206"],
+        "lsoa21cd": ["S01019371", "S01019376", "S01017654", "S01017651", "S01017653"],
+        "msoa21cd": ["S02003587"] * 2 + ["S02003276"] * 3,
         "nation": ["S"] * 5, "population": [900, 800, 700, 700, 600],
     }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
     out = {r["lsoa21cd"]: r for r in price_paid._scotland().iter_rows(named=True)}
     assert out["S01019376"]["median_price_12m"] == 150_000
     assert out["S01019376"]["quality"] == "broadcast_msoa"
     assert out["S01019371"]["quality"] == "ok"
-    # An Intermediate Zone with no price in the latest year (Drumchapel North): the zones
-    # without a five-year price of their own take its five-year price, and say so
-    assert out["S01017651"]["median_price_12m"] == 98_000
-    assert out["S01017651"]["quality"] == "broadcast_msoa"
+    # No zone of Drumchapel North has a price for the year: those without a five-year one
+    # of their own take the median published for the whole of it, and say so; the last
+    # through its neighbours, as its 2011 zone is not in the file
+    for zone in ("S01017651", "S01017653"):
+        assert out[zone]["median_price_12m"] == 91_500
+        assert out[zone]["quality"] == "broadcast_msoa"
     assert out["S01017654"]["median_price_12m"] is None  # its own, over five years
     assert (out["S01017654"]["median_price_5y"], out["S01017654"]["quality"]) == (98_000, "ok")
-    # One with no price in any of the five years has none to give
-    assert out["S01017266"]["median_price_12m"] is None
-    assert out["S01017266"]["quality"] == "ok"
 
 
 def test_names_read_through_windows_1252_and_are_trimmed(tmp_path):

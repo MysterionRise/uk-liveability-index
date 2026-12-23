@@ -180,6 +180,22 @@ def test_a_price_taken_from_a_wider_area_keeps_its_flag_and_its_figure():
     assert change["N21000001"] == (4.0, "broadcast_msoa") and change["E01000001"] == (3.0, "ok")
 
 
+def test_a_five_year_price_of_its_own_comes_before_a_wider_areas():
+    """#347: Drumchapel North - 04 has a price over five years; its neighbours have none
+    and show the one published for the whole of Drumchapel North."""
+    codes = ["S01017653", "S01017654"]
+    prices = pl.DataFrame({
+        "lsoa21cd": codes, "median_price_12m": [91_500.0, None],
+        "transaction_count_12m": [None, 1.0], "median_price_5y": [None, 98_000.0],
+        "quality": ["broadcast_msoa", "ok"],
+    })  # fmt: skip
+    geo = pl.DataFrame({"lsoa21cd": codes, "msoa21cd": ["S02003276"] * 2})
+    out = median_price(FakeContext(geo_lsoa=geo, price_paid=prices))
+    assert out.rows() == [
+        ("S01017653", 91_500.0, "broadcast_msoa"), ("S01017654", 98_000.0, "low_n"),
+    ]  # fmt: skip
+
+
 def test_a_rates_bill_is_the_areas_own():
     """The council's rate times the area's median capital value (#343)."""
 

@@ -27,11 +27,14 @@ def median_price(ctx) -> pl.DataFrame:
 
     value = (n × LSOA median + k × MSOA median) / (n + k), with n the LSOA's sales in
     the last 12 months and k = ``PRIOR_SALES``. LSOAs with no sales in 12 months take
-    the MSOA median; if that's missing too, their own 5-year median. A price the stage
-    took from a wider area stands as it is, with the stage's flag (#343).
+    the MSOA median; if no LSOA of it has a price of its own, their own 5-year median. A
+    price the stage took from a wider area stands as it is, with the stage's flag (#343).
     """
     pp = _prices(ctx).join(ctx.geo.select("lsoa21cd", "msoa21cd"), on="lsoa21cd", how="right")
-    msoa = pp.group_by("msoa21cd").agg(pl.col("median_price_12m").median().alias("msoa_median"))
+    priced = pl.col("median_price_12m").is_not_null() & pl.col("wider").is_null()
+    msoa = pp.group_by("msoa21cd").agg(
+        pl.when(priced.any()).then(pl.col("median_price_12m").median()).alias("msoa_median")
+    )
     pp = pp.join(msoa, on="msoa21cd", how="left")
     n = pl.col("transaction_count_12m").fill_null(0)
     own = pl.col("median_price_12m")

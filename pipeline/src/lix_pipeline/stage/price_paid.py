@@ -217,6 +217,56 @@ def _ros_summary(zone_years: pl.DataFrame, latest: int) -> pl.DataFrame:
     )
 
 
+def _published_medians(
+    raw: pl.DataFrame, weights: pl.DataFrame, zones: pl.DataFrame, year: int
+) -> pl.DataFrame:
+    """Per 2022 zone, the median Registers of Scotland publishes for the 2011 Intermediate
+    Zone most of its residents were in. The file names a 2011 Data Zone by its
+    Intermediate Zone and a number ("Drumchapel North - 02"); a name two Intermediate
+    Zones share is left out. A zone whose 2011 zones have no row in the file takes the
+    Intermediate Zone most of its neighbours in the 2022 one were in."""
+    wide = raw.filter(pl.col("GeographyType") == "2011 Intermediate Zones")
+    named = wide.select(iz11cd="GeographyCode", iz11nm="GeographyName").unique()
+    named = named.filter(pl.len().over("iz11nm") == 1)
+    medians = wide.filter(
+        (pl.col("Measurement") == "Median") & (pl.col("DateCode") == str(year))
+    ).select(iz11cd="GeographyCode", published=pl.col("Value").cast(pl.Float64, strict=False))
+    old = (
+        raw.filter(pl.col("GeographyType") == "2011 Data Zones")
+        .select(
+            dz11cd="GeographyCode",
+            iz11nm=pl.col("GeographyName").str.replace(r"\s*-\s*\d+$", ""),
+        )
+        .unique("dz11cd")
+        .join(named, on="iz11nm")
+    )
+    most = pl.col("iz11cd").sort_by("residents", "iz11cd", descending=[True, False]).first()
+    lived_in = (
+        zones.join(weights, left_on="lsoa21cd", right_on="dz22cd")
+        .join(old, on="dz11cd")
+        .with_columns(residents=pl.col("weight") * pl.col("population"))
+    )
+    own = (
+        lived_in.group_by("lsoa21cd", "iz11cd")
+        .agg(pl.col("residents").sum())
+        .group_by("lsoa21cd")
+        .agg(own=most)
+    )
+    neighbours = (
+        lived_in.group_by("msoa21cd", "iz11cd")
+        .agg(pl.col("residents").sum())
+        .group_by("msoa21cd")
+        .agg(neighbours=most)
+    )
+    return (
+        zones.join(own, on="lsoa21cd", how="left")
+        .join(neighbours, on="msoa21cd", how="left")
+        .select("lsoa21cd", iz11cd=pl.coalesce("own", "neighbours"))
+        .join(medians, on="iz11cd")
+        .select("lsoa21cd", "published")
+    )
+
+
 def _scotland() -> pl.DataFrame | None:
     """Scottish Data Zones from Registers of Scotland's small-area series (annual, on the
     2011 zones, prices suppressed under five sales), brought onto the 2022 zones through
@@ -224,9 +274,9 @@ def _scotland() -> pl.DataFrame | None:
     latest calendar year stands for the 12 months, the latest five pooled for the five
     years. A zone with no price, or with one for less than half of it, takes its
     Intermediate Zone's (the population-weighted mean of its sibling zones' medians) or,
-    where that has none for the year and the zone no five-year price of its own, the
-    Intermediate Zone's five-year price; both flagged ``broadcast_msoa``. None until
-    fetched."""
+    where none of them has one for the year and the zone no five-year price of its own,
+    the median published for its 2011 Intermediate Zone; both flagged ``broadcast_msoa``.
+    None until fetched."""
     from lix_pipeline.geo.crosswalk import crosswalk
 
     path = data_dir("raw") / "ros_house_prices" / ROS_FILE
@@ -263,14 +313,14 @@ def _scotland() -> pl.DataFrame | None:
         )
     )
     iz = out.group_by("msoa21cd").agg(
-        _weighted("median_price_12m", "population").alias("iz_median"),
-        _weighted("median_price_5y", "population").alias("iz_median_5y"),
+        _weighted("median_price_12m", "population").alias("iz_median")
     )
     wider = pl.coalesce(
-        "iz_median", pl.when(pl.col("median_price_5y").is_null()).then(pl.col("iz_median_5y"))
+        "iz_median", pl.when(pl.col("median_price_5y").is_null()).then(pl.col("published"))
     )
     out = (
         out.join(iz, on="msoa21cd", how="left")
+        .join(_published_medians(raw, weights, zones, latest), on="lsoa21cd", how="left")
         .with_columns(
             pl.when(pl.col("median_price_12m").is_null() & wider.is_not_null())
             .then(pl.lit("broadcast_msoa"))
@@ -279,7 +329,7 @@ def _scotland() -> pl.DataFrame | None:
             pl.coalesce(pl.col("median_price_12m"), wider).alias("median_price_12m"),
             pl.lit(date(latest, 12, 31)).alias("as_of"),
         )
-        .drop("median_prev", "iz_median", "iz_median_5y", "msoa21cd", "population")
+        .drop("median_prev", "iz_median", "published", "msoa21cd", "population")
     )
     broadcast = out.filter(pl.col("quality") == "broadcast_msoa").height
     logger.info(
