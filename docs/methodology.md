@@ -67,6 +67,15 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   15-minute walk: over the types, the share of the area's homes with one in reach,
   summed, over the types the nation stages (Ireland stages no school list, so its homes
   are measured over six). A walking network is planned to replace the radius.
+- **Distance to the nearest A&E** uses a list of consultant-led emergency departments
+  kept by hand, each row with its source. England's are the sites with type 1 attendances
+  in NHS England's monthly return, Wales's the major departments of StatsWales, Scotland's
+  Public Health Scotland's type 1 sites. Departments that see adults only (Chorley and
+  Southport among them), and those that close or are led by nurses at night (Cheltenham,
+  Chorley, Stafford, Weston-super-Mare) count. Departments for children only don't, here
+  or in the distance to urgent care, as they turn an adult away; nor do eye, dental and
+  women's hospitals, minor injury units and urgent treatment centres. The nearest one may
+  be across a border.
 - **Distance to the coast** (context) is the straight-line kilometres from each home to
   the nearest point of the mapped coastline (OS Boundary-Line's high water mark in Great
   Britain, Tailte Éireann's high water mark in Ireland, the OSNI outline in Northern

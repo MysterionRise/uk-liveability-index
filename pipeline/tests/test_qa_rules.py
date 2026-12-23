@@ -86,6 +86,55 @@ def test_an_area_without_any_crime_is_unmeasured():
     ]
 
 
+def test_a_large_council_far_from_every_ae_points_at_a_missing_hospital():
+    """Worcester read 32 km from an A&E because its own was not on the list (#342)."""
+    from lix_pipeline.qa.validate import ae_reach_problems
+
+    geo = pl.DataFrame({
+        "lsoa21cd": ["E1", "E2", "E3", "E4", "W1"],
+        "lad_cd": ["a", "a", "b", "c", "W06000023"],
+        "lad_nm": ["Worcester", "Worcester", "Rutland", "Leeds", "Powys"],
+        "population": [60_000, 50_000, 41_000, 800_000, 135_000],
+    })  # fmt: skip
+    long = pl.DataFrame({
+        "indicator_id": ["hospital_ae_distance"] * 5 + ["gp_distance"],
+        "lsoa21cd": ["E1", "E2", "E3", "E4", "W1", "E1"],
+        "value": [32_010.0, 34_000.0, 25_000.0, 900.0, 15_000.0, 300.0],
+    })  # fmt: skip
+    assert ae_reach_problems(long, geo) == [
+        "Worcester (110,000 residents) has no area within 14 km of an A&E (nearest 32.0 km): "
+        "is one missing from ae_sites.csv?"
+    ]
+
+
+def test_an_ae_placed_elsewhere_than_its_row_says_is_named():
+    """A position of 0,0 dropped a hospital from the staged table without a word (#342)."""
+    from lix_pipeline.qa.validate import ae_position_problems
+
+    names = ["Right", "Lost", "Abroad", "Away", "No own place"]
+    listed = pl.DataFrame({"name": names, "source": ["s"] * 5})
+    staged = pl.DataFrame({
+        "name": [n for n in names if n != "Lost"],
+        "source": ["s"] * 4,
+        "nation": ["E", "W", "E", "I"],
+        "lsoa21cd": ["E01000001", "E01000002", "E01000003", "I01000001"],
+        "x": [1_000.0, 0.0, 0.0, 0.0],
+        "y": [0.0, 0.0, 0.0, 0.0],
+    })  # fmt: skip
+    own = pl.DataFrame({
+        "name": ["Right", "Away", "Away"],
+        "source": ["s"] * 3,
+        "x": [0.0, 30_000.0, 40_000.0],
+        "y": [0.0, 0.0, 0.0],
+    })  # fmt: skip
+    assert ae_position_problems(listed, staged, own) == [
+        "Lost is on the list but not in the staged table: its position is in no small area, "
+        "or the list has changed since",
+        "Abroad is placed in E01000002, outside its nation (W)",
+        "Away is placed 30.0 km from its own postcode or map object",
+    ]
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry
