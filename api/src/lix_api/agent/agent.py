@@ -449,13 +449,15 @@ def nearest_pois(
 ) -> ToolReturn:
     """Find the nearest places of a category and show them on the map.
 
+    Give `within` as the number there are in the radius: `pois` has only the nearest few.
+
     Args:
         category: well_run_pub, pub, gp, primary_school, secondary_school, nursery,
             supermarket, convenience_store, pharmacy, dentist, cafe, restaurant, bar, park,
             playground, gym, sports_centre, library, cinema, theatre, museum, post_office,
             bakery, ev_charging, ...
         near: a postcode, place or area
-        max_km: search radius
+        max_km: search radius, at most 20
     """
     result: PoiResult = pois.nearest_pois(get_store(), category, near, max_km, min(limit, 25))
     ctx.deps.state.map.pois = result.pois

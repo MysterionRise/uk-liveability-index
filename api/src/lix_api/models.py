@@ -385,6 +385,18 @@ class PoiResult(BaseModel):
     category: str
     origin: Point
     origin_label: str
+    max_km: float = Field(description="The radius searched, in km (straight-line)")
+    within: int = Field(
+        description="How many there are within max_km. `pois` has only the nearest of them, up "
+        "to the limit asked for: its length is not a count of what is there"
+    )
+    not_covered: str | None = Field(
+        None,
+        description="The origin's nation (E, W, S, N or I) when the index holds no places of "
+        "this category there: an empty list is then missing data, and a place listed is "
+        "across the border",
+    )
+    note: str | None = Field(None, description="How to speak of not_covered (English)")
     pois: list[Poi]
 
 

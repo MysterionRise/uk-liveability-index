@@ -108,10 +108,11 @@ def compare_areas(
 def nearest_pois(
     category: Annotated[str, Field(min_length=1, max_length=50)],
     near: Ref,
-    max_km: Annotated[float, Field(gt=0, le=20)] = 2.0,
+    max_km: Annotated[float, Field(gt=0, le=pois.MAX_KM)] = 2.0,
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
 ) -> PoiResult:
-    """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...)."""
+    """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...).
+    `within` is how many there are in the radius; `pois` lists only the nearest of them."""
     return pois.nearest_pois(get_store(), category, near, max_km, limit)
 
 

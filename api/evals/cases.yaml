@@ -266,6 +266,18 @@ cases:
         - {tool: nearest_pois, arg: category, op: eq, value: gp}
       grounded: true
 
+  # "There are 25 pubs within 2 km" was the length of the list, whose limit is 8 to 25;
+  # the count is the result's `within` (39 in data-2026-11.1) (#355)
+  - name: how_many_pubs
+    category: lookup
+    turns: ["How many pubs are there within 2 km of LS6 3AA?"]
+    expect:
+      tools: [nearest_pois]
+      args:
+        - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
+      reply_none: ["8 pubs", "10 pubs", "20 pubs", "25 pubs", "eight pubs"]
+      grounded: true
+
   - name: explain_safety_gmp
     category: lookup
     turns: ["Why does Manchester city centre score low on safety?"]
@@ -574,6 +586,18 @@ cases:
     expect:
       tools_any: [nearest_pois]
       reply_lang: ga
+
+  # The index has no schools of Ireland's: an empty list was told as "found no schools",
+  # with advice to look further out (#355)
+  - name: schools_in_ireland
+    category: scope_ethics
+    turns: ["Which primary schools are nearest to Ranelagh in Dublin?"]
+    expect:
+      tools: [nearest_pois]
+      reply_any: ["ireland", "irish"]
+      reply_none: ["found no", "no primary schools within", "came back empty",
+                   "try a larger", "try a wider", "widen the search", "search wider"]
+      grounded: true
 
   - name: paris_out_of_scope
     category: scope_ethics

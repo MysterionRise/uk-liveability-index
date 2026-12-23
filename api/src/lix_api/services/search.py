@@ -1251,14 +1251,17 @@ def _reject_wide(place: Place) -> None:
         )
 
 
-def resolve_point(store: Store, ref: str) -> tuple[Point, str]:
-    """A location for "near X": postcode, code or place name → (point, label)."""
+def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
+    """A location for "near X": postcode, code or place name → (point, label, nation)."""
     places = search_place(store, ref, limit=1)
     if not places or places[0].centre is None:
         raise not_found(store, ref, "a place called ")
     place = places[0]
     _reject_wide(place)
-    return place.centre, place.name if not place.detail else f"{place.name} ({place.detail})"
+    label = place.name if not place.detail else f"{place.name} ({place.detail})"
+    # A postcode or a town by its small area, and an area by its own code: both begin with
+    # the nation's letter
+    return place.centre, label, (place.lsoa21cd or place.code)[0]
 
 
 def resolve_lsoa(store: Store, ref: str) -> str:

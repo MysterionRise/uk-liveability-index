@@ -339,8 +339,24 @@ export type NameEn = string | null;
  */
 export type PlaceType = string | null;
 export type Category1 = string;
+/**
+ * The radius searched, in km (straight-line)
+ */
+export type MaxKm = number;
+/**
+ * The origin's nation (E, W, S, N or I) when the index holds no places of this category there: an empty list is then missing data, and a place listed is across the border
+ */
+export type NotCovered = string | null;
+/**
+ * How to speak of not_covered (English)
+ */
+export type Note2 = string | null;
 export type OriginLabel = string;
 export type Pois1 = Poi[];
+/**
+ * How many there are within max_km. `pois` has only the nearest of them, up to the limit asked for: its length is not a count of what is there
+ */
+export type Within = number;
 /**
  * Areas below this are left out
  */
@@ -386,7 +402,7 @@ export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
  * How to speak of the councils in `covers`, of the areas a filter found no figure for and of a list that leaves tied areas off (English)
  */
-export type Note2 = string | null;
+export type Note3 = string | null;
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -459,7 +475,7 @@ export type Total = number;
 /**
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
-export type Within = string | null;
+export type Within1 = string | null;
 /**
  * model: the configured model · rules: word matching
  */
@@ -838,9 +854,13 @@ export interface Place {
  */
 export interface PoiResult {
   category: Category1;
+  max_km: MaxKm;
+  not_covered?: NotCovered;
+  note?: Note2;
   origin: Point;
   origin_label: OriginLabel;
   pois: Pois1;
+  within: Within;
 }
 /**
  * One condition a ranking was limited by, as it was applied: a measure and the figure
@@ -868,7 +888,7 @@ export interface RankResult {
   direction?: Direction1;
   filters?: Filters;
   level: Level1;
-  note?: Note2;
+  note?: Note3;
   place?: Place1;
   preset: Preset4;
   radius_km?: RadiusKm;
@@ -880,7 +900,7 @@ export interface RankResult {
   tied_listed?: TiedListed;
   tied_with_last?: TiedWithLast;
   total: Total;
-  within?: Within;
+  within?: Within1;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema

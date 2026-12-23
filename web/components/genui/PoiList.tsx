@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, formatValue } from "@/components/ui";
 import type { PoiResult } from "@/lib/contracts.gen";
+import { useCoverageIn } from "@/lib/copy";
 
 export function PoiList({ result }: { result: PoiResult }) {
   const { update } = useLiveability();
@@ -14,6 +15,17 @@ export function PoiList({ result }: { result: PoiResult }) {
   const title = t.has(`titles.${result.category}`)
     ? t(`titles.${result.category}` as never)
     : result.category.replaceAll("_", " ");
+  // The list is the nearest few: a bare count of its rows read as all there are
+  const shown = result.pois.length;
+  const subtitle =
+    result.within > shown
+      ? t("foundOf", { count: shown, total: result.within, km: result.max_km })
+      : t("found", { count: shown });
+  // A nation the index has no such places for, in place of advice to search wider
+  const where = useCoverageIn(result.not_covered ? [result.not_covered] : undefined);
+  const said = result.not_covered
+    ? t(shown ? "notCoveredAcross" : "notCovered", { where })
+    : shown === 0 && t("none");
   const sources = [...new Set(result.pois.map((p) => `${p.source} (${p.licence})`))];
 
   // A school's phase is an English key in the data; the catalogue words it
@@ -36,8 +48,8 @@ export function PoiList({ result }: { result: PoiResult }) {
   }
 
   return (
-    <Card testId="poi-list" title={t("near", { title, place: result.origin_label })} subtitle={t("found", { count: result.pois.length })}>
-      {result.pois.length === 0 && <p className="text-xs text-[var(--text-secondary)]">{t("none")}</p>}
+    <Card testId="poi-list" title={t("near", { title, place: result.origin_label })} subtitle={subtitle}>
+      {said && <p className="text-xs text-[var(--text-secondary)]">{said}</p>}
       <ul className="divide-y divide-[var(--border)]">
         {result.pois.map((p, i) => (
           <li key={`${p.name}-${i}`}>

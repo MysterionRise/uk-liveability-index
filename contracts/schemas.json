@@ -1246,6 +1246,37 @@
           "title": "Category",
           "type": "string"
         },
+        "max_km": {
+          "description": "The radius searched, in km (straight-line)",
+          "title": "Max Km",
+          "type": "number"
+        },
+        "not_covered": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The origin's nation (E, W, S, N or I) when the index holds no places of this category there: an empty list is then missing data, and a place listed is across the border",
+          "title": "Not Covered"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to speak of not_covered (English)",
+          "title": "Note"
+        },
         "origin": {
           "$ref": "#/$defs/Point"
         },
@@ -1259,12 +1290,19 @@
           },
           "title": "Pois",
           "type": "array"
+        },
+        "within": {
+          "description": "How many there are within max_km. `pois` has only the nearest of them, up to the limit asked for: its length is not a count of what is there",
+          "title": "Within",
+          "type": "integer"
         }
       },
       "required": [
         "category",
         "origin",
         "origin_label",
+        "max_km",
+        "within",
         "pois"
       ],
       "title": "PoiResult",

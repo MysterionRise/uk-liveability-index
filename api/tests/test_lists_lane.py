@@ -3,7 +3,6 @@ are and what the map beside it shows (v0.7.4)."""
 
 import json
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -13,10 +12,12 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import areas, compare, explain, ranking
+from lix_api.services import areas, compare, explain, pois, ranking
 from lix_api.services.scoring import figure
+from lix_core.paths import get_project_root
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # for evals
+ROOT = get_project_root()
+sys.path.insert(0, str(ROOT / "api"))  # for evals
 
 
 def asked(**state):
@@ -215,6 +216,115 @@ class TestOneAreaOnePrice:
                 rows = store.features.filter(pl.col("lad_cd") == code)
                 one = weighted_mean(rows[column], rows["population"])
                 assert figure(mean) == figure(one), (column, code)
+
+
+def with_pois(store, category: str, *spots: tuple[int, float, float]):
+    """The store with more points of ``category``: how many at each latitude and longitude."""
+    import polars as pl
+
+    from lix_api.store import to_bng
+
+    rows = []
+    for count, lat, lon in spots:
+        x, y = to_bng(lon, lat)
+        rows += [{"category": category, "poi_id": f"{lat} {i}", "name": f"Place {i}", "x": x,
+                  "y": y, "lon": lon, "lat": lat, "source": "test", "licence": "OGL-3.0",
+                  "detail": None} for i in range(count)]  # fmt: skip
+    store.pois = pl.concat([store.pois, pl.DataFrame(rows, schema=store.pois.schema)])
+    return store
+
+
+LEEDS_AT, RATHMINES_AT = (53.8197, -1.5767), (53.3241, -6.2650)
+
+
+class TestHowManyPlacesThereAre:
+    """#355: the card's "20 found" and the reply's "there are 20" were the list's limit."""
+
+    def test_a_cut_list_says_how_many_are_in_the_radius(self, store):
+        cut = pois.nearest_pois(store, "pub", "LS6 3HN", max_km=2, limit=1)
+        assert (len(cut.pois), cut.within, cut.max_km) == (1, 2, 2)
+        whole = pois.nearest_pois(store, "pub", "LS6 3HN", max_km=2, limit=2)
+        assert (len(whole.pois), whole.within) == (2, 2)
+        assert pois.nearest_pois(store, "pub", "LS6 3HN", max_km=10).within == 3
+        assert pois.nearest_pois(store, "well_run_pub", "LS6 3HN", max_km=2).within == 1
+
+    @pytest.mark.parametrize("limit", [1, 8, 20, 50])
+    def test_the_count_does_not_follow_the_limit(self, store, limit):
+        many = with_pois(store, "cafe", (39, *LEEDS_AT), (5, 53.90, -1.70))
+        r = pois.nearest_pois(many, "cafe", "LS6 3HN", max_km=2, limit=limit)
+        assert (len(r.pois), r.within) == (min(limit, 39), 39)
+
+    def test_one_radius_bound_at_every_door(self, store):
+        """REST refused 21 km and the assistant's tool searched 50,000."""
+        import asyncio
+
+        from lix_api.main import app
+        from lix_api.mcp_server import mcp
+
+        asked_for = {"category": "pub", "near": "LS6 3HN"}
+        with TestClient(app) as client:
+            for km, status in ((20, 200), (20.5, 422), (0, 422)):
+                r = client.get("/api/v1/pois", params=asked_for | {"max_km": km})
+                assert r.status_code == status, km
+        tool = {t.name: t for t in asyncio.run(mcp.list_tools())}["nearest_pois"]
+        assert tool.parameters["properties"]["max_km"]["maximum"] == pois.MAX_KM == 20
+        for km in (20.5, 50_000, 0, -1, float("nan")):
+            with pytest.raises(ModelRetry, match="20 km"):
+                assistant.nearest_pois(asked(), **asked_for, max_km=km)
+        assert assistant.nearest_pois(asked(), **asked_for, max_km=20).return_value.within == 3
+
+    def test_the_model_is_told_which_number_is_the_count(self):
+        tool = assistant.agent._function_toolset.tools["nearest_pois"].tool_def
+        assert "Give `within` as the number" in " ".join(tool.description.split())
+        radius = tool.parameters_json_schema["properties"]["max_km"]["description"]
+        assert f"at most {pois.MAX_KM}" in radius
+
+
+class TestPlacesTheIndexDoesNotHold:
+    """#355: "found no schools within 2 km of Douglas", where the index has none of Ireland's."""
+
+    @pytest.mark.parametrize("near", ["Rathmines", "Dalkey", "Dublin City", "I01000001"])
+    def test_the_result_names_the_nation_it_has_none_of(self, store, near):
+        r = pois.nearest_pois(store, "primary_school", near, max_km=5)
+        assert (r.pois, r.within, r.not_covered) == ([], 0, "I")
+        assert "no primary school locations for Ireland" in r.note
+        assert "larger radius" in r.note
+
+    def test_an_empty_list_where_the_places_are_held_is_an_empty_list(self, store):
+        r = pois.nearest_pois(store, "pub", "Brighton", max_km=5)
+        assert (r.pois, r.within, r.not_covered, r.note) == ([], 0, None, None)
+
+    def test_a_few_across_a_border_are_not_a_nations_own(self, store):
+        """The nearest small area to 19 of Northern Ireland's schools is an Irish one."""
+        store = with_pois(store, "nursery", (100, *LEEDS_AT), (1, *RATHMINES_AT))
+        r = pois.nearest_pois(store, "nursery", "Rathmines", max_km=5)
+        assert (r.within, r.not_covered) == (1, "I") and r.note
+
+    def test_a_nation_with_its_own_is_covered(self, store):
+        store = with_pois(store, "nursery", (100, *LEEDS_AT), (30, *RATHMINES_AT))
+        r = pois.nearest_pois(store, "nursery", "Rathmines", max_km=5)
+        assert (r.within, r.not_covered, r.note) == (30, None, None)
+
+    def test_the_nation_is_the_places_and_not_the_nearest_small_areas(self, store):
+        """The fixture's Derry is an English small area's, and Dublin's are the nearest: a
+        place just inside a border is not the nation's across it."""
+        assert pois.nearest_pois(store, "pub", "Derry").not_covered is None
+
+    def test_well_run_pubs_where_no_pub_is_known_to_be(self, store):
+        import polars as pl
+
+        store.pois = store.pois.filter(~pl.col("detail").str.contains('"well_run": true'))
+        r = pois.nearest_pois(store, "well_run_pub", "LS6 3HN")
+        assert (r.pois, r.within, r.not_covered) == ([], 0, "E")
+
+    def test_on_the_demos_places(self):
+        """Six cities' real places: Ireland's schools and hygiene ratings are the only gaps."""
+        from lix_api.store import Store
+
+        demo = Store(serve_dir=ROOT / "fixtures" / "demo" / "serve")
+        gaps = {(c, n) for c, held in demo.poi_nations.items() for n in "EWSNI" if n not in held}
+        schools = {"primary_school", "secondary_school", "other_school"}
+        assert gaps == {(c, "I") for c in {*schools, "well_run_pub"}}
 
 
 class TestTheEvals:

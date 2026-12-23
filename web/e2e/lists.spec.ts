@@ -37,3 +37,20 @@ test("a price limit where no area has a price is refused with the reason, withou
   });
   await expect(page.getByTestId("ranked-list")).toHaveCount(0);
 });
+
+test("a list of the nearest places says how many there are", async ({ page }) => {
+  await ask(page, "Show me well-run pubs near LS6 3AA");
+  const card = page.getByTestId("poi-list").first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  // "8 found" was the list's limit (#355)
+  await expect(card).toContainText(/8 nearest of \d+ within 1\.5 km/);
+  await expect(card.getByRole("listitem")).toHaveCount(8);
+});
+
+test("places the index has none of in Ireland are said to be missing", async ({ page }) => {
+  await ask(page, "Show me well-run pubs near Ranelagh");
+  const card = page.getByTestId("poi-list").first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await expect(card).toContainText("The index has no data on places of this kind in Ireland");
+  await expect(card).not.toContainText("larger radius");
+});

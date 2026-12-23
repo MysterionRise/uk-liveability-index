@@ -38,6 +38,10 @@ COUNTY_RENAMES = {
 MIN_COUNTY_PART = 0.02
 # How far from a place's point the things called after it are counted, and its residents
 NEAR_POINT_M = 2000
+# The least share of the build's points per resident that a nation has of a category held for
+# it. In data-2026-11.1 those held are at 20% (Wales's other schools) or more, and those not
+# (Ireland's schools and well-run pubs) under 1.5%
+HELD_RATE = 0.05
 
 
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
@@ -454,6 +458,25 @@ class Store:
                     trees["well_run_pub"] = (cKDTree(xy), well_run)
         return trees
 
+    @cached_property
+    def poi_nations(self) -> dict[str, set[str]]:
+        """The nations each category of places is held for. The pack doesn't say, and a nation
+        without a source still has a few points nearest to one of its small areas, from just
+        over a border (19 of Northern Ireland's schools are Ireland's by that count). So a
+        nation counts as held when it has at least ``HELD_RATE`` of the build's points per
+        resident."""
+        nation = self.features["nation"].to_numpy()
+        people = dict(self.features.group_by("nation").agg(pl.col("population").sum()).iter_rows())
+        held: dict[str, set[str]] = {"well_run_pub": set()} if "pub" in self.poi_trees else {}
+        for category, (tree, _) in self.poi_trees.items():
+            _, nearest = self.lsoa_tree.query(tree.data)
+            expected = tree.n / sum(people.values())
+            held[category] = {
+                n for n, residents in people.items()
+                if (nation[nearest] == n).sum() >= HELD_RATE * expected * residents
+            }  # fmt: skip
+        return held
+
     def warm(self) -> "Store":
         """Load everything up front so the first request isn't slow."""
         for attr in (
@@ -461,7 +484,7 @@ class Store:
             "place_search_names", "area_search_names",
         ):  # fmt: skip
             getattr(self, attr)
-        self.poi_trees  # noqa: B018
+        self.poi_nations  # noqa: B018 (and the trees it reads)
         return self
 
 
