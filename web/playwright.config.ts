@@ -20,7 +20,9 @@ export default defineConfig({
   // lines and the API's request log were invisible when a case failed in CI
   webServer: external ? undefined : [
     {
-      command: "cd .. && LIX_MODEL=test uv run lix-api",
+      // The limit of 20 questions a minute is for a shared key. The suite asks more than
+      // that on a fast machine, and the case that asked the 21st failed (one of 250)
+      command: "cd .. && LIX_MODEL=test LIX_RATE_PER_MINUTE=1000 uv run lix-api",
       url: "http://localhost:8000/health",
       reuseExistingServer: true,
       timeout: 120_000,
