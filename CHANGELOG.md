@@ -82,7 +82,8 @@ has the details and the way back.
   everything, and the budget's estimate counts the short form (#336).
 - The assistant's weights stay within the sliders' 0 to 3, and the reply says when one was
   cut. A change it refused had already been half written, so every later ranking failed; it
-  now changes nothing. Going back to a preset clears the profile (#337, #378).
+  now changes nothing. Going back to a preset clears the profile. "Crime matters more to us
+  than the commute" no longer cuts the commute's weight as well (#337, #378).
 - Opening a link that names a profile replaced the one saved in the browser. It shows as
   "Shared profile" now, and is saved only with "Keep as my profile" (#341).
 - The map's legend and hover say when a measure is ranked within each nation, and no longer
