@@ -20,6 +20,7 @@ from lix_core.config import load_nations
 from lix_core.geo import to_working, working_to_lonlat
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir, raw_file
+from lix_core.text import capital_article
 from lix_pipeline.geo.boundaries import bounds_table, load_boundaries
 from lix_pipeline.geo.nspl import load_nspl
 from lix_pipeline.stage.geo_ew import (
@@ -147,7 +148,7 @@ def build(nations: Nations) -> pl.DataFrame:
         {lad_code: "lad_cd", lad_code[:-2] + "NM": "lad_nm"}
     )
     irish = pl.read_csv(raw_file("council_names_ga", "csv"), infer_schema_length=0).select(
-        pl.col("lad_cd"), pl.col("name_ga").alias("lad_nm_ga")
+        pl.col("lad_cd"), capital_article(pl.col("name_ga")).alias("lad_nm_ga")
     )
     pop = pl.read_parquet(data_dir("staged") / "population.parquet").select(
         "lsoa21cd", "population", "pop_year"

@@ -15,6 +15,7 @@ import polars as pl
 from lix_core.config import load_nations, load_registry
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
+from lix_core.text import capital_article
 from lix_pipeline.geo.crs import lonlat_to_bng
 
 logger = setup_logging("stage.places_osm")
@@ -153,10 +154,10 @@ def osm_places(nation: str) -> pl.DataFrame:
     df = df.with_columns(nearest_district(df, nation))
     out = df.select(
         pl.concat_str([pl.lit("osm:"), pl.col("osm_id").cast(pl.Utf8)]).alias("place_id"),
-        "name",
+        capital_article(pl.col("name")),
         pl.lit(None, pl.Utf8).alias("name_cy"),
         pl.lit(None, pl.Utf8).alias("name_gd"),
-        "name_ga",
+        capital_article(pl.col("name_ga")),
         "place_type",
         "x",
         "y",
