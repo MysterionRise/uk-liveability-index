@@ -50,6 +50,26 @@ beforeEach(() => {
   page.compare_within = "uk";
 });
 
+describe("the larger place a card is one small area of", () => {
+  const line = (resolved_from: object) => card({ resolved_from } as Partial<AreaProfile>).match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
+  const sale = { kind: "msoa", code: "E02001269", name: "Sale Central", overall: 71.6 };
+
+  it("is given with its own typical price, which a list and a comparison show for it (#284)", () => {
+    expect(line({ ...sale, median_price: 285000 })).toBe(
+      "This is one small area of Sale Central, which scores 72 as a whole. The typical house price across Sale Central is £285,000.",
+    );
+    expect(line({ ...sale, overall: null, median_price: 285000 })).toBe(
+      "This is one small area of Sale Central. The typical house price across Sale Central is £285,000.",
+    );
+  });
+
+  it("is given without one where there is none, or the API does not say", () => {
+    for (const none of [{ median_price: null }, {}]) {
+      expect(line({ ...sale, ...none })).toBe("This is one small area of Sale Central, which scores 72 as a whole.");
+    }
+  });
+});
+
 describe("the card's median key", () => {
   const themes = [
     { theme: "safety", label: "Safety", score: 60, percentile: 70, percentile_nation: 80, percentile_urban_rural: 90,

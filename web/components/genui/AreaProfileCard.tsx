@@ -91,6 +91,7 @@ export function AreaProfileCard({
 }) {
   const { state, update } = useLiveability();
   const { manifest } = useData();
+  const locale = useLocale();
   const t = useTranslations("Profile");
   const tw = useTranslations("Weights");
   const tn = useTranslations("Nations");
@@ -122,6 +123,8 @@ export function AreaProfileCard({
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
   const presetName = usePresetLabel();
+  // An API from before the field has none to give
+  const wholePrice = (profile.resolved_from as { median_price?: number | null } | null | undefined)?.median_price;
   const saved = state.shortlist.some((i) => i.code === profile.lsoa21cd);
   // Without a separate neighbourhood (a nation whose small areas are their own mid
   // tier) the area itself heads the card beside its council
@@ -161,6 +164,10 @@ export function AreaProfileCard({
                 // The digits a ranking and a comparison print for it
                 overall: profile.resolved_from.overall.toFixed(0),
               })}
+          {/* The small area's own price is among the facts below; a list and a comparison
+              give the larger place's (#284) */}
+          {wholePrice != null &&
+            ` ${t("oneSmallAreaPrice", { name: profile.resolved_from.name, price: formatValue(wholePrice, "£", locale) })}`}
         </p>
       ) : (
         // The Area tab asks for the card by the small area's code, so the API cannot know
