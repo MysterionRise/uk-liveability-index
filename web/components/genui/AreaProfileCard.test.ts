@@ -1,0 +1,71 @@
+import { NextIntlClientProvider } from "next-intl";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AreaProfile } from "@/lib/contracts.gen";
+import { bandOf } from "@/lib/scoring";
+import en from "@/messages/en.json";
+
+import { AreaProfileCard } from "./AreaProfileCard";
+
+const page = vi.hoisted(() => ({ compare_within: "uk" }));
+
+vi.mock("@/components/AppData", () => ({
+  useData: () => ({ manifest: null }),
+  useLiveability: () => ({
+    update: () => {},
+    state: { profile: null, preset: "balanced", shortlist: [], compare_within: page.compare_within },
+  }),
+}));
+
+// Pilrig in Edinburgh, as the API gives it: one band, for the base it compares against by
+// default, beside a percentile for each base
+const profile = (rest: Partial<AreaProfile>) =>
+  ({
+    lsoa21cd: "S01015000", lsoa_name: "Pilrig - 05", neighbourhood: "Pilrig", local_authority: "City of Edinburgh",
+    nation: "S", urban_rural: "Large Urban Areas", population: 900, preset: "balanced", overall: 70,
+    overall_percentile: 68, overall_percentile_nation: 80, overall_percentile_urban_rural: 8, band: 4,
+    percentile_within: "all", themes: [], strengths: [], weaknesses: [], key_facts: [], flags: [],
+    centre: { lat: 55.96, lon: -3.18 }, bbox: [-3.2, 55.95, -3.17, 55.97],
+    ...rest,
+  }) as unknown as AreaProfile;
+
+const card = (rest: Partial<AreaProfile> = {}) =>
+  renderToStaticMarkup(
+    createElement(
+      NextIntlClientProvider,
+      { locale: "en", messages: en, timeZone: "Europe/London" } as never,
+      createElement(AreaProfileCard, { profile: profile(rest) }),
+    ),
+  );
+
+/** The word of the pill, and how many of its five boxes are filled. */
+function pill(html: string) {
+  const [, boxes, text] = html.match(/rounded-full[^>]*><span[^>]*>(.*?)<\/span><\/span>([^<]*)</s) ?? [];
+  return { text, filled: 5 - (boxes?.split("var(--track)").length ?? 0) + 1 };
+}
+
+beforeEach(() => {
+  page.compare_within = "uk";
+});
+
+describe("the card's band", () => {
+  it.each([
+    ["uk", 68],
+    ["nation", 80],
+    ["urban_rural", 8],
+  ])("is the fifth its own percentile falls in, compared against %s", (base, percentile) => {
+    page.compare_within = base;
+    const band = bandOf(percentile);
+    const { text, filled } = pill(card());
+    // "Above average · better than 80% of Scotland": 80 is the top fifth (#359)
+    expect(text).toMatch(new RegExp(`^${en.Band[String(band) as "1"]} · better than ${percentile}% of `));
+    expect(filled).toBe(band);
+  });
+
+  it("is not there for an area with no overall score", () => {
+    const none = { overall: null, overall_percentile: null, overall_percentile_nation: null, overall_percentile_urban_rural: null };
+    expect(card({ ...none, band: null })).not.toContain("rounded-full");
+  });
+});

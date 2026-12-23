@@ -149,7 +149,6 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
       )}
       <div className="mt-1">
         <Band
-          band={profile.band}
           percentile={
             withinNation
               ? profile.overall_percentile_nation
