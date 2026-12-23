@@ -276,7 +276,8 @@ def _scotland() -> pl.DataFrame | None:
     Intermediate Zone's (the population-weighted mean of its sibling zones' medians) or,
     where none of them has one for the year and the zone no five-year price of its own,
     the median published for its 2011 Intermediate Zone; both flagged ``broadcast_msoa``.
-    None until fetched."""
+    The change on the year compares the parts of a zone that have a price in both years,
+    and there is none where they hold less than half of it. None until fetched."""
     from lix_pipeline.geo.crosswalk import crosswalk
 
     path = data_dir("raw") / "ros_house_prices" / ROS_FILE
@@ -287,11 +288,15 @@ def _scotland() -> pl.DataFrame | None:
     zone_years = _ros_zone_years(raw)
     latest = int(zone_years["year"].max())
     per_zone = _ros_summary(zone_years, latest)
+    in_both = pl.col("median_price_12m").is_not_null() & pl.col("median_prev").is_not_null()
+    per_zone = per_zone.with_columns(
+        pl.when(in_both).then(c).alias(f"{c}_both") for c in ("median_price_12m", "median_prev")
+    )
     weights = pl.read_parquet(data_dir("staged") / "dz11_dz22.parquet")
     prices = crosswalk(
         per_zone,
         weights,
-        ["median_price_12m", "median_prev", "median_price_5y"],
+        ["median_price_12m", "median_price_5y", "median_price_12m_both", "median_prev_both"],
         how="mean",
         min_share=MIN_PRICED_SHARE,
     )
@@ -307,9 +312,9 @@ def _scotland() -> pl.DataFrame | None:
         zones.join(prices, on="lsoa21cd", how="left")
         .join(counts, on="lsoa21cd", how="left")
         .with_columns(
-            (
-                (pl.col("median_price_12m") - pl.col("median_prev")) / pl.col("median_prev") * 100
-            ).alias("yoy_change_pct")
+            ((pl.col("median_price_12m_both") / pl.col("median_prev_both") - 1) * 100).alias(
+                "yoy_change_pct"
+            )
         )
     )
     iz = out.group_by("msoa21cd").agg(
@@ -329,7 +334,14 @@ def _scotland() -> pl.DataFrame | None:
             pl.coalesce(pl.col("median_price_12m"), wider).alias("median_price_12m"),
             pl.lit(date(latest, 12, 31)).alias("as_of"),
         )
-        .drop("median_prev", "iz_median", "published", "msoa21cd", "population")
+        .drop(
+            "median_price_12m_both",
+            "median_prev_both",
+            "iz_median",
+            "published",
+            "msoa21cd",
+            "population",
+        )  # fmt: skip
     )
     broadcast = out.filter(pl.col("quality") == "broadcast_msoa").height
     logger.info(

@@ -271,15 +271,40 @@ def test_registers_of_scotland_series_is_pooled_per_zone():
     assert b["transaction_count_12m"] == 3
 
 
+def _scottish_prices(tmp_path, monkeypatch, sales, parts, zones, names=None) -> dict[str, dict]:
+    """The staged prices by zone, from ``sales`` (2011 zone, year, measurement, value),
+    ``parts`` (2011 zone, 2022 zone, weight) and ``zones`` (zone, Intermediate Zone,
+    residents). ``names``: the file's names of its zones, S01 Data Zones and S02
+    Intermediate Zones."""
+    from lix_pipeline.stage import price_paid
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    (tmp_path / "raw" / "ros_house_prices").mkdir(parents=True)
+    (tmp_path / "staged").mkdir()
+    columns = ["GeographyCode", "DateCode", "Measurement", "Value"]
+    code = pl.col("GeographyCode")
+    pl.DataFrame(sales, schema=columns, orient="row").with_columns(
+        code.replace(names or {}).alias("GeographyName"),
+        pl.when(code.str.starts_with("S01"))
+        .then(pl.lit("2011 Data Zones"))
+        .otherwise(pl.lit("2011 Intermediate Zones"))
+        .alias("GeographyType"),
+    ).write_csv(tmp_path / "raw" / "ros_house_prices" / price_paid.ROS_FILE)
+    pl.DataFrame(parts, schema=["dz11cd", "dz22cd", "weight"], orient="row").with_columns(
+        pl.lit(True).alias("dominant")
+    ).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")
+    pl.DataFrame(zones, schema=["lsoa21cd", "msoa21cd", "population"], orient="row").with_columns(
+        pl.lit("S").alias("nation")
+    ).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")
+    return {r["lsoa21cd"]: r for r in price_paid._scotland().iter_rows(named=True)}
+
+
 def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones(
     tmp_path, monkeypatch
 ):
     """#347, on the shape of Paisley Ferguslie: zone 06 is 96% a 2011 zone with four sales
     and no median, and 4% one whose median is £280,000."""
-    from lix_pipeline.stage import price_paid
-
-    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
-    rows = [
+    sales = [
         ("S01000001", "2023", "Count", "4"),
         ("S01000002", "2023", "Count", "100"), ("S01000002", "2023", "Median", "280000"),
         ("S01000003", "2023", "Count", "12"), ("S01000003", "2023", "Median", "150000"),
@@ -295,27 +320,17 @@ def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones
         "S01000004": "Drumchapel North - 01", "S01000005": "Drumchapel North - 02",
         "S02000001": "Drumchapel North", "S02000002": "Ferguslie", "S02000003": "Ferguslie",
     }  # fmt: skip
-    (tmp_path / "raw" / "ros_house_prices").mkdir(parents=True)
-    pl.DataFrame({
-        "GeographyCode": [r[0] for r in rows], "GeographyName": [names[r[0]] for r in rows],
-        "GeographyType": [
-            "2011 Data Zones" if r[0] < "S02" else "2011 Intermediate Zones" for r in rows
-        ],
-        "DateCode": [r[1] for r in rows], "Measurement": [r[2] for r in rows],
-        "Value": [r[3] for r in rows],
-    }).write_csv(tmp_path / "raw" / "ros_house_prices" / price_paid.ROS_FILE)  # fmt: skip
-    (tmp_path / "staged").mkdir()
-    pl.DataFrame({
-        "dz11cd": [f"S0100000{i}" for i in range(1, 7)],
-        "dz22cd": ["S01019376", "S01019376", "S01019371", "S01017654", "S01017651", "S01017653"],
-        "weight": [0.963, 0.037, 1.0, 1.0, 1.0, 1.0], "dominant": [True] * 6,
-    }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
-    pl.DataFrame({
-        "lsoa21cd": ["S01019371", "S01019376", "S01017654", "S01017651", "S01017653"],
-        "msoa21cd": ["S02003587"] * 2 + ["S02003276"] * 3,
-        "nation": ["S"] * 5, "population": [900, 800, 700, 700, 600],
-    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
-    out = {r["lsoa21cd"]: r for r in price_paid._scotland().iter_rows(named=True)}
+    parts = [
+        ("S01000001", "S01019376", 0.963), ("S01000002", "S01019376", 0.037),
+        ("S01000003", "S01019371", 1.0), ("S01000004", "S01017654", 1.0),
+        ("S01000005", "S01017651", 1.0), ("S01000006", "S01017653", 1.0),
+    ]  # fmt: skip
+    zones = [
+        ("S01019371", "S02003587", 900), ("S01019376", "S02003587", 800),
+        ("S01017654", "S02003276", 700), ("S01017651", "S02003276", 700),
+        ("S01017653", "S02003276", 600),
+    ]  # fmt: skip
+    out = _scottish_prices(tmp_path, monkeypatch, sales, parts, zones, names)
     assert out["S01019376"]["median_price_12m"] == 150_000
     assert out["S01019376"]["quality"] == "broadcast_msoa"
     assert out["S01019371"]["quality"] == "ok"
@@ -327,6 +342,27 @@ def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones
         assert out[zone]["quality"] == "broadcast_msoa"
     assert out["S01017654"]["median_price_12m"] is None  # its own, over five years
     assert (out["S01017654"]["median_price_5y"], out["S01017654"]["quality"]) == (98_000, "ok")
+
+
+def test_a_scottish_price_change_compares_the_same_parts_of_the_zone(tmp_path, monkeypatch):
+    """Dechmont read +55%: one part of it had a price in one of the two years only (#488)."""
+    sales = [
+        ("S01000001", "2022", "Median", "200000"), ("S01000001", "2023", "Median", "220000"),
+        ("S01000002", "2023", "Median", "400000"), ("S01000003", "2023", "Median", "300000"),
+        ("S01000003", "2022", "Median", "240000"),
+    ]  # fmt: skip
+    parts = [
+        ("S01000001", "S01020857", 0.6), ("S01000002", "S01020857", 0.4),
+        # The part with both years holds less than half of this one
+        ("S01000001", "S01020858", 0.4), ("S01000002", "S01020858", 0.6),
+        ("S01000001", "S01020859", 0.5), ("S01000003", "S01020859", 0.5),
+    ]  # fmt: skip
+    zones = [(z, "S02003900", 800) for z in ("S01020857", "S01020858", "S01020859")]
+    out = _scottish_prices(tmp_path, monkeypatch, sales, parts, zones)
+    assert out["S01020857"]["yoy_change_pct"] == pytest.approx(10)
+    assert out["S01020857"]["median_price_12m"] == pytest.approx(292_000)
+    assert out["S01020858"]["yoy_change_pct"] is None
+    assert out["S01020859"]["yoy_change_pct"] == pytest.approx(100 * (260 / 220 - 1))
 
 
 def test_names_read_through_windows_1252_and_are_trimmed(tmp_path):
