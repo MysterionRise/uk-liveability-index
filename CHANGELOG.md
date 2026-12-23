@@ -190,6 +190,15 @@ has the details and the way back.
   nations that publish it, but the next one added would have.
 - A census column kept no sign: an occupancy rating of "+1" and of "-1" were both
   `occupancy_rating_of_bedrooms_1`. Columns of the tables already in use are unchanged.
+- Without a model key, recorded answers contradicted the cards above them: the first
+  suggested question's reply named an area that its list no longer held, and Hebden
+  Bridge's flood figure was an earlier pack's. All 23 are recorded again on
+  data-2026-11.1. The recorder keeps a profile as the weights it came to, because a replay
+  has no model to build it with, and `--only` records some prompts again (#478).
+- `make up` with another program on the port ended with five lines from the API that said
+  all was well. It now names the port and the way out (`LIX_PORT`). For a pack newer than
+  the app, the advice is README's Upgrading: `git pull` does nothing on the clone of a
+  release (#479).
 - A refresh stopped at the flood postcodes stage with a bare `StopIteration`: the
   Environment Agency renamed the CSV inside its November download. The stage now takes
   the download's one CSV whatever it is called (#307).
