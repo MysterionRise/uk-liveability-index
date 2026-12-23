@@ -42,14 +42,27 @@ has the details and the way back.
   Yorkshire, the rest in County Durham. Ireland keeps its curated counties. A word that
   ends several counties' names is all of them ("Yorkshire", "Sussex") and one that ends
   two regions' names is both ("the Midlands"); a name that is exactly a place stays that
-  place ("Durham" is the city, "County Durham" the county); outside England a county that
-  shares a council's name is left to the council ("Gwynedd"). A ranking's `within` says
-  what was used and `covers` lists the councils it takes in. A search scope after a comma
-  takes the same counties ("Whitby, Yorkshire"). Northern Ireland's six counties are not
-  covered yet (#233, #315).
+  place ("Durham" is the city, "County Durham" the county; "Inverness" the city,
+  "Inverness-shire" the old county); outside England a county that shares a council's name
+  is left to the council ("Gwynedd"). A council with less than 2% of its residents across a
+  county's edge counts as the county most of them live in. A ranking's `within` says
+  what was used, and its card names the councils it takes in and which of them only in
+  part, as does `covers` in the API's reply, a list of `{name, part}`. A search scope after
+  a comma takes the same counties ("Whitby, Yorkshire"). Northern Ireland's six counties
+  are not covered yet (#233, #315, #330, #331, #413).
 
 ### Fixed
 
+- A search took letters inside a word for a match: "Headingley in Leeds" was a small area
+  by Dingle in Kerry. It matches whole words now, and of places with one name the best known
+  comes first: "Clapham" was a village in North Yorkshire and is London's (#283).
+- An address finds its place in more of the ways people write one: with a nation ("Kent,
+  UK"), a county ("Hull, East Yorkshire", "Hove, E. Sussex"), a postcode ("London SE22"), a
+  post town ("Portishead, Bristol") or an area with no border of its own ("Keswick, Lake
+  District", "Portree, Isle of Skye") (#328, #329).
+- A place that cannot be found is refused, and the assistant says which part it did not
+  know. "Within East Anglia" ranked East Kilbride, and "Perth, Australia" was Perth in
+  Scotland (#329).
 - One area showed two figures: its overall was 54.4 in a profile and 54.5 in a comparison,
   because each result rounded for itself. A profile, a comparison, a ranking and an
   explanation now round once, the same way (#354).
