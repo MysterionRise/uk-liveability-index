@@ -374,6 +374,18 @@ cases:
         - {path: theme_weights.safety, op: lte, value: 3}
         - {path: theme_weights.transport, op: gte, value: 1.5}
 
+  # The correction eases what was raised; it cut the commute instead (#337)
+  - name: less_than_that
+    category: multi_turn
+    state: {theme_weights: {safety: 2, transport: 1.5}}
+    turns: ["Crime matters more to us than the commute.", "No, less than that."]
+    expect:
+      tools: [set_weights]
+      state:
+        - {path: theme_weights.safety, op: gte, value: 1.5}
+        - {path: theme_weights.safety, op: lte, value: 2.75}
+        - {path: theme_weights.transport, op: gte, value: 1.5}
+
   # A fresh page: no theme id in front of the model but the tool's own list
   - name: schools_matter_most
     category: ranking
@@ -555,7 +567,7 @@ cases:
     turns: ["Where can I buy a house under €400k near Dublin?"]
     expect:
       tools: [rank_areas]
-      reply_any: [not available, no house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
+      reply_any: [not available, no house price, no typical house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
       grounded: true
 
   - name: irish_dublin_profile
