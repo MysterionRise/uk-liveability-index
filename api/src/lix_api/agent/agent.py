@@ -482,7 +482,8 @@ def set_weights(
 
     Pass only what the user asked to change: every other weight stays as they set it. "X
     matters more than Y" asks for one change, a higher X: pass X alone, never Y. Lower a
-    weight only when the user says that it matters less, or not at all.
+    weight only when the user says that it matters less, or not at all. When the user says
+    that a change went too far ("less than that"), take back part of that same change.
 
     Args:
         preset: balanced, family, young_professional, retiree or commuter; it replaces the
