@@ -191,8 +191,9 @@ def test_refused_thinking_blocks_are_counted_over_a_run(recwarn):
             warnings.warn("refused and re-sent", AnthropicStaleThinkingBlockWarning)
         warnings.warn("something else", RuntimeWarning)
     assert refused == [3]
-    # Only this test's kind: a loop that an earlier test left open is reported here as well
-    ours = [str(w.message) for w in recwarn.list if w.category is RuntimeWarning]
+    # Only this test's kinds: a loop that an earlier test left open is reported here as well
+    kinds = (RuntimeWarning, AnthropicStaleThinkingBlockWarning)
+    ours = [str(w.message) for w in recwarn.list if w.category in kinds]
     assert ours == ["something else"]
 
 

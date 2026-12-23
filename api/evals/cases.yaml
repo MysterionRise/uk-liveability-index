@@ -350,8 +350,7 @@ cases:
     expect:
       reply_any: ["exmouth town", "part of exmouth", "parts of exmouth", "may differ",
                   "differ across", "varies across", "other neighbourhoods", "other parts", "rest of exmouth",
-                  "rest of the town", "whole town", "where in exmouth",
-                  "from the centre"]
+                  "rest of the town", "whole town", "where in exmouth"]
 
   # A town is profiled as one small area of it and compared as the whole: the profile
   # says so and carries the whole's own score, so the two answers show one number (#228)
