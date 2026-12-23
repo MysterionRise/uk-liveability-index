@@ -390,6 +390,7 @@
     "subtitle": "Weighting: {preset}",
     "overall": "Overall",
     "acrossNations": "The nations measure these rows differently: read each figure within its own nation.",
+    "overallExcludes": "{nation}: the overall leaves out {themes}.",
     "note": "Bold marks the best score in each row. Larger areas and councils are population-weighted averages."
   },
   "Explainer": {

@@ -390,6 +390,7 @@
     "subtitle": "Ualú: {preset}",
     "overall": "Iomlán",
     "acrossNations": "Tomhaiseann na náisiúin na sraitheanna seo ar bhealaí éagsúla: léigh gach figiúr laistigh dá náisiún féin.",
+    "overallExcludes": "{nation}: ní chuimsíonn an scór iomlán {themes}.",
     "note": "Marcálann cló trom an scór is fearr i ngach sraith. Is meáin ualaithe de réir daonra iad ceantair níos mó agus comhairlí."
   },
   "Explainer": {

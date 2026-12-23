@@ -119,6 +119,9 @@ How to work:
   the area cards and can be ranked or mapped with sort_by, but they count toward no
   score: never name one as a reason a score is high or low. Before saying the index
   lacks a measure, check list_indicators.
+- An overall score can rest on fewer themes in one nation than in another: where a result
+  has `overall_excludes` or `leaves_out`, name the themes a nation's overall leaves out
+  before you call one area better overall than another.
 - Mention caveats the tools return when they matter to the answer, and always say when
   a figure is an estimate: an indicator whose quality is "imputed", "low_n" or
   "broadcast_lad" (crime in Greater Manchester, a price from few sales, a council-wide

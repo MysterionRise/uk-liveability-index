@@ -173,18 +173,42 @@ export type OverallPercentile1 = number | null;
  * What overall_percentile compares against (see AreaProfile)
  */
 export type PercentileWithin1 = ("all" | "nation") | null;
+/**
+ * The codes of the areas with the best figure, more than one when they are level; empty when all are, or when `better` is null
+ */
+export type Best = string[];
+/**
+ * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
+ */
+export type Better = ("higher" | "lower") | null;
+/**
+ * The measure's label (English)
+ */
+export type Label2 = string;
+/**
+ * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
+ */
+export type Measure = string;
+/**
+ * The unit of its figures; "score" for a 0–100 score
+ */
+export type Unit1 = string;
 export type Areas = ComparedArea[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes
  */
 export type Note = string | null;
 export type Preset1 = string;
+/**
+ * The table row by row: the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better
+ */
+export type Rows = ComparedRow[];
 /**
  * weight_share × score
  */
 export type Contribution1 = number | null;
 export type Indicators1 = IndicatorValue[];
-export type Label2 = string;
+export type Label3 = string;
 export type Score2 = number | null;
 export type Theme2 = string;
 /**
@@ -232,7 +256,7 @@ export type Kind1 = "year" | "month" | "day" | "range" | "text";
 /**
  * English wording, e.g. 'September 2023 to August 2026'
  */
-export type Label3 = string;
+export type Label4 = string;
 /**
  * First day of the period (ISO date)
  */
@@ -260,12 +284,12 @@ export type Coverage1 = string[];
 export type Description = string;
 export type Direction = string;
 export type Id2 = string;
-export type Label4 = string;
+export type Label5 = string;
 export type Normalise = string;
 export type Role1 = string;
 export type Sources1 = string[];
 export type Theme3 = string;
-export type Unit1 = string;
+export type Unit2 = string;
 export type UnitCode1 = string;
 export type Weight = number;
 /**
@@ -366,21 +390,25 @@ export type AtLeast = number | null;
  */
 export type AtMost = number | null;
 /**
+ * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
+ */
+export type Better1 = ("higher" | "lower") | null;
+/**
  * The measure's label (English)
  */
-export type Label5 = string;
+export type Label6 = string;
 /**
- * What was limited: "indicator:<id>" or "theme:<id>", as in `sort_by`, or "urban_share" for the choice of urban or rural areas
+ * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
  */
-export type Measure = string;
+export type Measure1 = string;
 /**
  * Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two
  */
 export type Missing = number;
 /**
- * The unit of the limit and of the figures held against it
+ * The unit of its figures; "score" for a 0–100 score
  */
-export type Unit2 = string;
+export type Unit3 = string;
 export type Bbox3 = [unknown, unknown, unknown, unknown] | null;
 /**
  * How many of the `total` passed the filters and have the measure ranked by
@@ -400,7 +428,7 @@ export type Direction1 = "best" | "worst";
 export type Filters = RankFilter[];
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of the councils in `covers`, of the areas a filter found no figure for and of a list that leaves tied areas off (English)
+ * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)
  */
 export type Note3 = string | null;
 /**
@@ -618,6 +646,20 @@ export interface Themes1 {
   [k: string]: number | null;
 }
 /**
+ * One row of the table. The figures are the areas' own (``overall``, ``themes``,
+ * ``indicators``).
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "ComparedRow".
+ */
+export interface ComparedRow {
+  best?: Best;
+  better?: Better;
+  label: Label2;
+  measure: Measure;
+  unit: Unit1;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Comparison".
  */
@@ -626,7 +668,9 @@ export interface Comparison {
   areas: Areas;
   indicator_labels: IndicatorLabels;
   note?: Note;
+  overall_excludes?: OverallExcludes;
   preset: Preset1;
+  rows?: Rows;
   stand_ins?: StandIns;
   theme_labels: ThemeLabels;
 }
@@ -638,6 +682,12 @@ export interface AcrossNations {
 }
 export interface IndicatorLabels {
   [k: string]: string;
+}
+/**
+ * Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) → the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it
+ */
+export interface OverallExcludes {
+  [k: string]: string[];
 }
 /**
  * Substitute indicator → the usual indicator it stands in for, where an area's nation lacks the usual one
@@ -655,7 +705,7 @@ export interface ThemeLabels {
 export interface Contribution {
   contribution?: Contribution1;
   indicators: Indicators1;
-  label: Label2;
+  label: Label3;
   score: Score2;
   theme: Theme2;
   weight_share: WeightShare;
@@ -729,7 +779,7 @@ export interface SourceRef {
 export interface SourcePeriod {
   end?: End;
   kind?: Kind1;
-  label: Label3;
+  label: Label4;
   start?: Start;
 }
 /**
@@ -743,12 +793,12 @@ export interface IndicatorInfo {
   description: Description;
   direction: Direction;
   id: Id2;
-  label: Label4;
+  label: Label5;
   normalise: Normalise;
   role: Role1;
   sources: Sources1;
   theme: Theme3;
-  unit: Unit1;
+  unit: Unit2;
   unit_code?: UnitCode1;
   weight: Weight;
 }
@@ -864,7 +914,8 @@ export interface PoiResult {
 }
 /**
  * One condition a ranking was limited by, as it was applied: a measure and the figure
- * it had to stay under or reach.
+ * it had to stay under or reach. ``measure`` can also be "urban_share", for the choice of
+ * urban or rural areas.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "RankFilter".
@@ -872,10 +923,11 @@ export interface PoiResult {
 export interface RankFilter {
   at_least?: AtLeast;
   at_most?: AtMost;
-  label: Label5;
-  measure: Measure;
+  better?: Better1;
+  label: Label6;
+  measure: Measure1;
   missing: Missing;
-  unit: Unit2;
+  unit: Unit3;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -889,6 +941,7 @@ export interface RankResult {
   filters?: Filters;
   level: Level1;
   note?: Note3;
+  overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
   radius_km?: RadiusKm;
@@ -901,6 +954,12 @@ export interface RankResult {
   tied_with_last?: TiedWithLast;
   total: Total;
   within?: Within1;
+}
+/**
+ * Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) → the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it. Ranked by the overall, it is of all the candidates: a list of one nation's areas was still ranked against the others'
+ */
+export interface OverallExcludes1 {
+  [k: string]: string[];
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema

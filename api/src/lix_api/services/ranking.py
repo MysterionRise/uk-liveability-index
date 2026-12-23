@@ -16,13 +16,16 @@ from lix_api.models import (
     RankFilter,
     RankResult,
 )
+from lix_api.services.measures import measured
 from lix_api.services.names import base_locale
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
+    excludes_note,
     figure,
     match_indicator,
     match_theme,
+    overall_excludes,
     percentile,
     resolve_weights,
     scores_for,
@@ -280,20 +283,16 @@ def _filters(
 ) -> list[tuple[str, RankFilter]]:
     """What the caller limits a ranking by, each with the column it reads. One list, whatever
     is limited: a ranking that takes any measure as a condition (#489) adds to it here."""
+    labels = {t: spec.label for t, spec in store.themes.items()}
+
+    def on(measure: str, **limit: float) -> RankFilter:
+        return RankFilter(**measured(measure, store.indicators, labels), **limit, missing=0)
+
     out = []
     if max_price is not None:
-        price = store.indicators["house_price"]
-        out.append((
-            "raw__house_price",
-            RankFilter(measure="indicator:house_price", label=price.label, unit=price.unit,
-                       at_most=max_price, missing=0),
-        ))  # fmt: skip
+        out.append(("raw__house_price", on("indicator:house_price", at_most=max_price)))
     for theme, minimum in minimums.items():
-        out.append((
-            f"theme__{theme}",
-            RankFilter(measure=f"theme:{theme}", label=store.themes[theme].label, unit="score",
-                       at_least=minimum, missing=0),
-        ))  # fmt: skip
+        out.append((f"theme__{theme}", on(f"theme:{theme}", at_least=minimum)))
     if urban is not None:
         # An area is urban as a whole when half its people live in urban small areas; a
         # small area is all of it one or the other
@@ -611,13 +610,20 @@ def rank_areas(
         for i, r in enumerate(top.iter_rows(named=True))
     ]
     tie = _tied_at_the_end(measure, df, limit)
-    notes = [COVERS_NOTE if covers else None, *left_out, tie.pop("note", None)]
+    # Ranked by the overall, every candidate's was set against the others'; ranked by one
+    # measure, the overall only stands beside the rows listed
+    among = df if measure.sort_by == "overall" else top
+    excludes = overall_excludes(store, themes, among["nation"].to_list())
+    notes = [
+        COVERS_NOTE if covers else None, *left_out, excludes_note(store, excludes),
+        tie.pop("note", None),
+    ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
         filters=[f for _, f in filters], total=total,
-        candidates=candidates, results=results, **tie,
+        candidates=candidates, results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,
     )  # fmt: skip

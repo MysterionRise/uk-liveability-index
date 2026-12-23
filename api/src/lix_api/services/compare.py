@@ -7,11 +7,14 @@ import polars as pl
 
 from lix_api.models import ComparedArea, Comparison
 from lix_api.services.areas import stand_in
+from lix_api.services.measures import compared_rows
 from lix_api.services.names import localised
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
+    excludes_note,
     figure,
+    overall_excludes,
     percentile,
     resolve_weights,
     scores_for,
@@ -213,12 +216,20 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
-    return Comparison(
+    excludes = overall_excludes(store, themes, [a.code[:1] for a in areas])
+    notes = [
+        ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        excludes_note(store, excludes),
+    ]
+    comparison = Comparison(
         preset=name,
         areas=areas,
         indicator_labels=labels,
         theme_labels={t: s.label for t, s in store.themes.items()},
         stand_ins=stand_ins,
         across_nations=across,
-        note=ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        overall_excludes=excludes,
+        note=" ".join(n for n in notes if n) or None,
     )
+    comparison.rows = compared_rows(comparison, store.indicators)
+    return comparison

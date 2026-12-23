@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
+import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut } from "@/lib/cards";
 import type { RankFilter, RankResult } from "@/lib/contracts.gen";
@@ -222,6 +223,7 @@ export function RankedList({ result }: { result: RankResult }) {
           {t("missing", { count: f.missing, label: words.name(f) })}
         </p>
       ))}
+      {count > 0 && <OverallExcludes excludes={result.overall_excludes} />}
       {tie && (
         <p className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="tie-note">
           {t("tie", tie)}

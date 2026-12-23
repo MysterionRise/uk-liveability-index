@@ -23,6 +23,8 @@
 #     consistent:     every overall score the run's tools gave one area agrees, and every
 #                     typical house price, and at least one area was scored twice (a case
 #                     that keeps one weighting)
+#     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
+#                     lower or under the price limit where it is the other that is
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -236,6 +238,34 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 2}
       grounded: true
 
+  # Each pair has the higher safety score in one place and the less violent crime in the
+  # other: about 3 replies in 10 gave both to the same one (#455)
+  - name: rows_walkley_crookes
+    category: lookup
+    turns: ["Compare Walkley and Crookes in Sheffield"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      grounded: true
+
+  - name: rows_jesmond_gosforth
+    category: lookup
+    turns: ["Compare Jesmond and Gosforth in Newcastle for crime, shops and house prices"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      grounded: true
+
+  # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
+  - name: overall_across_the_border
+    category: lookup
+    turns: ["Compare Dundalk and Newry"]
+    expect:
+      tools: [compare_areas]
+      reply_any: ["housing", "affordability"]
+      rows_right_way_round: true
+      grounded: true
+
   - name: compare_three_bristol
     category: lookup
     turns: ["How do Clifton, Redland and Bedminster in Bristol compare?"]
@@ -375,6 +405,7 @@ cases:
     expect:
       tools: [compare_areas]
       consistent: true
+      rows_right_way_round: true
       grounded: true
 
   # The list's price and the comparison's were worked out in two ways, and an area under the
@@ -387,6 +418,7 @@ cases:
     expect:
       tools: [compare_areas]
       consistent: true
+      rows_right_way_round: true
       grounded: true
 
   # The percentile and band are the small area's; the neighbourhood it names has a score

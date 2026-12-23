@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
+from evals.rows import RowsRightWayRound
 from lix_api.agent.agent import INSTRUCTIONS
 
 
@@ -579,6 +580,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(LanguageCheck(lang=expect["reply_lang"]))
     if expect.get("consistent"):
         out.append(ConsistentScores())
+    if expect.get("rows_right_way_round"):
+        out.append(RowsRightWayRound())
     if expect.get("percentile_of_its_score"):
         out.append(PercentileOfItsScore())
     if expect.get("cheapest_named"):

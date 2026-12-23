@@ -44,6 +44,7 @@ class TestWhatARankingWasFilteredBy:
                 "measure": "indicator:house_price",
                 "label": store.indicators["house_price"].label,
                 "unit": "£",
+                "better": "lower",
                 "at_most": 350_000,
                 "missing": 0,
             },
@@ -52,6 +53,7 @@ class TestWhatARankingWasFilteredBy:
                 "measure": "theme:education",
                 "label": store.themes["education"].label,
                 "unit": "score",
+                "better": "higher",
                 "at_least": 1,
                 "missing": 0,
             },
@@ -402,6 +404,171 @@ class TestTheMapShowsWhatTheToolShowed:
             assert ctx.deps.state.map.pois == []
 
 
+DEMO = ROOT / "fixtures" / "demo" / "serve"
+
+
+@pytest.fixture(scope="module")
+def cities():
+    """The committed six-city pack, where Belfast and Dublin are real."""
+    from lix_api.store import Store
+
+    return Store(serve_dir=DEMO)
+
+
+class TestEveryRowSaysWhichWayIsBetter:
+    """#455: a comparison gave each area's figures with neither a unit nor a direction, and
+    replies called the dearer area the cheaper."""
+
+    def rows(self, store, *names):
+        c = compare.compare_areas(store, list(names))
+        return c, {r.measure: r for r in c.rows}
+
+    def test_a_row_has_its_unit_its_direction_and_the_area_it_favours(self, cities):
+        c, rows = self.rows(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        headingley, chapel = (a.code for a in c.areas)
+        price = rows["indicator:house_price"]
+        assert (price.label, price.unit, price.better) == ("Typical house price", "£", "lower")
+        assert price.best == [headingley]
+        burglary = rows["indicator:crime_burglary"]
+        assert (burglary.better, burglary.best) == ("lower", [chapel])
+        assert (rows["overall"].better, rows["overall"].best) == ("higher", [chapel])
+        assert (rows["theme:amenities"].unit, rows["theme:amenities"].best) == (
+            "score", [headingley],
+        )  # fmt: skip
+
+    def test_the_rows_are_the_tables_in_its_order(self, cities):
+        c, rows = self.rows(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+        assert list(rows) == [
+            "overall", *(f"theme:{t}" for t in c.theme_labels),
+            *(f"indicator:{i}" for i in c.indicator_labels),
+        ]  # fmt: skip
+        assert {r.label for r in c.rows} >= {*c.theme_labels.values(), *c.indicator_labels.values()}
+
+    def test_no_area_is_best_where_nobody_judges_or_nothing_tells_them_apart(self, cities):
+        c, rows = self.rows(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        ages = rows["indicator:under_16"]
+        assert (ages.better, ages.best) == (None, [])
+        rent = rows["indicator:private_rent"]  # one rent for all of Leeds
+        assert len({a.indicators["private_rent"] for a in c.areas}) == 1 and rent.best == []
+        across, rows = self.rows(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+        assert "crime_violence" in across.across_nations or across.across_nations
+        for i in across.across_nations:
+            assert (rows[f"indicator:{i}"].better, rows[f"indicator:{i}"].best) == (None, [])
+
+    def test_a_condition_of_a_ranking_says_the_same_of_its_measure(self, cities):
+        """One place says what a measure is, for a comparison's rows and a ranking's filters."""
+        _, rows = self.rows(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        r = ranking.rank_areas(
+            cities, "Leeds", level="msoa", max_median_price=300_000, urban=True,
+            min_theme_scores={"safety": 40},
+        )  # fmt: skip
+        price, safety, urban = r.filters
+        for condition in (price, safety):
+            row = rows[condition.measure]
+            assert (condition.label, condition.unit, condition.better) == (
+                row.label, row.unit, row.better,
+            )  # fmt: skip
+        assert (price.better, safety.better, urban.better) == ("lower", "higher", None)
+
+    def read(self, store, *names) -> dict:
+        from lix_api.agent.brief import as_read
+
+        return as_read("compare_areas", compare.compare_areas(store, list(names)), store)
+
+    def test_the_model_is_given_each_row_in_words(self, cities):
+        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
+        assert rows["Typical house price"]["in_words"] == (
+            "Headingley is the cheaper: £258,832 against £316,525 in Chapel Allerton North"
+        )
+        assert rows["Distance to nearest GP practice"]["in_words"].startswith(
+            "Headingley is the nearer: "
+        )
+        assert rows["Burglary"]["in_words"].startswith(
+            "Chapel Allerton North is the lower: 6.18 against 11.1 in Headingley"
+        )
+        for quiet in ("Overall", "Safety", "Residents under 16", "Private rent (council average)"):
+            assert "in_words" not in rows[quiet], quiet
+
+    def test_a_row_that_goes_against_its_themes_score_says_so(self, cities):
+        """Walkley leads Crookes on safety and has the more violent crime: 3 replies in 10
+        carried the lead over to it."""
+        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
+        nearer = rows["Distance to nearest supermarket"]["in_words"]
+        assert nearer.startswith("Chapel Allerton North is the nearer: 375 m against 409 m ")
+        assert nearer.endswith(", though Headingley scores higher on Amenities & nightlife")
+        assert "though" not in rows["Typical house price"]["in_words"]
+
+    def test_three_areas_are_put_in_order(self, cities):
+        rows = self.read(cities, "Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds")["rows"]
+        words = rows["Typical house price"]["in_words"]
+        figures = rows["Typical house price"]["figures"]
+        order = sorted(figures, key=figures.get)
+        assert words.startswith("From the cheapest: ")
+        assert [words.index(name) for name in order] == sorted(words.index(n) for n in order)
+
+
+class TestOverallsOnDifferentThemes:
+    """#410: an Irish overall leaves out Housing and Schools, and stood in bold beside a
+    Northern Irish one that leaves out Schools alone."""
+
+    BOTH, SCHOOLS = ["education", "housing"], ["education"]
+
+    def test_a_comparison_names_the_themes_each_overall_leaves_out(self, cities):
+        c = compare.compare_areas(cities, ["Dublin City", "Belfast City Council"])
+        assert c.overall_excludes == {"I": self.BOTH, "N": self.SCHOOLS}
+        assert (c.rows[0].measure, c.rows[0].better, c.rows[0].best) == ("overall", None, [])
+        assert "Ireland leaves out Schools & childcare and Housing & affordability" in c.note
+        assert "Northern Ireland leaves out Schools & childcare" in c.note
+
+    def test_two_areas_of_one_nation_or_of_the_same_themes_have_nothing_to_say(self, cities):
+        for pair in (["Rathmines", "Ranelagh"], ["Headingley, Leeds", "Morningside, Edinburgh"]):
+            c = compare.compare_areas(cities, pair)
+            assert (
+                c.overall_excludes == {} and c.rows[0].best and "leaves out" not in (c.note or "")
+            )
+
+    def test_a_theme_with_no_weight_is_in_nobodys_overall(self, cities):
+        """With Housing and Schools at 0, a Dublin overall and a Leeds one rest on the same."""
+        weights = {t: 1.0 for t in cities.themes} | {"housing": 0.0}
+        two = ["Rathmines", "Headingley, Leeds"]
+        c = compare.compare_areas(cities, two, theme_weights=weights)
+        assert c.overall_excludes == {"I": self.SCHOOLS}
+        c = compare.compare_areas(cities, two, theme_weights=weights | {"education": 0.0})
+        assert c.overall_excludes == {} and c.rows[0].best
+
+    def test_a_ranking_names_them_too(self, cities):
+        r = ranking.rank_areas(cities, level="lad", limit=20)
+        assert {a.code[0] for a in r.results} >= {"I", "N", "E"}
+        assert r.overall_excludes == {"I": self.BOTH, "N": self.SCHOOLS}
+        assert "Ireland leaves out" in r.note
+        assert ranking.rank_areas(cities, "Leeds", level="msoa").overall_excludes == {}
+
+    def test_a_list_all_of_one_nation_was_still_ranked_against_the_others(self, cities):
+        """The ten best neighbourhoods of the whole build are all Irish: their place there
+        rests on seven themes and that of those they beat on nine."""
+        r = ranking.rank_areas(cities, level="msoa", limit=3)
+        assert {a.code[0] for a in r.results} == {"I"}
+        assert r.overall_excludes == {"I": self.BOTH, "N": self.SCHOOLS}
+        # By one measure the overall ranks nothing, and stands beside the listed rows alone
+        r = ranking.rank_areas(cities, level="msoa", limit=3, sort_by="indicator:house_price")
+        assert {a.code[0] for a in r.results} <= {"N", "S", "E", "W"}
+        assert "I" not in r.overall_excludes
+
+    def test_the_model_reads_it_on_the_row(self, cities):
+        from lix_api.agent.brief import as_read
+
+        c = compare.compare_areas(cities, ["Dublin City", "Belfast City Council"])
+        read = as_read("compare_areas", c, cities)
+        dublin, belfast = (a["name"] for a in read["areas"])
+        assert read["rows"]["Overall"]["leaves_out"] == {
+            dublin: ["Schools & childcare", "Housing & affordability"],
+            belfast: ["Schools & childcare"],
+        }
+        assert "better" not in read["rows"]["Overall"]
+        assert not any("Overall" in a["best_on"] for a in read["areas"])
+        assert "overall_excludes" in assistant.INSTRUCTIONS
+
+
 class TestTheEvals:
     def judge(self, evaluator, **trace):
         from evals.harness import Trace
@@ -459,6 +626,80 @@ class TestTheEvals:
             )
             assert not told.value and code in told.reason
             row["median_price"] -= 1_000
+
+    # Real replies on Haiku 5.5, of two and three areas; the words are on the wrong area in
+    # the first five
+    HEADINGLEY = {"house_price": 258_832, "crime_burglary": 11.06, "gp_distance": 341}
+    CHAPEL = {"house_price": 316_525, "crime_burglary": 6.18, "gp_distance": 417}
+    LEEDS = {"Headingley": HEADINGLEY, "Chapel Allerton North": CHAPEL}
+    GARFORTH = {
+        "Garforth East": {"house_price": 296_307, "crime_violence": 13.2},
+        "Guiseley East & South": {"house_price": 281_026, "crime_violence": 36.1},
+    }
+    BRISTOL = {
+        "Clifton Village": {"house_price": 443_900, "crime_violence": 17.2},
+        "Redland & St Andrew's": {"house_price": 498_623, "crime_violence": 17.9},
+        "Bedminster": {"house_price": 322_792, "crime_violence": 64.6},
+    }
+
+    @pytest.mark.parametrize(
+        ("reply", "areas", "wrong"),
+        [
+            ("Headingley is stronger on amenities, pubs and transport, but it is pricier to buy in "
+             "(about £259k against £317k in Chapel Allerton North, which is the cheaper of the "
+             "two).", LEEDS, "Headingley"),
+            ("Garforth East wins on safety (violent crime roughly a third of Guiseley's rate), and "
+             "it is the only one of the two that sits under £300,000 with room to spare.",
+             GARFORTH, "Guiseley"),
+            ("Chapel Allerton leads on safety, burglary, schools and environment, with lower house "
+             "prices, fewer students and more space.", LEEDS, "Chapel"),
+            ("Headingley leads on amenities (97 vs 80) and has the lower burglary rate.", LEEDS,
+             "Headingley"),
+            ("Headingley's GP is further away.", LEEDS, "Headingley"),
+            ("Guiseley East & South is over your limit.", GARFORTH, "Guiseley"),
+            ("Bedminster is the dearest of the three.", BRISTOL, "Bedminster"),
+            # The same things said of the right area
+            ("Chapel Allerton North edges Headingley overall (70.5 vs 68.3), with lower burglary "
+             "and higher house prices. Headingley is cheaper to buy into, and its burglary rate is "
+             "about double.", LEEDS, None),
+            ("Garforth East and Guiseley are both under £300,000. Guiseley is the cheaper at about "
+             "£281,000; for a lower price, look there.", GARFORTH, None),
+            ("Clifton Village and Redland score well above Bedminster, which is held back by "
+             "safety (violent crime is far higher). Clifton and Redland are both far more "
+             "expensive.", BRISTOL, None),
+            ("If you want a cheaper home, Chapel Allerton is not cheaper than Headingley.", LEEDS,
+             None),
+            ("The two are almost level.", LEEDS, None),
+        ],
+    )  # fmt: skip
+    def test_words_on_the_wrong_area_are_caught(self, reply, areas, wrong):
+        from evals.rows import wrong_way_round
+
+        fault = wrong_way_round(reply, areas, 300_000)
+        assert (fault is None) if wrong is None else (fault and wrong in fault), fault
+
+    def test_the_check_reads_the_runs_own_comparison(self, cities):
+        """In the page's form and in the model's, with the price limit of the list before."""
+        from evals.evaluators import evaluators_for
+
+        from lix_api.agent.brief import as_read
+
+        [check] = [
+            e for e in evaluators_for({"rows_right_way_round": True})
+            if type(e).__name__ == "RowsRightWayRound"
+        ]  # fmt: skip
+        listed = ranking.rank_areas(cities, "Leeds", level="msoa", max_median_price=300_000)
+        c = compare.compare_areas(cities, ["Headingley, Leeds", "Chapel Allerton, Leeds"])
+        page, read = c.model_dump_json(), json.dumps(as_read("compare_areas", c, cities))
+        for compared in (page, read):
+            returns = [listed.model_dump_json(), compared]
+            for reply, right in (
+                ("Headingley is the cheaper and under your limit.", True),
+                ("Chapel Allerton North is the cheaper.", False),
+                ("Chapel Allerton North is within your budget.", False),
+            ):
+                assert self.judge(check, reply=reply, returns=returns).value is right, reply
+        assert not self.judge(check, reply="Both are fine.", returns=[]).value
 
     def test_the_price_row_is_named_as_the_catalogue_names_it(self, store):
         from evals.evaluators import PRICE_ROW

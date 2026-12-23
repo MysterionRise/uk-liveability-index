@@ -86,3 +86,22 @@ test("the map follows a comparison, and a ranking by the overall score colours i
   await expect(page.getByTestId("legend")).toContainText("Overall");
   await expect(page.getByTestId("legend")).not.toContainText("noise");
 });
+
+test("a comparison across the border says which themes each overall leaves out", async ({ page }) => {
+  await ask(page, "Compare Dublin and Belfast");
+  const card = page.getByTestId("comparison").first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  // 72 stood in bold beside 62, and the 72 was of seven themes (#410)
+  await expect(card.getByTestId("overall-excludes")).toHaveText([
+    "Ireland: the overall leaves out Schools & childcare and Housing & affordability.",
+    "Northern Ireland: the overall leaves out Schools & childcare.",
+  ]);
+  const overall = card.getByRole("row", { name: "Overall" }).first().getByRole("cell");
+  for (const i of [1, 2]) await expect(overall.nth(i)).not.toHaveClass(/font-semibold/);
+
+  await ask(page, "Compare Headingley and Cardiff Bay");
+  const same = page.getByTestId("comparison").nth(1);
+  await expect(same).toBeVisible({ timeout: 30_000 });
+  await expect(same.getByTestId("overall-excludes")).toHaveCount(0);
+  await expect(same.locator("td.font-semibold")).toHaveCount(1);
+});

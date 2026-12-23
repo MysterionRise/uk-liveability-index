@@ -390,6 +390,7 @@
     "subtitle": "Pwysoli: {preset}",
     "overall": "Cyffredinol",
     "acrossNations": "Mae'r cenhedloedd yn mesur y rhesi hyn yn wahanol: darllenwch bob ffigur o fewn ei chenedl ei hun.",
+    "overallExcludes": "{nation}: nid yw'r sgôr gyffredinol yn cynnwys {themes}.",
     "note": "Mae print trwm yn nodi'r sgôr orau ym mhob rhes. Mae ardaloedd mwy a chynghorau yn gyfartaleddau wedi'u pwysoli yn ôl poblogaeth."
   },
   "Explainer": {

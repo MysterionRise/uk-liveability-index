@@ -181,6 +181,35 @@ def weighted_mean(values: pl.Series, weights: pl.Series) -> float | None:
     return rows.select(weighted_mean_of("value")).item()
 
 
+def overall_excludes(store: Store, weights: ThemeWeights, nations) -> dict[str, list[str]]:
+    """The themes each nation's overall leaves out though they have a weight, or nothing where
+    every one of ``nations`` leaves out the same: only then are their overalls like for like.
+    Ireland's rests on seven themes of nine; without Housing for Newry too, Dundalk's lead of
+    3.6 points is 1.1 (#410)."""
+    out = {
+        n: [t for t in store.themes if t in store.theme_gaps.get(n, []) and weights.get(t, 0) > 0]
+        for n in sorted(set(nations))
+    }
+    if len({tuple(themes) for themes in out.values()}) < 2:
+        return {}
+    return {n: themes for n, themes in out.items() if themes}
+
+
+def excludes_note(store: Store, excludes: dict[str, list[str]]) -> str | None:
+    """``overall_excludes`` in words, for the reader of a result's note."""
+    if not excludes:
+        return None
+    said = [
+        f"{store.nation_names.get(n, n)} leaves out "
+        f"{' and '.join(store.themes[t].label for t in themes)}"
+        for n, themes in excludes.items()
+    ]
+    return (
+        f"The overall scores do not rest on the same themes: {'; '.join(said)}. Name what is "
+        "left out whenever you set one nation's overall against another's"
+    )
+
+
 def match_preset(store: Store, preset: str) -> str:
     name = _match(preset, store.presets, PRESET_WORDS)
     if name is None:

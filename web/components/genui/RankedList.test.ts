@@ -131,3 +131,12 @@ describe("the card of a filtered ranking", () => {
     }
   });
 });
+
+describe("a ranking of areas whose overalls rest on different themes", () => {
+  it("names what each nation's leaves out, and says nothing where there is no difference", () => {
+    const html = card(ranking({ overall_excludes: { I: ["education"] } }));
+    const line = html.match(/<p[^>]*data-testid="overall-excludes"[^>]*>.*?<\/p>/s)?.[0];
+    expect(text(line)).toBe("Ireland: the overall leaves out Schools &amp; childcare.");
+    expect(card(ranking({ overall_excludes: {} }))).not.toContain("overall-excludes");
+  });
+});
