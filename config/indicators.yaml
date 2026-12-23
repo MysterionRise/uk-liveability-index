@@ -56,7 +56,7 @@ indicators:
     params: {types: ["Violence and sexual offences"], wider_in: [I]}
     log1p: true
     weight: 1.5
-    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain.
+    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
     overlap_group: violence_disorder
 
   - id: crime_burglary
@@ -71,6 +71,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Burglary"], wider_in: [I]}
     log1p: true
+    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_asb
     theme: safety
@@ -84,6 +85,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Anti-social behaviour"], wider_in: [I]}
     log1p: true
+    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_theft
     theme: safety
@@ -97,6 +99,7 @@ indicators:
     builder: safety:crime_rate
     params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"], wider_in: [I]}
     log1p: true
+    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: crime_damage_disorder
     theme: safety
@@ -112,6 +115,7 @@ indicators:
     log1p: true
     role: context
     overlap_group: violence_disorder
+    caveats: police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: road_danger
     theme: safety

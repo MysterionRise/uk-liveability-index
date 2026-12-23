@@ -46,11 +46,12 @@ GEO = pl.DataFrame({
 class TestCrimeRate:
     def _ctx(self):
         police = pl.DataFrame({
-            "lsoa21cd": ["E01000001", "E01000002", "E01000002", "E01000003"],
-            "crime_type": ["Burglary", "Burglary", "Burglary", "Burglary"],
-            "force": ["Kent Police", "Kent Police", "Essex Police", "Lancashire Constabulary"],
-            "n": [36, 12, 6, 3],
-            "force_months": [36, 36, 18, 36],
+            "lsoa21cd": ["E01000001", "E01000002", "E01000002", "E01000003", "E01000004"],
+            "crime_type": ["Burglary", "Burglary", "Burglary", "Burglary", "Drugs"],
+            "force": ["Kent Police", "Kent Police", "Essex Police", "Lancashire Constabulary",
+                      "Kent Police"],
+            "n": [36, 12, 6, 3, 1],
+            "force_months": [36, 36, 18, 36, 36],
         })  # fmt: skip
         iod = pl.DataFrame({
             "lsoa21cd": GEO["lsoa21cd"], "crime_score": [0.5, -1.0, 0.2, -1.5],
@@ -64,8 +65,32 @@ class TestCrimeRate:
         assert rows["E01000001"]["value"] == pytest.approx(12.0)
         # 12/36×12 + 6/18×12 = 4 + 4 = 8 a year among 2,000
         assert rows["E01000002"]["value"] == pytest.approx(4.0)
-        # No recorded crime in a covered area is a true zero
+        # No crime of these types in an area with records of others is a true zero
         assert rows["E01000004"]["value"] == 0.0
+
+    def test_an_area_with_no_record_at_all_takes_its_wider_areas_rate(self):
+        """#345: 14 areas of London and Cardiff hold none of police.uk's map points, read
+        no crime of any kind, "ok", and ranked among the safest."""
+        geo = pl.DataFrame({
+            "lsoa21cd": ["E01000001", "E01000002", "E01000003", "E01000004"],
+            "msoa21cd": ["E02000001"] * 3 + ["E02000002"],
+            "population": [1000, 2000, 1000, 500], "pfa_cd": ["E23000001"] * 4,
+        })  # fmt: skip
+        police = pl.DataFrame({
+            "lsoa21cd": ["E01000001", "E01000001", "E01000002"],
+            "crime_type": ["Burglary", "Drugs", "Drugs"],
+            "force": ["Metropolitan Police Service"] * 3, "n": [120, 60, 30],
+            "force_months": [36] * 3,
+        })  # fmt: skip
+        iod = pl.DataFrame({"lsoa21cd": geo["lsoa21cd"], "crime_score": [0.5, -1.0, 0.2, 0.1]})
+        ctx = FakeContext(geo_lsoa=geo, police_crime=police, iod_2025=iod)
+        spec = next(i for i in load_indicators().indicators if i.id == "crime_burglary")
+        out = {r[1]: r[2:] for r in build_indicator(spec, ctx).iter_rows()}
+        assert out["E01000001"] == (40.0, "ok")
+        assert out["E01000002"] == (0.0, "ok")  # records of other types: measured, and none
+        # 40 burglaries a year among the 4,000 residents the map points stand for
+        assert out["E01000003"] == (10.0, "broadcast_msoa")
+        assert out["E01000004"] == (None, "missing")  # nothing recorded around it either
 
     def test_greater_manchester_is_imputed_not_counted(self):
         df = crime_rate(self._ctx(), types=["Burglary"])

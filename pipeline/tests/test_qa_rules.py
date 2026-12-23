@@ -72,6 +72,20 @@ def test_a_flag_must_be_true_of_its_areas():
     assert "varies within 2 councils" in problems[1]
 
 
+def test_an_area_without_any_crime_is_unmeasured():
+    from lix_pipeline.qa.validate import unmeasured_crime_problems
+
+    long = pl.DataFrame({
+        "indicator_id": ["crime_asb", "crime_theft"] * 3,
+        "lsoa21cd": ["E01000001"] * 2 + ["E01000002"] * 2 + ["I01000001"] * 2,
+        "value": [0.0, 0.0, 0.0, 3.0, 0.0, 0.0],
+        "quality": ["ok"] * 4 + ["low_n"] * 2,
+    })  # fmt: skip
+    assert unmeasured_crime_problems(long) == [
+        "1 areas read no crime of any kind, flagged ok, e.g. ['E01000001']"
+    ]
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry

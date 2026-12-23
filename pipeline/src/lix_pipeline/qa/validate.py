@@ -425,6 +425,26 @@ def flag_problems(long: pl.DataFrame, geo: pl.DataFrame, classes: Iterable[str])
     return problems
 
 
+def unmeasured_crime_problems(long: pl.DataFrame) -> list[str]:
+    """Areas that read no crime of any kind, flagged ``ok``: an area police.uk holds no
+    record for, not a safe one (the next lowest in England and Wales has 5 crimes per
+    1,000 residents a year, #345)."""
+    rates = long.filter(
+        pl.col("indicator_id").str.starts_with("crime_") & pl.col("value").is_not_null()
+    )
+    zero = (
+        rates.group_by("lsoa21cd")
+        .agg(((pl.col("value") == 0) & (pl.col("quality").cast(pl.Utf8) == "ok")).all())
+        .filter(pl.col("value"))["lsoa21cd"]
+        .sort()
+    )
+    if zero.is_empty():
+        return []
+    return [
+        f"{zero.len()} areas read no crime of any kind, flagged ok, e.g. {zero.head(3).to_list()}"
+    ]
+
+
 def validate_indicators() -> list[str]:
     """The flags of the indicator table are true of their areas. A check on a build, not
     on a pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those
@@ -434,7 +454,7 @@ def validate_indicators() -> list[str]:
         data_dir("staged") / "geo_lsoa.parquet", columns=["lsoa21cd", "lad_cd", "nation"]
     )
     classes = [i.id for i in load_indicators().indicators if i.unit.startswith("class")]
-    return flag_problems(long, geo, classes)
+    return flag_problems(long, geo, classes) + unmeasured_crime_problems(long)
 
 
 def validate_places() -> list[str]:
