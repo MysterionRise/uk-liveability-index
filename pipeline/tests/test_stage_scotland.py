@@ -191,22 +191,46 @@ def test_scottish_students_are_a_share_of_residents_aged_16_and_over(tmp_path, m
     )
     _scottish_csv(
         folder,
-        "UV103 - Age by single year",
+        "UV601 - Economic activity",
         [
-            ("S01000001", "All people", 500),
-            ("S01000001", "Under 1", 5),
-            ("S01000001", "15", 20),
-            ("S01000001", "16", 30),
-            ("S01000001", "40", 300),
-            ("S01000001", "100 and over", 1),
+            ("S01000001", "All people aged 16 and over", 331),
+            ("S01000001", "Economically Active (excluding full-time students) - Total", 200),
             # A zone with nobody in full-time study is still a row
-            ("S01000002", "All people", 80),
-            ("S01000002", "70", 80),
+            ("S01000002", "All people aged 16 and over", 80),
         ],
     )
+    # The single years of age, each perturbed, add up to another total (#318)
+    _scottish_csv(folder, "UV103 - Age by single year", [("S01000001", "40", 338)])
     out = scotland_census_table("census_ts066")
     assert out.columns == ["lsoa21cd", "total", "full_time_students"]
     assert out.rows() == [("S01000001", 331.0, 46.0), ("S01000002", 80.0, None)]
+
+
+def test_scottish_age_bands_are_the_published_ones(tmp_path, monkeypatch):
+    """#318: summed from single years, each perturbed for disclosure control, the share
+    aged 65 and over was more than a point off the published one in 1,308 zones."""
+    from lix_pipeline.stage.census import _AGE_BANDS, scotland_census_table
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    folder = tmp_path / "raw" / "scotland_census_2022"
+    folder.mkdir(parents=True)
+    counts = {"All people": 1057, "0 - 4": 32, "15": 11, "16 - 17": 22, "18 - 19": 14,
+              "20 - 24": 62, "80 - 84": 16, "85 and over": 14}  # fmt: skip
+    (folder / "Table UV102b - Age (20) by sex.csv").write_text(
+        "Scotland's Census 2022 - National Records of Scotland\nTable UV102b\nAll people\n"
+        + "".join(
+            f'"S01014871","{age}","All people",{n}\n"S01014871","{age}","Female",{n // 2}\n'
+            for age, n in counts.items()
+        )
+    )
+    _scottish_csv(folder, "UV103 - Age by single year", [
+        ("S01014871", "All people", 1057), ("S01014871", "20", 80), ("S01014871", "90", 30),
+    ])  # fmt: skip
+    row = scotland_census_table("census_ts007a").row(0, named=True)
+    assert row["total"] == 1057 and row["aged_4_years_and_under"] == 32
+    assert row["aged_15_to_19_years"] == 47 and row["aged_20_to_24_years"] == 62
+    assert row["aged_80_to_84_years"] == 16 and row["aged_85_years_and_over"] == 14
+    assert set(row) == {"lsoa21cd", "total", *_AGE_BANDS}
 
 
 def test_registers_of_scotland_series_is_pooled_per_zone():
