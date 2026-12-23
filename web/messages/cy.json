@@ -219,22 +219,20 @@
   },
   "Map": {
     "hover": "{name}: yn well na {pct, number}% {of}",
-    "hoverNoName": "yn well na {pct, number}% {of}",
     "hoverIn": "{name}: yn well na {pct, number}% o'r ardaloedd {coverageIn}",
-    "hoverInNoName": "yn well na {pct, number}% o'r ardaloedd {coverageIn}",
     "overall": "Cyffredinol",
     "withinNation": "{label} (o fewn y genedl)",
     "withinUrbanRural": "{label} (yn erbyn ardaloedd trefol/gwledig tebyg)",
     "hoverNation": "{name}: yn well na {pct, number}% o'i genedl",
-    "hoverNationNoName": "yn well na {pct, number}% o'i genedl",
     "hoverUrbanRural": "{name}: yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
-    "hoverUrbanRuralNoName": "yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "higher": "{name}: yn uwch na {pct, number}% {of}",
     "higherIn": "{name}: yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
     "higherNation": "{name}: yn uwch na {pct, number}% o'i genedl",
     "higherUrbanRural": "{name}: yn uwch na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "layerUnavailable": "Ni ellir mapio {layer}; dangosir y sgôr gyffredinol",
-    "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un"
+    "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un",
+    "hoverNoData": "{name}: dim data ar gyfer {layer}",
+    "hoverNoScore": "{name}: dim sgôr gyffredinol"
   },
   "Docs": {
     "nav": "Dogfennaeth",

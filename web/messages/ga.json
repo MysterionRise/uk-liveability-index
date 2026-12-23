@@ -219,22 +219,20 @@
   },
   "Map": {
     "hover": "{name}: níos fearr ná {pct, number}% {of}",
-    "hoverNoName": "níos fearr ná {pct, number}% {of}",
     "hoverIn": "{name}: níos fearr ná {pct, number}% de na ceantair {coverageIn}",
-    "hoverInNoName": "níos fearr ná {pct, number}% de na ceantair {coverageIn}",
     "overall": "Iomlán",
     "withinNation": "{label} (laistigh den náisiún)",
     "withinUrbanRural": "{label} (i gcoinne ceantair uirbeacha/tuaithe comhchosúla)",
     "hoverNation": "{name}: níos fearr ná {pct, number}% dá náisiún",
-    "hoverNationNoName": "níos fearr ná {pct, number}% dá náisiún",
     "hoverUrbanRural": "{name}: níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
-    "hoverUrbanRuralNoName": "níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "higher": "{name}: níos airde ná {pct, number}% {of}",
     "higherIn": "{name}: níos airde ná {pct, number}% de na ceantair {coverageIn}",
     "higherNation": "{name}: níos airde ná {pct, number}% dá náisiún",
     "higherUrbanRural": "{name}: níos airde ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "layerUnavailable": "Ní féidir {layer} a mhapáil; an scór foriomlán á thaispeáint",
-    "noWeights": "Níl aon mheáchan ar théama ar bith: ardaigh ceann amháin ar a laghad"
+    "noWeights": "Níl aon mheáchan ar théama ar bith: ardaigh ceann amháin ar a laghad",
+    "hoverNoData": "{name}: gan sonraí do {layer}",
+    "hoverNoScore": "{name}: gan scór foriomlán"
   },
   "Docs": {
     "nav": "Doiciméadú",

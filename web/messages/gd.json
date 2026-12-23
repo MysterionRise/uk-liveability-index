@@ -219,22 +219,20 @@
   },
   "Map": {
     "hover": "{name}: nas fheàrr na {pct, number}% {of}",
-    "hoverNoName": "nas fheàrr na {pct, number}% {of}",
     "hoverIn": "{name}: nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
-    "hoverInNoName": "nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
     "overall": "Iomlan",
     "withinNation": "{label} (taobh a-staigh an nàisein)",
     "withinUrbanRural": "{label} (an aghaidh sgìrean bailteil/dùthchail coltach)",
     "hoverNation": "{name}: nas fheàrr na {pct, number}% de a nàisean",
-    "hoverNationNoName": "nas fheàrr na {pct, number}% de a nàisean",
     "hoverUrbanRural": "{name}: nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
-    "hoverUrbanRuralNoName": "nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "higher": "{name}: nas àirde na {pct, number}% {of}",
     "higherIn": "{name}: nas àirde na {pct, number}% de na sgìrean {coverageIn}",
     "higherNation": "{name}: nas àirde na {pct, number}% de a nàisean",
     "higherUrbanRural": "{name}: nas àirde na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "layerUnavailable": "Chan urrainnear {layer} a mhapadh; a' sealltainn an sgòr iomlan",
-    "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon"
+    "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon",
+    "hoverNoData": "{name}: gun dàta airson {layer}",
+    "hoverNoScore": "{name}: gun sgòr iomlan"
   },
   "Docs": {
     "nav": "Sgrìobhainnean",

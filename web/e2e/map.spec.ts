@@ -1,0 +1,140 @@
+import { type Page, expect, test } from "@playwright/test";
+import en from "../messages/en.json" with { type: "json" };
+
+/**
+ * The map, its hover and its legend (v0.7.4). Every case holds on the demo dataset, which
+ * CI runs on, and on a full build.
+ */
+
+// Leeds 034A, in both
+const LSOA = "E01011350";
+const LEEDS: [number, number] = [-1.55, 53.82];
+const BELFAST: [number, number] = [-5.93, 54.6];
+const EDINBURGH: [number, number] = [-3.19, 55.94];
+
+const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
+
+/** Opens the page, by default on its opening view, and waits for the areas' colours. */
+async function open(page: Page, path = "/") {
+  await page.goto(path);
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await page.waitForFunction(
+    (code) => {
+      const m = (window as any).__map;
+      return m?.getSource("lsoa") && "v" in (m.getFeatureState({ source: "lsoa", sourceLayer: "lsoa", id: code }) ?? {});
+    },
+    LSOA,
+    { timeout: 30_000 },
+  );
+  const skip = page.getByTestId("onboarding").getByRole("button", { name: en.Onboarding.skip });
+  if (await skip.isVisible()) await skip.click();
+}
+
+/** The map at rest: nothing moving, every tile in view here. */
+async function settled(page: Page) {
+  await page.waitForFunction(() => {
+    const m = (window as any).__map;
+    return !m.isMoving() && ["lad", "msoa", "lsoa"].every((s) => m.isSourceLoaded(s));
+  });
+  // One more frame: the tiles that have just come are drawn
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+async function look(page: Page, center: [number, number], zoom: number) {
+  // (The braces: a map handed back would be copied out of the page, which takes seconds)
+  await page.evaluate((to) => {
+    (window as any).__map.jumpTo(to);
+  }, { center, zoom });
+  await settled(page);
+}
+
+/** Puts the mouse a little off the map's centre, where the areas in view have settled. */
+async function pointAtCentre(page: Page) {
+  const box = (await page.getByTestId("map").boundingBox())!;
+  const [x, y] = [Math.round(box.width / 2) + 6, Math.round(box.height / 2) + 4];
+  await page.mouse.move(box.x + x - 3, box.y + y);
+  await page.mouse.move(box.x + x, box.y + y);
+  return { x, y };
+}
+
+/** The name of the area drawn at a point of the map, read from the map itself. */
+const nameAt = (page: Page, { x, y }: { x: number; y: number }) =>
+  page.evaluate(
+    (at) =>
+      (window as any).__map.queryRenderedFeatures(at, { layers: ["lad-fill", "msoa-fill", "lsoa-fill"] })[0]?.properties
+        .name as string | undefined,
+    [x, y] as [number, number],
+  );
+
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+test("the hover names the area under a still pointer after a click, a new layer, a new base and a flight", async ({ page }) => {
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  const hover = page.getByTestId("map-hover");
+  await look(page, LEEDS, 6.5);
+  const at = await pointAtCentre(page);
+  await expect(hover).toHaveText(/^Leeds: /);
+
+  // From here on the mouse does not move (#360). A click on a council goes to its
+  // neighbourhoods: the text named the council over one of them
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForFunction(() => (window as any).__map.getZoom() > 7.9);
+  await settled(page);
+  const neighbourhood = (await nameAt(page, at))!;
+  expect(neighbourhood).not.toBe("Leeds");
+  await expect(hover).toHaveText(new RegExp(`^${literal(neighbourhood)}: `));
+
+  // A new layer and a new base are in the text as they are in the legend
+  await page.getByTestId("layer-select").selectOption("theme:safety");
+  await expect(hover).toHaveText(new RegExp(`^${literal(neighbourhood)} · Safety: `));
+  await page.getByTestId("compare-within").selectOption("urban_rural");
+  await expect(hover).toHaveText(/similar urban\/rural areas$/);
+
+  // On its way to another city the map says nothing of the area it left
+  await page.evaluate((center) => {
+    (window as any).__map.easeTo({ center, zoom: 12, duration: 3000 });
+  }, EDINBURGH);
+  await expect(hover).toBeHidden({ timeout: 2_000 });
+  await page.waitForFunction(() => !(window as any).__map.isMoving());
+  await settled(page);
+  await expect(hover).toHaveText(new RegExp(`^${literal((await nameAt(page, at))!)} · Safety: `));
+
+  // And the pointer leaving the map takes the text with it
+  await page.mouse.move(5, 5);
+  await expect(hover).toBeHidden();
+});
+
+test("an area with no data on the layer is named, and said to have none", async ({ page }) => {
+  // Northern Ireland publishes too little for the schools theme
+  await open(page, hash({ p: "balanced", l: "theme:education" }));
+  await page.getByTestId("tab-weights").click();
+  const hover = page.getByTestId("map-hover");
+  await look(page, BELFAST, 6.5);
+  await pointAtCentre(page);
+  await expect(hover).toHaveText("Belfast: no data for Schools & childcare");
+  // The overall leaves that theme out there, and has a figure
+  await page.getByTestId("layer-select").selectOption("overall");
+  await expect(hover).toHaveText(/^Belfast: .*better than \d+%/);
+});
+
+test.describe("by touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("a tap leaves no hover text on the map", async ({ page }) => {
+    await open(page);
+    await look(page, LEEDS, 12);
+    const box = (await page.getByTestId("map").boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    // The tap did its work: the area's card is open
+    await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+    // The browser follows a tap with a mousemove, and with no mouseout: the text stayed,
+    // and slid over the next area as the map was dragged
+    await page.evaluate(() => {
+      (window as any).__map.panBy([60, 0], { animate: false });
+    });
+    await settled(page);
+    await expect(page.getByTestId("map-hover")).toHaveCount(0);
+  });
+});

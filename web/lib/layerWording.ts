@@ -44,13 +44,20 @@ export function legendEnds({ top }: LayerReading): [End, End] {
   ];
 }
 
-export type HoverKey = `${"hover" | "higher"}${"" | "In" | "Nation" | "UrbanRural"}`;
+/** The hover's sentences, by what the area is compared against. Written out, so that
+ * i18n-check finds each one in use. */
+const HOVER = {
+  better: { of: "hover", in: "hoverIn", nation: "hoverNation", urban_rural: "hoverUrbanRural" },
+  figure: { of: "higher", in: "higherIn", nation: "higherNation", urban_rural: "higherUrbanRural" },
+} as const;
+
+export type HoverKey = (typeof HOVER)[keyof typeof HOVER][keyof (typeof HOVER)["better"]];
 
 /**
  * The hover's sentence (a key of the "Map" catalogue) and its percentile for an area at
  * `value` on the layer. `ownHeadline`: the area's nation compares its areas among
  * themselves by default (#147); `limited`: the layer covers some of the build's nations.
- * The keys with no suffix take what the area is compared against as `of`.
+ * The `of` keys take what the area is compared against as `of`.
  */
 export function hoverWording(
   { eachNation, top }: LayerReading,
@@ -59,9 +66,9 @@ export function hoverWording(
   { ownHeadline, limited }: { ownHeadline: boolean; limited: boolean },
 ): { key: HoverKey; pct: number; ownNation: boolean } {
   const ownNation = eachNation || (compare === "uk" && ownHeadline);
-  const suffix = ownNation ? "" : compare === "nation" ? "Nation" : compare === "urban_rural" ? "UrbanRural" : limited ? "In" : "";
+  const against = ownNation ? "of" : compare !== "uk" ? compare : limited ? "in" : "of";
   return {
-    key: `${top === "better" ? "hover" : "higher"}${suffix}`,
+    key: HOVER[top === "better" ? "better" : "figure"][against],
     pct: pctRank(top === "lower" ? 100 - value : value),
     ownNation,
   };

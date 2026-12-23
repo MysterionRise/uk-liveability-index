@@ -19,18 +19,13 @@ import { useTheme } from "@/components/ThemeProvider";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
 import { hoverWording, layerReading, legendBase } from "@/lib/layerWording";
+import { LAYERS, type MapLevel } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
 import { activeBbox, coverageNations, headlineWithin } from "@/lib/data";
 import { bboxOf } from "@/lib/state";
-
-const LAYERS = [
-  { id: "lad", key: "lad_cd", minzoom: 0, maxzoom: 7 },
-  { id: "msoa", key: "msoa21cd", minzoom: 7, maxzoom: 9.5 },
-  { id: "lsoa", key: "lsoa21cd", minzoom: 9.5, maxzoom: 24 },
-] as const;
 
 // Until the manifest arrives: the UK
 const UK: [number, number, number, number] = [-8.7, 49.8, 1.8, 60.9];
@@ -170,6 +165,18 @@ function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"])
   });
 }
 
+/** The area under the mouse, and where the mouse is on the map. */
+interface Pointed {
+  x: number;
+  y: number;
+  level: MapLevel;
+  code: string;
+  name: string;
+}
+
+// How long after a touch a mousemove is the browser's own, made for the tap (ms)
+const AFTER_TOUCH = 1000;
+
 export function LiveabilityMap() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -177,7 +184,9 @@ export function LiveabilityMap() {
   // colouring effect must re-run even if "ready" flips false→true within one render
   const [styleVersion, setStyleVersion] = useState(0);
   const ready = styleVersion > 0;
-  const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
+  // What the mouse is over, not what is said of it: the sentence is worded as the page
+  // draws, from the values, the base and the language of the moment (#360)
+  const [pointed, setPointed] = useState<Pointed | null>(null);
   const dark = useTheme().mode === "dark";
   const locale = useLocale();
   const { manifest, scores } = useData();
@@ -185,16 +194,6 @@ export function LiveabilityMap() {
   // Parents coloured by the last recolour, per source, so a parent without a value on
   // the next layer is cleared
   const paintedRef = useRef<{ msoa: Set<string>; lad: Set<string> }>({ msoa: new Set(), lad: new Set() });
-  // Read inside map event handlers, which outlive a render
-  const compareRef = useRef(state.compare_within);
-  useEffect(() => {
-    compareRef.current = state.compare_within;
-  }, [state.compare_within]);
-  // Nations whose headline compares within themselves (#147): the hover says "of Ireland"
-  const rulesRef = useRef<Record<string, "all" | "nation">>({});
-  useEffect(() => {
-    rulesRef.current = headlineWithin(manifest);
-  }, [manifest]);
   const tn = useTranslations("Nations");
   const td = useTranslations("Demo");
   const { setTab } = usePanel();
@@ -239,23 +238,39 @@ export function LiveabilityMap() {
               in: ownNations.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
             })}`
           : everyArea;
-  const whereIn = layerNations ? coverageIn : null;
-  const whereRef = useRef<string | null>(whereIn);
-  useEffect(() => {
-    whereRef.current = whereIn;
-  }, [whereIn]);
   // "of the UK and Ireland": what the headline percentile compares against
   const coverageOf = useCoverageOf();
-  const ofRef = useRef(coverageOf);
-  useEffect(() => {
-    ofRef.current = coverageOf;
-  }, [coverageOf]);
   const values = useScores(state);
-  // What the hover needs to know of the layer: how its colours read, and its name
-  const layerRef = useRef({ reading, measure: values?.measure });
-  useEffect(() => {
-    layerRef.current = { reading, measure: values?.measure };
-  }, [reading, values?.measure]);
+
+  /** What the hover says of an area, on the layer and the base of the legend. */
+  const hoverText = ({ level, code, name }: Pointed): string | null => {
+    if (!values || !scores) return null;
+    const { measure } = values;
+    const v = level === "lsoa" ? values.lsoa[scores.index.get(code) ?? -1] : values[level].get(code);
+    if (v === undefined || Number.isNaN(v)) {
+      return measure ? t("hoverNoData", { name, layer: measure }) : t("hoverNoScore", { name });
+    }
+    // The value is already within the nation or the urban/rural class when that is chosen
+    // (#113), and always within the nation for a measure that is ranked there (#335). An
+    // area's code starts with its nation's letter
+    const nation = code[0] as "E" | "W" | "S" | "N" | "I";
+    const { key, pct, ownNation } = hoverWording(reading, v, state.compare_within, {
+      // Nations whose headline compares within themselves (#147): "of Ireland"
+      ownHeadline: headlineWithin(manifest)[nation] === "nation",
+      limited: layerNations !== null,
+    });
+    return t(key, {
+      name: [name, measure].filter(Boolean).join(" · "),
+      pct,
+      coverageIn,
+      of: !ownNation
+        ? coverageOf
+        : manifest?.demo
+          ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
+          : tn(`of_${nation}`),
+    });
+  };
+  const hover = pointed && hoverText(pointed);
   const appliedBbox = useRef<string>("");
   const styleDark = useRef<boolean | null>(null);
 
@@ -436,7 +451,7 @@ export function LiveabilityMap() {
     );
   }, [state.map.bbox]);
 
-  // Click to select; hover for the value
+  // Click to select; hover to see which area it is, and its value
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -453,59 +468,66 @@ export function LiveabilityMap() {
         map.easeTo({ center: e.lngLat, zoom: f.layer.id === "lad-fill" ? 8 : 10.5 });
       }
     };
-    const onMove = (e: maplibregl.MapMouseEvent) => {
-      const f = map.queryRenderedFeatures(e.point, { layers: fills })[0];
+    // Where the mouse is on the map, kept while the map moves under it
+    let mouse: maplibregl.Point | null = null;
+    let touched = -Infinity;
+    const look = () => {
+      const f = mouse && !map.isMoving() ? map.queryRenderedFeatures(mouse, { layers: fills })[0] : undefined;
       map.getCanvas().style.cursor = f ? "pointer" : "";
-      const v = f?.state?.v;
-      const name = f?.properties?.name;
-      if (!f || typeof v !== "number") {
-        setHover(null);
-        return;
-      }
-      // The wording follows "compare against": the value shown is already within the
-      // nation or the urban/rural class when that is chosen (#113), and always within the
-      // nation for a measure that is ranked there (#335)
-      // The feature id is the area's code, whose first letter is its nation
-      const nation = String(f.id ?? "")[0] as "E" | "W" | "S" | "N" | "I";
-      const { reading, measure } = layerRef.current;
-      const { key, pct, ownNation } = hoverWording(reading, v, compareRef.current, {
-        ownHeadline: rulesRef.current[nation] === "nation",
-        limited: whereRef.current !== null,
-      });
-      const args = {
-        pct,
-        coverageIn: whereRef.current ?? "",
-        of: !ownNation
-          ? ofRef.current
-          : manifestRef.current?.demo
-            ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
-            : tn(`of_${nation}`),
+      if (!mouse || !f) return setPointed(null);
+      const next: Pointed = {
+        x: mouse.x,
+        y: mouse.y,
+        level: f.source as MapLevel,
+        // The feature's id is the area's code (promoteId)
+        code: String(f.id),
+        name: String(f.properties.name ?? f.id),
       };
-      const text =
-        name || measure
-          ? t(key, { name: [name, measure].filter(Boolean).join(" · "), ...args })
-          : t(`${key as "hover" | "hoverIn" | "hoverNation" | "hoverUrbanRural"}NoName`, args);
-      setHover({ x: e.point.x, y: e.point.y, text });
+      setPointed((was) => (was && was.x === next.x && was.y === next.y && was.code === next.code && was.level === next.level ? was : next));
     };
+    const onMouseMove = (e: maplibregl.MapMouseEvent) => {
+      // A tap is followed by a mousemove of the browser's making, and by no mouseout: the
+      // text would stay on the map with no mouse there to take it away
+      if (e.originalEvent.timeStamp - touched < AFTER_TOUCH) return;
+      mouse = e.point;
+      look();
+    };
+    const onLeave = () => {
+      mouse = null;
+      look();
+    };
+    const onTouch = (e: maplibregl.MapTouchEvent) => {
+      touched = e.originalEvent.timeStamp;
+      onLeave();
+    };
+    // Gone while the map moves, and back for what is under the mouse once it has stopped;
+    // "idle" too, since the tiles of the new view can come after the stop
+    const looks = ["movestart", "moveend", "idle"] as const;
+    const touches = ["touchstart", "touchend", "touchcancel"] as const;
     map.on("click", onClick);
-    map.on("mousemove", onMove);
-    map.on("mouseout", () => setHover(null));
+    map.on("mousemove", onMouseMove);
+    map.on("mouseout", onLeave);
+    for (const type of looks) map.on(type, look);
+    for (const type of touches) map.on(type, onTouch);
     return () => {
       map.off("click", onClick);
-      map.off("mousemove", onMove);
+      map.off("mousemove", onMouseMove);
+      map.off("mouseout", onLeave);
+      for (const type of looks) map.off(type, look);
+      for (const type of touches) map.off(type, onTouch);
     };
-  }, [ready, update, t, tn, td]);
+  }, [ready, update]);
 
   return (
     <div className="relative h-full w-full" data-testid="map">
       <div ref={container} className="h-full w-full" />
-      {hover && (
+      {pointed && hover && (
         <div
           data-testid="map-hover"
           className="pointer-events-none absolute z-10 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--text-primary)] shadow"
-          style={{ left: hover.x + 12, top: hover.y + 12 }}
+          style={{ left: pointed.x + 12, top: pointed.y + 12 }}
         >
-          {hover.text}
+          {hover}
         </div>
       )}
       {values && <MapLegend label={values.notice ?? values.label} against={against} reading={reading} dark={dark} />}

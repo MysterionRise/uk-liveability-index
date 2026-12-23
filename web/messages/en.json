@@ -219,22 +219,20 @@
   },
   "Map": {
     "hover": "{name}: better than {pct, number}% {of}",
-    "hoverNoName": "better than {pct, number}% {of}",
     "hoverIn": "{name}: better than {pct, number}% of areas {coverageIn}",
-    "hoverInNoName": "better than {pct, number}% of areas {coverageIn}",
     "overall": "Overall",
     "withinNation": "{label} (within the nation)",
     "withinUrbanRural": "{label} (vs similar urban/rural areas)",
     "hoverNation": "{name}: better than {pct, number}% of its nation",
-    "hoverNationNoName": "better than {pct, number}% of its nation",
     "hoverUrbanRural": "{name}: better than {pct, number}% of similar urban/rural areas",
-    "hoverUrbanRuralNoName": "better than {pct, number}% of similar urban/rural areas",
     "higher": "{name}: higher than {pct, number}% {of}",
     "higherIn": "{name}: higher than {pct, number}% of areas {coverageIn}",
     "higherNation": "{name}: higher than {pct, number}% of its nation",
     "higherUrbanRural": "{name}: higher than {pct, number}% of similar urban/rural areas",
     "layerUnavailable": "{layer} cannot be mapped; showing the overall score",
-    "noWeights": "No theme has any weight: raise at least one"
+    "noWeights": "No theme has any weight: raise at least one",
+    "hoverNoData": "{name}: no data for {layer}",
+    "hoverNoScore": "{name}: no overall score"
   },
   "Docs": {
     "nav": "Documentation",
