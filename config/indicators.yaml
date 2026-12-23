@@ -46,7 +46,7 @@ indicators:
   - id: crime_violence
     theme: safety
     label: Violent and sexual offences
-    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, statistics under reservation, spread over the station's 2011 sub-district).
+    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, spread over the station's 2011 sub-district).
     unit: per 1,000 residents a year
     direction: lower_better
     benchmark: nation

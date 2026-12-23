@@ -473,8 +473,8 @@ the Census 2022 Small Area Population Statistics (populations and the CSO's six-
 urban/rural classification); the Pobal HP Deprivation Index 2022, published by Electoral
 Division and broadcast to its Small Areas, which stands in for the income deprivation
 share (the index has no income domain) with its unemployment rates as the employment
-context; the CSO's recorded crime by Garda station (statistics under reservation), spread
-over the Census 2011 Garda sub-district of each station in proportion to population, with
+context; the CSO's recorded crime by Garda station, spread over the Census 2011 Garda
+sub-district of each station in proportion to population, with
 the station names that changed since 2011 matched through a curated list and "theft and
 related offences" counted as theft in full (benchmarked within Ireland); the EEA's 1 km
 interpolated maps of Europe for NO₂ and PM2.5 (sampled at the home points, reprojected to

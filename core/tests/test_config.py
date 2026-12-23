@@ -170,6 +170,14 @@ def test_the_gp_distance_says_where_irelands_practices_come_from():
             assert "OpenStreetMap" in text, (lang, field)
 
 
+def test_irelands_crime_is_not_called_under_reservation():
+    """The CSO lifted the label in 2023, for the years we show."""
+    crime = load_registry()["cso_cja11"]
+    catalogue = [i.description + (i.caveats or "") for i in load_indicators().indicators]
+    for text in (crime.description, crime.attribution, *catalogue):
+        assert "under reservation" not in text
+
+
 def test_every_unit_has_a_code():
     from lix_core.config import UNIT_CODES
 
