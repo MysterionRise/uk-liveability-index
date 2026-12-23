@@ -54,3 +54,35 @@ test("places the index has none of in Ireland are said to be missing", async ({ 
   await expect(card).toContainText("The index has no data on places of this kind in Ireland");
   await expect(card).not.toContainText("larger radius");
 });
+
+/** The map's markers, and whether the middle of every named point is on the map. */
+const markers = (page: Page) =>
+  page.evaluate(() => (window as any).__map.getSource("pois").serialize().data.features.length);
+const inView = (page: Page, points: [number, number][]) =>
+  page.evaluate((at) => {
+    const m = (window as any).__map;
+    return !m.isMoving() && at.every((p) => m.getBounds().contains(p));
+  }, points);
+
+test("the map follows a comparison, and a ranking by the overall score colours it so", async ({ page }) => {
+  const HEADINGLEY: [number, number] = [-1.577, 53.82];
+  const CARDIFF_BAY: [number, number] = [-3.165, 51.465];
+  await ask(page, "Where is the least noise in Leeds?");
+  await expect(page.getByTestId("legend")).toContainText("noise", { timeout: 30_000 });
+  await ask(page, "Show me well-run pubs near LS6 3AA");
+  await expect.poll(() => markers(page), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => inView(page, [HEADINGLEY])).toBe(true);
+  expect(await inView(page, [CARDIFF_BAY])).toBe(false);
+
+  await ask(page, "Compare Headingley and Cardiff Bay");
+  await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 30_000 });
+  // The map stayed at the pubs, with neither area outlined in view (#361)
+  await expect.poll(() => inView(page, [HEADINGLEY, CARDIFF_BAY]), { timeout: 15_000 }).toBe(true);
+  expect(await markers(page)).toBe(0);
+  await expect(page.getByTestId("legend")).toContainText("noise");
+
+  await ask(page, "What are the best areas in Leeds?");
+  await expect(page.getByTestId("ranked-list")).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId("legend")).toContainText("Overall");
+  await expect(page.getByTestId("legend")).not.toContainText("noise");
+});

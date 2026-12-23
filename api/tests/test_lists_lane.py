@@ -327,6 +327,81 @@ class TestPlacesTheIndexDoesNotHold:
         assert gaps == {(c, "I") for c in {*schools, "well_run_pub"}}
 
 
+class TestTheMapShowsWhatTheToolShowed:
+    """#361: a tool set some of the map's fields and left the rest as the last tool had them."""
+
+    EDINBURGH = (-3.21, 55.94, -3.17, 55.96)
+    PUB = {"category": "pub", "name": "The Pub", "distance_m": 10, "source": "test",
+           "licence": "OGL-3.0", "point": {"lat": 55.95, "lon": -3.19}}  # fmt: skip
+
+    def before(self, **view):
+        return asked(map={"bbox": self.EDINBURGH, "pois": [self.PUB], **view})
+
+    def shown(self, store, ctx) -> bool:
+        """Every outlined area's middle is in the box the page is told to show."""
+        view, middles = ctx.deps.state.map, []
+        for column in ("lsoa21cd", "msoa21cd", "lad_cd"):
+            of = store.features.filter(store.features[column].is_in(view.highlighted))
+            middles += of.select("pwc_lon", "pwc_lat").rows()
+        west, south, east, north = view.bbox
+        return bool(middles) and all(
+            west <= lon <= east and south <= lat <= north for lon, lat in middles
+        )
+
+    @pytest.mark.parametrize(
+        "names",
+        [["Headingley", "Brighton"], ["Leeds City Council", "Cardiff"], ["LS6 3HN", "Rathmines"]],
+    )
+    def test_a_comparison_moves_the_map_to_its_areas(self, store, names):
+        ctx = self.before()
+        assistant.compare_areas(ctx, names)
+        assert len(ctx.deps.state.map.highlighted) == 2
+        assert self.shown(store, ctx)
+
+    def test_the_box_is_no_larger_than_the_areas(self, store):
+        """The fixture's small areas are 0.02° by 0.01°, and Headingley is two of them."""
+        ctx = self.before()
+        assistant.compare_areas(ctx, ["E01000001", "E01000002"])
+        two = store.features.filter(store.features["lsoa21cd"].is_in(["E01000001", "E01000002"]))
+        assert ctx.deps.state.map.bbox == (
+            two["bbox_w"].min(), two["bbox_s"].min(), two["bbox_e"].max(), two["bbox_n"].max(),
+        )  # fmt: skip
+
+    def test_a_ranking_by_the_overall_score_takes_the_last_measure_off(self, store):
+        ctx = self.before()
+        assistant.rank_areas(ctx, within="Leeds", sort_by="indicator:house_price")
+        assert ctx.deps.state.map.layer == "indicator:house_price"
+        assistant.rank_areas(ctx, within="Leeds")
+        assert ctx.deps.state.map.layer == "overall"
+
+    def test_a_ranking_of_everywhere_shows_the_areas_it_lists(self, store):
+        """It has no scope to show, and the map stayed on the last question's town."""
+        ctx = self.before()
+        assistant.rank_areas(ctx, limit=3)
+        assert self.shown(store, ctx)
+
+    def test_a_scope_is_shown_whole(self, store):
+        ctx = self.before()
+        result = assistant.rank_areas(ctx, within="Leeds", limit=1).return_value
+        assert ctx.deps.state.map.bbox == result.bbox and self.shown(store, ctx)
+
+    def test_a_list_of_nothing_from_everywhere_leaves_the_map_where_it_is(self, store):
+        ctx = self.before()
+        assistant.rank_areas(ctx, max_median_price=1)
+        assert ctx.deps.state.map.bbox == self.EDINBURGH
+        assert ctx.deps.state.map.highlighted == []
+
+    def test_the_last_lists_markers_go(self, store):
+        for call in (
+            lambda ctx: assistant.compare_areas(ctx, ["Headingley", "Brighton"]),
+            lambda ctx: assistant.rank_areas(ctx, within="Leeds"),
+        ):
+            ctx = self.before()
+            assert len(ctx.deps.state.map.pois) == 1
+            call(ctx)
+            assert ctx.deps.state.map.pois == []
+
+
 class TestTheEvals:
     def judge(self, evaluator, **trace):
         from evals.harness import Trace

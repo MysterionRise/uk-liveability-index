@@ -347,6 +347,15 @@ def _locale(ctx: RunContext[Deps]) -> dict:
     return {"locale": ctx.deps.state.locale}
 
 
+def _show_areas(ctx: RunContext[Deps], codes: list[str], bbox=None) -> None:
+    """Outline a list's areas and move the map to ``bbox``, or to the areas themselves. The
+    markers of an earlier list of places go with it: the map shows the last answer, and a
+    field left alone is one the last tool set."""
+    view = ctx.deps.state.map
+    view.highlighted, view.pois = codes, []
+    view.bbox = bbox or areas.box_of(get_store(), codes) or view.bbox
+
+
 def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
     snapshot = StateSnapshotEvent(
         type=EventType.STATE_SNAPSHOT, snapshot=ctx.deps.state.model_dump(mode="json")
@@ -425,11 +434,8 @@ def rank_areas(
         limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
         **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
-    ctx.deps.state.map.highlighted = [r.code for r in result.results]
-    if result.bbox:
-        ctx.deps.state.map.bbox = result.bbox
-    if result.sort_by != "overall":
-        ctx.deps.state.map.layer = result.sort_by
+    _show_areas(ctx, [r.code for r in result.results], result.bbox)
+    ctx.deps.state.map.layer = result.sort_by
     return _with_state(ctx, result)
 
 
@@ -438,7 +444,7 @@ def rank_areas(
 def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
     """Compare 2–5 areas side by side (postcodes, places, neighbourhoods or local authorities)."""
     result: Comparison = compare.compare_areas(get_store(), areas, **_weights(ctx), **_locale(ctx))
-    ctx.deps.state.map.highlighted = [a.code for a in result.areas]
+    _show_areas(ctx, [a.code for a in result.areas])
     return _with_state(ctx, result)
 
 

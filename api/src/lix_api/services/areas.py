@@ -175,6 +175,15 @@ def indicator_value(
     )  # fmt: skip
 
 
+def box_of(store: Store, codes: list[str]) -> tuple[float, float, float, float] | None:
+    """West, south, east and north of the areas, of any level, taken together."""
+    inside = [pl.col(column).is_in(codes) for column in ("lsoa21cd", "msoa21cd", "lad_cd")]
+    of = store.features.filter(pl.any_horizontal(inside))
+    if of.is_empty():
+        return None
+    return (of["bbox_w"].min(), of["bbox_s"].min(), of["bbox_e"].max(), of["bbox_n"].max())
+
+
 def resolved_from(
     store: Store,
     named: Place | None,
