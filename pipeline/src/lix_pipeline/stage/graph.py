@@ -291,7 +291,9 @@ def stager_helpers_hash(slug: str) -> str:
     (a corrected crosswalk re-stages the tables that use it and no other: #319), and the
     classes and cached functions ``stager_code_hash`` does not follow. A part of its own
     so that ``lix stage --rehash`` can add it to the sidecars written before it was
-    recorded, instead of every table being re-staged for hours."""
+    recorded, instead of every table being re-staged for hours. A sidecar that records it
+    is another matter: once this digest itself is made in another way, every one differs
+    from today's, a rehash leaves them all alone and every table is staged once more."""
     return _code_hash(slug, helpers=True)
 
 

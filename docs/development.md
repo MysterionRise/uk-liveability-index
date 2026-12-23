@@ -240,7 +240,10 @@ the constants the code names and the parameters `config/indicators.yaml` gives i
 staged table or an indicator, rebuild it by hand (`lix stage --slug <table>
 --with-dependents`, `lix indicators --only <ids>`) or run `lix refresh --force`. After a
 change to the fingerprint scheme itself, `lix stage --rehash` rewrites the staged tables'
-sidecars without re-staging. A source
+sidecars without re-staging, where the scheme gained a part or combines its parts in
+another way. It leaves a table alone where a recorded checksum or code digest differs from
+today's, since its table may be stale; a change to how code is digested alters every one
+of them, and the next `lix refresh` then re-stages every table once. A source
 that fails to resolve or fetch stops the run before anything is rebuilt: a publisher that
 moved or reshaped a file is a registry fix, not something to build around. A publisher's
 maintenance window is the other case: `lix refresh --keep-going` (`make refresh
