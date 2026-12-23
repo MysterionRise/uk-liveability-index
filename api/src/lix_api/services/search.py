@@ -747,13 +747,34 @@ _INFORMAL = {
     "radnorshire": ("Powys",),
     "ross shire": ("Highland",),
     "brecon beacons": ("Powys", "Dyfed", "Gwent", "Mid Glamorgan"),
+    "outer hebrides": ("Na h-Eileanan an Iar",),
+    "western isles": ("Na h-Eileanan an Iar",),
+    "hebrides": ("Na h-Eileanan an Iar", "Highland", "Argyll and Bute"),
+    "connemara": ("Galway",),
 }  # fmt: skip
+# Islands that are part of a council. Only after a town's name: alone, "Isle of Lewis" would
+# be Lewisham, and "Isle of Skye" one neighbourhood of Skye's three
+_ISLANDS = {
+    "Highland": ("skye", "raasay"),
+    "North Ayrshire": ("arran",),
+    "Argyll and Bute": ("coll", "colonsay", "iona", "islay", "jura", "mull", "tiree"),
+    "Na h-Eileanan an Iar": ("barra", "benbecula", "harris", "lewis", "lewis and harris",
+                             "north uist", "south uist"),
+}  # fmt: skip
+_INFORMAL |= {
+    words: (council,)
+    for council, islands in _ISLANDS.items()
+    for island in islands
+    for words in (island, f"isle of {island}")
+}
 # Words that many names have and that are no scope on their own
 _COMMON_WORDS = COMPASS | {"and", "centre", "city", "county", "of", "the", "town", "upon"}
-# "City of Leeds", "Leeds city centre", "Leeds City Council", "central Leeds": Leeds
+# "City of Leeds", "Leeds city centre", "Leeds City Council", "central Leeds", "Leeds
+# station": Leeds
 _KIND_WORDS = re.compile(
     r"^(?:the )?(?:(?:royal|london|metropolitan) )*(?:city|borough|town|district) of "
-    r"|^central | (?:(?:city|town|village) )?cent(?:re|er)$| spa$"
+    r"|^central | (?:(?:city|town|village) )?cent(?:re|er|ral)$| spa$"
+    r"| (?:(?:railway|train) )?station$"
     # At most two before it ("Caerphilly County Borough Council"), each written out: a
     # repeat would be read again from every "city" of "city city city"
     r"| (?:(?:city|town|borough|district|county) )?(?:(?:city|town|borough|district|county) )?"

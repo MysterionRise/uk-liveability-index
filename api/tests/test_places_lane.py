@@ -87,6 +87,7 @@ PLACES = [
     ("Kent", "Hamlet", "E07000091"),
     ("Inverness", "City", "S12000017"),
     ("Nairn", "Town", "S12000017"),
+    ("Portree", "Town", "S12000017"),
     ("Dumfries", "Town", "S12000006"),
     ("Wigtown", "Town", "S12000006"),
     ("Bristol", "City", "E06000023"),
@@ -538,8 +539,8 @@ class TestAScopeThatNamesNothing:
         ("words", "said"),
         [
             (
-                "Portishead, Isle of Skye",
-                "Couldn't find 'Isle of Skye'. There is a Portishead in North Somerset.",
+                "Portishead, Isle of Purbeck",
+                "Couldn't find 'Isle of Purbeck'. There is a Portishead in North Somerset.",
             ),
             (
                 "Perth, Australia",
@@ -594,7 +595,7 @@ class TestAScopeThatNamesNothing:
         assert first(places, "Antrim") == ("Antrim", "Antrim and Newtownabbey")
         assert first(places, "County Antrim") is None
 
-    @pytest.mark.parametrize("words", ["Portishead, Isle of Skye", "East Anglia"])
+    @pytest.mark.parametrize("words", ["Portishead, Isle of Purbeck", "East Anglia"])
     def test_the_assistants_tools_say_it_too(self, places, words, monkeypatch):
         """The map did not move, and nobody was told; the shortlist gave no reason."""
         monkeypatch.setattr(assistant, "get_store", lambda: places)
@@ -881,6 +882,9 @@ class TestTheWaysAPersonWritesAnAddress:
             ("Perth, Scottish Highlands", "Perth", "Perth and Kinross"),
             ("Nairn, the Highlands", "Nairn", "Highland"),
             ("Yarm, Teesside", "Yarm", "Stockton-on-Tees"),
+            ("Portree, Skye", "Portree", "Highland"),
+            ("Portree, Isle of Skye", "Portree", "Highland"),
+            ("Portree, Isle of Skye, Scotland", "Portree", "Highland"),
             ("Newcastle, Tyne & Wear", "Newcastle upon Tyne", None),
             ("Rye, E. Sussex", "Rye", "Rother"),
             ("Rye, E Sussex, U.K.", "Rye", "Rother"),
@@ -892,6 +896,17 @@ class TestTheWaysAPersonWritesAnAddress:
     )
     def test_an_informal_area_or_a_short_form_after_a_name(self, places, words, place, council):
         assert first(places, words) == (place, council)
+
+    @pytest.mark.parametrize(
+        ("words", "place"),
+        [
+            ("Leeds station", "Leeds"),
+            ("Leeds railway station", "Leeds"),
+            ("York Central", "York"),
+        ],
+    )
+    def test_a_towns_station_is_the_town(self, places, words, place):
+        assert first(places, words)[0] == place
 
     @pytest.mark.parametrize("scope", ["East Yorkshire", "E Yorks", "East Riding of Yorkshire"])
     def test_hull_is_the_city_in_its_county_too(self, places, scope):
