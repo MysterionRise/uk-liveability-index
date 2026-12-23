@@ -18,50 +18,55 @@ The assistant is tested with real models on the full build, using 78 cases in
 
 ## Results
 
-| Model (via OpenRouter) | Passed | Turn p50 | Turn p95 | Cost per question | Reply words (median) | Run |
+| Model | Passed | Turn p50 | Turn p95 | Cost per question | Reply words (median) | Run |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | 61/62 | 5.25 s | 9.09 s | $0.0281 | 76 | 2026-11-11 |
-| Claude Haiku 5.5 (the default) | 60/62 | 3.83 s | 7.68 s | $0.0007 | 67 | 2026-11-11 |
-| Qwen 3.8 27B (open weights) | 54/62 | 6.62 s | 16.05 s | $0.0019 | 68 | 2026-11-11 |
+| Claude Opus 5.5 | 76/78 | 4.96 s | 8.84 s | $0.0315 | 83 | 2026-12-23 |
+| Claude Haiku 5.5 (the default) | 77/78 | 3.04 s | 5.82 s | $0.0010 | 65 | 2026-12-23 |
+| Qwen 3.8 27B (open weights) | 69/78 | 3.81 s | 11.08 s | $0.0018 | 64 | 2026-12-23 |
 
 Per-case detail (tools called, replies, failed checks) is in [docs/evals/](evals/).
-Costs are what OpenRouter billed. Each row is the first full run of the v0.7.2 release
+The two Claude models ran on Anthropic's own API, at its list prices, and Qwen through
+OpenRouter, at what it billed. Each row is the first full run of the v0.7.3 release
 branch. The checks are assertions on tool calls, arguments, the shared state and the reply
 text (no model grades another), so a case can pass on one run and fail on the next: one
-run is a sample, not a pass rate. So the two cheaper models ran again. Over three runs the
-default passed 60, 60 and 61 of the 62, and no case failed all three; over two runs the
-open-weights model passed 54 and 54, and four cases failed both.
+run is a sample, not a pass rate. So the default ran again. Over three runs it passed 77,
+78 and 76 of the 78, and no case failed twice.
+
+One case ran a second time on every model, and the table has that result:
+`profile_then_compare_agree` had failed in all five runs because its check looked for the
+scores where a comparison no longer keeps them. The check was put right, not the assistant.
 `python3 api/evals/repeats.py <run> <run> …` merges repeated runs into how often each case
 passed, and the `evals.yml` workflow does the same on demand.
 
-The misses on 11 November 2026:
+The misses on 23 December 2026:
 
-- **Opus:** `gaelic_profile` explained the score instead of profiling the area, as it did
-  on 4 November.
-- **Haiku**, over the three runs: `profile_place` wrote "about 1,700 people" for a small
-  area of 1,657, a rounding the grounding check does not accept, in two runs (and in none
-  of twelve further runs of that case alone); `profile_gaelic_commuter_budget`, once: a
-  one-sentence Gaelic note that the language check scored as a tie between Gaelic and
-  Irish; `ambiguous_clapham`, once: it listed the Claphams and asked which, without
-  profiling one; `dublin_ranking`, once: a number no tool gave.
-- **Qwen**, over the two runs. Failed both: `ireland_schools_gap` (it says Ireland's
-  schools are not scored, in words the check's list of phrases lacks: "isn't scored",
-  "doesn't have school quality data"); `profile_postcode` (it quotes the build's count of
-  neighbourhoods from the coverage line of its instructions, which the grounding check
-  does not read); `profile_welsh_night_nurse` (a one-sentence Welsh note the language
-  check reads as English); `profile_gaelic_commuter_budget` (no multiplier on house
-  prices). Failed one run of the two: a tool retried past its limit and a run past its
-  request limit (#234), a council's code passed where the case wants its name, road and
-  rail noise chosen over overall noise exposure for "least noise", an ungrounded price, the
-  same count of neighbourhoods in another case, and two profiles that raised a weight
-  less than the case asks.
+- **Haiku**, over the three runs, each once: `explain_safety_gmp` did not say that Greater
+  Manchester's crime figures are estimates; `welsh_profile` answered in English on the page in
+  Welsh; `young_professional_london` wrote "£435–475k", which the grounding check reads as
+  435 pounds.
+- **Opus:** `part_of_a_town_is_not_the_town` answered well ("It depends where in Exmouth") in
+  words that the case lacked and has now; `gaelic_profile` explained the score instead of
+  profiling the area, as it did in November.
+- **Qwen**, in one run: `brighton_street_level_budget` and `best_for_schools_after_a_why` ran
+  past the limit on requests; `family_leeds_budget` raised two weights instead of taking the
+  family preset; `least_noise_london` ranked by road and rail noise instead of all noise;
+  `irish_dublin_profile` profiled Rathfarnham for Ranelagh, and said so;
+  `profile_welsh_night_nurse` got its profile from the rules after a model error;
+  `rent_of_a_named_place` wrote "£1,148/month" and `well_run_pubs` "~500 m", which the checks
+  do not take; in `profile_gaelic_commuter_budget` a sentence was too short for the language
+  check to tell Gaelic from Irish.
 
-Three of those are the checks' own doing rather than the models' (the coverage count, the
-list of phrases, the language check on one sentence: #301). They are counted as misses
-here all the same.
+Several of those are the checks' own doing rather than the models' (#301). They are counted
+as misses here all the same.
 
 ## What the evals found and fixed
 
+- **"More than" was read as "and the other one less" (0.7.3).** With the commute's weight at
+  1.5, "Crime matters more to us than the commute" raised safety and cut the commute to 0.5
+  (0 of 18 right on Haiku over three wordings). A paragraph at the top of the tool's
+  description made it 20 of 24; the same words at the end of an argument's description
+  made it 2 of 18. A first version of the paragraph broke the next sentence, "No, less than
+  that", which `less_than_that` now holds (#337).
 - **A model's profile was the rules engine's, and every case passed (0.7.2).** Asked for
   a profile's draft as structured output, Claude returned both weight maps empty every
   time: a map from any id to a number cannot be expressed that way. The rules engine's

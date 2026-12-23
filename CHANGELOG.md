@@ -112,6 +112,9 @@ has the details and the way back.
   the same pack again. The API's and the page's messages say the same, the API stops on
   one line rather than a traceback, and a failed start prints the API's last lines
   (#326).
+- With a key for Anthropic, OpenAI or Google only, the assistant stayed off and asked for an
+  OpenRouter key, because the default fallback model is on OpenRouter. A fallback without a
+  key is left out now, with a line in the log (#470).
 - The assistant refused ordinary conversations on a default install ($1.00 a day,
   Claude Haiku): the check before a question priced the conversation the page sends
   back, tool results included, at an Opus-class rate, four characters a token and three
