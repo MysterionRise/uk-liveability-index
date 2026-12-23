@@ -112,6 +112,13 @@ has the details and the way back.
   the same pack again. The API's and the page's messages say the same, the API stops on
   one line rather than a traceback, and a failed start prints the API's last lines
   (#326).
+- A comparison's reply could call the wrong area the best for schools, or for another theme,
+  against the card beside it. The assistant is given the leader of each row now, as the card
+  shows it. Single figures can still be stated the wrong way round (#455).
+- Asked about a town after a ranking that held one part of it, the assistant answered for
+  that part alone: "Is Exmouth prone to flooding?" got the figure of its driest part. A
+  profile and an explanation of one part of a town say so and name the others.
+- The assistant can say what the map's colours mean.
 - With a key for Anthropic, OpenAI or Google only, the assistant stayed off and asked for an
   OpenRouter key, because the default fallback model is on OpenRouter. A fallback without a
   key is left out now, with a line in the log (#470).
