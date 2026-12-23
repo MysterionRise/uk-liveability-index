@@ -8,10 +8,13 @@ ranks them the same way. Irish names come along where mappers have added ``name:
 Licence: derived from OpenStreetMap, © OpenStreetMap contributors, ODbL.
 """
 
+import logging
+
 import geopandas as gpd
 import osmium
 import polars as pl
 
+from lix_core.codes import active_nations
 from lix_core.config import load_nations, load_registry
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
@@ -85,19 +88,46 @@ def extracts_for(nation: str) -> list:
     return out
 
 
-def council_of(df: pl.DataFrame, nation: str) -> pl.Series:
-    """The council name under each place's point, from the nation's upper-tier polygons."""
+# A town's point at its harbour can lie off the outline drawn at the shore: Carrickfergus
+# by 28 m, Buncrana by 669 (#415). A place this close to a council is in it
+OFFSHORE_M = 1_000.0
+
+
+def council_of(
+    df: pl.DataFrame,
+    nation: str,
+    neighbours: tuple[str, ...] = (),
+    offshore_m: float = OFFSHORE_M,
+) -> pl.DataFrame:
+    """Per place, the ``local_authority`` its point lies in, from the nation's upper-tier
+    polygons, or the nearest one within ``offshore_m``; and whether it is ``abroad``: in a
+    council of one of the ``neighbours`` that share the extract, or nearest to one. A
+    village over the border is within a kilometre of a council too, and is not its."""
+    import pandas as pd
+
     from lix_pipeline.geo.boundaries import upper_polygons
 
-    lad = upper_polygons(nation)[["lad_nm", "geometry"]]
+    polygons = pd.concat(
+        upper_polygons(n)[["lad_nm", "geometry"]].assign(nation=n) for n in (nation, *neighbours)
+    )
     pts = gpd.GeoDataFrame(
         {"_row": range(df.height)},
         geometry=gpd.points_from_xy(df["x"].to_numpy(), df["y"].to_numpy()),
-        crs=lad.crs,
+        crs=polygons.crs,
     )
-    hit = gpd.sjoin(pts, lad, how="left", predicate="within").drop_duplicates("_row")
-    names = hit.set_index("_row")["lad_nm"].reindex(range(df.height))
-    return pl.Series("local_authority", names.where(names.notna(), None).to_list(), dtype=pl.Utf8)
+    inside = gpd.sjoin(pts, polygons, predicate="within")
+    # The distance to a council's whole outline is slow to take: for the strays alone
+    strays = pts[~pts["_row"].isin(inside["_row"])]
+    hit = pd.concat([inside, gpd.sjoin_nearest(strays, polygons, max_distance=offshore_m)])
+    # A point on a border is in, or nearest to, both sides: the nation's own first
+    hit = hit.assign(_other=hit["nation"] != nation).sort_values(["_row", "_other"], kind="stable")
+    hit = hit.drop_duplicates("_row").set_index("_row").reindex(range(df.height))
+    found = pl.from_pandas(hit[["lad_nm", "nation"]].reset_index(drop=True)).cast(pl.Utf8)
+    own = pl.col("nation") == nation
+    return found.select(
+        pl.when(own).then("lad_nm").alias("local_authority"),
+        (~own).fill_null(False).alias("abroad"),
+    )
 
 
 # A place takes the district of the nearest live postcode this close (a village centre
@@ -148,8 +178,24 @@ def osm_places(nation: str) -> pl.DataFrame:
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     country = load_nations().nations[nation].name
-    df = df.with_columns(council_of(df, nation))
-    # Places over the border carry no council: outside every active area
+    sharing = {
+        n for n in load_nations().nations if n != nation and set(extracts_for(n)) & set(pbfs)
+    }
+    # Without the neighbour's councils a village over the border reads as one offshore
+    alone = sharing - set(active_nations())
+    df = df.with_columns(
+        council_of(df, nation, tuple(sorted(sharing - alone)), 0.001 if alone else OFFSHORE_M)
+    )
+    # Places over the border carry no council of this nation: the neighbour lists them
+    nowhere = df.filter(pl.col("local_authority").is_null() & ~pl.col("abroad"))
+    if nowhere.height:
+        kinds = nowhere["place_type"].value_counts(sort=True).rows()
+        towns = nowhere.filter(pl.col("place_type").is_in(["City", "Town"]))["name"].to_list()
+        logger.log(
+            logging.WARNING if towns else logging.INFO,
+            f"{nation}: in no council, dropped: {', '.join(f'{n} {k}' for k, n in kinds)}"
+            + (f"; among them {', '.join(towns)}" if towns else ""),
+        )
     df = df.filter(pl.col("local_authority").is_not_null())
     df = df.with_columns(nearest_district(df, nation))
     out = df.select(
