@@ -164,6 +164,9 @@ def stage_price_paid(
 
 
 ROS_FILE = "ros_house_prices.csv"
+# A 2022 zone's price is its own when the 2011 zones that have one hold at least this share
+# of its residents: 104 zones were priced from under a tenth of themselves (#347)
+MIN_PRICED_SHARE = 0.5
 
 
 def _ros_zone_years(raw: pl.DataFrame) -> pl.DataFrame:
@@ -219,8 +222,9 @@ def _scotland() -> pl.DataFrame | None:
     2011 zones, prices suppressed under five sales), brought onto the 2022 zones through
     the postcode crosswalk: medians as population-weighted means, sales apportioned. The
     latest calendar year stands for the 12 months, the latest five pooled for the five
-    years. A zone with no price takes its Intermediate Zone's (the population-weighted
-    mean of its sibling zones' medians), flagged ``broadcast_msoa``. None until fetched."""
+    years. A zone with no price, or with one for less than half of it, takes its
+    Intermediate Zone's (the population-weighted mean of its sibling zones' medians),
+    flagged ``broadcast_msoa``. None until fetched."""
     from lix_pipeline.geo.crosswalk import crosswalk
 
     path = data_dir("raw") / "ros_house_prices" / ROS_FILE
@@ -233,7 +237,11 @@ def _scotland() -> pl.DataFrame | None:
     per_zone = _ros_summary(zone_years, latest)
     weights = pl.read_parquet(data_dir("staged") / "dz11_dz22.parquet")
     prices = crosswalk(
-        per_zone, weights, ["median_price_12m", "median_prev", "median_price_5y"], how="mean"
+        per_zone,
+        weights,
+        ["median_price_12m", "median_prev", "median_price_5y"],
+        how="mean",
+        min_share=MIN_PRICED_SHARE,
     )
     counts = crosswalk(
         per_zone, weights, ["transaction_count_12m", "transaction_count_5y"], how="sum"

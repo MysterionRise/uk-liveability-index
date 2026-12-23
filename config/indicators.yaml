@@ -1158,7 +1158,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (the last five years' together where the latest year had too few sales to publish one), or its council's sales-weighted figure where the ward has none in any of the five years.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (the last five years' together where the latest year had too few sales to publish one), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing

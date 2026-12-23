@@ -209,6 +209,41 @@ def test_registers_of_scotland_series_is_pooled_per_zone():
     assert b["transaction_count_12m"] == 3
 
 
+def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones(
+    tmp_path, monkeypatch
+):
+    """#347, on the shape of Paisley Ferguslie: zone 06 is 96% a 2011 zone with four sales
+    and no median, and 4% one whose median is £280,000."""
+    from lix_pipeline.stage import price_paid
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    rows = [
+        ("S01000001", "Count", "4"),
+        ("S01000002", "Count", "100"), ("S01000002", "Median", "280000"),
+        ("S01000003", "Count", "12"), ("S01000003", "Median", "150000"),
+    ]  # fmt: skip
+    (tmp_path / "raw" / "ros_house_prices").mkdir(parents=True)
+    pl.DataFrame({
+        "GeographyCode": [r[0] for r in rows], "GeographyType": ["2011 Data Zones"] * len(rows),
+        "DateCode": ["2023"] * len(rows), "Measurement": [r[1] for r in rows],
+        "Value": [r[2] for r in rows],
+    }).write_csv(tmp_path / "raw" / "ros_house_prices" / price_paid.ROS_FILE)  # fmt: skip
+    (tmp_path / "staged").mkdir()
+    pl.DataFrame({
+        "dz11cd": ["S01000001", "S01000002", "S01000003"],
+        "dz22cd": ["S01019376", "S01019376", "S01019371"], "weight": [0.963, 0.037, 1.0],
+        "dominant": [True] * 3,
+    }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
+    pl.DataFrame({
+        "lsoa21cd": ["S01019371", "S01019376"], "msoa21cd": ["S02003587"] * 2,
+        "nation": ["S"] * 2, "population": [900, 800],
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    out = {r["lsoa21cd"]: r for r in price_paid._scotland().iter_rows(named=True)}
+    assert out["S01019376"]["median_price_12m"] == 150_000
+    assert out["S01019376"]["quality"] == "broadcast_msoa"
+    assert out["S01019371"]["quality"] == "ok"
+
+
 def test_names_read_through_windows_1252_and_are_trimmed(tmp_path):
     """The Data Zone lookup has single cp1252 bytes (a non-breaking space after a name),
     which a lossy UTF-8 read turned into U+FFFD (#212)."""

@@ -95,24 +95,23 @@ def crosswalk(
     key: str = "dz11cd",
     out_key: str = "lsoa21cd",
     new_key: str = "dz22cd",
+    min_share: float = 0.0,
 ) -> pl.DataFrame:
     """Bring ``columns`` of a table keyed by the old area (``key``) onto the new areas
     (``new_key`` in the weights, written as ``out_key``).
 
-    ``mean``: population-weighted mean over the old areas with a value (a rate, a score);
+    ``mean``: population-weighted mean over the old areas with a value (a rate, a score),
+    null where those hold less than ``min_share`` of the new area's residents: a part of
+    4% with a published median spoke for a whole zone (#347);
     ``sum``: the old areas' counts apportioned by weight.
     """
     joined = weights.join(values.select(key, *columns), on=key, how="inner")
     if how == "mean":
-        aggs = [
-            (
-                (pl.col(c) * pl.col("weight")).sum()
-                / pl.col("weight").filter(pl.col(c).is_not_null()).sum()
-            )
-            .fill_nan(None)
-            .alias(c)
-            for c in columns
-        ]
+        aggs = []
+        for c in columns:
+            with_value = pl.col("weight").filter(pl.col(c).is_not_null()).sum()
+            mean = ((pl.col(c) * pl.col("weight")).sum() / with_value).fill_nan(None)
+            aggs.append(pl.when(with_value >= min_share).then(mean).alias(c))
     elif how == "sum":
         aggs = [(pl.col(c) * pl.col("weight")).sum().alias(c) for c in columns]
     else:
