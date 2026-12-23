@@ -50,6 +50,27 @@ beforeEach(() => {
   page.compare_within = "uk";
 });
 
+describe("the card's median key", () => {
+  const themes = [
+    { theme: "safety", label: "Safety", score: 60, percentile: 70, percentile_nation: 80, percentile_urban_rural: 90,
+      country_median: 50, nation_median: 40, local_median: 55 },
+  ] as AreaProfile["themes"];
+  const key = (html: string) => (html.match(/data-testid="theme-bars".*?<p[^>]*>(.*?)<\/p>/s)?.[1] ?? "").replace(/<[^>]+>/g, " ").trim().split(/\s{2,}/);
+
+  it("names the base the card compares against", () => {
+    expect(key(card({ themes }))).toEqual(["City of Edinburgh median", "Median in the UK"]);
+    page.compare_within = "nation";
+    expect(key(card({ themes }))).toEqual(["City of Edinburgh median", "Scotland median"]);
+  });
+
+  it("has no second median among similar urban/rural areas, whose median the API does not give (#357)", () => {
+    page.compare_within = "urban_rural";
+    const html = card({ themes });
+    expect(key(html)).toEqual(["City of Edinburgh median"]);
+    expect(html).not.toContain("in the UK");
+  });
+});
+
 describe("the card's band", () => {
   it.each([
     ["uk", 68],

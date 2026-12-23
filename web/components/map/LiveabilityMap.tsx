@@ -18,13 +18,13 @@ import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/pl
 import { useTheme } from "@/components/ThemeProvider";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
-import { hoverWording, layerReading, legendBase } from "@/lib/layerWording";
+import { hoverWording, layerReading, legendBase, ownNations } from "@/lib/layerWording";
 import { LAYERS, type MapLevel, levelAt } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
-import { activeBbox, coverageNations, headlineWithin } from "@/lib/data";
+import { activeBbox, headlineWithin } from "@/lib/data";
 import { bboxOf } from "@/lib/state";
 
 // Until the manifest arrives: the UK
@@ -205,21 +205,13 @@ export function LiveabilityMap() {
   }, [setTab]);
   const t = useTranslations("Map");
   const tLegend = useTranslations("Legend");
-  // An indicator only some nations have (domestic rates) is compared among the areas of
-  // those nations, and the legend and hover say so (#136)
-  const layerNations = coverageNations(manifest, state.map.layer);
+  const values = useScores(state);
+  // A layer only some nations have (domestic rates, schools) is compared among the areas of
+  // those nations, and the legend and hover say so (#136, #357)
+  const layerNations = values?.nations ?? null;
   const coverageIn = useCoverageIn(layerNations ?? undefined);
   // Nations whose headline compares within themselves get a second line (#147)
-  // and only those the layer covers: England-only sewage spills said "Ireland: against
-  // areas in Ireland" over a grey Ireland (v0.7.0 release pass)
-  const ownNations = Object.entries(headlineWithin(manifest))
-    .filter(
-      ([code, rule]) =>
-        rule === "nation" &&
-        manifest?.geography?.active?.includes(code) &&
-        (!layerNations || layerNations.includes(code)),
-    )
-    .map(([code]) => code);
+  const apart = ownNations(manifest, layerNations);
   // The demo ranks its areas among themselves, not among every area of the countries
   // it is cut from, and its legend says so (#239)
   const everyArea = manifest?.demo
@@ -234,15 +226,14 @@ export function LiveabilityMap() {
       ? tLegend(manifest?.demo ? "eachNationDemo" : "eachNation")
       : base !== "uk"
         ? tLegend(`against.${base}`, { coverageIn })
-        : ownNations.length
+        : apart.length
           ? `${everyArea} · ${tLegend("ownNation", {
-              nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
-              in: ownNations.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
+              nations: apart.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
+              in: apart.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
             })}`
           : everyArea;
   // "of the UK and Ireland": what the headline percentile compares against
   const coverageOf = useCoverageOf();
-  const values = useScores(state);
 
   /** What the hover says of an area, on the layer and the base of the legend. */
   const hoverText = ({ level, code, name }: Pointed): string | null => {

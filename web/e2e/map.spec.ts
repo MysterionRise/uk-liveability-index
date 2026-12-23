@@ -66,6 +66,9 @@ const nameAt = (page: Page, { x, y }: { x: number; y: number }) =>
     [x, y] as [number, number],
   );
 
+const valueOf = (page: Page, code: string) =>
+  page.evaluate((id) => (window as any).__map.getFeatureState({ source: "lsoa", sourceLayer: "lsoa", id }).v as number, code);
+
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test("the hover names the area under a still pointer after a click, a new layer, a new base and a flight", async ({ page }) => {
@@ -222,4 +225,47 @@ test("the search box says why an Eircode finds nothing, and stops at what the AP
   await input.fill("");
   await input.pressSequentially("ab ".repeat(70), { delay: 0 });
   expect((await input.inputValue()).length).toBe(200);
+});
+
+test("the legend and the hover name the nations that have a figure on the layer", async ({ page }) => {
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  const legend = page.getByTestId("legend");
+  const hover = page.getByTestId("map-hover");
+  const layer = (id: string) => page.getByTestId("layer-select").selectOption(id);
+  const against = legend.getByTestId("legend-against");
+  await look(page, LEEDS, 6.5);
+  await pointAtCentre(page);
+
+  // Neither Northern Ireland nor Ireland has the schools theme (#357)
+  await layer("theme:education");
+  await expect(against).toHaveText(/ in England, Wales and Scotland$/);
+  await expect(hover).toHaveText(/% of areas in England, Wales and Scotland$/);
+  await layer("theme:housing");
+  await expect(against).toHaveText(/ in the UK$/);
+  // One nation's measure: named once
+  await layer("indicator:persons_per_room");
+  await expect(against).toHaveText(/ in Ireland$/);
+  await expect(against).not.toContainText("·");
+  await layer("overall");
+  await expect(against).toContainText(" · Ireland: against areas in Ireland");
+
+  // With weight on schools alone the overall is those three nations' as well
+  for (const theme of ["safety", "environment", "health", "transport", "amenities", "housing", "community", "climate"]) {
+    await page.getByTestId(`weight-${theme}`).fill("0");
+  }
+  await expect(against).toHaveText(/ in England, Wales and Scotland$/);
+});
+
+test("a measure the map cannot draw gives way to the overall, on the overall's own base", async ({ page }) => {
+  const lines = async () => (await page.getByTestId("legend-against").textContent())!;
+  await open(page);
+  const [overall, value] = [await lines(), await valueOf(page, LSOA)];
+  // A diagnostic measure, ranked within each nation: the map took the overall's colours and
+  // that measure's base, so Leeds was ranked in England under "the overall score" (#357)
+  await page.goto("about:blank");
+  await open(page, hash({ p: "balanced", l: "indicator:iod_crime" }));
+  await expect(page.getByTestId("legend")).toContainText("showing the overall score");
+  expect(await lines()).toBe(overall);
+  expect(await valueOf(page, LSOA)).toBe(value);
 });

@@ -110,6 +110,14 @@ export function AreaProfileCard({
   // "of the UK and Ireland", "in the UK and Ireland": what the build's percentiles span
   const coverageOf = useCoverageOf();
   const coverageIn = useCoverageIn();
+  // The second marker on the theme bars: the middle of what the card compares against. The
+  // API gives none for the areas of one urban/rural class, and the whole build's under that
+  // choice was named for a base the card does not use (#357): there the marker is left out
+  const median = withinUrbanRural
+    ? null
+    : withinNation
+      ? t("nationMedian", { nation: nationName })
+      : t("ukMedian", { in: coverageIn });
   // Themes this nation declares it cannot score (shown as limited data)
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
@@ -222,11 +230,7 @@ export function AreaProfileCard({
                 kind: "local",
                 label: t("localMedian", { area: profile.local_authority }),
               },
-              {
-                value: withinNation ? th.nation_median : th.country_median,
-                kind: "england",
-                label: withinNation ? t("nationMedian", { nation: nationName }) : t("ukMedian", { in: coverageIn }),
-              },
+              ...(median ? [{ value: withinNation ? th.nation_median : th.country_median, kind: "england" as const, label: median }] : []),
             ]}
           />
           {th.score == null && gaps.has(th.theme) && (
@@ -242,13 +246,15 @@ export function AreaProfileCard({
             />{" "}
             {t("localMedian", { area: profile.local_authority })}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              className="inline-block h-2.5 w-px bg-[var(--text-muted)]"
-              aria-hidden
-            />{" "}
-            {withinNation ? t("nationMedian", { nation: nationName }) : t("ukMedian", { in: coverageIn })}
-          </span>
+          {median && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-px bg-[var(--text-muted)]"
+                aria-hidden
+              />{" "}
+              {median}
+            </span>
+          )}
         </p>
       </div>
 

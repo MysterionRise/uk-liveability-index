@@ -319,20 +319,19 @@ export function coverageShape(
 }
 
 /**
- * The nations an indicator layer is built for when they are fewer than the build's
- * (domestic rates exist only in Northern Ireland), so the legend and hover can say which
- * areas the percentile compares against; null for the overall, a theme or an indicator
- * every active nation has.
+ * The build's nations (`active`) with a value somewhere on a layer, when they are fewer than
+ * all of them: domestic rates exist only in Northern Ireland, and neither it nor Ireland has
+ * the schools theme. The legend and the hover name these as what a percentile compares
+ * against (#136). Read from the values and not from the layer's id, so that it holds for a
+ * theme and for the overall under any weights (#357). Null when every nation has one, and
+ * when none has.
  */
-export function coverageNations(
-  manifest: Manifest | null | undefined,
-  layer: string | undefined,
-): string[] | null {
-  if (!manifest || !layer?.startsWith("indicator:")) return null;
-  const info = manifest.indicators.find((i) => i.id === layer.slice(10));
-  const active = manifest.geography?.active ?? [];
-  if (!info?.coverage?.length || !active.length) return null;
-  const covered = active.filter((n) => info.coverage.includes(n));
+export function nationsWithValues(values: Float64Array, nation: string[], active: string[]): string[] | null {
+  const found = new Set<string>();
+  for (let i = 0; i < values.length && found.size < active.length; i++) {
+    if (!Number.isNaN(values[i])) found.add(nation[i]);
+  }
+  const covered = active.filter((n) => found.has(n));
   return covered.length && covered.length < active.length ? covered : null;
 }
 

@@ -27,6 +27,7 @@ import {
   headlineWithin,
   loadManifest,
   loadScores,
+  nationsWithValues,
   scoredIndicators,
   themeGaps,
 } from "@/lib/data";
@@ -301,6 +302,8 @@ export interface LayerValues {
   measure?: string;
   /** Theme of the active layer (a theme, or the indicator's theme); none for the overall score */
   theme?: string;
+  /** The nations with a value on the layer, when they are not all of the build's */
+  nations: string[] | null;
   /** Why the map shows nothing: every theme weight is 0 */
   notice?: string;
 }
@@ -402,6 +405,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       label,
       measure,
       theme,
+      nations: nationsWithValues(lsoa, scores.nation, manifest.geography.active),
       notice,
     };
   }, [manifest, scores, result, weights, state.map.layer, state.compare_within, t, locale]);

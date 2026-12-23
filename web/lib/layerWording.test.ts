@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import en from "../messages/en.json";
 import type { Manifest } from "./data";
-import { hoverWording, layerReading, legendBase, legendEnds } from "./layerWording";
+import { hoverWording, layerReading, legendBase, legendEnds, ownNations } from "./layerWording";
 import { levelAt } from "./mapLayers";
 
 // The committed demo's manifest: the whole catalogue, with all five nations in the build
@@ -41,6 +41,11 @@ describe("a measure ranked within each nation", () => {
         expect(hover(`indicator:${id}`, 5, compare), `${id}, ${compare}`).toMatch(/than \d+% of Wales$/);
       }
     }
+  });
+
+  it("does not lend its reading to the overall, which the map draws for one it cannot (#357)", () => {
+    expect(manifest.indicators.find((i) => i.id === "iod_crime")).toMatchObject({ benchmark: "nation", role: "diagnostic" });
+    expect(layerReading(manifest, "indicator:iod_crime")).toEqual(layerReading(manifest, "overall"));
   });
 
   it("is not what a build-wide measure, a theme or a one-nation measure is", () => {
@@ -113,5 +118,14 @@ describe("a council or a neighbourhood", () => {
 describe("the tier in view", () => {
   it("changes at the zooms the map changes its areas at", () => {
     expect([4, 6.99, 7, 9.49, 9.5, 14].map(levelAt)).toEqual(["lad", "lad", "msoa", "msoa", "lsoa", "lsoa"]);
+  });
+});
+
+describe("the nations ranked among themselves", () => {
+  it("are named only beside another: Ireland alone is the base already (#357)", () => {
+    expect(ownNations(manifest, null)).toEqual(["I"]);
+    expect(ownNations(manifest, ["E", "I"])).toEqual(["I"]);
+    expect(ownNations(manifest, ["I"])).toEqual([]);
+    expect(ownNations(manifest, ["E", "W", "S"])).toEqual([]);
   });
 });

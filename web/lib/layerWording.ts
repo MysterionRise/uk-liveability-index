@@ -5,7 +5,7 @@
  * nation, and a measure with `role: context` is shown without counting toward any score,
  * so the map takes no view of which end is good.
  */
-import type { Manifest } from "./data";
+import { type Manifest, headlineWithin } from "./data";
 import { pctRank } from "./format";
 import type { CompareWithin } from "./state";
 
@@ -18,19 +18,33 @@ export interface LayerReading {
 }
 
 export function layerReading(manifest: Manifest | null | undefined, layer: string | undefined): LayerReading {
-  const info = layer?.startsWith("indicator:") ? manifest?.indicators.find((i) => i.id === layer.slice(10)) : undefined;
-  if (!manifest || !info) return { eachNation: false, top: "better" };
+  const id = layer?.startsWith("indicator:") ? layer.slice(10) : undefined;
+  // One the pack has no column for (a diagnostic measure) is not what is drawn: the map
+  // shows the overall in its place (useScores), and that is what the colours mean
+  const drawn = manifest?.indicators.find(
+    (i) => i.id === id && (manifest.scored_indicators.includes(i.id) || manifest.context_indicators?.includes(i.id)),
+  );
+  if (!manifest || !drawn) return { eachNation: false, top: "better" };
   // A measure of one nation compares there by its coverage already ("in Northern Ireland")
-  const covered = (manifest.geography?.active ?? []).filter((n) => info.coverage?.includes(n));
+  const covered = (manifest.geography?.active ?? []).filter((n) => drawn.coverage?.includes(n));
   return {
-    eachNation: info.benchmark === "nation" && covered.length > 1,
-    top: info.role !== "context" ? "better" : info.direction === "lower_better" ? "lower" : "higher",
+    eachNation: drawn.benchmark === "nation" && covered.length > 1,
+    top: drawn.role !== "context" ? "better" : drawn.direction === "lower_better" ? "lower" : "higher",
   };
 }
 
 /** What the legend says the layer is compared against. */
 export function legendBase(reading: LayerReading, compare: CompareWithin): CompareWithin | "eachNation" {
   return reading.eachNation ? "eachNation" : compare;
+}
+
+/** The nations whose areas the legend must say are ranked among themselves (#147), given
+ * those with a value on the layer (null: every one of the build's). Beside no other nation
+ * there is nothing to set apart: "in Ireland · Ireland: in Ireland" (#357). */
+export function ownNations(manifest: Manifest | null | undefined, covered: string[] | null): string[] {
+  const rules = headlineWithin(manifest);
+  const nations = covered ?? manifest?.geography?.active ?? [];
+  return nations.length > 1 ? nations.filter((n) => rules[n] === "nation") : [];
 }
 
 type End = { word: "worse" | "better" | "lower" | "higher"; percentile: 0 | 100 };

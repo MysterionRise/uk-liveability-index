@@ -67,7 +67,7 @@ export function MapLegend({
         <div className="font-medium text-[var(--text-primary)]">{label}</div>
       )}
       <div id="legend-body" className={open ? "block" : "hidden sm:block"} data-testid="legend-body">
-      <div className="text-[var(--text-muted)]">{against}</div>
+      <div className="text-[var(--text-muted)]" data-testid="legend-against">{against}</div>
       <div className="mb-2 text-[var(--text-muted)]">{t(`level.${level}`)}</div>
       <div className="h-2.5 rounded-sm" style={{ background: gradientCss(dark) }} />
       <div className="mt-1 grid grid-cols-3 text-[var(--text-secondary)]">
