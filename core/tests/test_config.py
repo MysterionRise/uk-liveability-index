@@ -187,6 +187,16 @@ def test_a_preset_said_to_weigh_all_themes_alike_names_the_one_it_does_not():
         assert stems[lang] in labels["presets"]["balanced"]["description"], lang
 
 
+def test_no_text_a_reader_sees_holds_a_flags_code():
+    """The caveat of secondary schools said "flagged broadcast_lad" on its card (#298)."""
+    from lix_core.quality import QUALITY_LEVELS
+
+    ids = [i.id for i in load_indicators().indicators]
+    codes = [c for c in QUALITY_LEVELS if "_" in c]
+    texts = [t for field in ("label", "description", "caveats") for t in _texts(field, *ids)]
+    assert [(lang, i) for lang, i, text in texts if any(c in text for c in codes)] == []
+
+
 # Ireland's name in each language, and not Northern Ireland's
 IRELAND = {
     "en": r"(?<!Northern )(Ireland|Irish)",

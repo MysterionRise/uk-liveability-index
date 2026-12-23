@@ -681,7 +681,7 @@ indicators:
     good: 0.8
     bad: 0.4
     weight: 1.5
-    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (flagged broadcast_lad). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
+    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
 
   - id: school_choice
     theme: education
