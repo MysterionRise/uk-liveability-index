@@ -548,7 +548,7 @@ indicators:
   - id: gp_distance
     theme: health
     label: Distance to nearest GP practice
-    description: Average straight-line distance from homes to the nearest GP practice.
+    description: Average straight-line distance from homes to the nearest GP practice (official lists in the UK, OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
@@ -558,6 +558,7 @@ indicators:
     good: 1000
     bad: 8000
     log1p: true
+    caveats: Irish practices come from OpenStreetMap, where whole towns have none mapped; there the figure is the distance to another town's practice, and the nearest one can be much closer.
 
   - id: patients_per_gp
     theme: health

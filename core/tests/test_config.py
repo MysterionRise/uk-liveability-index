@@ -152,6 +152,24 @@ def test_label_catalogues_load_and_the_welsh_draft_is_complete():
     assert catalogue_gaps(load_indicators(), load_weights(), {}) != []
 
 
+def _texts(field: str, *ids: str) -> list[tuple[str, str, str]]:
+    """(language, indicator, text) of a field in English and in every translation."""
+    from lix_core.config import load_label_catalogues
+
+    english = load_indicators().by_id()
+    out = [("en", i, getattr(english[i], field) or "") for i in ids]
+    for lang, labels in load_label_catalogues().items():
+        out += [(lang, i, labels["indicators"][i].get(field) or "") for i in ids]
+    return out
+
+
+def test_the_gp_distance_says_where_irelands_practices_come_from():
+    """Portlaoise reads 12 km from a GP because OpenStreetMap has none mapped there."""
+    for field in ("description", "caveats"):
+        for lang, _, text in _texts(field, "gp_distance"):
+            assert "OpenStreetMap" in text, (lang, field)
+
+
 def test_every_unit_has_a_code():
     from lix_core.config import UNIT_CODES
 
