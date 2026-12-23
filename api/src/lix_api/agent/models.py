@@ -69,7 +69,7 @@ def build_model() -> Model:
     ]
     try:
         primary = model_for(name)
-    except (UserError, ValueError, ImportError) as e:
+    except Exception as e:  # each provider's client has errors of its own
         MODEL_PROBLEM = f"{name}: {e}"
         # No key is the documented way to try the demo; anything else is a fault to see
         keyless = isinstance(e, UserError) and "_API_KEY" in str(e)
@@ -86,7 +86,7 @@ def build_model() -> Model:
         # use for it, and it must not turn off the model that they do have a key for (#470)
         try:
             others.append(model_for(fallback))
-        except (UserError, ValueError, ImportError) as e:
+        except Exception as e:
             logger.warning(f"Without the fallback model {fallback}: {e}")
     return FallbackModel(primary, *others) if others else primary
 

@@ -81,3 +81,20 @@ def test_a_fallback_does_not_stand_in_for_a_model_without_a_key(monkeypatch):
     monkeypatch.setattr(models, "MODEL_PROBLEM", None)
     models.build_model()
     assert "ANTHROPIC_API_KEY" in models.MODEL_PROBLEM
+
+
+def test_an_empty_key_is_a_missing_one(monkeypatch):
+    """Docker Compose passes a key that is not set as "". OpenAI's client answers that with
+    an error of its own, and the API did not start."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "openrouter:qwen/qwen3.8-27b,openai:gpt-5")
+    monkeypatch.setattr(models, "MODEL_PROBLEM", None)
+    assert models.build_model().model_name == "claude-haiku-5-5"
+    assert models.MODEL_PROBLEM is None
+
+    monkeypatch.setenv("LIX_MODEL", "openai:gpt-5")
+    models.build_model()
+    assert models.MODEL_PROBLEM.startswith("openai:gpt-5")
