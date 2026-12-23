@@ -77,6 +77,27 @@ class TestCrimeRate:
         assert gm["value"] != pytest.approx(2.0)
 
 
+def test_an_irish_crime_rate_says_it_is_its_garda_sub_districts():
+    """The CSO counts crime by Garda station, and every area of the station's sub-district
+    carries its rate: 18,000 Irish areas read "ok" (found by the rule of #343)."""
+    geo = pl.DataFrame({
+        "lsoa21cd": ["I01000001", "I01000002", "I01000003"], "msoa21cd": ["I02000001"] * 3,
+        "population": [300, 200, 100], "pfa_cd": pl.Series([None] * 3, dtype=pl.Utf8),
+    })  # fmt: skip
+    garda = pl.DataFrame({
+        "lsoa21cd": geo["lsoa21cd"], "crime_type": ["Burglary"] * 3,
+        "force": ["An Garda Síochána"] * 3, "n": [3.0, 2.0, 0.5], "force_months": [12] * 3,
+        "low_n": [False, False, True],
+    })  # fmt: skip
+    iod = pl.DataFrame(schema={"lsoa21cd": pl.Utf8, "crime_score": pl.Float64})
+    ctx = FakeContext(geo_lsoa=geo, police_crime=garda, iod_2025=iod)
+    spec = next(i for i in load_indicators().indicators if i.id == "crime_burglary")
+    out = build_indicator(spec, ctx).sort("lsoa21cd")
+    assert out["value"].to_list() == [10.0, 10.0, 5.0]
+    # A station with too few incidents to trust still says that first
+    assert out["quality"].to_list() == ["broadcast_msoa", "broadcast_msoa", "low_n"]
+
+
 def test_impute_by_proxy_is_monotone():
     df = pl.DataFrame({
         "v": [1.0, 2.0, 3.0, 4.0, 5.0, None, None],

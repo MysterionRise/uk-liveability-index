@@ -2,6 +2,7 @@
 
 import polars as pl
 
+from lix_core.codes import nation_of
 from lix_pipeline.indicators.common import impute_by_proxy
 
 # Police force area code for Greater Manchester (no police.uk data since 2019)
@@ -17,13 +18,16 @@ def _iod_crime_scores(ctx) -> pl.DataFrame:
         return pl.DataFrame(schema={"lsoa21cd": pl.Utf8, "crime_score": pl.Float64})
 
 
-def crime_rate(ctx, types: list[str]) -> pl.DataFrame:
+def crime_rate(ctx, types: list[str], wider_in: list[str] | None = None) -> pl.DataFrame:
     """Annualised crimes of ``types`` per 1,000 residents.
 
     Each force's count is divided by the months it actually reported, so a force with
     gaps isn't made to look safe. LSOAs with no recorded crime of these types get 0.
     Greater Manchester LSOAs are estimated from IoD 2025's crime domain score (the
     handful of police.uk records there come from neighbouring forces' border points).
+    ``wider_in`` names the nations whose rates are published for a wider area and spread
+    over its small areas (Ireland's, by Garda sub-district): flagged ``broadcast_msoa``
+    where nothing worse is true of them.
     """
     crimes = ctx.staged("police_crime").filter(pl.col("crime_type").is_in(types))
     # Ireland's rows say when a station's counts are too few to trust (#143)
@@ -53,6 +57,8 @@ def crime_rate(ctx, types: list[str]) -> pl.DataFrame:
         .then(pl.lit("imputed"))
         .when(pl.col("low_n").fill_null(False))
         .then(pl.lit("low_n"))
+        .when(nation_of("lsoa21cd").is_in(wider_in or []))
+        .then(pl.lit("broadcast_msoa"))
         .otherwise(pl.lit("ok"))
         .alias("quality"),
     )

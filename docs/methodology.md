@@ -175,8 +175,9 @@ may be scored. The build's QA report lists scored indicators that correlate abov
 - **Area-level values** are copied to each LSOA where a source isn't published for
   smaller areas: council tax per billing authority (`broadcast_lad`), household income
   per MSOA, Northern Ireland's house prices per ward (`broadcast_msoa`, or `broadcast_lad`
-  where the council's figure stands in), and Ireland's deprivation index, unemployment and
-  gigabit coverage per Electoral Division (`broadcast_msoa`). `lix validate indicators`
+  where the council's figure stands in), and in Ireland the deprivation index, unemployment
+  and gigabit coverage per Electoral Division and recorded crime per Garda sub-district
+  (`broadcast_msoa`). `lix validate indicators`
   refuses a build in which a wider area's figure is flagged as the area's own.
 - **Listed buildings** (context) are the statutory lists' points within 1 km of homes,
   per km²: Historic England's, Cadw's, Historic Environment Scotland's, the Department for
