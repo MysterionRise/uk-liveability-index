@@ -30,6 +30,7 @@ export function MapLegend({
   level,
   reading,
   dark,
+  basemapMissing,
 }: {
   label: string;
   against: string;
@@ -37,6 +38,7 @@ export function MapLegend({
   level: MapLevel;
   reading: LayerReading;
   dark: boolean;
+  basemapMissing: boolean;
 }) {
   const [left, right] = legendEnds(reading);
   const t = useTranslations("Legend");
@@ -84,6 +86,12 @@ export function MapLegend({
         <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--no-data)]" /> {t("noData")}
       </div>
       </div>
+      {/* Outside the fold: on a phone it would be a map of nothing but colours, unexplained */}
+      {basemapMissing && (
+        <div className="mt-2 text-[var(--text-secondary)]" role="status">
+          {t("noBasemap")}
+        </div>
+      )}
     </div>
   );
 }

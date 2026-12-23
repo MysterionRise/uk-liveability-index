@@ -269,3 +269,94 @@ test("a measure the map cannot draw gives way to the overall, on the overall's o
   expect(await lines()).toBe(overall);
   expect(await valueOf(page, LSOA)).toBe(value);
 });
+
+/** Stands in for the basemap's server, which can be told to be down: "all" of it, or its
+ * "tiles" with the style still in the browser's cache. */
+async function basemapServer(page: Page, down: "all" | "tiles" | null) {
+  const server = { down, styles: 0 };
+  const host = "https://tiles.openfreemap.org";
+  await page.route(`${host}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const style = pathname.startsWith("/styles/");
+    if (style) server.styles++;
+    if (server.down === "all" || (server.down && !style)) return route.abort("connectionrefused");
+    if (style) {
+      const colour = pathname.endsWith("dark") ? "#0c0c0c" : "#f2f3f0";
+      return route.fulfill({
+        json: {
+          version: 8,
+          glyphs: `${host}/fonts/{fontstack}/{range}.pbf`,
+          sources: { openmaptiles: { type: "vector", url: `${host}/planet` } },
+          layers: [
+            { id: "background", type: "background", paint: { "background-color": colour } },
+            { id: "road", type: "line", source: "openmaptiles", "source-layer": "transportation" },
+            { id: "street", type: "symbol", source: "openmaptiles", "source-layer": "transportation_name", layout: { "text-field": ["get", "name"] } },
+          ],
+        },
+      });
+    }
+    if (pathname === "/planet") {
+      return route.fulfill({ json: { tilejson: "3.0.0", tiles: [`${host}/planet/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14 } });
+    }
+    return route.fulfill({ status: 204 });
+  });
+  return server;
+}
+
+const areasInView = (page: Page) =>
+  page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["lad-fill", "msoa-fill", "lsoa-fill"] }).length as number);
+
+const layerIds = (page: Page) =>
+  page.evaluate(() => (window as any).__map.getStyle().layers.map((l: { id: string }) => l.id) as string[]);
+
+test("without the background map the areas are there to use, and it comes in once its server answers", async ({ page }) => {
+  const server = await basemapServer(page, "all");
+  await open(page);
+  const legend = page.getByTestId("legend");
+  const missing = legend.getByText(en.Legend.noBasemap);
+  await expect(missing).toBeVisible();
+  // The map was a blank rectangle: the areas waited for a style that never came (#366)
+  await look(page, LEEDS, 12);
+  expect(await areasInView(page)).toBeGreaterThan(20);
+  const value = await valueOf(page, LSOA);
+  const box = (await page.getByTestId("map").boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+
+  // The theme's colours do not wait for the background either: the legend had the new ones
+  const fill = () => page.evaluate(() => JSON.stringify((window as any).__map.getPaintProperty("lsoa-fill", "fill-color")));
+  const light = await fill();
+  await page.getByTestId("theme-toggle").selectOption("dark");
+  await expect.poll(fill).not.toBe(light);
+  await expect(missing).toBeVisible();
+
+  // Nobody reloads the page
+  server.down = null;
+  await expect(missing).toBeHidden({ timeout: 40_000 });
+  await expect.poll(() => layerIds(page)).toContain("street");
+  const order = await layerIds(page);
+  // Over the background's roads, under its labels, with the outlines on top
+  expect(order.indexOf("road")).toBeLessThan(order.indexOf("lad-fill"));
+  expect(order.indexOf("lsoa-line")).toBeLessThan(order.indexOf("street"));
+  expect(order.indexOf("street")).toBeLessThan(order.indexOf("lad-highlight"));
+  expect(await page.evaluate(() => (window as any).__map.getPaintProperty("background", "background-color"))).toBe("#0c0c0c");
+  // The same areas, coloured as they were
+  expect(await areasInView(page)).toBeGreaterThan(20);
+  expect(await valueOf(page, LSOA)).toBe(value);
+});
+
+test("a background map that is only in the browser's cache is said to be missing too", async ({ page }) => {
+  // The style is kept for a day, so for who was here yesterday it answers with its server
+  // down, and draws nothing
+  const server = await basemapServer(page, "tiles");
+  await open(page);
+  const missing = page.getByTestId("legend").getByText(en.Legend.noBasemap);
+  await expect(missing).toBeVisible();
+  server.down = null;
+  await expect(missing).toBeHidden({ timeout: 40_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__map.isSourceLoaded("openmaptiles"))).toBe(true);
+  // Found, it is not asked for again
+  const asked = server.styles;
+  await page.waitForTimeout(5_000);
+  expect(server.styles).toBe(asked);
+});

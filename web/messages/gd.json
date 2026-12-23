@@ -221,7 +221,8 @@
       "lad": "Comhairlean: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson nàbachdan fhaicinn",
       "msoa": "Nàbachdan: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson sgìrean beaga fhaicinn",
       "lsoa": "Sgìrean beaga"
-    }
+    },
+    "noBasemap": "Cha b' urrainnear am mapa cùil a luchdachadh"
   },
   "Map": {
     "hover": "{name}: nas fheàrr na {pct, number}% {of}",

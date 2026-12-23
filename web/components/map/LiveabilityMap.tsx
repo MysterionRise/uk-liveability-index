@@ -16,6 +16,7 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { usePanel } from "@/components/PanelContext";
 import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/placeLabels";
 import { useTheme } from "@/components/ThemeProvider";
+import { followBasemap } from "@/lib/basemap";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
 import { hoverWording, layerReading, legendBase, ownNations } from "@/lib/layerWording";
@@ -34,9 +35,8 @@ const MIN_ZOOM = 4;
 
 let protocolAdded = false;
 
-function basemap(dark: boolean): string {
-  return `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
-}
+// What the map opens with: nothing under the areas until the basemap is here
+const NO_BASEMAP: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [] };
 
 const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois"]);
 
@@ -66,7 +66,6 @@ function carryOverlay(
   return { ...next, sources, layers: [...next.layers.slice(0, slot), ...under, ...next.layers.slice(slot), ...over] };
 }
 
-/** Adds our sources and layers once per style, and (re)applies the theme's colours. */
 // The boundaries' own notices until the manifest says which sources drew them
 const FALLBACK_CREDITS = [
   "Contains OS data © Crown copyright and database right; ONS; NRS; Contains Ordnance Survey of Northern Ireland information licensed under the OGL v3.0; NISRA",
@@ -94,6 +93,7 @@ function collapseAttribution(container: HTMLElement | null): void {
   }
 }
 
+/** Adds our sources and layers once per style, and (re)applies the theme's colours. */
 function addOverlay(map: maplibregl.Map, dark: boolean): void {
   const chrome = CHROME[dark ? "dark" : "light"];
   if (!map.getSource("lsoa")) addOverlayLayers(map, chrome);
@@ -107,38 +107,33 @@ function addOverlay(map: maplibregl.Map, dark: boolean): void {
 }
 
 function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"]): void {
-  const layers = map.getStyle().layers ?? [];
-  const firstSymbol = layers[fillSlot(layers)]?.id;
   for (const layer of LAYERS) {
     map.addSource(layer.id, {
       type: "vector",
       url: `pmtiles://${absoluteDataUrl()}/tiles/${layer.id}.pmtiles`,
       promoteId: { [layer.id]: layer.key },
     });
-    map.addLayer(
-      {
-        id: `${layer.id}-fill`,
-        type: "fill",
-        source: layer.id,
-        "source-layer": layer.id,
-        minzoom: layer.minzoom,
-        maxzoom: layer.maxzoom,
-        paint: { "fill-opacity": FILL_OPACITY[layer.id] },
-      },
-      firstSymbol,
-    );
-    map.addLayer(
-      {
-        id: `${layer.id}-line`,
-        type: "line",
-        source: layer.id,
-        "source-layer": layer.id,
-        minzoom: layer.minzoom,
-        maxzoom: layer.maxzoom,
-        paint: { "line-color": chrome.surface, "line-width": 0.3, "line-opacity": 0.6 },
-      },
-      firstSymbol,
-    );
+    map.addLayer({
+      id: `${layer.id}-fill`,
+      type: "fill",
+      source: layer.id,
+      "source-layer": layer.id,
+      minzoom: layer.minzoom,
+      maxzoom: layer.maxzoom,
+      paint: { "fill-opacity": FILL_OPACITY[layer.id] },
+    });
+    map.addLayer({
+      id: `${layer.id}-line`,
+      type: "line",
+      source: layer.id,
+      "source-layer": layer.id,
+      minzoom: layer.minzoom,
+      maxzoom: layer.maxzoom,
+      paint: { "line-color": chrome.surface, "line-width": 0.3, "line-opacity": 0.6 },
+    });
+  }
+  // Over every tier's fill, whether or not a basemap comes between them (carryOverlay)
+  for (const layer of LAYERS) {
     // Outlines stay visible when zoomed past the layer's own band (an MSOA picked from a
     // ranking is still outlined once its LSOAs are showing)
     map.addLayer({
@@ -180,8 +175,8 @@ const AFTER_TOUCH = 1000;
 export function LiveabilityMap() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  // Bumped on every style load: re-adding sources clears feature-state, so the
-  // colouring effect must re-run even if "ready" flips false→true within one render
+  // Bumped whenever our sources are new to the map: they come without feature-state, so
+  // the colouring effect must re-run even if "ready" flips false→true within one render
   const [styleVersion, setStyleVersion] = useState(0);
   const ready = styleVersion > 0;
   // What the mouse is over, not what is said of it: the sentence is worded as the page
@@ -267,7 +262,8 @@ export function LiveabilityMap() {
   };
   const hover = pointed && hoverText(pointed);
   const appliedBbox = useRef<string>("");
-  const styleDark = useRef<boolean | null>(null);
+  // The basemap's server did not answer: the legend says so, and it is asked again
+  const [basemapMissing, setBasemapMissing] = useState(false);
 
   const darkRef = useRef(dark);
   // The attribution control, rebuilt when the manifest's boundary credits arrive (#186)
@@ -288,7 +284,8 @@ export function LiveabilityMap() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest]);
 
-  // Create the map; every time a basemap style loads, (re)add our sources and layers
+  // Create the map with our sources and layers; the basemap comes under them when it is
+  // here, and a style that had to be rebuilt for it is given them again
   useEffect(() => {
     if (!container.current) return;
     if (!protocolAdded) {
@@ -299,14 +296,13 @@ export function LiveabilityMap() {
     }
     const map = new maplibregl.Map({
       container: container.current,
-      style: basemap(darkRef.current),
+      style: NO_BASEMAP,
       bounds: manifestRef.current ? activeBbox(manifestRef.current) : UK,
       // The council tiles start at zoom 4: below it the map is a blank basemap, which is
       // where fitting the whole build into a phone's map landed
       minZoom: MIN_ZOOM,
       attributionControl: false, // added below, with the manifest's boundary credits
     });
-    styleDark.current = darkRef.current;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     // MapLibre logs every failed tile request, including the range requests the browser
     // cancels when the view moves on; those are not errors (#118)
@@ -324,9 +320,15 @@ export function LiveabilityMap() {
       collapseAttribution(container.current);
       setTimeout(() => attribWatch.disconnect(), 1500);
     });
+    let coloured: maplibregl.Source | undefined;
     map.on("style.load", () => {
       addOverlay(map, darkRef.current);
       placeLabels(map, darkRef.current ? "dark" : "light", localeRef.current);
+      // The areas' colours are kept by their source. MapLibre puts a basemap under the same
+      // sources when it can; when it has to build the style again they are new ones, bare
+      const source = map.getSource("lsoa");
+      if (source === coloured) return;
+      coloured = source;
       setStyleVersion((v) => v + 1);
     });
     const onZoom = () => setLevel(levelAt(map.getZoom()));
@@ -367,13 +369,21 @@ export function LiveabilityMap() {
     return () => clearTimeout(later);
   }, [credits, ready]);
 
-  // Swap the basemap when the theme changes (the style.load handler re-adds the overlay)
+  // The basemap of the theme, laid under the areas. Their own colours change with the theme
+  // at once, as the legend's do, whether or not a basemap comes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleDark.current === dark) return;
-    styleDark.current = dark;
-    map.setStyle(basemap(dark), { transformStyle: carryOverlay });
-  }, [dark]);
+    if (!map || !ready) return;
+    addOverlay(map, dark);
+    return followBasemap(
+      dark,
+      (style) => {
+        setBasemapMissing(false);
+        map.setStyle(style, { transformStyle: carryOverlay });
+      },
+      () => setBasemapMissing(true),
+    );
+  }, [dark, ready]);
 
   // Place names follow the interface language
   useEffect(() => {
@@ -528,7 +538,7 @@ export function LiveabilityMap() {
           {hover}
         </div>
       )}
-      {values && <MapLegend label={values.notice ?? values.label} against={against} level={level} reading={reading} dark={dark} />}
+      {values && <MapLegend label={values.notice ?? values.label} against={against} level={level} reading={reading} dark={dark} basemapMissing={basemapMissing} />}
     </div>
   );
 }

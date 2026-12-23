@@ -221,7 +221,8 @@
       "lad": "Comhairlí: meán a gceantar beag. Zúmáil isteach le comharsanachtaí a fheiceáil",
       "msoa": "Comharsanachtaí: meán a gceantar beag. Zúmáil isteach le ceantair bheaga a fheiceáil",
       "lsoa": "Ceantair bheaga"
-    }
+    },
+    "noBasemap": "Níorbh fhéidir an léarscáil chúlra a lódáil"
   },
   "Map": {
     "hover": "{name}: níos fearr ná {pct, number}% {of}",

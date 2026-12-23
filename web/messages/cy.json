@@ -221,7 +221,8 @@
       "lad": "Cynghorau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld cymdogaethau",
       "msoa": "Cymdogaethau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld ardaloedd bach",
       "lsoa": "Ardaloedd bach"
-    }
+    },
+    "noBasemap": "Methwyd llwytho'r map cefndir"
   },
   "Map": {
     "hover": "{name}: yn well na {pct, number}% {of}",

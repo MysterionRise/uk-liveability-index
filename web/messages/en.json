@@ -221,7 +221,8 @@
       "lad": "Councils: the average of their small areas. Zoom in for neighbourhoods",
       "msoa": "Neighbourhoods: the average of their small areas. Zoom in for small areas",
       "lsoa": "Small areas"
-    }
+    },
+    "noBasemap": "The background map couldn't be loaded"
   },
   "Map": {
     "hover": "{name}: better than {pct, number}% {of}",
