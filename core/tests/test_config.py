@@ -1,5 +1,7 @@
 """Tests for registry loading and validation."""
 
+import re
+
 import pytest
 import yaml
 from pydantic import ValidationError
@@ -168,6 +170,31 @@ def test_the_gp_distance_says_where_irelands_practices_come_from():
     for field in ("description", "caveats"):
         for lang, _, text in _texts(field, "gp_distance"):
             assert "OpenStreetMap" in text, (lang, field)
+
+
+# Ireland's name in each language, and not Northern Ireland's
+IRELAND = {
+    "en": r"(?<!Northern )(Ireland|Irish)",
+    "cy": r"(?<!ogledd )Iwerddon",
+    "gd": r"(Èirinn|Èireann)(?! a Tuath)",
+    "ga": r"(?<!aisceart )(?<!aiscirt )(Éirinn|Éireann|Éire)",
+}
+
+
+def test_a_translation_speaks_of_ireland_where_the_english_does():
+    """The Irish card said "NHS dentist", and three translations gave an Irish area's crime
+    as a 36-month average, which is the UK's (#416)."""
+    ids = [i.id for i in load_indicators().indicators if "I" in (i.coverage or [])]
+    named = {
+        (lang, i) for lang, i, text in _texts("description", *ids) if re.search(IRELAND[lang], text)
+    }
+    missing = {(lang, i) for en, i in named if en == "en" for lang in IRELAND} - named
+    assert missing == set()
+
+
+def test_no_irish_card_is_headed_nhs():
+    ids = [i.id for i in load_indicators().indicators if "I" in (i.coverage or [])]
+    assert [x for x in _texts("label", *ids) if re.search(r"\b(NHS|GIG)\b", x[2])] == []
 
 
 def test_irelands_crime_is_not_called_under_reservation():

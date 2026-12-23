@@ -617,7 +617,7 @@ indicators:
   - id: pharmacy_distance
     theme: health
     label: Distance to nearest pharmacy
-    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in Great Britain and Northern Ireland, OpenStreetMap in Wales and Ireland).
+    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in England, Scotland and Northern Ireland, OpenStreetMap in Wales and Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]  # NHSBSA in England, OpenStreetMap in Wales, PHS dispenser list in Scotland
@@ -633,7 +633,7 @@ indicators:
 
   - id: dentist_distance
     theme: health
-    label: Distance to nearest NHS dentist
+    label: Distance to nearest dentist
     description: Average straight-line distance from homes to the nearest dental practice (with an NHS contract in the UK; OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
