@@ -483,3 +483,60 @@ test("a place asked for again takes the map back to it, and an answer about some
   await choose(page, "Leeds", "Council");
   await expect.poll(centre, { timeout: 10_000 }).toBeCloseTo(leeds, 2);
 });
+
+for (const [width, height] of [[1280, 800], [800, 900], [390, 844]]) {
+  test(`the map's credits open clear of the legend and can be read in full, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    const credits = page.locator(".maplibregl-ctrl-attrib");
+    const words = credits.locator(".maplibregl-ctrl-attrib-inner");
+    // The map closes them while it loads, and leaves them alone from then on
+    await expect(async () => {
+      if (!(await words.isVisible())) await credits.locator(".maplibregl-ctrl-attrib-button").click();
+      await page.waitForTimeout(300);
+      expect(await words.isVisible()).toBe(true);
+    }).toPass({ timeout: 15_000 });
+    for (const theme of ["light", "dark"]) {
+      await page.getByTestId("theme-toggle").selectOption(theme);
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^((?!dark).)*$/);
+      const [box, legend, map] = await Promise.all(
+        [credits, page.getByTestId("legend"), page.getByTestId("map")].map(async (l) => (await l.boundingBox())!),
+      );
+      // Side by side or one over the other, and none of it off the map
+      const beside = box.x >= legend.x + legend.width || legend.x >= box.x + box.width;
+      const stacked = box.y + box.height <= legend.y || legend.y + legend.height <= box.y;
+      expect(beside || stacked).toBe(true);
+      expect(box.y).toBeGreaterThanOrEqual(map.y);
+      expect(box.x).toBeGreaterThanOrEqual(map.x);
+      // What does not fit is a scroll away, down to the last word
+      expect(
+        await words.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return Math.max(...[...range.getClientRects()].map((r) => r.bottom)) <= el.getBoundingClientRect().bottom + 1;
+        }),
+      ).toBe(true);
+      await words.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      const contrast = await credits.evaluate((el) => {
+        const rgba = (colour: string) => (colour.match(/[\d.]+/g) ?? []).map(Number);
+        const back = rgba(getComputedStyle(el).backgroundColor);
+        const light = (c: number[]) => {
+          const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        return Math.min(
+          ...[el, ...el.querySelectorAll("a")].map((text) => {
+            const [r, g, b, a = 1] = rgba(getComputedStyle(text).color);
+            const seen = [r, g, b].map((v, i) => v * a + back[i] * (1 - a));
+            const [hi, lo] = [light(seen), light(back.slice(0, 3))].sort((x, y) => y - x);
+            return (hi + 0.05) / (lo + 0.05);
+          }),
+        );
+      });
+      expect(contrast, theme).toBeGreaterThan(4.5);
+    }
+  });
+}

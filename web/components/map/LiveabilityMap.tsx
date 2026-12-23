@@ -359,6 +359,8 @@ export function LiveabilityMap() {
     }
     return () => {
       setStyleVersion(0);
+      // Or it would go on closing the credits of the next map: this one never loads
+      attribWatch.disconnect();
       map.remove();
       mapRef.current = null;
       attribRef.current = null;
@@ -590,7 +592,7 @@ export function LiveabilityMap() {
   }, [ready, update]);
 
   return (
-    <div className="relative h-full w-full" data-testid="map">
+    <div className="map-frame relative h-full w-full" data-testid="map">
       <div ref={container} className="h-full w-full" />
       {pointed && hover && (
         <div
