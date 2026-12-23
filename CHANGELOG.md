@@ -6,6 +6,8 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-23
+
 **Upgrading from v0.7.2 or earlier.** This release reads a new data pack (serve schema 6),
 and the app must be stopped before the pack is replaced: `make down`, take the code (`git
 pull`, or `git fetch --depth 1 origin tag v0.7.3 && git checkout v0.7.3` on a clone of a
@@ -42,14 +44,63 @@ has the details and the way back.
   Yorkshire, the rest in County Durham. Ireland keeps its curated counties. A word that
   ends several counties' names is all of them ("Yorkshire", "Sussex") and one that ends
   two regions' names is both ("the Midlands"); a name that is exactly a place stays that
-  place ("Durham" is the city, "County Durham" the county); outside England a county that
-  shares a council's name is left to the council ("Gwynedd"). A ranking's `within` says
-  what was used and `covers` lists the councils it takes in. A search scope after a comma
-  takes the same counties ("Whitby, Yorkshire"). Northern Ireland's six counties are not
-  covered yet (#233, #315).
+  place ("Durham" is the city, "County Durham" the county; "Inverness" the city,
+  "Inverness-shire" the old county); outside England a county that shares a council's name
+  is left to the council ("Gwynedd"). A council with less than 2% of its residents across a
+  county's edge counts as the county most of them live in. A ranking's `within` says
+  what was used, and its card names the councils it takes in and which of them only in
+  part, as does `covers` in the API's reply, a list of `{name, part}`. A search scope after
+  a comma takes the same counties ("Whitby, Yorkshire"). Northern Ireland's six counties
+  are not covered yet (#233, #315, #330, #331, #413).
 
 ### Fixed
 
+- A search took letters inside a word for a match: "Headingley in Leeds" was a small area
+  by Dingle in Kerry. It matches whole words now, and of places with one name the best known
+  comes first: "Clapham" was a village in North Yorkshire and is London's (#283).
+- An address finds its place in more of the ways people write one: with a nation ("Kent,
+  UK"), a county ("Hull, East Yorkshire", "Hove, E. Sussex"), a postcode ("London SE22"), a
+  post town ("Portishead, Bristol") or an area with no border of its own ("Keswick, Lake
+  District", "Portree, Isle of Skye") (#328, #329).
+- A place that cannot be found is refused, and the assistant says which part it did not
+  know. "Within East Anglia" ranked East Kilbride, and "Perth, Australia" was Perth in
+  Scotland (#329).
+- One area showed two figures: its overall was 54.4 in a profile and 54.5 in a comparison,
+  because each result rounded for itself. A profile, a comparison, a ranking and an
+  explanation now round once, the same way (#354).
+- A ranking by one measure could give another list on the next call when areas tied at the
+  cut. Ties are ordered by code now, and a list that leaves out areas with exactly the last
+  one's figure says how many there are (#334).
+- A comparison across nations marks only the rows the nations measure from different
+  sources, says why in a footnote, and tells the assistant not to rank the areas by them.
+  An Irish area without a percentile is compared with Ireland's medians (#332).
+- The shares of residents under 16 and 65 and over are in profiles and comparisons, where
+  the assistant said the index had none (#333).
+- Cards no longer print a 0 to 100 score beside a measure that is not scored, and a
+  ranking's bars follow the figures they stand beside (#411).
+- Asking "why" used up the conversation: one explanation put up to 87,000 characters into
+  every later request, and the next question of two steps stopped on the token limit. The
+  assistant reads about a tenth of it now and can ask for one theme in full; the card keeps
+  everything, and the budget's estimate counts the short form (#336).
+- The assistant's weights stay within the sliders' 0 to 3, and the reply says when one was
+  cut. A change it refused had already been half written, so every later ranking failed; it
+  now changes nothing. Going back to a preset clears the profile. "Crime matters more to us
+  than the commute" no longer cuts the commute's weight as well (#337, #378).
+- A saved profile that named a measure this data pack does not have left the Area tab empty,
+  and the assistant refused every question after it. The page and the assistant now leave out
+  what the pack does not have and go on with the rest; the saved profile keeps it for a pack
+  that does (#483).
+- Opening a link that names a profile replaced the one saved in the browser. It shows as
+  "Shared profile" now, and is saved only with "Keep as my profile" (#341).
+- The map's legend and hover say when a measure is ranked within each nation, and no longer
+  call a measure that counts toward no score better or worse (#335).
+- The per-question caps in `.env` reach the assistant in Docker, and `/health` shows them.
+  `make up` follows `LIX_PORT` and `LIX_SERVE_DIR` from `.env`, and a cap that is no number
+  leaves the default in force with a line in the log (#339).
+- Every refused question is logged with its reason and counted in `/health`, never with its
+  text (#340).
+- Figures from few observations say "small sample", not "few sales", whatever they measure
+  (#338).
 - No document gave the upgrade steps, and the README's two-minute path cloned `master`
   while `make up` pulled the last release's images: after a schema change on `master` the
   first run failed. The README clones the release now (a docs check holds its tag, and the
@@ -67,6 +118,16 @@ has the details and the way back.
   the same pack again. The API's and the page's messages say the same, the API stops on
   one line rather than a traceback, and a failed start prints the API's last lines
   (#326).
+- A comparison's reply could call the wrong area the best for schools, or for another theme,
+  against the card beside it. The assistant is given the leader of each row now, as the card
+  shows it. Single figures can still be stated the wrong way round (#455).
+- Asked about a town after a ranking that held one part of it, the assistant answered for
+  that part alone: "Is Exmouth prone to flooding?" got the figure of its driest part. A
+  profile and an explanation of one part of a town say so and name the others.
+- The assistant can say what the map's colours mean.
+- With a key for Anthropic, OpenAI or Google only, the assistant stayed off and asked for an
+  OpenRouter key, because the default fallback model is on OpenRouter. A fallback without a
+  key is left out now, with a line in the log (#470).
 - The assistant refused ordinary conversations on a default install ($1.00 a day,
   Claude Haiku): the check before a question priced the conversation the page sends
   back, tool results included, at an Opus-class rate, four characters a token and three
@@ -135,12 +196,25 @@ has the details and the way back.
   nations that publish it, but the next one added would have.
 - A census column kept no sign: an occupancy rating of "+1" and of "-1" were both
   `occupancy_rating_of_bedrooms_1`. Columns of the tables already in use are unchanged.
+- Without a model key, recorded answers contradicted the cards above them: the first
+  suggested question's reply named an area that its list no longer held, and Hebden
+  Bridge's flood figure was an earlier pack's. All 23 are recorded again on
+  data-2026-11.1. The recorder keeps a profile as the weights it came to, because a replay
+  has no model to build it with, and `--only` records some prompts again (#478).
+- `make up` with another program on the port ended with five lines from the API that said
+  all was well. It now names the port and the way out (`LIX_PORT`). For a pack newer than
+  the app, the advice is README's Upgrading: `git pull` does nothing on the clone of a
+  release (#479).
 - A refresh stopped at the flood postcodes stage with a bare `StopIteration`: the
   Environment Agency renamed the CSV inside its November download. The stage now takes
   the download's one CSV whatever it is called (#307).
 
 ### Changed
 
+- **MCP:** `explain_score` without a theme returns a short explanation: the nine themes'
+  shares and the scored measures, with `source_ids`, and without `sources` and `caveats`. A
+  client that reads those keys should name a theme, which returns that theme in full as
+  before (#336).
 - **English flood figures changed with the Environment Agency's release of 3 November
   2026.** From rivers and the sea, risk fell around the Wash (South Holland's average
   share of addresses at high or medium risk from 39% to 15%, Spalding North's from 73%
@@ -1538,6 +1612,7 @@ Run it with `make quickstart` (Docker, make and curl; see the README).
 - Each source has its own date (shown in the app); the data pack was built on
   7 October 2026.
 
+[0.7.3]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.3
 [0.7.2]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.2
 [0.7.1]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.0

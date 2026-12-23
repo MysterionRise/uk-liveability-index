@@ -33,6 +33,7 @@ on:
       - web/next.config.ts
       - web/playwright.config.ts
       - web/e2e/smoke.spec.ts
+      - web/e2e/send.ts
       - web/e2e/security.spec.ts
       - .github/workflows/docker.yml
   schedule:

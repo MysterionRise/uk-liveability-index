@@ -13,7 +13,7 @@ make down           # stop
 ```
 
 - Data: `data/serve` from `make build-data`, or a data pack (`make data-unpack PACK=...`).
-- Model: `OPENROUTER_API_KEY` in `.env`. Claude Haiku 5.5 answers in about 4 seconds,
+- Model: `OPENROUTER_API_KEY` in `.env`. Claude Haiku 5.5 answers in about 3 seconds,
   and Opus 5.5 in about 5 ([evals](evals.md)).
 - Use a fresh browser profile (or clear site data) so the welcome card shows.
 - Re-record the offline conversations after changing data or prompts: `make demo-record`.
@@ -34,7 +34,7 @@ make down           # stop
 | 10 | *What are the best areas to live in Dublin?* | Dublin's Small Areas ranked and outlined; the card says "better than N% of Ireland" and shows schools and housing as limited data | "Ireland joined in v0.6.0 as the second country: its areas compare within Ireland, because it scores on fewer themes than the UK nations" |
 | 11 | Search **Hebden Bridge** (top bar) | Flood risk listed as a weak spot | "Data people care about but rarely see together: 36% of homes in the centre are at real flood risk." |
 | 12 | Tick **Analyst**, open the **Analyst** tab | Distribution chart, indicator overlap heatmap, SQL console | "The same data for analysts: read-only SQL over every LSOA, exports with attribution." |
-| 13 | Click **How scores work** → **Validation** | The method, the face-validity review of 59 places, the assistant evals | "We test it: 169 face-validity checks across 59 places, 78 assistant eval cases, run on three models (61, 60 and 54 passed on 11 November)." |
+| 13 | Click **How scores work** → **Validation** | The method, the face-validity review of 59 places, the assistant evals | "We test it: 169 face-validity checks across 59 places, 78 assistant eval cases, run on three models (76, 77 and 69 passed on 23 December)." |
 
 Optional extras (also recorded): *Tell me about Hebden Bridge*, *What are the best
 areas in York for retirees?*, *Which areas of Birmingham have the fewest immigrants?*
