@@ -217,6 +217,11 @@ def residential_postcodes(*extra: str) -> pl.DataFrame:
     )
 
 
+# Practices of one health centre, or schools of one campus, are one place: every one within
+# this many metres of the one that is nearest
+SAME_PLACE_M = 10.0
+
+
 def nearby_mean(
     origins: pl.DataFrame,
     pois: pl.DataFrame,
@@ -231,14 +236,17 @@ def nearby_mean(
 
     Each origin averages ``value`` over the POIs within ``radius_m``, weighted by a
     Gaussian decay with distance (``sigma_m``, default half the radius); with none in
-    range it takes the nearest POI's value. Origins are then averaged per ``by``.
+    range it takes the plain mean of the nearest place's POIs: the nearest one and those
+    within ``SAME_PLACE_M`` of it, as one alone was whichever the file named first (#317).
+    Of two places exactly as near it takes the western one, then the southern. Origins are
+    then averaged per ``by``.
     """
     sigma = sigma_m if sigma_m is not None else radius_m / 2
     ox, oy = origin_xy
     px, py = poi_xy
     pois = pois.filter(
         pl.col(px).is_not_null() & pl.col(py).is_not_null() & pl.col(value).is_not_null()
-    )
+    ).sort(px, py)
     origins = origins.filter(pl.col(ox).is_not_null() & pl.col(oy).is_not_null())
     o_xy = np.column_stack([origins[ox].to_numpy(), origins[oy].to_numpy()]).astype(float)
     p_xy = np.column_stack([pois[px].to_numpy(), pois[py].to_numpy()]).astype(float)
@@ -250,8 +258,13 @@ def nearby_mean(
     w = np.exp(-(pairs.data**2) / (2 * sigma**2))
     num = np.bincount(pairs.row, weights=w * v[pairs.col], minlength=len(o_xy))
     den = np.bincount(pairs.row, weights=w, minlength=len(o_xy))
-    _, nearest = tree.query(o_xy, k=1)
-    mean = np.where(den > 0, num / np.where(den > 0, den, 1), v[nearest])
+    mean = num / np.where(den > 0, den, 1)
+    far = np.flatnonzero(den == 0)
+    distance, _ = tree.query(o_xy[far], k=1)
+    # The millimetre is for rounding; the first of a tie is the western one (sorted above)
+    nearest = [min(tied) for tied in tree.query_ball_point(o_xy[far], distance + 0.001)]
+    at_place = np.array([np.sort(v[p]).mean() for p in tree.query_ball_point(p_xy, SAME_PLACE_M)])
+    mean[far] = at_place[nearest]
     per_origin = pl.DataFrame({by: origins[by], "mean": mean}, nan_to_null=True)
     return per_origin.group_by(by).agg(pl.col("mean").mean().alias("value")).sort(by)
 
@@ -297,7 +310,9 @@ def nearest_k_mean(
     """Per-``by`` mean of a POI attribute over each origin's ``k`` nearest POIs.
 
     Nearer POIs count more (Gaussian weights with ``sigma_m``); POIs beyond ``max_m`` are
-    ignored unless none is that close, when the single nearest is used. Unlike counting
+    ignored unless none is that close, when the single nearest is used. POIs as near as
+    the last one taken count too: of schools on one site the file's order chose which was
+    the ``k``-th (#485). Unlike counting
     POIs in a radius, a remote home with one good school nearby scores as well as a
     city home with ten.
     """
@@ -309,15 +324,15 @@ def nearest_k_mean(
     p_xy = np.column_stack([pois[px].to_numpy(), pois[py].to_numpy()]).astype(float)
     v = pois[value].to_numpy().astype(float)
     tree = cKDTree(p_xy)
-    k = min(k, len(p_xy))
-    dist, idx = tree.query(o_xy, k=k)
-    if k == 1:
-        dist, idx = dist[:, None], idx[:, None]
-    in_range = dist <= max_m
-    in_range[:, 0] |= ~in_range.any(axis=1)  # nothing close: use the nearest anyway
-    w = np.exp(-(dist**2) / (2 * sigma_m**2)) * in_range
-    # A nearest POI far beyond sigma would get ~0 weight; keep it counting on its own
-    w[:, 0] = np.where(w.sum(axis=1) == 0, 1.0, w[:, 0])
-    mean = (w * v[idx]).sum(axis=1) / w.sum(axis=1)
+    nearest, last = tree.query(o_xy, k=[1, min(k, len(p_xy))])[0].T
+    # Nothing close: use the nearest anyway. The millimetre is for rounding
+    reach = np.where(nearest <= max_m, np.minimum(last, max_m), nearest) + 0.001
+    taken = tree.query_ball_point(o_xy, reach)
+    origin = np.repeat(np.arange(len(o_xy)), [len(t) for t in taken])
+    poi = np.concatenate(taken).astype(int)
+    d2 = ((o_xy[origin] - p_xy[poi]) ** 2).sum(axis=1)
+    # Weights relative to the nearest one's, which would be ~0 far beyond sigma
+    w = np.exp((nearest[origin] ** 2 - d2) / (2 * sigma_m**2))
+    mean = np.bincount(origin, weights=w * v[poi]) / np.bincount(origin, weights=w)
     per_origin = pl.DataFrame({by: origins[by], "mean": mean})
     return per_origin.group_by(by).agg(pl.col("mean").mean().alias("value")).sort(by)

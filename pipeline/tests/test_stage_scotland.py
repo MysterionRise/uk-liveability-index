@@ -87,6 +87,44 @@ def test_simd_rank_becomes_a_within_scotland_score():
     assert scores == pytest.approx([100.0, 200 / 3, 100 / 3])  # most deprived scores most
 
 
+def test_a_withheld_crime_rate_says_it_is_estimated(tmp_path, monkeypatch):
+    """#346: the SIMD prints "*" for the crime rate of 501 zones; it is filled in from the
+    crime rank, and read "ok"."""
+    from lix_core.config import load_indicators
+    from lix_pipeline.indicators import Context, build_indicator
+    from lix_pipeline.stage import deprivation
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    zones = ["S01000001", "S01000002", "S01000003"]
+    ranks = {c: [1, 2, 3] for c in deprivation.SIMD_RANKS}
+    sheets = {
+        "SIMD 2020v2 ranks": pl.DataFrame({"Data_Zone": zones, **ranks}),
+        "Data": pl.DataFrame({
+            "Data_Zone": zones, "Income_rate": [0.3, 0.2, 0.1], "Employment_rate": [0.3, 0.2, 0.1],
+            "crime_rate": ["400", "100", "*"],
+        }),
+    }  # fmt: skip
+    monkeypatch.setattr(deprivation, "raw_file", lambda slug, ext: slug)
+    monkeypatch.setattr(deprivation, "_sheet", lambda path, sheet, key: sheets[sheet])
+    (tmp_path / "staged").mkdir()
+    new = ["S01010001", "S01010002", "S01010003"]
+    pl.DataFrame({
+        "dz11cd": ["S01000001", "S01000002", "S01000003", "S01000002", "S01000003"],
+        "dz22cd": [new[0], new[1], new[1], new[2], new[2]],
+        "weight": [1.0, 0.8, 0.2, 0.1, 0.9], "dominant": [True, True, False, False, True],
+    }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
+    pl.DataFrame({
+        "lsoa21cd": new, "msoa21cd": ["S02000001"] * 3, "nation": ["S"] * 3,
+        "population": [900] * 3,
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    deprivation._scotland().write_parquet(tmp_path / "staged" / "deprivation.parquet")
+    spec = next(i for i in load_indicators().indicators if i.id == "recorded_crime")
+    out = {r[1]: r[2:] for r in build_indicator(spec, Context()).iter_rows()}
+    assert out[new[0]] == (40.0, "ok")
+    assert out[new[1]] == (10.0, "ok")  # a fifth of the zone is an estimate
+    assert out[new[2]] == (10.0, "imputed")
+
+
 def test_scottish_census_table_maps_onto_census_2021_columns(tmp_path, monkeypatch):
     from lix_pipeline.stage.census import read_scottish_table, scotland_census_table
 
@@ -153,22 +191,46 @@ def test_scottish_students_are_a_share_of_residents_aged_16_and_over(tmp_path, m
     )
     _scottish_csv(
         folder,
-        "UV103 - Age by single year",
+        "UV601 - Economic activity",
         [
-            ("S01000001", "All people", 500),
-            ("S01000001", "Under 1", 5),
-            ("S01000001", "15", 20),
-            ("S01000001", "16", 30),
-            ("S01000001", "40", 300),
-            ("S01000001", "100 and over", 1),
+            ("S01000001", "All people aged 16 and over", 331),
+            ("S01000001", "Economically Active (excluding full-time students) - Total", 200),
             # A zone with nobody in full-time study is still a row
-            ("S01000002", "All people", 80),
-            ("S01000002", "70", 80),
+            ("S01000002", "All people aged 16 and over", 80),
         ],
     )
+    # The single years of age, each perturbed, add up to another total (#318)
+    _scottish_csv(folder, "UV103 - Age by single year", [("S01000001", "40", 338)])
     out = scotland_census_table("census_ts066")
     assert out.columns == ["lsoa21cd", "total", "full_time_students"]
     assert out.rows() == [("S01000001", 331.0, 46.0), ("S01000002", 80.0, None)]
+
+
+def test_scottish_age_bands_are_the_published_ones(tmp_path, monkeypatch):
+    """#318: summed from single years, each perturbed for disclosure control, the share
+    aged 65 and over was more than a point off the published one in 1,308 zones."""
+    from lix_pipeline.stage.census import _AGE_BANDS, scotland_census_table
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    folder = tmp_path / "raw" / "scotland_census_2022"
+    folder.mkdir(parents=True)
+    counts = {"All people": 1057, "0 - 4": 32, "15": 11, "16 - 17": 22, "18 - 19": 14,
+              "20 - 24": 62, "80 - 84": 16, "85 and over": 14}  # fmt: skip
+    (folder / "Table UV102b - Age (20) by sex.csv").write_text(
+        "Scotland's Census 2022 - National Records of Scotland\nTable UV102b\nAll people\n"
+        + "".join(
+            f'"S01014871","{age}","All people",{n}\n"S01014871","{age}","Female",{n // 2}\n'
+            for age, n in counts.items()
+        )
+    )
+    _scottish_csv(folder, "UV103 - Age by single year", [
+        ("S01014871", "All people", 1057), ("S01014871", "20", 80), ("S01014871", "90", 30),
+    ])  # fmt: skip
+    row = scotland_census_table("census_ts007a").row(0, named=True)
+    assert row["total"] == 1057 and row["aged_4_years_and_under"] == 32
+    assert row["aged_15_to_19_years"] == 47 and row["aged_20_to_24_years"] == 62
+    assert row["aged_80_to_84_years"] == 16 and row["aged_85_years_and_over"] == 14
+    assert set(row) == {"lsoa21cd", "total", *_AGE_BANDS}
 
 
 def test_registers_of_scotland_series_is_pooled_per_zone():
@@ -207,6 +269,64 @@ def test_registers_of_scotland_series_is_pooled_per_zone():
     b = summary.row(1, named=True)
     assert b["median_price_12m"] is None and b["median_price_5y"] is None
     assert b["transaction_count_12m"] == 3
+
+
+def test_a_scottish_price_rests_on_half_of_the_zone_or_is_the_intermediate_zones(
+    tmp_path, monkeypatch
+):
+    """#347, on the shape of Paisley Ferguslie: zone 06 is 96% a 2011 zone with four sales
+    and no median, and 4% one whose median is £280,000."""
+    from lix_pipeline.stage import price_paid
+
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    rows = [
+        ("S01000001", "2023", "Count", "4"),
+        ("S01000002", "2023", "Count", "100"), ("S01000002", "2023", "Median", "280000"),
+        ("S01000003", "2023", "Count", "12"), ("S01000003", "2023", "Median", "150000"),
+        ("S01000004", "2021", "Count", "6"), ("S01000004", "2021", "Median", "98000"),
+        ("S01000005", "2023", "Count", "2"),
+        # The medians published for whole Intermediate Zones, and two that share a name
+        ("S02000001", "2022", "Median", "84000"), ("S02000001", "2023", "Median", "91500"),
+        ("S02000002", "2023", "Median", "250000"), ("S02000003", "2023", "Median", "400000"),
+    ]  # fmt: skip
+    # The file has no row for 2011 zone 6, which never had a sale
+    names = {
+        "S01000001": "Ferguslie - 01", "S01000002": "Ralston - 01", "S01000003": "Ferguslie - 02",
+        "S01000004": "Drumchapel North - 01", "S01000005": "Drumchapel North - 02",
+        "S02000001": "Drumchapel North", "S02000002": "Ferguslie", "S02000003": "Ferguslie",
+    }  # fmt: skip
+    (tmp_path / "raw" / "ros_house_prices").mkdir(parents=True)
+    pl.DataFrame({
+        "GeographyCode": [r[0] for r in rows], "GeographyName": [names[r[0]] for r in rows],
+        "GeographyType": [
+            "2011 Data Zones" if r[0] < "S02" else "2011 Intermediate Zones" for r in rows
+        ],
+        "DateCode": [r[1] for r in rows], "Measurement": [r[2] for r in rows],
+        "Value": [r[3] for r in rows],
+    }).write_csv(tmp_path / "raw" / "ros_house_prices" / price_paid.ROS_FILE)  # fmt: skip
+    (tmp_path / "staged").mkdir()
+    pl.DataFrame({
+        "dz11cd": [f"S0100000{i}" for i in range(1, 7)],
+        "dz22cd": ["S01019376", "S01019376", "S01019371", "S01017654", "S01017651", "S01017653"],
+        "weight": [0.963, 0.037, 1.0, 1.0, 1.0, 1.0], "dominant": [True] * 6,
+    }).write_parquet(tmp_path / "staged" / "dz11_dz22.parquet")  # fmt: skip
+    pl.DataFrame({
+        "lsoa21cd": ["S01019371", "S01019376", "S01017654", "S01017651", "S01017653"],
+        "msoa21cd": ["S02003587"] * 2 + ["S02003276"] * 3,
+        "nation": ["S"] * 5, "population": [900, 800, 700, 700, 600],
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    out = {r["lsoa21cd"]: r for r in price_paid._scotland().iter_rows(named=True)}
+    assert out["S01019376"]["median_price_12m"] == 150_000
+    assert out["S01019376"]["quality"] == "broadcast_msoa"
+    assert out["S01019371"]["quality"] == "ok"
+    # No zone of Drumchapel North has a price for the year: those without a five-year one
+    # of their own take the median published for the whole of it, and say so; the last
+    # through its neighbours, as its 2011 zone is not in the file
+    for zone in ("S01017651", "S01017653"):
+        assert out[zone]["median_price_12m"] == 91_500
+        assert out[zone]["quality"] == "broadcast_msoa"
+    assert out["S01017654"]["median_price_12m"] is None  # its own, over five years
+    assert (out["S01017654"]["median_price_5y"], out["S01017654"]["quality"]) == (98_000, "ok")
 
 
 def test_names_read_through_windows_1252_and_are_trimmed(tmp_path):

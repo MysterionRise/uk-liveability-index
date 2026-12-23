@@ -173,8 +173,12 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   distance. Results reflect pupils' backgrounds as well as teaching, and progress
   measures aren't published for 2024/25, so they make up only 40% of a school's quality.
 - **Area-level values** are copied to each LSOA where a source isn't published for
-  smaller areas: council tax per billing authority (`broadcast_lad`) and household
-  income per MSOA (`broadcast_msoa`).
+  smaller areas: council tax per billing authority (`broadcast_lad`), household income
+  per MSOA, Northern Ireland's house prices per ward (`broadcast_msoa`, or `broadcast_lad`
+  where the council's figure stands in), and in Ireland the deprivation index, unemployment
+  and gigabit coverage per Electoral Division, where it holds more than one small area, and
+  recorded crime per Garda sub-district (`broadcast_msoa`). `lix validate indicators`
+  refuses a build in which a wider area's figure is flagged as the area's own.
 - **Listed buildings** (context) are the statutory lists' points within 1 km of homes,
   per km²: Historic England's, Cadw's, Historic Environment Scotland's, the Department for
   Communities' statutory grades and, in Ireland, the National Inventory of Architectural
@@ -302,6 +306,8 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 | Problem | Treatment | Flag |
 |---|---|---|
 | Greater Manchester Police publishes no crime data (since 2019) | Rates for its 1,702 LSOAs are estimated from IoD 2025's crime domain score, using a monotone fit on the rest of England | `imputed` |
+| police.uk moves every record to one of a fixed set of map points, and an area is given none of them (14 in London and Cardiff) | Takes its MSOA's rate, over all the MSOA's residents, rather than none | `broadcast_msoa` |
+| The SIMD withholds a data zone's crime rate for small counts (501 of 6,976 zones of 2011) | Read off the zones around it in the SIMD's crime rank; the 107 that rank below every published rate take the lowest one | `imputed` where they hold most of the 2022 zone |
 | Forces missing months (Gloucestershire stopped reporting in January 2026) | Each force's counts are divided by the months it reported, then annualised | — |
 | British Transport Police records crime on the railway | Excluded | — |
 | Few house sales | The LSOA median is blended with its MSOA's median, weighted as if the MSOA were 5 extra sales | `low_n` (fewer than 5 sales) |
@@ -390,9 +396,10 @@ and crosses to the 2022 zones as a population-weighted mean through postcodes, u
 SIMD postcode lookup, the NSPL and NRS's output-area populations; 94% of 2022 zones
 are mostly one 2011 zone and the mixing moves ranks little, Spearman 0.99), Registers
 of Scotland's annual small-area prices (on the 2011 zones through the crosswalk; the
-latest calendar year, suppressed under five sales, when the Intermediate Zone's median
-stands in), the Scottish Government's council tax
-by band and school roll (no inspection grades or primary attainment in open data: a
+latest calendar year, suppressed under five sales; where the priced 2011 zones hold under
+half of a zone's residents its Intermediate Zone's price stands in, the average of its
+zones' or, where none has one, the median published for the 2011 Intermediate Zone), the
+Scottish Government's council tax by band and school roll (no inspection grades or primary attainment in open data: a
 secondary's quality is its leavers' average tariff as a percentile within Scotland,
 primaries count as present but ungraded), the Care Inspectorate's register of day care
 of children (its grades, 1–6, on the 0–1 scale), Public Health Scotland's GP, dispenser,
@@ -422,8 +429,9 @@ for the DfT connectivity index, its living environment domain for housing condit
 the PSNI's street-level crime on police.uk, whose records carry no area code and are
 placed by their coordinates, and the PSNI's injury collisions; Land & Property Services'
 annual sale prices by electoral ward (a zone takes the ward its centroid falls in; a
-ward with a suppressed year takes its five years pooled, and a ward suppressed in every
-year takes the council's sales-weighted figure, flagged council-wide), its domestic
+ward with too few sales in the latest year takes the average of the medians published in
+the last five, and one with none in any takes the council's sales-weighted figure, flagged
+council-wide), its domestic
 properties by capital-value band, and the regional and district rates, which give a
 typical home's domestic rates bill in place of council tax; the Business Services
 Organisation's GP practices with their list sizes, dentists and pharmacies; the

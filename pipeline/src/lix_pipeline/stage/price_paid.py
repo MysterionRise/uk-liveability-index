@@ -164,6 +164,9 @@ def stage_price_paid(
 
 
 ROS_FILE = "ros_house_prices.csv"
+# A 2022 zone's price is its own when the 2011 zones that have one hold at least this share
+# of its residents: 104 zones were priced from under a tenth of themselves (#347)
+MIN_PRICED_SHARE = 0.5
 
 
 def _ros_zone_years(raw: pl.DataFrame) -> pl.DataFrame:
@@ -214,13 +217,66 @@ def _ros_summary(zone_years: pl.DataFrame, latest: int) -> pl.DataFrame:
     )
 
 
+def _published_medians(
+    raw: pl.DataFrame, weights: pl.DataFrame, zones: pl.DataFrame, year: int
+) -> pl.DataFrame:
+    """Per 2022 zone, the median Registers of Scotland publishes for the 2011 Intermediate
+    Zone most of its residents were in. The file names a 2011 Data Zone by its
+    Intermediate Zone and a number ("Drumchapel North - 02"); a name two Intermediate
+    Zones share is left out. A zone whose 2011 zones have no row in the file takes the
+    Intermediate Zone most of its neighbours in the 2022 one were in."""
+    wide = raw.filter(pl.col("GeographyType") == "2011 Intermediate Zones")
+    named = wide.select(iz11cd="GeographyCode", iz11nm="GeographyName").unique()
+    named = named.filter(pl.len().over("iz11nm") == 1)
+    medians = wide.filter(
+        (pl.col("Measurement") == "Median") & (pl.col("DateCode") == str(year))
+    ).select(iz11cd="GeographyCode", published=pl.col("Value").cast(pl.Float64, strict=False))
+    old = (
+        raw.filter(pl.col("GeographyType") == "2011 Data Zones")
+        .select(
+            dz11cd="GeographyCode",
+            iz11nm=pl.col("GeographyName").str.replace(r"\s*-\s*\d+$", ""),
+        )
+        .unique("dz11cd")
+        .join(named, on="iz11nm")
+    )
+    most = pl.col("iz11cd").sort_by("residents", "iz11cd", descending=[True, False]).first()
+    lived_in = (
+        zones.join(weights, left_on="lsoa21cd", right_on="dz22cd")
+        .join(old, on="dz11cd")
+        .with_columns(residents=pl.col("weight") * pl.col("population"))
+    )
+    own = (
+        lived_in.group_by("lsoa21cd", "iz11cd")
+        .agg(pl.col("residents").sum())
+        .group_by("lsoa21cd")
+        .agg(own=most)
+    )
+    neighbours = (
+        lived_in.group_by("msoa21cd", "iz11cd")
+        .agg(pl.col("residents").sum())
+        .group_by("msoa21cd")
+        .agg(neighbours=most)
+    )
+    return (
+        zones.join(own, on="lsoa21cd", how="left")
+        .join(neighbours, on="msoa21cd", how="left")
+        .select("lsoa21cd", iz11cd=pl.coalesce("own", "neighbours"))
+        .join(medians, on="iz11cd")
+        .select("lsoa21cd", "published")
+    )
+
+
 def _scotland() -> pl.DataFrame | None:
     """Scottish Data Zones from Registers of Scotland's small-area series (annual, on the
     2011 zones, prices suppressed under five sales), brought onto the 2022 zones through
     the postcode crosswalk: medians as population-weighted means, sales apportioned. The
     latest calendar year stands for the 12 months, the latest five pooled for the five
-    years. A zone with no price takes its Intermediate Zone's (the population-weighted
-    mean of its sibling zones' medians), flagged ``broadcast_msoa``. None until fetched."""
+    years. A zone with no price, or with one for less than half of it, takes its
+    Intermediate Zone's (the population-weighted mean of its sibling zones' medians) or,
+    where none of them has one for the year and the zone no five-year price of its own,
+    the median published for its 2011 Intermediate Zone; both flagged ``broadcast_msoa``.
+    None until fetched."""
     from lix_pipeline.geo.crosswalk import crosswalk
 
     path = data_dir("raw") / "ros_house_prices" / ROS_FILE
@@ -233,7 +289,11 @@ def _scotland() -> pl.DataFrame | None:
     per_zone = _ros_summary(zone_years, latest)
     weights = pl.read_parquet(data_dir("staged") / "dz11_dz22.parquet")
     prices = crosswalk(
-        per_zone, weights, ["median_price_12m", "median_prev", "median_price_5y"], how="mean"
+        per_zone,
+        weights,
+        ["median_price_12m", "median_prev", "median_price_5y"],
+        how="mean",
+        min_share=MIN_PRICED_SHARE,
     )
     counts = crosswalk(
         per_zone, weights, ["transaction_count_12m", "transaction_count_5y"], how="sum"
@@ -253,24 +313,23 @@ def _scotland() -> pl.DataFrame | None:
         )
     )
     iz = out.group_by("msoa21cd").agg(
-        (
-            (pl.col("median_price_12m") * pl.col("population")).sum()
-            / pl.col("population").filter(pl.col("median_price_12m").is_not_null()).sum()
-        )
-        .fill_nan(None)
-        .alias("iz_median")
+        _weighted("median_price_12m", "population").alias("iz_median")
+    )
+    wider = pl.coalesce(
+        "iz_median", pl.when(pl.col("median_price_5y").is_null()).then(pl.col("published"))
     )
     out = (
         out.join(iz, on="msoa21cd", how="left")
+        .join(_published_medians(raw, weights, zones, latest), on="lsoa21cd", how="left")
         .with_columns(
-            pl.when(pl.col("median_price_12m").is_null() & pl.col("iz_median").is_not_null())
+            pl.when(pl.col("median_price_12m").is_null() & wider.is_not_null())
             .then(pl.lit("broadcast_msoa"))
             .otherwise(pl.lit("ok"))
             .alias("quality"),
-            pl.coalesce("median_price_12m", "iz_median").alias("median_price_12m"),
+            pl.coalesce(pl.col("median_price_12m"), wider).alias("median_price_12m"),
             pl.lit(date(latest, 12, 31)).alias("as_of"),
         )
-        .drop("median_prev", "iz_median", "msoa21cd", "population")
+        .drop("median_prev", "iz_median", "published", "msoa21cd", "population")
     )
     broadcast = out.filter(pl.col("quality") == "broadcast_msoa").height
     logger.info(
@@ -301,7 +360,7 @@ def _lps_ward_years(raw: pl.DataFrame) -> pl.DataFrame:
 
 
 def _weighted(value: str, weight: str) -> pl.Expr:
-    """A sales-weighted mean of the rows that have a value (null when none do)."""
+    """A weighted mean of the rows that have a value (null when none do)."""
     has = pl.col(value).is_not_null()
     return ((pl.col(value) * pl.col(weight)).sum() / pl.col(weight).filter(has).sum()).fill_nan(
         None

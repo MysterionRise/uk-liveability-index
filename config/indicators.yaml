@@ -53,10 +53,10 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Violence and sexual offences"]}
+    params: {types: ["Violence and sexual offences"], wider_in: [I]}
     log1p: true
     weight: 1.5
-    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain.
+    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
     overlap_group: violence_disorder
 
   - id: crime_burglary
@@ -69,8 +69,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Burglary"]}
+    params: {types: ["Burglary"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_asb
     theme: safety
@@ -82,8 +83,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Anti-social behaviour"]}
+    params: {types: ["Anti-social behaviour"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_theft
     theme: safety
@@ -95,8 +97,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"]}
+    params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_damage_disorder
     theme: safety
@@ -112,6 +115,7 @@ indicators:
     log1p: true
     role: context
     overlap_group: violence_disorder
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: road_danger
     theme: safety
@@ -151,13 +155,12 @@ indicators:
     benchmark: nation
     coverage: [S]
     sources: [simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nspl]
-    builder: common:deprivation
-    params: {column: crime_rate_1000}
+    builder: safety:recorded_crime
     log1p: true
     weight: 2.0
     overlap_group: crime
     substitute_for: [crime_violence, crime_burglary, crime_asb, crime_theft]
-    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere.
+    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere. The SIMD withholds the rate of about 7% of zones for small counts; a figure resting mostly on one is estimated from its crime rank, and the zones with the least crime share one rank, so one figure.
 
   - id: no2
     theme: environment
@@ -927,10 +930,11 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [ofcom_broadband, comreg_gigabit, cso_sa22_boundaries]
     builder: common:column
-    params: {slug: ofcom_broadband, column: gigabit_pct}
+    params: {slug: ofcom_broadband, column: gigabit_pct, wider_in: [I]}
     normalise: scale
     scale_max: 100
     weight: 0.75
+    caveats: In Ireland ComReg publishes the share by Electoral Division (about 1,500 people), and a Small Area takes its division's.
 
   - id: slow_broadband
     theme: transport
@@ -1157,7 +1161,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's (the average of its zones' prices or, where none of them has one, the median published for the 2011 intermediate zone as a whole). In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing
@@ -1180,8 +1184,7 @@ indicators:
     benchmark: nation
     coverage: [E, W, S, N]
     sources: [price_paid, ros_house_prices, lps_house_prices_ward]
-    builder: common:column
-    params: {slug: price_paid, column: yoy_change_pct}
+    builder: housing:price_change
     role: context
     caveats: Noisy where sales are few; in Scotland and Northern Ireland the change is between calendar years, and a Northern Irish ward whose median is suppressed in either year has none.
 
@@ -1348,7 +1351,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, wimd_2025_indicators, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: employment_score}
+    params: {column: employment_score, wider_in: [I]}
     role: context
     overlap_group: income_work
     caveats: In Wales the rate is WIMD 2025's "working age people in employment deprivation" indicator (StatsWales), the measure behind the domain score.
@@ -1388,7 +1391,7 @@ indicators:
     coverage: [I]
     sources: [pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: pobal_index}
+    params: {column: pobal_index, wider_in: [I]}
     normalise: rank
     substitute_for: [income_deprivation]
     caveats: Published for Electoral Divisions (about 1,500 people); the Small Area version is licensed. Stands in for the income deprivation share, which Ireland does not publish below county level.
@@ -1444,7 +1447,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: imd_score}
+    params: {column: imd_score, wider_in: [I]}
     role: context
 
   - id: population_density

@@ -190,7 +190,8 @@ make fetch      # download every dataset pinned in the lockfile (about 35 GB; Pr
 make stage      # stage every downloaded dataset to data/staged/*.parquet
 make indicators # build the indicator table
 make score      # theme/overall scores, browser files and QA report in data/serve/
-make validate   # check the geography backbone, the serve files and the anchor places
+make validate   # check the geography backbone, the quality flags, the serve files and the
+                # anchor places
 make test       # pytest (no network access; HTTP is tested against a local server)
 make lint       # ruff check + format check
 ```
@@ -229,13 +230,20 @@ files and the tiles record the lockfile checksums of the raw sources they were b
 `data/serve/tiles/.meta.json`), so a run killed half way resumes, a second run after a
 complete one finds nothing to do, and a new NSPL re-stages everything that reads
 postcodes. A staged table's fingerprint also covers the fingerprints of the staged tables
-it reads and the source of its own stager (with the stage-package functions it calls), so
-a table rebuilt for its code or its boundaries re-stages its readers too, while a table
-re-staged by hand from the same inputs and code changes nothing downstream. A helper
-outside the stage package (`geo/*.py`) is left out of that hash on purpose: after fixing
-one, `lix stage --slug <table> --with-dependents` re-stages the table and its readers in
-run order, or `lix refresh --force` rebuilds everything. After a change to the fingerprint
-scheme itself, `lix stage --rehash` rewrites the sidecars without re-staging. A source
+it reads and the code it is built by: its stager, and the functions of the stage package
+and of `lix_pipeline.geo` that the stager reaches. So a table rebuilt for its code or its
+boundaries re-stages its readers too, a corrected crosswalk re-stages the tables that use
+it and no other, and a table re-staged by hand from the same inputs and code changes
+nothing downstream. An indicator's fingerprint covers its builder in the same way, with
+the constants the code names and the parameters `config/indicators.yaml` gives it.
+`lix_core` is in the fingerprint of the serve step only: after a change there that moves a
+staged table or an indicator, rebuild it by hand (`lix stage --slug <table>
+--with-dependents`, `lix indicators --only <ids>`) or run `lix refresh --force`. After a
+change to the fingerprint scheme itself, `lix stage --rehash` rewrites the staged tables'
+sidecars without re-staging, where the scheme gained a part or combines its parts in
+another way. It leaves a table alone where a recorded checksum or code digest differs from
+today's, since its table may be stale; a change to how code is digested alters every one
+of them, and the next `lix refresh` then re-stages every table once. A source
 that fails to resolve or fetch stops the run before anything is rebuilt: a publisher that
 moved or reshaped a file is a registry fix, not something to build around. A publisher's
 maintenance window is the other case: `lix refresh --keep-going` (`make refresh

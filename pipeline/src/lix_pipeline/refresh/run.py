@@ -219,7 +219,7 @@ def refresh(
     from lix_pipeline.qa.validate import VALIDATORS
 
     problems = {}
-    checks = ["serve", "places"] + (["geo"] if "geo_lsoa" in staged else [])
+    checks = ["indicators", "serve", "places"] + (["geo"] if "geo_lsoa" in staged else [])
     for target in checks:
         found = VALIDATORS[target]()
         if found:

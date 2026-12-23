@@ -39,6 +39,53 @@ def test_zero_crime_warnings_find_a_populous_irish_district_with_no_crime():
     assert len(out) == 1 and out[0].startswith("I02000001: 2 Irish areas with 7,000 people")
 
 
+def test_a_flag_must_be_true_of_its_areas():
+    """A wider area's figure is not "ok", and one that varies within a council is not
+    council-wide (#343)."""
+    from lix_pipeline.qa.validate import flag_problems
+
+    codes = [f"N21000{i:03}" for i in range(200)]
+    geo = pl.DataFrame({
+        "lsoa21cd": codes, "lad_cd": [f"N0900000{i // 100}" for i in range(200)],
+        "nation": ["N"] * 200,
+    })  # fmt: skip
+
+    def rows(iid: str, value, quality: str) -> pl.DataFrame:
+        return pl.DataFrame({
+            "indicator_id": [iid] * 200, "lsoa21cd": codes,
+            "value": [float(value(i)) for i in range(200)], "quality": [quality] * 200,
+        })  # fmt: skip
+
+    by_ward = lambda i: 100 + i // 4  # noqa: E731
+    long = pl.concat([
+        rows("ward_price", by_ward, "ok"),
+        rows("ward_price_said", by_ward, "broadcast_msoa"),
+        rows("own", lambda i: i, "ok"),
+        rows("river_class", by_ward, "ok"),
+        rows("near_airport", lambda i: i if i < 20 else 0, "ok"),
+        rows("bill", lambda i: i, "broadcast_lad"),
+        rows("council_tax", lambda i: i // 100, "broadcast_lad"),
+    ])  # fmt: skip
+    problems = flag_problems(long, geo, classes=["river_class"])
+    assert [p.split(" is flagged ")[0] for p in problems] == ["ward_price", "bill"]
+    assert "Northern Ireland and 100% of them" in problems[0]
+    assert "varies within 2 councils" in problems[1]
+
+
+def test_an_area_without_any_crime_is_unmeasured():
+    from lix_pipeline.qa.validate import unmeasured_crime_problems
+
+    long = pl.DataFrame({
+        "indicator_id": ["crime_asb", "crime_theft"] * 3,
+        "lsoa21cd": ["E01000001"] * 2 + ["E01000002"] * 2 + ["I01000001"] * 2,
+        "value": [0.0, 0.0, 0.0, 3.0, 0.0, 0.0],
+        "quality": ["ok"] * 4 + ["low_n"] * 2,
+    })  # fmt: skip
+    assert unmeasured_crime_problems(long) == [
+        "1 areas read no crime of any kind, flagged ok, e.g. ['E01000001']"
+    ]
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry

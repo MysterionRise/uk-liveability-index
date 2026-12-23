@@ -6,6 +6,7 @@ lix fetch --theme geography    # download what the lockfile pins
 lix stage --all                # every stager whose inputs are fetched
 lix validate config            # every theme has enough indicators in each active nation
 lix validate geo               # check the geography backbone
+lix validate indicators        # the quality flags are true of their areas
 lix validate serve             # check data/serve (or --dir another serve directory)
 lix validate places            # anchor checks of the face-validity review
 lix qa places                  # write docs/validation.md
@@ -420,7 +421,7 @@ def main(argv: list[str] | None = None) -> None:
     stage.set_defaults(func=_stage)
 
     validate = sub.add_parser("validate", help="Check staged and serve outputs")
-    validate.add_argument("target", choices=["config", "geo", "serve", "places"])
+    validate.add_argument("target", choices=["config", "geo", "indicators", "serve", "places"])
     validate.add_argument("--dir", help="serve: the directory to check (default data/serve)")
     validate.set_defaults(func=_validate)
 

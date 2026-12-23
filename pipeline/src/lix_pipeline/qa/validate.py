@@ -5,6 +5,7 @@ Each validator returns a list of human-readable problems (empty means OK).
 
 import hashlib
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 import polars as pl
@@ -370,6 +371,93 @@ def validate_serve(serve_dir: Path | None = None) -> list[str]:
     return problems
 
 
+# An area's own figure rarely equals another area's of the same council: over this share of
+# a nation's areas repeating one is a wider area's figure copied down. In December 2026 the
+# highest true measure is at 71% (radon in Ireland, a map of 10 km squares; the next, night
+# noise in Scotland, 65%) and the lowest copied one at 86% (prices by ward)
+MAX_REPEATED_SHARE = 0.8
+MIN_AREAS_TO_JUDGE = 100
+
+
+def flag_problems(long: pl.DataFrame, geo: pl.DataFrame, classes: Iterable[str]) -> list[str]:
+    """Indicators whose quality flag is not true of their areas (#343): flagged ``ok``
+    though the value is a wider area's, or ``broadcast_lad`` though it varies within the
+    council. Areas at the nation's commonest value (no homes near an airport, all with
+    broadband) say nothing either way, nor does a measure in ``classes`` (1 to 5)."""
+    values = long.with_columns(pl.col("quality").cast(pl.Utf8)).filter(
+        pl.col("value").is_not_null()
+    )
+    values = values.join(geo, on="lsoa21cd").with_columns(
+        # A figure spread by population and divided by it again differs in the last digits
+        pl.col("value").round_sig_figs(9)
+    )
+    problems = []
+    commonest = pl.col("value").mode().sort().first().over("indicator_id", "nation")
+    shares = (
+        values.filter(~pl.col("indicator_id").is_in(list(classes)))
+        .filter(pl.col("value") != commonest)
+        .filter(pl.col("quality") == "ok")
+        .with_columns((pl.len().over("indicator_id", "lad_cd", "value") > 1).alias("repeated"))
+        .group_by("indicator_id", "nation")
+        .agg(pl.len().alias("areas"), pl.col("repeated").mean().alias("share"))
+        .filter((pl.col("areas") >= MIN_AREAS_TO_JUDGE) & (pl.col("share") > MAX_REPEATED_SHARE))
+        .sort("indicator_id", "nation")
+    )
+    for iid, nation, areas, share in shares.iter_rows():
+        problems.append(
+            f"{iid} is flagged ok in {areas:,} areas of {NATION_NAMES.get(nation, nation)} and "
+            f"{share:.0%} of them repeat another area's value in their council: a wider area's "
+            "figure, copied down?"
+        )
+    council = values.filter(pl.col("quality") == "broadcast_lad")
+    varying = (
+        council.group_by("indicator_id", "lad_cd")
+        .agg(pl.col("value").n_unique().alias("values"))
+        .filter(pl.col("values") > 1)
+        .group_by("indicator_id")
+        .agg(pl.len().alias("councils"), pl.col("values").max())
+        .sort("indicator_id")
+    )
+    for iid, councils, most in varying.iter_rows():
+        problems.append(
+            f"{iid} is flagged council-wide but varies within {councils} councils (up to "
+            f"{most} values in one)"
+        )
+    return problems
+
+
+def unmeasured_crime_problems(long: pl.DataFrame) -> list[str]:
+    """Areas that read no crime of any kind, flagged ``ok``: an area police.uk holds no
+    record for, not a safe one (the next lowest in England and Wales has 5 crimes per
+    1,000 residents a year, #345)."""
+    rates = long.filter(
+        pl.col("indicator_id").str.starts_with("crime_") & pl.col("value").is_not_null()
+    )
+    zero = (
+        rates.group_by("lsoa21cd")
+        .agg(((pl.col("value") == 0) & (pl.col("quality").cast(pl.Utf8) == "ok")).all())
+        .filter(pl.col("value"))["lsoa21cd"]
+        .sort()
+    )
+    if zero.is_empty():
+        return []
+    return [
+        f"{zero.len()} areas read no crime of any kind, flagged ok, e.g. {zero.head(3).to_list()}"
+    ]
+
+
+def validate_indicators() -> list[str]:
+    """The flags of the indicator table are true of their areas. A check on a build, not
+    on a pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those
+    up to data-2026-11.1 carry the flags this refuses."""
+    long = pl.read_parquet(data_dir("indicators") / "long.parquet")
+    geo = pl.read_parquet(
+        data_dir("staged") / "geo_lsoa.parquet", columns=["lsoa21cd", "lad_cd", "nation"]
+    )
+    classes = [i.id for i in load_indicators().indicators if i.unit.startswith("class")]
+    return flag_problems(long, geo, classes) + unmeasured_crime_problems(long)
+
+
 def validate_places() -> list[str]:
     from lix_pipeline.qa.places import anchor_problems
 
@@ -426,6 +514,7 @@ def validate_config() -> list[str]:
 VALIDATORS = {
     "config": validate_config,
     "geo": validate_geo,
+    "indicators": validate_indicators,
     "serve": validate_serve,
     "places": validate_places,
 }

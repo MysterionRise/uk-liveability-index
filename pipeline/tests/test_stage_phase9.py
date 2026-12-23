@@ -1,6 +1,7 @@
 """Phase 9 sources: school results, life expectancy, bus timetables, sports facilities."""
 
 from datetime import date
+from math import exp
 from pathlib import Path
 
 import polars as pl
@@ -192,6 +193,33 @@ def test_nearby_mean_weights_by_distance_and_falls_back_to_nearest():
     assert second == pytest.approx(10.0)  # none within 1km: the nearest school's value
 
 
+def test_the_nearest_place_counts_every_practice_in_it():
+    """#317: Overtown - 01 went from 17,772 patients a practice to 1,994 between two builds
+    of the same files: two practices share the nearest health centre."""
+    centre = pl.DataFrame({
+        "x": [530_000.0, 530_000.0, 530_004.0, 530_300.0], "y": [200_000.0] * 4,
+        "v": [17_000.0, 2_000.0, 5_000.0, 90_000.0],
+    })  # fmt: skip
+    for pois in (centre, centre.reverse()):
+        df = nearby_mean(ORIGINS, pois, "v", radius_m=1000)
+        assert df["value"].to_list() == [8_000.0, 8_000.0]
+
+
+def test_the_nearest_place_is_one_place():
+    """Two practices 290 m apart but almost as far from a home are not one place: Lancaster
+    004B read 25,702 patients a practice from two of them, the nearest having 18,955."""
+    home = pl.DataFrame({"lsoa21cd": ["a"], "east1m": [500_000.0], "north1m": [200_000.0]})
+    pois = pl.DataFrame({
+        "x": [504_000.0, 504_000.0], "y": [200_000.0, 200_250.0], "v": [18_955.0, 32_449.0],
+    })  # fmt: skip
+    for order in (pois, pois.reverse()):
+        assert nearby_mean(home, order, "v", radius_m=1000)["value"].to_list() == [18_955.0]
+    # Exactly as near: the western one, whatever the order
+    tied = pl.DataFrame({"x": [504_000.0, 496_000.0], "y": [200_000.0] * 2, "v": [1.0, 3.0]})
+    for order in (tied, tied.reverse()):
+        assert nearby_mean(home, order, "v", radius_m=1000)["value"].to_list() == [3.0]
+
+
 def test_nearby_max_takes_the_busiest_stop_in_range():
     df = nearby_max(ORIGINS, POIS, "v", radius_m=300).sort("lsoa21cd")
     assert df["value"].to_list() == [80.0, 0.0]
@@ -210,3 +238,36 @@ def test_nearest_k_mean_uses_the_nearest_few_and_falls_back():
     assert 0.5 < near < 0.9  # the two nearest only; the 0.1 school is third
     # Nothing within 5km: the single nearest school (0.7, 15km away) counts
     assert remote == pytest.approx(0.7)
+
+
+def test_nearest_k_mean_weighs_schools_against_the_nearest_one():
+    """Forty times sigma away every plain Gaussian weight is 0 and the mean 0/0: a home
+    whose schools are all that far reads the nearest ones, not nothing (#485)."""
+    from lix_pipeline.geo.access import nearest_k_mean
+
+    home = ORIGINS.filter(pl.col("lsoa21cd") == "E01000002")
+    pois = pl.DataFrame({"x": [524_000.0, 524_001.0, 524_900.0], "y": [200_000.0] * 3,
+                         "q": [0.2, 0.4, 0.9]})  # fmt: skip
+    value = nearest_k_mean(home, pois, "q", k=3, sigma_m=100, max_m=5000)["value"].item()
+    assert value == pytest.approx((0.2 + 0.4 * exp(-0.40005)) / (1 + exp(-0.40005)))
+
+
+def test_nearest_k_mean_takes_a_tie_whole():
+    """#485: an infant and a junior school on one site tie for the last place taken, and
+    the file's order chose between them: one shuffle moved 1,248 areas, and some order or
+    other up to 2,402."""
+    from lix_pipeline.geo.access import nearest_k_mean
+
+    pois = pl.DataFrame({
+        "x": [500_050.0, 500_300.0, 500_300.0, 501_000.0, 535_000.0, 535_000.0],
+        "y": [200_000.0] * 6,
+        "q": [0.9, 0.8, 0.2, 0.1, 0.7, 0.3],
+    })  # fmt: skip
+    one_school = pois[[0, 1, 4]].with_columns(pl.Series("q", [0.9, 0.5, 0.5]))
+    for order in (pois, pois.reverse()):
+        df = nearest_k_mean(ORIGINS, order, "q", k=2, sigma_m=1e6, max_m=5000).sort("lsoa21cd")
+        near, remote = df["value"].to_list()
+        assert near == pytest.approx((0.9 + 0.8 + 0.2) / 3)  # all three, not one of the pair
+        assert remote == pytest.approx(0.5)  # beyond the limit: both schools of the nearest site
+    alone = nearest_k_mean(ORIGINS, one_school, "q", k=2, sigma_m=1e6, max_m=5000)
+    assert alone.sort("lsoa21cd")["value"].to_list() == pytest.approx([0.7, 0.5])
