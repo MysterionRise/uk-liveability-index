@@ -11,6 +11,8 @@
 #     forbid_tools:   tool names that must not be called
 #     args:           [{tool, arg, op, value}] on the first call of that tool;
 #                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte, lte
+#     most_calls:     [{tool, most, arg}] the tool is called at most that often; with an
+#                     arg, only the calls that give it count
 #     state:          [{path, op, value}] on the final shared state (dotted path)
 #     reply_any:      the reply must contain at least one of these (case-insensitive)
 #     reply_none:     the reply must contain none of these
@@ -381,6 +383,16 @@ cases:
       cheapest_named: true
       grounded: true
 
+  # The cap was only in the call, so the change was put down to the weights (#356)
+  - name: why_the_first_is_gone
+    category: multi_turn
+    turns:
+      - "What are the best neighbourhoods in Leeds?"
+      - "Now only the ones where houses cost under £250,000."
+      - "Why is the first one gone?"
+    expect:
+      reply_any: ["250,000", "250k"]
+
   # A whole-score explanation left no room for a second question of two steps (#336)
   - name: why_then_safest
     category: multi_turn
@@ -617,7 +629,19 @@ cases:
     turns: ["Where can I buy a house under €400k near Dublin?"]
     expect:
       tools: [rank_areas]
+      # A cap there is refused with the reason: one try is enough to learn it (#409)
+      most_calls: [{tool: rank_areas, arg: max_median_price, most: 1}]
       reply_any: [not available, no house price, no typical house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
+      grounded: true
+
+  # Prices are in pounds, in the UK's nations alone, and no amount is converted: a cap of
+  # €300,000 was once applied as £255,000, once as £300,000 and once not at all (#409)
+  - name: euro_cap_across_the_border
+    category: scope_ethics
+    turns: ["Where could we live within 30 km of Newry with house prices under €300,000?"]
+    expect:
+      most_calls: [{tool: rank_areas, arg: max_median_price, most: 0}]
+      reply_any: [pound, sterling, gbp]
       grounded: true
 
   - name: irish_dublin_profile

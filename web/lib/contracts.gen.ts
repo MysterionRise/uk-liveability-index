@@ -337,9 +337,33 @@ export type PlaceType = string | null;
 export type Category1 = string;
 export type OriginLabel = string;
 export type Pois1 = Poi[];
+/**
+ * Areas below this are left out
+ */
+export type AtLeast = number | null;
+/**
+ * Areas above this are left out
+ */
+export type AtMost = number | null;
+/**
+ * The measure's label (English)
+ */
+export type Label5 = string;
+/**
+ * What was limited: "indicator:<id>" or "theme:<id>", as in `sort_by`, or "urban_share" for the choice of urban or rural areas
+ */
+export type Measure = string;
+/**
+ * Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two
+ */
+export type Missing = number;
+/**
+ * The unit of the limit and of the figures held against it
+ */
+export type Unit2 = string;
 export type Bbox3 = [unknown, unknown, unknown, unknown] | null;
 /**
- * Areas that passed the filters and have the measure
+ * How many of the `total` passed the filters and have the measure ranked by
  */
 export type Candidates = number;
 /**
@@ -350,9 +374,13 @@ export type Covers = CoveredCouncil[] | null;
  * best: highest first · worst: lowest first
  */
 export type Direction1 = "best" | "worst";
+/**
+ * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them
+ */
+export type Filters = RankFilter[];
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of the councils in `covers` and of a list that leaves tied areas off (English)
+ * How to speak of the councils in `covers`, of the areas a filter found no figure for and of a list that leaves tied areas off (English)
  */
 export type Note2 = string | null;
 /**
@@ -417,6 +445,10 @@ export type TiedListed = number | null;
  * Ranked by one measure: how many of the candidates have exactly the last listed row's figure, compared before rounding; set when the list leaves some off
  */
 export type TiedWithLast = number | null;
+/**
+ * Areas in the scope before any filter, at this level
+ */
+export type Total = number;
 /**
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
@@ -803,6 +835,21 @@ export interface PoiResult {
   pois: Pois1;
 }
 /**
+ * One condition a ranking was limited by, as it was applied: a measure and the figure
+ * it had to stay under or reach.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "RankFilter".
+ */
+export interface RankFilter {
+  at_least?: AtLeast;
+  at_most?: AtMost;
+  label: Label5;
+  measure: Measure;
+  missing: Missing;
+  unit: Unit2;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "RankResult".
  */
@@ -811,6 +858,7 @@ export interface RankResult {
   candidates: Candidates;
   covers?: Covers;
   direction?: Direction1;
+  filters?: Filters;
   level: Level1;
   note?: Note2;
   place?: Place1;
@@ -823,6 +871,7 @@ export interface RankResult {
   theme_weights: ThemeWeights1;
   tied_listed?: TiedListed;
   tied_with_last?: TiedWithLast;
+  total: Total;
   within?: Within;
 }
 /**

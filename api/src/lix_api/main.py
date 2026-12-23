@@ -313,7 +313,9 @@ class RankRequest(BaseModel):
     preset: str | None = Field(None, max_length=MAX_REF)
     theme_weights: ThemeWeightMap | None = None
     indicator_weights: IndicatorWeightMap | None = None
-    max_median_price: float | None = Field(None, ge=0, allow_inf_nan=False)
+    max_median_price: float | None = Field(
+        None, ge=0, allow_inf_nan=False, description=ranking.PRICE_CAP_DOC
+    )
     min_theme_scores: dict[str, ThemeScore] | None = None
     urban: bool | None = None
     limit: int = Field(10, ge=1, le=50)

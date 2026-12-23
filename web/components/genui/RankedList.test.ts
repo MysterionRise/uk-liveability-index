@@ -4,14 +4,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RankResult } from "@/lib/contracts.gen";
+import cy from "@/messages/cy.json";
 import en from "@/messages/en.json";
+import ga from "@/messages/ga.json";
+import gd from "@/messages/gd.json";
 
 import { RankedList } from "./RankedList";
 
 // The card itself, as the server would send it: the demo's browser tests have no county of
 // several councils (West Yorkshire is Leeds alone there), and no council a county divides
+const CATALOGUE = {
+  themes: { education: { label: "Schools & childcare" } },
+  indicators: [{ id: "house_price", label: "Typical house price", unit: "£", unit_code: "gbp" }],
+  presets: { balanced: { label: "Balanced" } },
+  geography: { active: ["E", "I"], nations: {} },
+};
 vi.mock("@/components/AppData", () => ({
-  useData: () => ({ manifest: null }),
+  useData: () => ({ manifest: CATALOGUE }),
   useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced" } }),
 }));
 
@@ -24,7 +33,7 @@ const YORKSHIRE = [
 const ranking = (rest: Partial<RankResult>) =>
   ({
     level: "msoa", within: "Yorkshire", place: "Yorkshire", preset: "balanced", theme_weights: {}, sort_by: "overall",
-    direction: "best", candidates: 695,
+    direction: "best", filters: [], total: 695, candidates: 695,
     results: ["Sheffield", "Stockton-on-Tees"].map((local_authority, i) => ({
       rank: i + 1, level: "msoa", code: `E0200000${i}`, name: `Area ${i}`, local_authority, overall: 72 - i,
       median_price: 276000, overall_percentile: null, themes: {}, population: 8000, centre: { lon: -1.5, lat: 54 },
@@ -32,9 +41,9 @@ const ranking = (rest: Partial<RankResult>) =>
     ...rest,
   }) as RankResult;
 
-const card = (result: RankResult) =>
+const card = (result: RankResult, locale = "en", messages: object = en) =>
   renderToStaticMarkup(
-    createElement(NextIntlClientProvider, { locale: "en", messages: en, timeZone: "Europe/London" } as never, createElement(RankedList, { result })),
+    createElement(NextIntlClientProvider, { locale, messages, timeZone: "Europe/London" } as never, createElement(RankedList, { result })),
   );
 const text = (html: string | undefined) => (html ?? "").replace(/<[^>]+>/g, "\n").replace(/\n+/g, "\n").trim();
 
@@ -72,5 +81,53 @@ describe("the card of a county's ranking", () => {
     expect(two).not.toContain("<details");
     expect(text(two)).toContain("Covers 2 councils: Cardiff · Vale of Glamorgan");
     expect(card(ranking({ covers: null }))).not.toContain("Covers");
+  });
+});
+
+const CAP = { measure: "indicator:house_price", label: "Typical house price", unit: "£", at_most: 300000, at_least: null, missing: 0 };
+const SCHOOLS = { measure: "theme:education", label: "Schools & childcare", unit: "score", at_most: null, at_least: 60, missing: 0 };
+const URBAN = { measure: "urban_share", label: "Residents in urban areas", unit: "%", at_most: null, at_least: 50, missing: 0 };
+const RURAL = { ...URBAN, at_most: 50, at_least: null };
+
+describe("the card of a filtered ranking", () => {
+  // The line under the title
+  const subtitle = (html: string) => text(html.match(/<\/h3><p.*?<\/p>/s)?.[0]);
+
+  it("names each filter, and counts what is left of the whole scope", () => {
+    // It read "5 matched" of 74, and nothing said by what (#356)
+    const html = card(ranking({ filters: [CAP, SCHOOLS, URBAN], total: 74, candidates: 5, sort_by: "indicator:house_price" }));
+    expect(subtitle(html)).toBe(
+      "5 of 74 · Typical house price £300,000 or less · Schools &amp; childcare 60 or more · towns and cities only · ranked by Typical house price",
+    );
+    expect(subtitle(card(ranking({ filters: [RURAL], total: 74, candidates: 9 })))).toBe("9 of 74 · rural areas only · weighting: Balanced");
+  });
+
+  it("says nothing of filters where there are none", () => {
+    expect(subtitle(card(ranking({})))).toBe("695 matched · weighting: Balanced");
+    // A scope with areas the measure is not known for is not all in the list
+    expect(subtitle(card(ranking({ total: 700, sort_by: "indicator:house_price" })))).toBe("695 of 700 · ranked by Typical house price");
+  });
+
+  it("says how many areas a filter has no figure for", () => {
+    const html = card(ranking({ filters: [{ ...CAP, missing: 34 }, SCHOOLS], total: 153, candidates: 66 }));
+    const notes = html.match(/<p[^>]*data-testid="filter-missing".*?<\/p>/gs)!.map(text);
+    expect(notes).toEqual(["34 areas are not shown because they have no figure for “Typical house price”."]);
+    expect(card(ranking({ filters: [{ ...CAP, missing: 1 }] }))).toContain("1 area is not shown because it has no figure");
+    expect(card(ranking({ filters: [CAP] }))).not.toContain("filter-missing");
+  });
+
+  it("is a sentence when nothing meets the filters, never a top 0", () => {
+    const nothing = ranking({ filters: [CAP], total: 153, candidates: 0, results: [] });
+    const html = card(nothing);
+    expect(text(html.match(/<h3.*?<\/h3>/s)?.[0])).toBe("No matching areas in Yorkshire");
+    expect(subtitle(html)).toBe("0 of 153 · Typical house price £300,000 or less · weighting: Balanced");
+    expect(text(html)).toContain("No area here meets every condition above");
+    expect(html).not.toContain("<ol");
+    expect(text(html)).not.toContain(en.Ranked.note);
+    for (const [locale, messages] of [["cy", cy], ["gd", gd], ["ga", ga]] as const) {
+      const title = text(card(nothing, locale, messages).match(/<h3.*?<\/h3>/s)?.[0]);
+      expect(title, locale).not.toMatch(/0/);
+      expect(title, locale).toContain("Yorkshire");
+    }
   });
 });

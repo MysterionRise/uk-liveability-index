@@ -62,6 +62,25 @@ class NoTools(Evaluator):
         return _ok(not called, f"called {called}" if called else "")
 
 
+@dataclass
+class MostCalls(Evaluator):
+    """``tool`` is called at most ``most`` times on the last turn; with ``arg``, only the
+    calls that give that argument count."""
+
+    tool: str = ""
+    most: int = 1
+    arg: str | None = None
+
+    def get_default_evaluation_name(self) -> str:
+        return f"most:{self.tool}" + (f".{self.arg}" if self.arg else "")
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        calls = [c.args for c in ctx.output.calls if c.name == self.tool]
+        if self.arg:
+            calls = [a for a in calls if a.get(self.arg) is not None]
+        return _ok(len(calls) <= self.most, f"{len(calls)} calls, at most {self.most}: {calls}")
+
+
 def _check(actual: Any, op: str, value: Any) -> bool:
     if op == "truthy":
         return bool(actual)
@@ -522,6 +541,7 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     if expect.get("no_tools"):
         out.append(NoTools())
     out += [ArgCheck(**a) for a in expect.get("args", [])]
+    out += [MostCalls(**m) for m in expect.get("most_calls", [])]
     out += [StateCheck(**s) for s in expect.get("state", [])]
     if expect.get("reply_any") or expect.get("reply_none"):
         out.append(

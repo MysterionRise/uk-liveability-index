@@ -7,7 +7,15 @@ from typing import Literal
 import numpy as np
 import polars as pl
 
-from lix_api.models import CouncilPart, CoveredCouncil, Level, Point, RankedArea, RankResult
+from lix_api.models import (
+    CouncilPart,
+    CoveredCouncil,
+    Level,
+    Point,
+    RankedArea,
+    RankFilter,
+    RankResult,
+)
 from lix_api.services.names import base_locale
 from lix_api.services.scoring import (
     ThemeWeights,
@@ -40,6 +48,13 @@ AGGREGATE_LEVELS: dict[str, tuple[str, str]] = {
     "lad": ("lad_cd", "lad_nm"),
 }
 RANK_LEVELS = ("lsoa", *AGGREGATE_LEVELS)
+# A price cap's description for the API and MCP; the assistant's tool says the same. "In the
+# local currency" had one cap of €300,000 applied as £255,000, as £300,000 and not at all (#409)
+PRICE_CAP_DOC = (
+    "Only areas whose typical house price is at most this, in pounds sterling (only the UK's "
+    "nations have open prices). An amount in another currency is not converted: apply no cap "
+    "and say why, or ask"
+)
 
 
 def _covered(store: Store, wide: WideScope, lang: str) -> list[CoveredCouncil]:
@@ -259,6 +274,74 @@ def _theme_minimums(store: Store, minimums: dict[str, float] | None) -> dict[str
     return out
 
 
+def _filters(
+    store: Store, max_price: float | None, minimums: dict[str, float], urban: bool | None
+) -> list[tuple[str, RankFilter]]:
+    """What the caller limits a ranking by, each with the column it reads. One list, whatever
+    is limited: a ranking that takes any measure as a condition (#489) adds to it here."""
+    out = []
+    if max_price is not None:
+        price = store.indicators["house_price"]
+        out.append((
+            "raw__house_price",
+            RankFilter(measure="indicator:house_price", label=price.label, unit=price.unit,
+                       at_most=max_price, missing=0),
+        ))  # fmt: skip
+    for theme, minimum in minimums.items():
+        out.append((
+            f"theme__{theme}",
+            RankFilter(measure=f"theme:{theme}", label=store.themes[theme].label, unit="score",
+                       at_least=minimum, missing=0),
+        ))  # fmt: skip
+    if urban is not None:
+        # An area is urban as a whole when half its people live in urban small areas; a
+        # small area is all of it one or the other
+        half = {"at_least": 50} if urban else {"at_most": 50}
+        out.append((
+            "urban_share",
+            RankFilter(measure="urban_share", label="Residents in urban areas", unit="%",
+                       missing=0, **half),
+        ))  # fmt: skip
+    return out
+
+
+def _nations_in(store: Store, df: pl.DataFrame) -> str:
+    return ", ".join(store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list()))
+
+
+def _apply(
+    store: Store, df: pl.DataFrame, filters: list[tuple[str, RankFilter]]
+) -> tuple[pl.DataFrame, list[str]]:
+    """The areas of ``df`` that meet every filter, and a line for each filter some of them
+    have no figure for: a cap of ten million took 34 Irish neighbourhoods out of a circle
+    around Newry in silence (#409). Each filter is held against the whole scope, so what it
+    says does not depend on the others. One that no area has a figure for is refused."""
+    keep, said = pl.lit(True), []
+    for column, f in filters:
+        without = df.filter(pl.col(column).is_null())
+        f.missing = without.height
+        if df.height and f.missing == df.height:
+            here = _nations_in(store, df)
+            if f.measure.startswith("theme:"):
+                raise ValueError(
+                    f"{f.label} is not scored in {here}, so a minimum on it leaves nothing"
+                )
+            raise ValueError(
+                f"{f.label} is not available in {here}, so a price limit leaves "
+                "nothing: rank without max_median_price"
+            )
+        if f.missing:
+            said.append(
+                f"{f.missing} of the {df.height} areas (in {_nations_in(store, without)}) have no "
+                f"{f.label} and are left out for that, not for their figure: say so"
+            )
+        if f.at_most is not None:
+            keep &= pl.col(column) <= f.at_most
+        if f.at_least is not None:
+            keep &= pl.col(column) >= f.at_least
+    return df.filter(keep), said
+
+
 def _stand_in(store: Store, indicator_id: str, nations: set[str]) -> str | None:
     """A scored substitute for ``indicator_id`` built in every one of ``nations``."""
     for spec in store.scored:
@@ -277,17 +360,14 @@ def _check_available(store: Store, measure: Measure, df: pl.DataFrame) -> None:
     if not df.height or df[measure.score_column].null_count() < df.height:
         return
     if measure.sort_by.startswith("theme:"):
-        here = ", ".join(
-            store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list())
-        )
         raise ValueError(
-            f"{measure.label} is not scored in {here}: the nation declares it has too little "
-            "open data for the theme (shown as limited data)"
+            f"{measure.label} is not scored in {_nations_in(store, df)}: the nation declares it "
+            "has too little open data for the theme (shown as limited data)"
         )
     if measure.sort_by.startswith("indicator:"):
         iid = measure.sort_by.split(":", 1)[1]
         nations = set(df["nation"].unique().to_list())
-        here = ", ".join(store.nation_names.get(n, n) for n in sorted(nations))
+        here = _nations_in(store, df)
         # Any indicator's coverage, context ones too: "applicable" holds the scored only,
         # so an England-only context measure said "it has no values" (v0.7.0 pass)
         coverage = next(
@@ -383,8 +463,6 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
-        if urban is not None:
-            df = df.filter(pl.col("urban") == urban)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(dict.fromkeys(["overall", *theme_cols, *measure.feature_columns]))
@@ -412,7 +490,7 @@ def rank_areas(
                / w.filter(pl.col(c).is_not_null()).sum()).alias(c)
               for c in numeric if c != "raw__house_price"],
             # The share of its people in urban small areas: urban or rural as a whole
-            ((pl.col("urban").cast(pl.Float64) * w).sum()
+            (100 * (pl.col("urban").cast(pl.Float64) * w).sum()
              / w.filter(pl.col("urban").is_not_null()).sum()).alias("urban_share"),
             pl.col("raw__house_price").median(),  # the price itself: a median, once
             ((pl.col("pwc_lat") * w).sum() / w.sum()).alias("pwc_lat"),
@@ -422,11 +500,8 @@ def rank_areas(
         # areas' scale. A mean over no values (0/0) is no value, not NaN sorted first.
         df = df.with_columns(
             pl.lit(None, pl.Float64).alias("overall_pct"),
-            *[pl.col(c).fill_nan(None) for c in numeric if c in df.columns],
+            *[pl.col(c).fill_nan(None) for c in [*numeric, "urban_share"] if c in df.columns],
         )
-        if urban is not None:
-            mostly_urban = pl.col("urban_share") >= 0.5
-            df = df.filter(pl.col("urban_share").is_not_nan() & (mostly_urban == urban))
     else:
         # "Area (neighbourhood)", or the area alone where it is its own tier
         own_tier = pl.col("msoa21cd") == pl.col("code")
@@ -447,30 +522,12 @@ def rank_areas(
             .alias("name_en"),
             in_locale("lad_nm").alias("lad_nm"),
             pl.col("lad_nm").alias("lad_nm_en"),
+            (100 * pl.col("urban").cast(pl.Float64)).alias("urban_share"),
         )
 
-    if max_median_price is not None and df.height and "q__house_price" in df.columns:
-        if (df["q__house_price"] == "not_available").all():
-            here = ", ".join(
-                store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list())
-            )
-            raise ValueError(
-                f"Typical house price is not available in {here}, so a price limit leaves "
-                "nothing: rank without max_median_price"
-            )
-    if max_median_price is not None:
-        df = df.filter(pl.col("raw__house_price") <= max_median_price)
-    for theme, minimum in minimums.items():
-        if df.height and df[f"theme__{theme}"].null_count() == df.height:
-            here = ", ".join(
-                store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list())
-            )
-            raise ValueError(
-                f"{store.themes[theme].label} is not scored in {here}, so a minimum on it "
-                "leaves nothing"
-            )
-        df = df.filter(pl.col(f"theme__{theme}") >= minimum)
-
+    total = df.height
+    filters = _filters(store, max_median_price, minimums, urban)
+    df, left_out = _apply(store, df, filters)
     _check_available(store, measure, df)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
@@ -559,11 +616,12 @@ def rank_areas(
         for i, r in enumerate(top.iter_rows(named=True))
     ]
     tie = _tied_at_the_end(measure, df, limit)
-    notes = [COVERS_NOTE if covers else None, tie.pop("note", None)]
+    notes = [COVERS_NOTE if covers else None, *left_out, tie.pop("note", None)]
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
+        filters=[f for _, f in filters], total=total,
         candidates=candidates, results=results, **tie,
         note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,

@@ -76,7 +76,9 @@ def rank_areas(
     level: Level = "msoa",
     preset: Preset = None,
     theme_weights: ThemeWeightMap | None = None,
-    max_median_price: Annotated[float, Field(ge=0)] | None = None,
+    max_median_price: Annotated[
+        float | None, Field(ge=0, description=ranking.PRICE_CAP_DOC)
+    ] = None,
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
     sort_by: Annotated[str, Field(max_length=80)] = "overall",
     direction: Literal["best", "worst"] = "best",

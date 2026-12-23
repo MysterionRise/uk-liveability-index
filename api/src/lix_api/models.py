@@ -247,6 +247,25 @@ class CoveredCouncil(BaseModel):
     )
 
 
+class RankFilter(BaseModel):
+    """One condition a ranking was limited by, as it was applied: a measure and the figure
+    it had to stay under or reach."""
+
+    measure: str = Field(
+        description='What was limited: "indicator:<id>" or "theme:<id>", as in `sort_by`, or '
+        '"urban_share" for the choice of urban or rural areas'
+    )
+    label: str = Field(description="The measure's label (English)")
+    unit: str = Field(description="The unit of the limit and of the figures held against it")
+    at_most: float | None = Field(None, description="Areas above this are left out")
+    at_least: float | None = Field(None, description="Areas below this are left out")
+    missing: int = Field(
+        description="Of the `total` areas, how many have no figure for the measure: they are "
+        "left out too, whatever their figure would have been. Each filter counts them over "
+        "the whole scope, so the same area can be missing from two",
+    )
+
+
 class RankResult(BaseModel):
     level: Level
     within: str | None = Field(
@@ -278,7 +297,15 @@ class RankResult(BaseModel):
         "that share the county's name with it (the council County Durham is one of four in "
         "the county County Durham); one that is only partly inside has its `part` set",
     )
-    candidates: int = Field(description="Areas that passed the filters and have the measure")
+    filters: list[RankFilter] = Field(
+        default_factory=list,
+        description="What the list was limited by, beside its scope: empty when by nothing. "
+        "Every listed area meets all of them",
+    )
+    total: int = Field(description="Areas in the scope before any filter, at this level")
+    candidates: int = Field(
+        description="How many of the `total` passed the filters and have the measure ranked by"
+    )
     results: list[RankedArea]
     tied_with_last: int | None = Field(
         None,
@@ -288,8 +315,8 @@ class RankResult(BaseModel):
     tied_listed: int | None = Field(None, description="How many of those are listed")
     note: str | None = Field(
         None,
-        description="How to speak of the councils in `covers` and of a list that leaves tied areas "
-        "off (English)",
+        description="How to speak of the councils in `covers`, of the areas a filter found no "
+        "figure for and of a list that leaves tied areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 

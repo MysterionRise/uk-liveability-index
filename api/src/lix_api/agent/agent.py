@@ -405,8 +405,9 @@ def rank_areas(
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"
             (whole councils, as population-weighted averages)
-        max_median_price: only areas whose typical house price is at most this, in the
-            local currency (not available where the nation has no open prices)
+        max_median_price: only areas whose typical house price is at most this, in pounds
+            sterling (only the UK's nations have open prices). An amount in another
+            currency is not converted: apply no cap and say why, or ask
         min_theme_scores: e.g. {"safety": 60} to require a minimum theme score
         urban: True for towns and cities only, False for rural areas only
         limit: how many to return (max 20)
