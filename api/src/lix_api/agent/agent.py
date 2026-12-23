@@ -558,14 +558,15 @@ async def set_profile(ctx: RunContext[Deps], description: str) -> ToolReturn:
 
 
 def _colours(layer: str) -> str:
-    """What the map's colours mean on ``layer``: the legend's words (web/lib/layerWording.ts)."""
+    """What the map's colours mean on ``layer``: the legend's words (web/lib/layerWording.ts).
+    The middle has no shade here: it is pale on the light theme and dark on the dark one."""
     spec = get_store().indicators.get(layer.removeprefix("indicator:"))
     teal, orange = "better", "worse"
     if spec is not None and spec.role == "context":
         teal, orange = "higher figures", "lower figures"
         if spec.direction == "lower_better":
             teal, orange = orange, teal
-    return f"teal: {teal}; pale: typical; orange: {orange}; grey: no data"
+    return f"teal: {teal}; the middle: typical; orange: {orange}; grey: no data"
 
 
 # Changes the shared state: tools called after it in the same turn see the change
@@ -576,7 +577,7 @@ def show_on_map(
 ) -> ToolReturn:
     """Move the map to an area and/or colour it by a layer.
 
-    On every layer the colours run from orange through a pale middle (typical) to teal:
+    On every layer the colours run from orange through the middle (typical) to teal:
     teal is better and orange worse, whichever way the measure itself runs. On a context
     measure, which is not judged, the result's ``colours`` says which end is which.
 

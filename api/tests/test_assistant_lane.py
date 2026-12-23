@@ -761,6 +761,37 @@ def test_the_parts_of_a_town_carry_its_name_and_share_its_council(demo_store):
             assert demo_store.town_parts[codes[councils[code], other]][0] == town
 
 
+def test_a_part_of_a_town_is_in_the_towns_own_council(demo_store):
+    """Stamford Hill in Hackney was said to be a part of Stamford in Lincolnshire, and
+    Pembroke Dock, a town of its own, of Pembroke."""
+    import polars as pl
+
+    from lix_api.store import Store
+
+    def parts(*places: tuple[str, str, str]) -> set[str]:
+        """The neighbourhoods called a part of Harehills, once ``places`` are on the map."""
+        other = Store(serve_dir=demo_store.serve_dir)
+        area = dict(other.features.select("msoa_name", "lsoa21cd").iter_rows())
+        row = other.places.filter(pl.col("name") == "Headingley").head(1)
+        added = [
+            row.with_columns(
+                pl.lit(name).cast(row["name"].dtype).alias("name"),
+                pl.lit(kind).cast(row["place_type"].dtype).alias("place_type"),
+                pl.lit(area[at]).cast(row["lsoa21cd"].dtype).alias("lsoa21cd"),
+            )
+            for name, kind, at in places
+        ]
+        other.places = pl.concat([other.places.filter(pl.col("name") != "Harehills"), *added])
+        names = dict(other.features.select("msoa21cd", "msoa_name").iter_rows())
+        return {names[c] for c, (town, _) in other.town_parts.items() if town == "Harehills"}
+
+    here = ("Harehills", "Town", "Harehills South")
+    both = parts(here)
+    assert "Harehills South" in both and len(both) > 1
+    assert parts(("Harehills", "Town", "Morningside West and Craighouse")) == set()
+    assert "Harehills South" not in parts(here, ("Harehills South", "Village", "Harehills South"))
+
+
 def test_the_map_tool_says_what_the_colours_mean(demo, demo_store):
     """The legend's words: teal is the better end of every scored layer, and of a measure that
     nobody judges the higher figures, or the lower where those score higher (#335)."""
@@ -768,6 +799,8 @@ def test_the_map_tool_says_what_the_colours_mean(demo, demo_store):
 
     assert _colours("overall") == _colours("theme:safety")
     assert "teal: better" in _colours("overall") and "orange: worse" in _colours("overall")
+    # The middle is pale on the light theme and the darkest shade on the dark one
+    assert not {"pale", "light", "dark"} & set(re.findall(r"[a-z]+", _colours("overall")))
     for i, spec in demo_store.indicators.items():
         said = _colours(f"indicator:{i}")
         if spec.role != "context":

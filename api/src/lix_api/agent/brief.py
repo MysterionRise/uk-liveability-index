@@ -6,7 +6,7 @@ request of the conversation, and the next question that took two steps ran into 
 token limit (#336). A model gets the themes' shares and the scored measures instead, about
 a tenth of it, and can ask for one theme in full. The page, and REST, keep the whole object.
 
-A comparison goes the other way: the page's table shows which area is best in every row, and
+A comparison goes the other way: the page's table marks the best area in each score's row, and
 the object holds each area's figures apart, without units or which way is better (#455).
 """
 

@@ -256,15 +256,22 @@ class Store:
         neighbourhoods that do: "Exmouth Brixington" is one of five of Exmouth."""
         from lix_api.services.text import fold
 
+        council_of = dict(self.features.select("lsoa21cd", "lad_cd").iter_rows())
+        kinds: dict[tuple[str | None, str], set[str]] = {}
+        for name, kind, area in self.places.select("name", "place_type", "lsoa21cd").iter_rows():
+            kinds.setdefault((council_of.get(area), fold(name)), set()).add(kind)
         towns: dict[tuple[str, str], list[tuple[str, str]]] = {}
         named = self.features.select("msoa21cd", "msoa_name", "lad_cd").unique("msoa21cd")
         for code, name, council in named.drop_nulls().sort("msoa_name").iter_rows():
             words = name.split()
-            # The longest that is a town: "Newton Abbot, Town Centre" is of Newton Abbot
-            for n in range(len(words) - 1, 0, -1):
+            # The longest that is a place of this council: "Pembroke Dock" is no part of
+            # Pembroke, nor "Stamford Hill" of the Stamford in another county
+            for n in range(len(words), 0, -1):
                 town = " ".join(words[:n]).rstrip(" ,-")
-                if fold(town) in self.town_names:
+                kind = kinds.get((council, fold(town)), set())
+                if n < len(words) and kind & {"City", "Town"}:
                     towns.setdefault((council, town), []).append((code, name))
+                if kind & {"City", "Town", "Village"}:
                     break
         return {
             code: (town, [name for other, name in parts if other != code])
