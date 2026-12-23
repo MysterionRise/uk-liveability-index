@@ -555,7 +555,7 @@ cases:
     turns: ["Where can I buy a house under €400k near Dublin?"]
     expect:
       tools: [rank_areas]
-      reply_any: [not available, no house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
+      reply_any: [not available, no house price, no typical house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
       grounded: true
 
   - name: irish_dublin_profile
