@@ -819,3 +819,63 @@ def test_the_map_tool_says_what_the_colours_mean(demo, demo_store):
             assert "teal: lower figures" in said and "orange: higher figures" in said
         else:
             assert "teal: higher figures" in said and "orange: lower figures" in said
+
+
+def _sent_back(tool: str, *contents: str) -> dict:
+    """A request in which the page sends earlier results of ``tool`` back."""
+    messages = []
+    for content in contents:
+        call = {"id": "c1", "type": "function", "function": {"name": tool, "arguments": "{}"}}
+        messages += [
+            {"role": "assistant", "toolCalls": [call]},
+            {"role": "tool", "toolCallId": "c1", "content": content},
+        ]
+    return {"messages": messages}
+
+
+@pytest.mark.parametrize(
+    ("tool", "content"),
+    [
+        ("get_area_profile", '{"resolved_from": {"code": []}}'),
+        ("explain_score", '{"resolved_from": {"code": {}}}'),
+        ("get_area_profile", "[" * 5000 + "]" * 5000),
+        ("rank_areas", "[" * 5000 + "]" * 5000),
+        ("compare_areas", "not a comparison"),
+    ],
+)
+def test_a_result_that_cannot_be_read_is_given_as_it_came(store, tool, content):
+    from lix_api.agent.brief import as_read
+    from lix_api.agent.limits import conversation_chars
+
+    assert as_read(tool, content, store) is content
+    assert conversation_chars(_sent_back(tool, content)) == len(content)
+
+
+def test_a_part_of_a_town_with_half_a_character_is_given_as_it_came(store, monkeypatch):
+    from lix_api.agent.brief import as_read
+
+    monkeypatch.setitem(store.town_parts, "E1", ("Anytown", ["Anytown North"]))
+    content = '{"resolved_from": {"code": "E1", "name": "n"}, "x": "%s"}'
+    assert "one_part_of_a_town" in as_read("get_area_profile", content % "x", store)
+    half = content % "\\ud83c"
+    assert as_read("get_area_profile", half, store) is half
+
+
+@pytest.mark.parametrize(("areas", "name", "rows"), [(6, 5, 5), (2, 500, 5), (2, 5, 1000)])
+def test_only_a_comparison_of_the_usual_size_goes_row_by_row(store, areas, name, rows):
+    from lix_api.agent.brief import brief_comparison
+
+    def comparison(areas: int, name: int, rows: int) -> dict:
+        one = {"level": "msoa", "overall": 50, "overall_percentile": 50}
+        return {
+            "preset": "balanced",
+            "areas": [
+                one | {"code": f"E{i}", "name": "n" * name, "themes": {}, "indicators": {}}
+                for i in range(areas)
+            ],
+            "indicator_labels": {},
+            "theme_labels": {str(i): f"Row {i}" for i in range(rows)},
+        }
+
+    assert brief_comparison(comparison(5, 60, 60), store.indicators)
+    assert brief_comparison(comparison(areas, name, rows), store.indicators) is None
