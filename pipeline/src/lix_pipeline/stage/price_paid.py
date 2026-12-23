@@ -223,8 +223,10 @@ def _scotland() -> pl.DataFrame | None:
     the postcode crosswalk: medians as population-weighted means, sales apportioned. The
     latest calendar year stands for the 12 months, the latest five pooled for the five
     years. A zone with no price, or with one for less than half of it, takes its
-    Intermediate Zone's (the population-weighted mean of its sibling zones' medians),
-    flagged ``broadcast_msoa``. None until fetched."""
+    Intermediate Zone's (the population-weighted mean of its sibling zones' medians) or,
+    where that has none for the year and the zone no five-year price of its own, the
+    Intermediate Zone's five-year price; both flagged ``broadcast_msoa``. None until
+    fetched."""
     from lix_pipeline.geo.crosswalk import crosswalk
 
     path = data_dir("raw") / "ros_house_prices" / ROS_FILE
@@ -261,24 +263,23 @@ def _scotland() -> pl.DataFrame | None:
         )
     )
     iz = out.group_by("msoa21cd").agg(
-        (
-            (pl.col("median_price_12m") * pl.col("population")).sum()
-            / pl.col("population").filter(pl.col("median_price_12m").is_not_null()).sum()
-        )
-        .fill_nan(None)
-        .alias("iz_median")
+        _weighted("median_price_12m", "population").alias("iz_median"),
+        _weighted("median_price_5y", "population").alias("iz_median_5y"),
+    )
+    wider = pl.coalesce(
+        "iz_median", pl.when(pl.col("median_price_5y").is_null()).then(pl.col("iz_median_5y"))
     )
     out = (
         out.join(iz, on="msoa21cd", how="left")
         .with_columns(
-            pl.when(pl.col("median_price_12m").is_null() & pl.col("iz_median").is_not_null())
+            pl.when(pl.col("median_price_12m").is_null() & wider.is_not_null())
             .then(pl.lit("broadcast_msoa"))
             .otherwise(pl.lit("ok"))
             .alias("quality"),
-            pl.coalesce("median_price_12m", "iz_median").alias("median_price_12m"),
+            pl.coalesce(pl.col("median_price_12m"), wider).alias("median_price_12m"),
             pl.lit(date(latest, 12, 31)).alias("as_of"),
         )
-        .drop("median_prev", "iz_median", "msoa21cd", "population")
+        .drop("median_prev", "iz_median", "iz_median_5y", "msoa21cd", "population")
     )
     broadcast = out.filter(pl.col("quality") == "broadcast_msoa").height
     logger.info(
@@ -309,7 +310,7 @@ def _lps_ward_years(raw: pl.DataFrame) -> pl.DataFrame:
 
 
 def _weighted(value: str, weight: str) -> pl.Expr:
-    """A sales-weighted mean of the rows that have a value (null when none do)."""
+    """A weighted mean of the rows that have a value (null when none do)."""
     has = pl.col(value).is_not_null()
     return ((pl.col(value) * pl.col(weight)).sum() / pl.col(weight).filter(has).sum()).fill_nan(
         None
