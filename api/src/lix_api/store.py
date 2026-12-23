@@ -80,7 +80,7 @@ def schema_problem(found, needed: int) -> str:
     if isinstance(found, int) and found > needed:
         return (
             f"Data pack schema v{found} is newer than this release reads (v{needed}): update "
-            "the app (git pull, then make up), or take a pack of schema "
+            "the app to the newest release (README.md, Upgrading), or take a pack of schema "
             f"v{needed} (make data-download DATA_TAG=<a data release of schema {needed}>, "
             "listed in docs/data-releases.md)"
         )

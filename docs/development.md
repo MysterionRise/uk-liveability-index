@@ -97,7 +97,7 @@ A 7–10 minute stakeholder walkthrough, with talking points and a rehearsal che
 ```bash
 make demo           # Docker, real model from .env, opens http://localhost:3000
 make demo-offline   # recorded conversations (config/demo_cassettes.json): no network needed
-make demo-record    # re-record them after changing data or prompts
+make demo-record    # re-record them after changing data or prompts (read each beside its card)
 ```
 
 `LIX_DEMO=1 LIX_E2E_STACK=docker npx playwright test demo-storyline` (in `web/`) rehearses

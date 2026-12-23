@@ -491,6 +491,18 @@ def test_every_suggestion_chip_has_a_recording():
     assert not missing, f"record them (make demo-record): {missing}"
 
 
+def test_a_recording_needs_no_model_to_play():
+    """A profile is built by a model of its own; without a key the rules built another one,
+    and the reply described a ranking that the card did not show (v0.7.3 pass)."""
+    from pydantic_ai.messages import ModelResponse, ToolCallPart
+
+    from lix_api.agent.replay import load_cassettes, needs_a_model
+
+    assert needs_a_model([ModelResponse(parts=[ToolCallPart("set_profile", {})])])
+    recorded = load_cassettes()
+    assert recorded and not [prompt for prompt, turn in recorded.items() if needs_a_model(turn)]
+
+
 def test_explaining_an_area_shows_it_on_the_map(client):
     events = _agui(client, "Why is the score low in LS6 3HN?")
     snapshot = next(e for e in events if e["type"] == "STATE_SNAPSHOT")["snapshot"]
@@ -1140,7 +1152,7 @@ def test_a_pack_of_another_schema_names_the_direction(tmp_path, offset, caplog, 
     if offset < 0:
         assert "older" in words and "make data-download" in words
     else:
-        assert "newer" in words and "git pull" in words
+        assert "newer" in words and "README.md, Upgrading" in words and "git pull" not in words
     monkeypatch.setattr(main, "get_store", lambda: store)
     with pytest.raises(SystemExit) as exit_:
         main.run()

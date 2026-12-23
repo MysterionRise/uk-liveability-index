@@ -179,7 +179,8 @@ export function assertSchema(manifest: { schema_version?: number }): void {
   if (found > SCHEMA_VERSION) {
     throw new Error(
       `Data pack schema v${found} is newer than this app reads (v${SCHEMA_VERSION}): ` +
-        `update the app (git pull, then make up), or take a pack of schema v${SCHEMA_VERSION} ` +
+        `update the app to the newest release (README.md, Upgrading), or take a pack of ` +
+        `schema v${SCHEMA_VERSION} ` +
         `(make data-download DATA_TAG=<a data release of schema ${SCHEMA_VERSION}>)`,
     );
   }

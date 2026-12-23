@@ -1,6 +1,7 @@
-"""Recorded conversations for the demo: record once with a real model, replay offline.
+r"""Recorded conversations for the demo: record once with a real model, replay offline.
 
-    uv run python -m lix_api.agent.replay record --model openrouter:anthropic/claude-opus-5.5
+    uv run python -m lix_api.agent.replay record --model openrouter:anthropic/claude-opus-5.5 \
+        [--only "young kids"]
     LIX_MODEL=replay uv run lix-api
 
 A cassette maps a user prompt to the model responses of that turn (tool calls, then
@@ -116,8 +117,28 @@ def without_preamble(response: ModelResponse) -> ModelResponse:
     return replace(response, parts=[p for p in response.parts if not isinstance(p, TextPart)])
 
 
-async def record(model_name: str, path: Path = CASSETTES) -> dict:
-    """Run every demo prompt (a fresh conversation each) and save the model's responses."""
+# Added to the assistant's own instructions while it is recorded. Building a profile asks a
+# model of its own, which a replay does not have: it fell back to the rules, and the Welsh,
+# Gaelic and Irish family questions ranked on balanced weights under a reply about a family
+# profile (v0.7.3 pass)
+RECORDING = """This answer is kept and shown again later beside the same tool results, without
+a model. So set weights with set_weights, never with set_profile, and do not speak of a
+profile. Say only what the results of this turn show: no rating, order, figure, street or
+direction that is not in them, and call an area close, top, best or highest only where its
+place in the list or its own score says so. Scotland's food hygiene scheme passes a pub or
+does not, without a number, and Ireland publishes no ratings. Do not mention that you are
+recorded."""
+
+
+def needs_a_model(turn: list[ModelResponse]) -> bool:
+    return any(
+        isinstance(p, ToolCallPart) and p.tool_name == "set_profile" for m in turn for p in m.parts
+    )
+
+
+async def record(model_name: str, path: Path = CASSETTES, only: str | None = None) -> dict:
+    """Run every demo prompt (a fresh conversation each) and save the model's responses;
+    with ``only``, the prompts that contain it, beside the other recordings as they are."""
     import yaml
     from pydantic_ai.ui import StateDeps
 
@@ -127,17 +148,24 @@ async def record(model_name: str, path: Path = CASSETTES) -> dict:
     from lix_api.agent.state import LiveabilityState
 
     prompts = yaml.safe_load(PROMPTS.read_text())["prompts"]
-    cassettes = {}
+    cassettes = json.loads(path.read_text()) if only else {}
     for item in prompts:
+        if only and only.lower() not in item["text"].lower():
+            continue
         deps = StateDeps(LiveabilityState(**item.get("state", {})))
         result = await agent.run(
             item["text"],
             deps=deps,
+            instructions=RECORDING,
             model=model_name,
             model_settings=model_settings(),
             usage_limits=usage_limits(),
         )
         turn = [without_preamble(m) for m in result.new_messages() if isinstance(m, ModelResponse)]
+        if needs_a_model(turn):
+            raise SystemExit(
+                f"{item['text']!r} built a profile, which a replay cannot: record it again"
+            )
         cassettes[normalise(item["text"])] = json.loads(ModelMessagesTypeAdapter.dump_json(turn))
         tools = [p.tool_name for m in turn for p in m.parts if isinstance(p, ToolCallPart)]
         print(f"recorded {item['text'][:60]!r}: {tools or 'no tools'}")
@@ -152,12 +180,13 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
     rec = sub.add_parser("record", help="Record the demo prompts with a real model")
     rec.add_argument("--model", required=True)
+    rec.add_argument("--only", help="Only the prompts that contain this text")
     args = parser.parse_args()
     if args.cmd == "record":
         os.environ["LIX_MODEL"] = args.model  # model_settings() follows the model
         os.environ["LIX_RUN_SOURCE"] = "record"  # not the app's spend
         os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
-        asyncio.run(record(args.model))
+        asyncio.run(record(args.model, only=args.only))
         print(f"Wrote {CASSETTES}")
 
 
