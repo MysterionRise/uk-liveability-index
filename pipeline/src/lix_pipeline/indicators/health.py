@@ -87,7 +87,9 @@ def care_homes(ctx, radius_m: float, cap: float) -> pl.DataFrame:
 
 def gp_list_size(ctx, radius_m: float = 2000.0) -> pl.DataFrame:
     """Registered patients per practice at the practices near homes (distance-weighted
-    mean within ``radius_m``, the nearest beyond that). Scotland's and Northern
+    mean within ``radius_m``; beyond that the mean of the practices at the nearest place,
+    not their sum: the label is patients per practice, and practices of one building count
+    one by one within the radius too). Scotland's and Northern
     Ireland's lists carry the size; England's comes from the patients registered by
     practice; Wales publishes none in a machine-readable file."""
     from lix_pipeline.geo.access import nearby_mean

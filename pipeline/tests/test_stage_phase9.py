@@ -192,6 +192,18 @@ def test_nearby_mean_weights_by_distance_and_falls_back_to_nearest():
     assert second == pytest.approx(10.0)  # none within 1km: the nearest school's value
 
 
+def test_the_nearest_place_counts_every_practice_in_it():
+    """#317: Overtown - 01 went from 17,772 patients a practice to 1,994 between two builds
+    of the same files: two practices share the nearest health centre."""
+    centre = pl.DataFrame({
+        "x": [530_000.0, 530_000.0, 530_004.0, 530_300.0], "y": [200_000.0] * 4,
+        "v": [17_000.0, 2_000.0, 5_000.0, 90_000.0],
+    })  # fmt: skip
+    for pois in (centre, centre.reverse()):
+        df = nearby_mean(ORIGINS, pois, "v", radius_m=1000)
+        assert df["value"].to_list() == [8_000.0, 8_000.0]
+
+
 def test_nearby_max_takes_the_busiest_stop_in_range():
     df = nearby_max(ORIGINS, POIS, "v", radius_m=300).sort("lsoa21cd")
     assert df["value"].to_list() == [80.0, 0.0]

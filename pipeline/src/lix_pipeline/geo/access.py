@@ -217,6 +217,11 @@ def residential_postcodes(*extra: str) -> pl.DataFrame:
     )
 
 
+# Practices of one health centre, or schools of one campus, are one place: "the nearest"
+# is every one that is as near as the nearest, to within this many metres
+SAME_PLACE_M = 10.0
+
+
 def nearby_mean(
     origins: pl.DataFrame,
     pois: pl.DataFrame,
@@ -231,7 +236,8 @@ def nearby_mean(
 
     Each origin averages ``value`` over the POIs within ``radius_m``, weighted by a
     Gaussian decay with distance (``sigma_m``, default half the radius); with none in
-    range it takes the nearest POI's value. Origins are then averaged per ``by``.
+    range it takes the plain mean of the nearest place's POIs, all of them: one alone was
+    whichever the file named first (#317). Origins are then averaged per ``by``.
     """
     sigma = sigma_m if sigma_m is not None else radius_m / 2
     ox, oy = origin_xy
@@ -250,8 +256,11 @@ def nearby_mean(
     w = np.exp(-(pairs.data**2) / (2 * sigma**2))
     num = np.bincount(pairs.row, weights=w * v[pairs.col], minlength=len(o_xy))
     den = np.bincount(pairs.row, weights=w, minlength=len(o_xy))
-    _, nearest = tree.query(o_xy, k=1)
-    mean = np.where(den > 0, num / np.where(den > 0, den, 1), v[nearest])
+    mean = num / np.where(den > 0, den, 1)
+    far = np.flatnonzero(den == 0)
+    distance, _ = tree.query(o_xy[far], k=1)
+    nearest = tree.query_ball_point(o_xy[far], distance + SAME_PLACE_M)
+    mean[far] = [np.sort(v[place]).mean() for place in nearest]
     per_origin = pl.DataFrame({by: origins[by], "mean": mean}, nan_to_null=True)
     return per_origin.group_by(by).agg(pl.col("mean").mean().alias("value")).sort(by)
 
