@@ -41,3 +41,60 @@ def test_every_model_keeps_its_own_settings_on_the_profile_call(monkeypatch):
     assert "openrouter_reasoning" in fallback.settings
     assert set(models.generic_settings(max_tokens=3000)) == {"max_tokens", "timeout"}
     assert set(models.generic_settings()) < set(models.model_settings())
+
+
+def test_a_fallback_without_a_key_does_not_stop_the_model_that_has_one(monkeypatch, caplog):
+    """Docker's default fallback is on OpenRouter. With LIX_MODEL on Anthropic and only
+    Anthropic's key, the assistant was off, saying that the Anthropic model needs
+    OPENROUTER_API_KEY (#470)."""
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "openrouter:qwen/qwen3.8-27b")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(models, "MODEL_PROBLEM", None)
+    with caplog.at_level("INFO"):
+        model = models.build_model()
+    assert model.model_name == "claude-haiku-5-5"
+    assert models.MODEL_PROBLEM is None
+    [line] = [r.getMessage() for r in caplog.records if "fallback" in r.getMessage()]
+    assert "openrouter:qwen/qwen3.8-27b" in line and "OPENROUTER_API_KEY" in line
+
+
+def test_the_fallbacks_that_have_a_key_stay(monkeypatch):
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv(
+        "LIX_FALLBACK_MODELS", "openrouter:qwen/qwen3.8-27b, anthropic:claude-opus-5-5"
+    )
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr(models, "MODEL_PROBLEM", None)
+    names = [m.model_name for m in models.build_model().models]
+    assert names == ["claude-haiku-5-5", "claude-opus-5-5"]
+
+
+def test_a_fallback_does_not_stand_in_for_a_model_without_a_key(monkeypatch):
+    """The model asked for is the one that must work: its fault is still shown."""
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "openrouter:qwen/qwen3.8-27b")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-test")
+    monkeypatch.setattr(models, "MODEL_PROBLEM", None)
+    models.build_model()
+    assert "ANTHROPIC_API_KEY" in models.MODEL_PROBLEM
+
+
+def test_an_empty_key_is_a_missing_one(monkeypatch):
+    """Docker Compose passes a key that is not set as "". OpenAI's client answers that with
+    an error of its own, and the API did not start."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    monkeypatch.setenv("LIX_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("LIX_FALLBACK_MODELS", "openrouter:qwen/qwen3.8-27b,openai:gpt-5")
+    monkeypatch.setattr(models, "MODEL_PROBLEM", None)
+    assert models.build_model().model_name == "claude-haiku-5-5"
+    assert models.MODEL_PROBLEM is None
+
+    monkeypatch.setenv("LIX_MODEL", "openai:gpt-5")
+    models.build_model()
+    assert models.MODEL_PROBLEM.startswith("openai:gpt-5")
