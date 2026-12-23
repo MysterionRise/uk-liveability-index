@@ -499,6 +499,18 @@ class TestAScopeThatNamesNothing:
                 answer()
             assert str(refused.value) == said
 
+    @pytest.mark.parametrize("words", ["Portishead, Isle of Skye", "East Anglia"])
+    def test_the_assistants_tools_say_it_too(self, places, words, monkeypatch):
+        """The map did not move, and nobody was told; the shortlist gave no reason."""
+        monkeypatch.setattr(assistant, "get_store", lambda: places)
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        said = str(search.not_found(places, words))
+        for tool in (assistant.show_on_map, assistant.add_to_shortlist):
+            with pytest.raises(ModelRetry) as refused:
+                tool(ctx, words)
+            assert str(refused.value) == said
+        assert ctx.deps.state.map.bbox is None and ctx.deps.state.shortlist == []
+
     def test_the_error_blames_only_what_it_knows(self, places):
         with pytest.raises(LookupError) as refused:
             within(places, "Nowhereham, Leeds")

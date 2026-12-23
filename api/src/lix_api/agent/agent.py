@@ -559,9 +559,11 @@ def show_on_map(
     s = ctx.deps.state
     if area:
         places = search.search_place(get_store(), area, limit=1)
-        if places and places[0].bbox:
+        if not places:
+            raise search.not_found(get_store(), area)
+        if places[0].bbox:
             s.map.bbox = places[0].bbox
-        elif places and places[0].centre:
+        elif places[0].centre:
             c = places[0].centre
             s.map.bbox = (c.lon - 0.03, c.lat - 0.02, c.lon + 0.03, c.lat + 0.02)
     if layer:
@@ -576,7 +578,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     """Save an area to the user's shortlist."""
     place = (search.search_place(get_store(), area, limit=1) or [None])[0]
     if place is None:
-        raise ValueError(f"Couldn't find {area!r}")
+        raise search.not_found(get_store(), area)
     code = place.lsoa21cd if place.kind in ("postcode", "place", "lsoa") else place.code
     s = ctx.deps.state
     already = any(i.code == code for i in s.shortlist)
