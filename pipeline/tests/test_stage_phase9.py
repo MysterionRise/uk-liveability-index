@@ -1,6 +1,7 @@
 """Phase 9 sources: school results, life expectancy, bus timetables, sports facilities."""
 
 from datetime import date
+from math import exp
 from pathlib import Path
 
 import polars as pl
@@ -239,9 +240,22 @@ def test_nearest_k_mean_uses_the_nearest_few_and_falls_back():
     assert remote == pytest.approx(0.7)
 
 
+def test_nearest_k_mean_weighs_schools_against_the_nearest_one():
+    """Forty times sigma away every plain Gaussian weight is 0 and the mean 0/0: a home
+    whose schools are all that far reads the nearest ones, not nothing (#485)."""
+    from lix_pipeline.geo.access import nearest_k_mean
+
+    home = ORIGINS.filter(pl.col("lsoa21cd") == "E01000002")
+    pois = pl.DataFrame({"x": [524_000.0, 524_001.0, 524_900.0], "y": [200_000.0] * 3,
+                         "q": [0.2, 0.4, 0.9]})  # fmt: skip
+    value = nearest_k_mean(home, pois, "q", k=3, sigma_m=100, max_m=5000)["value"].item()
+    assert value == pytest.approx((0.2 + 0.4 * exp(-0.40005)) / (1 + exp(-0.40005)))
+
+
 def test_nearest_k_mean_takes_a_tie_whole():
     """#485: an infant and a junior school on one site tie for the last place taken, and
-    the file's order chose between them: 1,248 areas moved when it was shuffled."""
+    the file's order chose between them: one shuffle moved 1,248 areas, and some order or
+    other up to 2,402."""
     from lix_pipeline.geo.access import nearest_k_mean
 
     pois = pl.DataFrame({
