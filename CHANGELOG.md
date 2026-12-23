@@ -6,6 +6,8 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-23
+
 **Upgrading from v0.7.2 or earlier.** This release reads a new data pack (serve schema 6),
 and the app must be stopped before the pack is replaced: `make down`, take the code (`git
 pull`, or `git fetch --depth 1 origin tag v0.7.3 && git checkout v0.7.3` on a clone of a
@@ -84,6 +86,10 @@ has the details and the way back.
   cut. A change it refused had already been half written, so every later ranking failed; it
   now changes nothing. Going back to a preset clears the profile. "Crime matters more to us
   than the commute" no longer cuts the commute's weight as well (#337, #378).
+- A saved profile that named a measure this data pack does not have left the Area tab empty,
+  and the assistant refused every question after it. The page and the assistant now leave out
+  what the pack does not have and go on with the rest; the saved profile keeps it for a pack
+  that does (#483).
 - Opening a link that names a profile replaced the one saved in the browser. It shows as
   "Shared profile" now, and is saved only with "Keep as my profile" (#341).
 - The map's legend and hover say when a measure is ranked within each nation, and no longer
@@ -1606,6 +1612,7 @@ Run it with `make quickstart` (Docker, make and curl; see the README).
 - Each source has its own date (shown in the app); the data pack was built on
   7 October 2026.
 
+[0.7.3]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.3
 [0.7.2]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.2
 [0.7.1]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.1
 [0.7.0]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.0
