@@ -9,9 +9,12 @@ plan and the tests can exercise it without data. The sidecars are:
     data/serve/tiles/.meta.json        the map tiles
 """
 
+import functools
 import hashlib
+import inspect
+import json
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -202,20 +205,46 @@ def indicator_tables(spec: IndicatorSpec, feeds: dict[str, set[str]]) -> list[st
     return sorted(t for t, ins in feeds.items() if t == slug or t in sources or ins & sources)
 
 
+@functools.lru_cache(maxsize=None)
+def _function_hash(builder: Callable) -> str:
+    from lix_pipeline import indicators
+
+    return graph.code_digest(
+        builder,
+        (indicators.__name__, graph.GEO_PACKAGE),
+        whole=True,
+        instances={"ctx": indicators.Context},
+    )
+
+
+def indicator_code_hash(spec: IndicatorSpec) -> str:
+    """A digest of what computes the indicator from its tables: its builder, the
+    ``lix_pipeline.indicators`` and ``lix_pipeline.geo`` functions that reaches (through
+    ``ctx`` too) and the constants they name, the runner that writes its rows, and the
+    parameters the catalogue gives it. Without it a builder edited since the table was
+    built planned nothing (#319)."""
+    from lix_pipeline import indicators
+
+    given = json.dumps([spec.builder, spec.params, spec.coverage], sort_keys=True, default=str)
+    code = _function_hash(indicators._builder(spec))
+    parts = [code, inspect.getsource(indicators.build_indicator), given]
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
 def indicator_fingerprint(
     spec: IndicatorSpec,
     lock: dict,
     feeds: dict[str, set[str]] | None = None,
     sidecars: dict[str, str | None] | None = None,
 ) -> tuple[str, dict[str, str | None]]:
-    """The raw sources' checksums and, with ``feeds``, the fingerprint of each staged
-    table the indicator reads: a table re-staged by hand (``lix stage --slug noise``)
-    makes its indicators stale whatever the raw checksums say (#215)."""
-    digest, parts = graph.fingerprint(spec.sources, lock)
-    if feeds is None:
-        return digest, parts
+    """The raw sources' checksums, the digest of the code (``indicator_code_hash``) and,
+    with ``feeds``, the fingerprint of each staged table the indicator reads: a table
+    re-staged by hand (``lix stage --slug noise``) makes its indicators stale whatever
+    the raw checksums say (#215)."""
+    _, parts = graph.fingerprint(spec.sources, lock)
+    parts["code"] = indicator_code_hash(spec)
     sidecars = {} if sidecars is None else sidecars
-    for t in indicator_tables(spec, feeds):
+    for t in indicator_tables(spec, feeds or {}):
         if t not in sidecars:
             sidecars[t] = graph.read_sidecar(graph.sidecar_path(t)).get("fingerprint")
         parts[f"staged:{t}"] = sidecars[t]
@@ -232,8 +261,8 @@ def indicator_steps(
     nations: Iterable[str] | None = None,
     registry: dict | None = None,
 ) -> list[Step]:
-    """Indicators whose sources' checksums, or whose staged tables, moved since they
-    were built, or every indicator when the table was built for another set of nations."""
+    """Indicators whose sources' checksums, staged tables or code moved since they were
+    built, or every indicator when the table was built for another set of nations."""
     meta = graph.read_sidecar(indicators_sidecar())
     built = meta.get("indicators") or {}
     stale_nations = nations_changed(meta, nations) if nations is not None else None
@@ -252,12 +281,16 @@ def indicator_steps(
         elif before.get("fingerprint") != digest:
             was = before.get("inputs") or {}
             changed = sorted(s for s, c in parts.items() if was.get(s) != c)
-            raw = [s for s in changed if not s.startswith("staged:")]
+            raw = [s for s in changed if s != "code" and not s.startswith("staged:")]
+            tables = [s.removeprefix("staged:") for s in changed if s.startswith("staged:")]
+            reasons = []
             if raw:
-                out.append(Step(spec.id, f"sources changed: {', '.join(raw[:4])}"))
-            else:
-                tables = [s.removeprefix("staged:") for s in changed]
-                out.append(Step(spec.id, f"staged inputs changed: {', '.join(tables[:4])}"))
+                reasons.append(f"sources changed: {', '.join(raw[:4])}")
+            elif tables:
+                reasons.append(f"staged inputs changed: {', '.join(tables[:4])}")
+            if "code" in changed:
+                reasons.append("code changed")
+            out.append(Step(spec.id, "; ".join(reasons) or "fingerprint changed"))
     return out
 
 

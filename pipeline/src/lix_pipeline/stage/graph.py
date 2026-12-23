@@ -22,6 +22,8 @@ import inspect
 import json
 import os
 import re
+import sys
+import textwrap
 from collections.abc import Callable, Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,25 +50,44 @@ HELPER_RAW: dict[str, tuple[str, ...]] = {
 }
 
 
-def _unwrap(fn: Callable) -> Callable:
-    while isinstance(fn, functools.partial):
-        fn = fn.func
-    return fn
+STAGE_PACKAGE = "lix_pipeline.stage"
+# The spatial joins, the crosswalks and access from homes, which stagers and indicators share
+GEO_PACKAGE = "lix_pipeline.geo"
 
 
-def _is_stage_code(obj) -> bool:
+def _unwrap(fn):
+    """The function behind a partial, a cached property or a cached function."""
+    while True:
+        if isinstance(fn, (functools.partial, functools.cached_property)):
+            fn = fn.func
+        elif hasattr(fn, "__wrapped__"):
+            fn = fn.__wrapped__
+        else:
+            return fn
+
+
+def _globals(obj) -> dict:
+    """The module namespace a function or a class was written in."""
+    return getattr(obj, "__globals__", None) or vars(sys.modules[obj.__module__])
+
+
+def _in_packages(obj, packages: Iterable[str]) -> bool:
     module = getattr(obj, "__module__", "") or ""
-    return inspect.isfunction(obj) and module.startswith("lix_pipeline.stage")
+    return any(module == p or module.startswith(f"{p}.") for p in packages)
 
 
-def _referenced_functions(fn: Callable, tree: ast.AST) -> list[Callable]:
-    """Functions of the stage package that ``fn``'s body names, directly or as
-    ``module.attr`` (so a dispatch table like ``{"geo_ew": geo_ew.build}`` is followed),
-    including names the body imports itself."""
+def _named_objects(fn, tree: ast.AST, instances: dict[str, type]) -> list:
+    """What ``fn``'s body names, directly or as ``module.attr`` (so a dispatch table like
+    ``{"geo_ew": geo_ew.build}`` is followed), including names the body imports itself.
+    A parameter or a local variable hides the module's function of the same name.
+    ``instances`` gives the class behind a parameter's name, so that ``ctx.access`` is
+    followed to ``Context.access``."""
     import importlib
 
-    out = []
-    scope = dict(fn.__globals__)
+    scope = dict(_globals(fn))
+    if (code := getattr(fn, "__code__", None)) is not None:
+        for name in (*code.co_varnames, *code.co_cellvars):
+            scope.pop(name, None)
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
             try:
@@ -81,24 +102,31 @@ def _referenced_functions(fn: Callable, tree: ast.AST) -> list[Callable]:
                     except ImportError:
                         target = None
                 scope[alias.asname or alias.name] = target
+    out = []
     for node in ast.walk(tree):
-        target = None
         if isinstance(node, ast.Name) and node.id in scope:
-            target = scope[node.id]
+            out.append(scope[node.id])
         elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
             base = scope.get(node.value.id)
-            target = getattr(base, node.attr, None) if inspect.ismodule(base) else None
-        if target is not None and _is_stage_code(target) and target is not fn:
-            out.append(target)
+            if inspect.ismodule(base):
+                out.append(getattr(base, node.attr, None))
+            elif node.value.id in instances:
+                out.append(getattr(instances[node.value.id], node.attr, None))
     return out
 
 
-def _stage_functions(stager: Callable) -> list[tuple[Callable, str]]:
-    """The stager and every stage-package function it names, recursively, each with its
-    source: the code a staged table is built by."""
+def _code_reached(
+    root: Callable,
+    packages: Iterable[str] = (STAGE_PACKAGE,),
+    whole: bool = False,
+    instances: dict[str, type] | None = None,
+) -> list[tuple[Callable, str]]:
+    """``root`` and every function of ``packages`` it names, recursively, each with its
+    source: the code a table is built by. ``whole`` follows classes and cached functions
+    too."""
     out: list[tuple[Callable, str]] = []
     seen: set[Callable] = set()
-    todo = [_unwrap(stager)]
+    todo = [_unwrap(root)]
     while todo:
         fn = todo.pop()
         if fn in seen:
@@ -108,9 +136,13 @@ def _stage_functions(stager: Callable) -> list[tuple[Callable, str]]:
             source = inspect.getsource(fn)
         except (OSError, TypeError):
             continue
-        source = inspect.cleandoc(source) if source[:1].isspace() else source
+        source = textwrap.dedent(source)  # a method's is indented
         out.append((fn, source))
-        todo.extend(_referenced_functions(fn, ast.parse(source)))
+        for target in _named_objects(fn, ast.parse(source), instances or {}):
+            target = _unwrap(target) if whole else target
+            is_code = inspect.isfunction(target) or (whole and inspect.isclass(target))
+            if is_code and _in_packages(target, packages):
+                todo.append(target)
     return out
 
 
@@ -119,7 +151,7 @@ def derived_reads(stager: Callable) -> tuple[set[str], set[str]]:
     the source of every stage-package function it names, recursively."""
     staged: set[str] = set()
     raw: set[str] = set()
-    for _fn, source in _stage_functions(stager):
+    for _fn, source in _code_reached(stager):
         staged |= set(STAGED_READ.findall(source))
         raw |= set(RAW_READ.findall(source))
         for node in ast.walk(ast.parse(source)):
@@ -164,45 +196,79 @@ def _stable_repr(value) -> str | None:
     return None
 
 
-def _constants_named(fn: Callable, source: str) -> list[tuple[str, str]]:
+def _assignment(module: str, name: str) -> str | None:
+    """The source of a module-level assignment, for a constant that is not plain data (a
+    compiled pattern, a table of expressions)."""
+    source = inspect.getsource(sys.modules[module])
+    for node in ast.parse(source).body:
+        targets = getattr(node, "targets", None) or [getattr(node, "target", None)]
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets):
+            return ast.get_source_segment(source, node)
+    return None
+
+
+def _constants_named(fn: Callable, source: str, whole: bool = False) -> list[tuple[str, str]]:
     """The module-level constants (plain data: NOISE_SOURCES, BORDER_M, the contour
     bands) that ``fn``'s body names, with their values as text: a table built under
-    other constants is built by other code."""
+    other constants is built by other code. ``whole`` takes the other constants too, as
+    their assignment is written."""
     out = []
     names = {n.id for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Name)}
+    scope = _globals(fn)
     for name in sorted(names):
-        if not name.isupper() or name not in fn.__globals__:
+        if not name.isupper() or name not in scope:
             continue
-        text = _stable_repr(fn.__globals__[name])
+        text = _stable_repr(scope[name])
+        if text is None and whole:
+            text = _assignment(fn.__module__, name)
         if text is not None:
             out.append((f"{fn.__module__}.{name}", text))
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def _code_hash(slug: str) -> str:
-    fn = _stager_table().get(slug)
-    if fn is None:
-        return "missing"
+def code_digest(
+    root: Callable,
+    packages: Iterable[str] = (STAGE_PACKAGE,),
+    whole: bool = False,
+    instances: dict[str, type] | None = None,
+) -> str:
+    """A digest of the code ``root`` reaches (``_code_reached``) and of the module
+    constants it names: a file pattern or a band table is code too (the Belfast
+    International pattern fix did not cascade until it was)."""
     h = hashlib.sha256()
     for f, source in sorted(
-        _stage_functions(fn), key=lambda x: (x[0].__module__, x[0].__qualname__)
+        _code_reached(root, packages, whole, instances),
+        key=lambda x: (x[0].__module__, x[0].__qualname__),
     ):
         h.update(f"{f.__module__}.{f.__qualname__}\n{source}\n".encode())
-        for name, text in _constants_named(f, source):
+        for name, text in _constants_named(f, source, whole):
             h.update(f"{name} = {text}\n".encode())
     return h.hexdigest()
 
 
+@functools.lru_cache(maxsize=None)
+def _code_hash(slug: str, helpers: bool = False) -> str:
+    fn = _stager_table().get(slug)
+    if fn is None:
+        return "missing"
+    if helpers:
+        return code_digest(fn, (STAGE_PACKAGE, GEO_PACKAGE), whole=True)
+    return code_digest(fn)
+
+
 def stager_code_hash(slug: str) -> str:
     """A digest of the stager's source, of every stage-package function it calls and of
-    the module constants those name (a file pattern or a band table is code too: the
-    Belfast International pattern fix did not cascade until it was), so a table built
-    by older code reads as stale (#190). Helpers outside the stage package (geo/*.py)
-    are left out on purpose: a fix there would re-stage every table for hours, and
-    ``lix stage --slug X --with-dependents`` or ``lix refresh --force`` is the
-    developer's call."""
+    the constants those name, so a table built by older code reads as stale (#190)."""
     return _code_hash(slug)
+
+
+def stager_helpers_hash(slug: str) -> str:
+    """The same over all the code the stager reaches: the ``lix_pipeline.geo`` functions
+    (a corrected crosswalk re-stages the tables that use it and no other: #319), and the
+    classes and cached functions ``stager_code_hash`` does not follow. A part of its own
+    so that ``lix stage --rehash`` can add it to the sidecars written before it was
+    recorded, instead of every table being re-staged for hours."""
+    return _code_hash(slug, helpers=True)
 
 
 def expand_inputs(patterns: Iterable[str], registry: dict) -> list[str]:
@@ -328,7 +394,8 @@ def stage_fingerprint(
     slug: str, registry: dict, nations: Iterable[str], lock: dict
 ) -> tuple[str, dict[str, str | None]]:
     """A stager's digest: the lockfile checksums of its raw inputs (``fingerprint``), the
-    sidecar fingerprint of each staged table it reads directly, and the hash of its code.
+    sidecar fingerprint of each staged table it reads directly, and the hashes of its
+    code and of the helpers it reaches.
     A table re-staged upstream, or a stager rewritten, cascades through its readers; a
     table re-staged by hand from the same inputs and code yields the same digest and
     cascades nowhere."""
@@ -338,6 +405,7 @@ def stage_fingerprint(
     for table in STAGE_READS.get(slug, []):
         parts[f"staged:{table}"] = read_sidecar(sidecar_path(table)).get("fingerprint") or "missing"
     parts["code"] = stager_code_hash(slug)
+    parts["helpers"] = stager_helpers_hash(slug)
     digest = hashlib.sha256(
         "\n".join(f"{k} {v or 'missing'}" for k, v in sorted(parts.items())).encode()
     ).hexdigest()
@@ -437,6 +505,10 @@ def rehash_sidecars(
     return done, refused
 
 
+# The parts of a fingerprint that are digests of code, not of a file or a table
+CODE_PARTS = {"code", "helpers"}
+
+
 def stale_reason(path: Path, digest: str, parts: dict[str, str | None]) -> str | None:
     """Why an output must be rebuilt, or None when its sidecar matches the inputs."""
     meta = read_sidecar(path)
@@ -446,7 +518,7 @@ def stale_reason(path: Path, digest: str, parts: dict[str, str | None]) -> str |
         return None
     before = meta.get("inputs") or {}
     changed = sorted(s for s, c in parts.items() if before.get(s) != c)
-    raw = [s for s in changed if s != "code" and not s.startswith("staged:")]
+    raw = [s for s in changed if s not in CODE_PARTS and not s.startswith("staged:")]
     staged = [s[len("staged:") :] for s in changed if s.startswith("staged:")]
     reasons = []
     if raw:
@@ -455,6 +527,6 @@ def stale_reason(path: Path, digest: str, parts: dict[str, str | None]) -> str |
         reasons.append(
             f"staged inputs changed: {', '.join(staged[:4])}" + (" …" if len(staged) > 4 else "")
         )
-    if "code" in changed:
+    if CODE_PARTS & set(changed):
         reasons.append("code changed")
     return "; ".join(reasons) or "fingerprint changed"
