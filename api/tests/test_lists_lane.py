@@ -5,6 +5,7 @@ import json
 import sys
 from types import SimpleNamespace
 
+import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import ModelRetry
@@ -12,7 +13,7 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import areas, compare, explain, pois, ranking
+from lix_api.services import areas, compare, explain, pois, ranking, search
 from lix_api.services.scoring import figure
 from lix_core.paths import get_project_root
 
@@ -705,3 +706,72 @@ class TestTheEvals:
         from evals.evaluators import PRICE_ROW
 
         assert store.indicators["house_price"].label == PRICE_ROW
+
+
+class TestAPlaceIsInOnePlace:
+    """#351: a council was in three places. "Pubs near Sheffield" started from the middle of
+    its bounding box, 7 km from the city; a profile of York was of the city centre by the name
+    and of the students' halls by the code."""
+
+    def councils(self, store):
+        lads = store.areas.filter(store.areas["level"] == "lad")
+        return dict(lads.select("code", "name").iter_rows())
+
+    def test_a_councils_name_and_its_code_are_one_small_area(self, cities):
+        for code, name in self.councils(cities).items():
+            by_name, by_code = (search.resolve_area(cities, ref) for ref in (name, code))
+            assert by_name[0] == by_code[0], name
+            assert by_name[1].code == code
+
+    def test_near_a_council_is_near_the_city_of_its_name(self, cities):
+        cities_of = {
+            row["name"]: row
+            for row in cities.places.filter(cities.places["place_type"] == "City").to_dicts()
+        }
+        checked = 0
+        for code, name in self.councils(cities).items():
+            city = cities_of.get(search.town_of(name))
+            council = cities.features["lad_cd"][cities.lsoa_index[city["lsoa21cd"]]] if city else 0
+            if council != code:
+                continue
+            point, label, _ = search.resolve_point(cities, code)
+            assert (point.lat, point.lon) == (city["lat"], city["lon"]), name
+            assert label == name
+            checked += 1
+        assert checked >= 4
+
+    def test_the_pubs_near_a_city_are_those_at_its_centre(self, cities):
+        by_name = pois.nearest_pois(cities, near="Leeds", category="pub", limit=5).pois
+        by_code = pois.nearest_pois(cities, near="E08000035", category="pub", limit=5).pois
+        assert [p.name for p in by_name] == [p.name for p in by_code]
+        assert by_name[0].distance_m < 500  # the middle of the box is in Moortown
+
+    def test_a_namesake_somewhere_else_is_not_the_council(self, store):
+        """Croydon in Cambridgeshire is not the London borough's middle: without a place of
+        its name inside, an area stands where most of its residents are."""
+        code = store.areas.filter(store.areas["level"] == "lad")["code"][0]
+        inside = store.features.filter(store.features["lad_cd"] == code)
+        away = store.features.filter(store.features["lad_cd"] != code).row(0, named=True)
+        elsewhere = store.places[:1].with_columns(
+            name=pl.lit(inside["lad_nm"][0]), lsoa21cd=pl.lit(away["lsoa21cd"])
+        )
+        alone = SimpleNamespace(features=store.features, places=elsewhere)
+        lsoa, point = search.middle_of(alone, "lad", code)
+        home = inside.sort("population", "lsoa21cd", descending=[True, False]).row(0, named=True)
+        assert lsoa == home["lsoa21cd"]
+        assert (point.lat, point.lon) == (home["pwc_lat"], home["pwc_lon"])
+
+    @pytest.mark.parametrize(
+        "council, city",
+        [
+            ("City of Edinburgh", "Edinburgh"),
+            ("Glasgow City", "Glasgow"),
+            ("Kingston upon Hull, City of", "Kingston upon Hull"),
+            ("York", "York"),
+            ("Derry City and Strabane", "Derry City and Strabane"),
+            ("Armagh City, Banbridge and Craigavon", "Armagh City, Banbridge and Craigavon"),
+            ("Herefordshire, County of", "Herefordshire, County of"),
+        ],
+    )
+    def test_the_city_a_council_is_named_for(self, council, city):
+        assert search.town_of(council) == city

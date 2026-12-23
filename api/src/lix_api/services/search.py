@@ -349,6 +349,17 @@ def _short_names(name: str, kind: str, council: str | None) -> list[str]:
     return [n for n in shorter if len(n) < len(name)]
 
 
+# "City of Edinburgh", "Glasgow City", "Kingston upon Hull, City of": the council of a city,
+# and of nothing else ("Derry City and Strabane" is of two towns)
+_COUNCIL_OF_CITY = re.compile(r"^City of (.+)$|^(.+?),? City(?: of)?$")
+
+
+def town_of(council: str) -> str:
+    """The city that a council is named for alone, or the council's name as it is."""
+    found = _COUNCIL_OF_CITY.match(council)
+    return (found[1] or found[2]) if found else council
+
+
 # How much more a city or a town is meant by its name than a suburb or a village is
 _TOWN_WEIGHT = {"City": 3, "Town": 2.5}
 # So many residents near a place count as one thing called after it
@@ -1251,6 +1262,35 @@ def _reject_wide(place: Place) -> None:
         )
 
 
+# The levels that have a middle, and the column of a small area that holds each
+_MIDDLES = {"msoa": "msoa21cd", "lad": "lad_cd"}
+
+
+def middle_of(store: Store, level: str, code: str) -> tuple[str, Point]:
+    """Where a council or a neighbourhood is, as a small area and a point: the place of its
+    own name inside it (York's city centre), a city or a town before a suburb or a village;
+    where it has none, its most populous small area.
+
+    One rule for a name and a code, for "near" and for a profile. A council was in three
+    places (#351): by its name its namesake, by its code its most populous small area (the
+    students' halls), and for "near" the middle of its bounding box."""
+    inside = store.features.filter(pl.col(_MIDDLES[level]) == code)
+    first = inside.row(0, named=True)
+    # Only from inside it: there is a village called Croydon in Cambridgeshire, and it was
+    # the London borough's profile
+    named = store.places.filter(pl.col("lsoa21cd").is_in(inside["lsoa21cd"].to_list()))
+    area_name = first[{"msoa": "msoa_name", "lad": "lad_nm"}[level]]
+    names = {fold(area_name), fold(town_of(area_name))}
+    named = named.filter(pl.col("name").map_elements(fold, pl.String).is_in(names))
+    if named.height:
+        rank = pl.col("place_type").replace_strict(KIND_PRIORITY, default=0)
+        place = named.sort(rank, "place_id", descending=[True, False]).row(0, named=True)
+        return place["lsoa21cd"], Point(lat=place["lat"], lon=place["lon"])
+    # A real place inside it: the middle of its bounding box may be a bay or the next council
+    home = inside.sort("population", "lsoa21cd", descending=[True, False]).row(0, named=True)
+    return home["lsoa21cd"], Point(lat=home["pwc_lat"], lon=home["pwc_lon"])
+
+
 def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
     """A location for "near X": postcode, code or place name → (point, label, nation)."""
     places = search_place(store, ref, limit=1)
@@ -1259,17 +1299,20 @@ def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
     place = places[0]
     _reject_wide(place)
     label = place.name if not place.detail else f"{place.name} ({place.detail})"
+    point = place.centre
+    if place.kind in _MIDDLES:
+        # The middle of Sheffield's bounding box is on the moors, 7 km from the city
+        point = middle_of(store, place.kind, place.code)[1]
     # A postcode or a town by its small area, and an area by its own code: both begin with
     # the nation's letter
-    return place.centre, label, (place.lsoa21cd or place.code)[0]
+    return point, label, (place.lsoa21cd or place.code)[0]
 
 
 def resolve_lsoa(store: Store, ref: str) -> str:
     """An LSOA for a postcode, LSOA code or place name (the LSOA it sits in).
 
-    A local authority or region resolves through its namesake place ("Manchester" the
-    city, whose point is the city centre) rather than the middle of its bounding box,
-    which is often a suburb.
+    A council or a neighbourhood resolves through its namesake place ("Manchester" the
+    city, whose point is the city centre), see ``middle_of``.
     """
     return resolve_area(store, ref)[0]
 
@@ -1279,7 +1322,7 @@ def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     named something larger than one small area (a neighbourhood, a council, a town or a
     suburb), the place it named: a profile of "Hebden Bridge" is of one small area in it,
     and should say so (#228)."""
-    places = search_place(store, ref, limit=6)
+    places = search_place(store, ref, limit=1)
     if not places:
         raise not_found(store, ref, "an area for ")
     top = places[0]
@@ -1287,31 +1330,8 @@ def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     larger = top if top.kind in ("msoa", "lad", "place") else None
     if top.lsoa21cd:
         return top.lsoa21cd, larger
-    column = {"msoa": "msoa21cd", "lad": "lad_cd"}.get(top.kind)
-    inside = (
-        store.features.filter(pl.col(column) == top.code)
-        if column and top.code
-        else store.features.clear()
-    )
-    # A namesake stands for a neighbourhood or a council only from inside it: there is a
-    # village called Croydon in Cambridgeshire, and it was the London borough's profile
-    within = set(inside["lsoa21cd"]) if inside.height else None
-    namesake = next(
-        (
-            p
-            for p in places[1:]
-            if p.lsoa21cd
-            and p.name.lower() == top.name.lower()
-            and (within is None or p.lsoa21cd in within)
-        ),
-        None,
-    )
-    if namesake:
-        return namesake.lsoa21cd, larger
-    # A neighbourhood or council without a namesake place: its most populous area, which
-    # is inside it (the middle of its bounding box may be a bay or the next council)
-    if inside.height:
-        return inside.sort("population", descending=True)["lsoa21cd"][0], larger
+    if top.kind in _MIDDLES:
+        return middle_of(store, top.kind, top.code)[0], larger
     if top.centre:
         return nearest_lsoa(store, top.centre), larger
     raise LookupError(f"Couldn't find an area for {ref!r}")
