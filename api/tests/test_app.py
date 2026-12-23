@@ -491,6 +491,40 @@ def test_every_suggestion_chip_has_a_recording():
     assert not missing, f"record them (make demo-record): {missing}"
 
 
+def test_a_recording_needs_no_model_to_play():
+    """A profile is built by a model of its own; without a key the rules built another one,
+    and the reply described a ranking that the card did not show (v0.7.3 pass)."""
+    from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart
+
+    from lix_api.agent.replay import load_cassettes, with_the_weights
+
+    called = {
+        (prompt, part.tool_name)
+        for prompt, turn in load_cassettes().items()
+        for response in turn
+        for part in response.parts
+        if isinstance(part, ToolCallPart)
+    }
+    assert called and not [c for c in called if c[1] == "set_profile"]
+
+    weights = {"preset": "family", "theme_weights": {"safety": 2}, "indicator_weights": {}}
+    call = ToolCallPart("set_profile", {"description": "two kids"}, tool_call_id="a")
+    refused = ToolCallPart("set_profile", {"description": "?"}, tool_call_id="b")
+    ranked = ToolCallPart("rank_areas", {"within": "Leeds"}, tool_call_id="c")
+    turn = [
+        ModelResponse(parts=[call, refused, ranked]),
+        ModelRequest(
+            parts=[
+                ToolReturnPart("set_profile", weights | {"name": "Family"}, tool_call_id="a"),
+                ToolReturnPart("set_profile", "Say who you are", tool_call_id="b"),
+            ]
+        ),
+    ]
+    first, second, third = with_the_weights(turn)[0].parts
+    assert (first.tool_name, first.args, first.tool_call_id) == ("set_weights", weights, "a")
+    assert second is refused and third is ranked
+
+
 def test_explaining_an_area_shows_it_on_the_map(client):
     events = _agui(client, "Why is the score low in LS6 3HN?")
     snapshot = next(e for e in events if e["type"] == "STATE_SNAPSHOT")["snapshot"]
@@ -1140,7 +1174,7 @@ def test_a_pack_of_another_schema_names_the_direction(tmp_path, offset, caplog, 
     if offset < 0:
         assert "older" in words and "make data-download" in words
     else:
-        assert "newer" in words and "git pull" in words
+        assert "newer" in words and "README.md, Upgrading" in words and "git pull" not in words
     monkeypatch.setattr(main, "get_store", lambda: store)
     with pytest.raises(SystemExit) as exit_:
         main.run()
