@@ -927,10 +927,11 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [ofcom_broadband, comreg_gigabit, cso_sa22_boundaries]
     builder: common:column
-    params: {slug: ofcom_broadband, column: gigabit_pct}
+    params: {slug: ofcom_broadband, column: gigabit_pct, wider_in: [I]}
     normalise: scale
     scale_max: 100
     weight: 0.75
+    caveats: In Ireland ComReg publishes the share by Electoral Division (about 1,500 people), and a Small Area takes its division's.
 
   - id: slow_broadband
     theme: transport
@@ -1157,7 +1158,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (the last five years' together where the latest year had too few sales to publish one), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing
@@ -1180,8 +1181,7 @@ indicators:
     benchmark: nation
     coverage: [E, W, S, N]
     sources: [price_paid, ros_house_prices, lps_house_prices_ward]
-    builder: common:column
-    params: {slug: price_paid, column: yoy_change_pct}
+    builder: housing:price_change
     role: context
     caveats: Noisy where sales are few; in Scotland and Northern Ireland the change is between calendar years, and a Northern Irish ward whose median is suppressed in either year has none.
 
@@ -1348,7 +1348,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, wimd_2025_indicators, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: employment_score}
+    params: {column: employment_score, wider_in: [I]}
     role: context
     overlap_group: income_work
     caveats: In Wales the rate is WIMD 2025's "working age people in employment deprivation" indicator (StatsWales), the measure behind the domain score.
@@ -1388,7 +1388,7 @@ indicators:
     coverage: [I]
     sources: [pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: pobal_index}
+    params: {column: pobal_index, wider_in: [I]}
     normalise: rank
     substitute_for: [income_deprivation]
     caveats: Published for Electoral Divisions (about 1,500 people); the Small Area version is licensed. Stands in for the income deprivation share, which Ireland does not publish below county level.
@@ -1444,7 +1444,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: imd_score}
+    params: {column: imd_score, wider_in: [I]}
     role: context
 
   - id: population_density

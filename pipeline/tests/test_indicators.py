@@ -5,7 +5,7 @@ from datetime import date
 import polars as pl
 import pytest
 
-from lix_core.config import IndicatorSpec
+from lix_core.config import IndicatorSpec, load_indicators
 from lix_pipeline.geo.access import poi_access
 from lix_pipeline.indicators import build_indicator
 from lix_pipeline.indicators.common import count_within, impute_by_proxy, nearest, share
@@ -107,6 +107,64 @@ class TestMedianPrice:
         # An LSOA missing from Price Paid entirely stays null
         assert rows["E01000004"]["value"] is None
         assert PRIOR_SALES == 5
+
+
+def test_a_price_taken_from_a_wider_area_keeps_its_flag_and_its_figure():
+    """#343: 850 Northern Irish zones showed their ward's or council's price as their own,
+    and Scotland's Intermediate Zone prices read "few sales"."""
+    codes = ["N21000001", "N21000002", "S01013001", "S01013002", "S01013003", "E01000001"]
+    geo = pl.DataFrame({"lsoa21cd": codes, "msoa21cd": ["N1", "N2", "S1", "S1", "S1", "E1"]})
+    prices = pl.DataFrame({
+        "lsoa21cd": codes,
+        "median_price_12m": [180_000.0, 160_000.0, 150_000.0, 90_000.0, 100_000.0, 300_000.0],
+        # The sales beside a ward's median are the ward's: they made it look well measured
+        "transaction_count_12m": [51.0, 60.0, 0.0, 20.0, 2.0, 30.0],
+        "median_price_5y": [None] * 6,
+        "yoy_change_pct": [4.0, None, None, 2.0, 1.0, 3.0],
+        "quality": ["broadcast_msoa", "broadcast_lad", "broadcast_msoa", "ok", "ok", None],
+    })  # fmt: skip
+    ctx = FakeContext(geo_lsoa=geo, price_paid=prices)
+    out = {r[0]: r[1:] for r in median_price(ctx).iter_rows()}
+    assert out["N21000001"] == (180_000.0, "broadcast_msoa")
+    assert out["N21000002"] == (160_000.0, "broadcast_lad")
+    assert out["S01013001"] == (150_000.0, "broadcast_msoa")  # not steadied a second time
+    assert [out[c][1] for c in codes[3:]] == ["ok", "low_n", "ok"]
+    spec = next(i for i in load_indicators().indicators if i.id == "price_change")
+    change = {r[1]: r[2:] for r in build_indicator(spec, ctx).iter_rows()}
+    assert change["N21000001"] == (4.0, "broadcast_msoa") and change["E01000001"] == (3.0, "ok")
+
+
+def test_a_rates_bill_is_the_areas_own():
+    """The council's rate times the area's median capital value (#343)."""
+
+    geo = pl.DataFrame({"lsoa21cd": ["N21000001", "N21000002"], "lad_cd": ["N09000003"] * 2})
+    ctx = FakeContext(
+        geo_lsoa=geo,
+        council_tax=pl.DataFrame({"lad_cd": ["N09000003"], "rate_poundage": [0.009]}),
+        voa_ctsop=geo.select("lsoa21cd", pl.Series("capital_value_median", [100_000.0, 300_000.0])),
+    )
+    spec = IndicatorSpec(id="domestic_rates", theme="housing", label="R", description="",
+                         unit="£ a year", direction="lower_better", sources=[],
+                         builder="housing:domestic_rates")  # fmt: skip
+    out = build_indicator(spec, ctx).sort("lsoa21cd")
+    assert out["value"].to_list() == [900.0, 2700.0]
+    assert out["quality"].to_list() == ["ok", "ok"]
+
+
+def test_figures_published_by_division_say_so_in_ireland():
+    """Ireland's division-wide figures came through with no flag (#343)."""
+    table = pl.DataFrame({
+        "lsoa21cd": ["I01000001", "I01000002", "E01000001"],
+        "gigabit_pct": [40.0, 40.0, 90.0], "imd_score": [3.0, 3.0, 20.0],
+        "employment_score": [0.1, 0.1, 0.2], "pobal_index": [-3.0, -3.0, None],
+    })  # fmt: skip
+    ctx = FakeContext(geo_lsoa=table.select("lsoa21cd"), ofcom_broadband=table, deprivation=table)
+    specs = {i.id: i for i in load_indicators().indicators}
+    for iid in ("gigabit_broadband", "imd", "employment_deprivation", "pobal_deprivation"):
+        out = build_indicator(specs[iid], ctx)
+        flags = dict(out.select("lsoa21cd", "quality").iter_rows())
+        assert flags["I01000001"] == flags["I01000002"] == "broadcast_msoa", iid
+        assert flags["E01000001"] == ("missing" if iid == "pobal_deprivation" else "ok"), iid
 
 
 class TestPatientsPerGp:

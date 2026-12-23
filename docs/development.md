@@ -190,7 +190,8 @@ make fetch      # download every dataset pinned in the lockfile (about 35 GB; Pr
 make stage      # stage every downloaded dataset to data/staged/*.parquet
 make indicators # build the indicator table
 make score      # theme/overall scores, browser files and QA report in data/serve/
-make validate   # check the geography backbone, the serve files and the anchor places
+make validate   # check the geography backbone, the quality flags, the serve files and the
+                # anchor places
 make test       # pytest (no network access; HTTP is tested against a local server)
 make lint       # ruff check + format check
 ```

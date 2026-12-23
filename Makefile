@@ -88,6 +88,7 @@ dev:
 validate:
 	uv run $(ENV_FILE) lix validate config
 	uv run $(ENV_FILE) lix validate geo
+	uv run $(ENV_FILE) lix validate indicators
 	uv run $(ENV_FILE) lix validate serve
 	uv run $(ENV_FILE) lix validate places
 
