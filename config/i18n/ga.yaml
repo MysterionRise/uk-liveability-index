@@ -17,7 +17,7 @@ themes:
   climate: {label: Aeráid, description: "Grian, báisteach agus cé chomh te is atá an samhradh agus cé chomh séimh is atá an geimhreadh, ó mheáin tríocha bliain."}
 
 presets:
-  balanced: {label: Cothrom, description: "Comhaireann gach téama go cothrom."}
+  balanced: {label: Cothrom, description: "Comhaireann gach téama go cothrom; comhaireann an aeráid leath."}
   family: {label: Teaghlach le leanaí, description: "Scoileanna agus naíonraí maithe, sábháilteacht agus spásanna glasa ar dtús."}
   young_professional: {label: Gairmí óg, description: "Naisc, rudaí le déanamh agus tithe tábhairne maithe; is lú tábhacht na scoileanna."}
   retiree: {label: Ar scor, description: "Sábháilteacht, seirbhísí sláinte, aer glan, grian agus ceantar níos ciúine."}

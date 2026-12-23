@@ -172,6 +172,21 @@ def test_the_gp_distance_says_where_irelands_practices_come_from():
             assert "OpenStreetMap" in text, (lang, field)
 
 
+def test_a_preset_said_to_weigh_all_themes_alike_names_the_one_it_does_not():
+    """ "Every theme counts equally." stood beside eight sliders at 1 and Climate at a half,
+    and the assistant read it too (#381)."""
+    from lix_core.config import load_label_catalogues, load_weights
+
+    balanced = load_weights().presets["balanced"]
+    apart = [t for t, w in balanced.themes.items() if w != balanced.themes["safety"]]
+    assert apart == ["climate"]
+    assert "equally" in balanced.description and "climate" in balanced.description
+    # Stems: Gaelic softens the first letter (Gnàth-shìde, a' ghnàth-shìde)
+    stems = {"cy": "hinsawdd", "gd": "nàth-shìde", "ga": "aeráid"}
+    for lang, labels in load_label_catalogues().items():
+        assert stems[lang] in labels["presets"]["balanced"]["description"], lang
+
+
 # Ireland's name in each language, and not Northern Ireland's
 IRELAND = {
     "en": r"(?<!Northern )(Ireland|Irish)",

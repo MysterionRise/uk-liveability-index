@@ -17,7 +17,7 @@ themes:
   climate: {label: Gnàth-shìde, description: "Grian, uisge agus cho blàth 's a tha an samhradh agus cho ciùin 's a tha an geamhradh, bho chuibheasachdan deich bliadhna fichead."}
 
 presets:
-  balanced: {label: Cothromaichte, description: "Tha gach cuspair a' cunntadh gu co-ionann."}
+  balanced: {label: Cothromaichte, description: "Tha gach cuspair a' cunntadh gu co-ionann; tha a' ghnàth-shìde a' cunntadh leth."}
   family: {label: Teaghlach le clann, description: "Sgoiltean agus sgoiltean-àraich math, sàbhailteachd agus àiteachan uaine an toiseach."}
   young_professional: {label: Proifeiseantach òg, description: "Ceanglaichean, rudan ri dhèanamh agus taighean-seinnse math; chan eil sgoiltean cho cudromach."}
   retiree: {label: Air cluaineas, description: "Sàbhailteachd, seirbheisean slàinte, èadhar glan agus sgìre nas sàmhaiche."}

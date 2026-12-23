@@ -16,7 +16,7 @@ themes:
   climate: {label: Hinsawdd, description: "Heulwen, glaw a pha mor gynnes yw'r haf a pha mor dyner yw'r gaeaf, o gyfartaleddau deng mlynedd ar hugain."}
 
 presets:
-  balanced: {label: Cytbwys, description: Mae pob thema'n cyfrif yn gyfartal.}
+  balanced: {label: Cytbwys, description: "Mae pob thema'n cyfrif yn gyfartal; mae'r hinsawdd yn cyfrif hanner."}
   family: {label: Teulu â phlant, description: "Ysgolion a meithrinfeydd da, diogelwch a mannau gwyrdd sy'n dod gyntaf."}
   young_professional: {label: Gweithiwr proffesiynol ifanc, description: "Cysylltiadau, pethau i'w gwneud a thafarndai da; mae ysgolion yn llai pwysig."}
   retiree: {label: Wedi ymddeol, description: "Diogelwch, gwasanaethau iechyd, aer glân, heulwen ac ardal dawelach."}
