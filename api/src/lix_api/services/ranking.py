@@ -163,13 +163,21 @@ def _one_value(values: pl.Series) -> bool:
 
 
 def _key(column: str) -> pl.Expr:
-    """What two areas are the same by: seven figures and three decimals at least, one more
-    than ``figure`` sends. Some sources hold 32-bit floats, whose noise reaches the eighth
-    (88 areas at the NO₂ floor of 0.05 came out as 79 and nine others), and prices six pence
+    """Two figures are the same if they agree to seven figures, or to three decimals from
+    10,000 up. Some sources hold 32-bit floats, whose noise reaches the eighth figure (88
+    areas at the NO₂ floor of 0.05 came out as 79 and nine others), and prices six pence
     apart are two prices. The noise a mean leaves goes first, at twelve figures, or it would
     put equal areas on two sides of a rounding edge."""
     v = pl.col(column).round_sig_figs(12)
     return pl.when(v.abs() < 10_000).then(v.round_sig_figs(7)).otherwise(v.round(3))
+
+
+# A model told a reader that its first Yorkshire row was "outside Yorkshire", and three of
+# County Durham's councils outside it with the list of them in hand (#413)
+COVERS_NOTE = (
+    "Every council in `covers` is inside the place asked for, in part where it has a `part`: "
+    "do not call one, or an area on this list, outside it"
+)
 
 
 def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
@@ -550,11 +558,14 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
+    tie = _tied_at_the_end(measure, df, limit)
+    notes = [COVERS_NOTE if covers else None, tie.pop("note", None)]
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         direction=direction, place=place_name, radius_km=radius,
-        candidates=candidates, results=results, **_tied_at_the_end(measure, df, limit),
+        candidates=candidates, results=results, **tie,
+        note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,
     )  # fmt: skip
 

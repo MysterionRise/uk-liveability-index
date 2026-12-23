@@ -27,7 +27,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
-from lix_api.agent.brief import brief_explanation
+from lix_api.agent.brief import brief_explanation, brief_ranking
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import LiveabilityState, ProfileRef, ShortlistItem
@@ -142,14 +142,17 @@ def as_the_model_reads_it(
     blocks stay: its tool calls need them, and its state line is pinned (`_TURN_STATE`).
 
     An explanation of every theme is short in its own turn too, one theme's from the next
-    turn on (#336). The parts are copied, never changed: the browser's copy of a tool result
-    is written from the part the tool returned, which stays whole."""
+    turn on (#336); a county's ranking leaves out the nulls of its councils (#413). The parts
+    are copied, never changed: the browser's copy of a tool result is written from the part
+    the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
 
     def in_brief(part, earlier: bool):
-        if not isinstance(part, ToolReturnPart) or part.tool_name != "explain_score":
-            return part
-        brief = brief_explanation(part.content, one_theme=earlier)
+        brief = None
+        if isinstance(part, ToolReturnPart) and part.tool_name == "explain_score":
+            brief = brief_explanation(part.content, one_theme=earlier)
+        elif isinstance(part, ToolReturnPart) and part.tool_name == "rank_areas":
+            brief = brief_ranking(part.content)
         return part if brief is None else dataclasses.replace(part, content=brief)
 
     def without(m: ModelMessage) -> ModelMessage:

@@ -66,3 +66,15 @@ export function classOf(value: number, code: "class4" | "class5"): number {
 export function pctRank(percentile: number): number {
   return shownPercentile(percentile);
 }
+
+/** Joins names in the interface language: browsers have no list patterns for Welsh,
+ * Gaelic or Irish, so the catalogue's own "and" is used, and Welsh contracts "a yr Alban"
+ * to "a'r Alban" and takes "ac" before a vowel ("ac Iwerddon"). */
+export function joinNames(names: string[], locale: string, and: string): string {
+  const last = names[names.length - 1];
+  if (names.length < 2) return last ?? "";
+  let joiner = `${and} ${last}`;
+  if (locale.startsWith("cy") && /^yr /i.test(last)) joiner = `a'r ${last.slice(3)}`;
+  else if (locale.startsWith("cy") && /^[aeiouâêîôûŵŷ]/i.test(last)) joiner = `ac ${last}`;
+  return `${names.slice(0, -1).join(", ")} ${joiner}`;
+}

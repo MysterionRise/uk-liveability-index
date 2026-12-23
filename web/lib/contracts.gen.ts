@@ -352,7 +352,7 @@ export type Covers = CoveredCouncil[] | null;
 export type Direction1 = "best" | "worst";
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of a list that leaves such areas off (English)
+ * How to speak of the councils in `covers` and of a list that leaves tied areas off (English)
  */
 export type Note2 = string | null;
 /**

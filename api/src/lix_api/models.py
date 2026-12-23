@@ -287,7 +287,9 @@ class RankResult(BaseModel):
     )
     tied_listed: int | None = Field(None, description="How many of those are listed")
     note: str | None = Field(
-        None, description="How to speak of a list that leaves such areas off (English)"
+        None,
+        description="How to speak of the councils in `covers` and of a list that leaves tied areas "
+        "off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 

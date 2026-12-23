@@ -4,9 +4,9 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
-import { rankBars, tieAtTheCut } from "@/lib/cards";
+import { coversWords, rankBars, rowCouncil, tieAtTheCut } from "@/lib/cards";
 import type { RankResult } from "@/lib/contracts.gen";
-import { useCoverageIn } from "@/lib/copy";
+import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
@@ -53,6 +53,9 @@ export function RankedList({ result }: { result: RankResult }) {
     : null;
   const bars = rankBars(result);
   const tie = tieAtTheCut(result);
+  // "Yorkshire" is sixteen councils, and one of them only in part
+  const join = useListJoiner();
+  const covers = coversWords(result, t, join);
   const subtitle = measureLabel
     ? t("rankedBy", { label: measureLabel, count: result.candidates })
     : t("subtitle", { count: result.candidates, preset: presetName(result.preset) });
@@ -63,6 +66,19 @@ export function RankedList({ result }: { result: RankResult }) {
       title={t(titleKey, { count, tier, where })}
       subtitle={subtitle}
     >
+      {covers &&
+        (covers.names ? (
+          <details className="mb-1 text-xs text-[var(--text-secondary)]" data-testid="covers">
+            <summary className="cursor-pointer">{covers.line}</summary>
+            <p className="mt-1">{covers.names}</p>
+            {covers.parts.map((p) => <p key={p} className="mt-1">{p}</p>)}
+          </details>
+        ) : (
+          <div className="mb-1 text-xs text-[var(--text-secondary)]" data-testid="covers">
+            <p>{covers.line}</p>
+            {covers.parts.map((p) => <p key={p} className="mt-1">{p}</p>)}
+          </div>
+        ))}
       <ol className="divide-y divide-[var(--border)]">
         {result.results.map((r, i) => (
           <li key={r.code}>
@@ -103,10 +119,16 @@ export function RankedList({ result }: { result: RankResult }) {
                     </span>
                   )}
                 </span>
-                <span className="block truncate text-xs text-[var(--text-secondary)]">
-                  {r.local_authority}
-                  {r.median_price != null &&
-                    ` · ${t("typicalPrice", { price: formatValue(r.median_price, "£", locale) })}`}
+                <span className="block text-xs text-[var(--text-secondary)]">
+                  {rowCouncil(result.covers, r, t, join)}
+                  {r.median_price != null && (
+                    <>
+                      {" "}
+                      <span className="whitespace-nowrap">
+                        {`· ${t("typicalPrice", { price: formatValue(r.median_price, "£", locale) })}`}
+                      </span>
+                    </>
+                  )}
                 </span>
               </span>
               <span className="text-right">

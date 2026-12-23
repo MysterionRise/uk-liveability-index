@@ -1,5 +1,5 @@
 /** What the assistant's cards show, worked out apart from their markup so it can be tested. */
-import type { AreaProfile, Comparison, IndicatorValue, RankResult } from "./contracts.gen";
+import type { AreaProfile, Comparison, IndicatorValue, RankedArea, RankResult } from "./contracts.gen";
 import { headlineWithin, type Manifest } from "./data";
 import type { LiveabilityState } from "./state";
 
@@ -51,4 +51,51 @@ export function comparesWithinNation(
 ): boolean {
   if (compareWithin !== "uk") return compareWithin === "nation";
   return (profile.percentile_within ?? headlineWithin(manifest)[profile.nation]) === "nation";
+}
+
+type CoversKey = "covers" | "coversPart" | "councilInPart" | "councilPartlyIn" | "partRanked" | "partInside" | "countyOf" | "countiesOf";
+type Say = (key: CoversKey, values: Record<string, string | number>) => string;
+type Join = (names: string[]) => string;
+
+// Up to this many councils are named on the line; more are counted there and named in a fold
+const NAMED_ON_THE_LINE = 3;
+
+/** Counties that can have their council's name: "the rest of Moray is in Moray". */
+function counties(names: string[], t: Say, join: Join): string {
+  if (names.length > 1) return t("countiesOf", { counties: join(names) });
+  return /^County\b/.test(names[0] ?? "") ? names[0] : t("countyOf", { county: names[0] ?? "" });
+}
+
+/** What a county's ranking took in, in words (#413): a line for under the title, every
+ * council's name (null when the line has them), and a sentence for each council that is only
+ * partly inside. Null when the ranking was of no county. The names are set apart by dots:
+ * "Kingston upon Hull, City of" has a comma of its own. */
+export function coversWords(
+  { covers, level }: Pick<RankResult, "covers" | "level">,
+  t: Say,
+  join: Join,
+): { line: string; names: string | null; parts: string[] } | null {
+  if (!covers?.length) return null;
+  const divided = covers.filter((c) => c.part);
+  const count = t("covers", { count: covers.length });
+  const line = divided.length ? t("coversPart", { covers: count, part: divided.length }) : count;
+  const names = covers.map((c) => (c.part ? t("councilInPart", { council: c.name }) : c.name)).join(" · ");
+  const short = covers.length <= NAMED_ON_THE_LINE;
+  return {
+    line: short ? `${line}: ${names}` : line,
+    names: short ? null : names,
+    // A ranking of councils gives each one's average over all of its areas, the ones outside
+    // the county included; a neighbourhood that crosses the edge is likewise ranked whole
+    parts: divided.map(({ name, part }) =>
+      t(level === "lad" ? "partInside" : "partRanked", { council: name, inside: join(part!.inside), outside: counties(part!.outside, t, join) }),
+    ),
+  };
+}
+
+/** The council under a ranking's row, marked where the county's edge divides it:
+ * "Stockton-on-Tees" in a list of Yorkshire looked like a mistake (#413). It speaks of the
+ * council: the row itself can be a neighbourhood that lies mostly across the edge. */
+export function rowCouncil(covers: RankResult["covers"], row: Pick<RankedArea, "local_authority">, t: Say, join: Join): string {
+  const part = covers?.find((c) => c.name === row.local_authority)?.part;
+  return part ? t("councilPartlyIn", { council: row.local_authority, counties: join(part.inside) }) : row.local_authority;
 }
