@@ -1,5 +1,7 @@
 import { type Page, type Route, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
+import { replay, say, toolCall } from "./replay";
+import { send } from "./send";
 
 /**
  * One failed request does not end the visit (v0.7.4). Every case holds on the demo dataset,
@@ -192,4 +194,157 @@ test("without the scores the map has no colours, the rest works, and another try
   await expect(failure).toHaveCount(0);
   await expect(page.getByTestId("search").locator("input")).toBeFocused();
   await expect(page.getByTestId("area-profile")).toBeVisible();
+});
+
+const input = (page: Page) => page.getByTestId("chat").locator("textarea");
+
+test("a card that cannot be drawn is one line in the chat, and the conversation goes on", async ({ page }) => {
+  await welcomed(page);
+  // How CopilotKit's runtime closes a call when the assistant is cut off in it; and a result
+  // that has what the card is recognised by, and rows that are none
+  const closed = '{"status":"error","reason":"missing_terminal_event","message":"Run ended without emitting a terminal event"}';
+  await replay(page, (n) =>
+    n === 1
+      ? [
+          ...toolCall("a", "rank_areas", {}, closed),
+          ...toolCall("b", "get_area_profile", {}, closed),
+          ...toolCall("c", "nearest_pois", {}, JSON.stringify({ category: "pubs", pois: [null] })),
+          { type: "RUN_ERROR", message: "Run ended without emitting a terminal event", code: "INCOMPLETE_STREAM" },
+        ]
+      : say("d", "Leeds is in Yorkshire."),
+  );
+  await open(page);
+  await send(input(page), "Where is Leeds?");
+  const chat = page.getByTestId("chat");
+  for (const name of ["rank_areas", "get_area_profile", "nearest_pois"]) {
+    await expect(chat.getByText(en.Registry.noResult.replace("{name}", name))).toBeVisible({ timeout: 15_000 });
+  }
+  await send(input(page), "And now?");
+  await expect(chat).toContainText("Leeds is in Yorkshire.", { timeout: 15_000 });
+  await expect(page.getByTestId("legend")).toBeVisible();
+});
+
+test("a panel that cannot be drawn says so in its own place, and can be tried again", async ({ page }) => {
+  await welcomed(page);
+  await open(page);
+  await page.evaluate(() => {
+    const real = Number.prototype.toFixed;
+    Object.assign(window, { mend: () => (Number.prototype.toFixed = real) });
+    Number.prototype.toFixed = () => {
+      throw new Error("no such weight");
+    };
+  });
+  await page.getByTestId("tab-weights").click();
+  const failure = page.getByTestId("failure-panel");
+  await expect(failure).toContainText(en.Failure.panel);
+  await expect(page.getByTestId("legend")).toBeVisible();
+  // Another tab is not touched by it, and coming back tries again
+  await page.getByTestId("tab-shortlist").click();
+  await expect(page.getByText(start(en.Shortlist.empty))).toBeVisible();
+  await page.getByTestId("tab-weights").click();
+  await expect(failure).toBeVisible();
+  const again = failure.getByRole("button", { name: en.Failure.retry });
+  await again.click();
+  await expect(failure).toBeVisible();
+  await page.evaluate(() => void (window as unknown as { mend: () => void }).mend());
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("preset-select")).toBeVisible();
+  await expect(failure).toHaveCount(0);
+  await expect(page.getByTestId("tab-weights")).toBeFocused();
+});
+
+test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
+  await welcomed(page);
+  // No WebGL: an old graphics driver, or a browser that was told not to use it
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    Object.assign(window, { mend: () => (HTMLCanvasElement.prototype.getContext = real) });
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind.startsWith("webgl") ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof real;
+  });
+  await page.goto("/");
+  const failure = page.getByTestId("failure-map");
+  await expect(failure).toContainText(en.Failure.map, { timeout: 30_000 });
+  await page.getByTestId("search").locator("input").fill(LSOA);
+  await page.getByTestId("search").getByRole("option").first().click();
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => void (window as unknown as { mend: () => void }).mend());
+  await failure.getByRole("button", { name: en.Failure.retry }).click();
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("area-profile")).toBeVisible();
+});
+
+test("a map whose program did not arrive comes with another try", async ({ page }) => {
+  await welcomed(page);
+  // The map is a file of its own, asked for after the page is drawn, and again at once when
+  // it does not come
+  let lose = true;
+  await page.route("**/_next/static/chunks/**", async (route) => {
+    const response = await route.fetch();
+    if (lose && (await response.text()).includes("map-hover")) return route.abort();
+    await route.fulfill({ response });
+  });
+  await page.goto("/");
+  const failure = page.getByTestId("failure-map");
+  await expect(failure).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("tab-weights")).toBeVisible();
+  lose = false;
+  await failure.getByRole("button", { name: en.Failure.retry }).click();
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+});
+
+test("a failure outside the map and the panel can be tried again too", async ({ page }) => {
+  await welcomed(page);
+  await open(page);
+  // The search box, when the page's language changes
+  await page.evaluate(() => {
+    const real = Element.prototype.setAttribute;
+    Object.assign(window, { mend: () => (Element.prototype.setAttribute = real) });
+    Element.prototype.setAttribute = function (name, value) {
+      if (this instanceof HTMLInputElement && name === "placeholder") throw new Error("no such words");
+      real.call(this, name, value);
+    };
+  });
+  await page.getByTestId("locale-toggle").selectOption("cy");
+  const failure = page.getByTestId("failure-page");
+  await expect(failure).toContainText("Methwyd dangos y dudalen hon.", { timeout: 15_000 });
+  await page.evaluate(() => void (window as unknown as { mend: () => void }).mend());
+  await failure.getByRole("button").click();
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+});
+
+// Each of these replaced the whole page in v0.7.2, when its tab was opened or its row was
+// pressed, and stood in the way again after a reload (#383)
+test("nothing that was kept in the browser stops a tab, whatever became of it", async ({ page }) => {
+  const row = { code: LSOA, name: "Leeds 034A", note: null, centre: null };
+  const weights = (v: unknown) => ({ name: "Mine", description: "", rationale: "", preset: "balanced", theme_weights: { safety: v }, indicator_weights: {} });
+  const values: [string, unknown][] = [
+    ["lix.profile", weights("high")],
+    ["lix.profile", weights({ a: 1 })],
+    ["lix.shortlist", [{ ...row, name: { a: 1 } }]],
+    ["lix.shortlist", [{ ...row, note: { a: 1 } }]],
+    ["lix.shortlist", [{ ...row, centre: "53.8, -1.5" }]],
+    ["lix.shortlist", [{ ...row, centre: { lat: 538, lon: -1.5 } }]],
+  ];
+  await welcomed(page);
+  for (const [key, value] of values) {
+    await page.goto("/about");
+    await page.evaluate(([k, v]) => {
+      localStorage.removeItem("lix.profile");
+      localStorage.removeItem("lix.shortlist");
+      localStorage.setItem(k, v);
+    }, [key, JSON.stringify(value)]);
+    await open(page);
+    await page.getByTestId("tab-weights").click();
+    await expect(page.getByTestId("weight-safety"), JSON.stringify(value)).toHaveValue("1");
+    await page.getByTestId("tab-shortlist").click();
+    if (key === "lix.shortlist") {
+      await page.getByTestId("shortlist").getByRole("button").first().click();
+      await expect(page.getByTestId("area-profile"), JSON.stringify(value)).toBeVisible({ timeout: 15_000 });
+    }
+    await expect(page.getByTestId("legend")).toBeVisible();
+    await expect(page.getByTestId("failure-panel")).toHaveCount(0);
+  }
 });

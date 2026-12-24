@@ -488,6 +488,9 @@
     "replaced": "Tha an aplacaid a' ruith ach chan eil i a' lorg an dàta aice tuilleadh: chaidh pasgan an dàta a chur an àite no fhalamhachadh fhad 's a bha i a' ruith. Ruith <code>make down</code>, an uair sin <code>make up</code>.",
     "retry": "Feuch a-rithist",
     "retrying": "A' feuchainn a-rithist…",
-    "details": "Dè chaidh ceàrr"
+    "details": "Dè chaidh ceàrr",
+    "panel": "Cha b' urrainn dhuinn a' phanail seo a shealltainn. Tha am mapa agus na tabaichean eile fhathast ag obair.",
+    "map": "Cha b' urrainn dhuinn am mapa a shealltainn. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
+    "page": "Cha b' urrainn dhuinn an duilleag seo a shealltainn."
   }
 }

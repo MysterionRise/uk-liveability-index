@@ -488,6 +488,9 @@
     "replaced": "Tá an aip ag rith ach ní aimsíonn sí a cuid sonraí a thuilleadh: cuireadh fillteán eile in áit an fhillteáin sonraí, nó folmhaíodh é, agus í ag rith. Rith <code>make down</code>, ansin <code>make up</code>.",
     "retry": "Bain triail eile as",
     "retrying": "Ag baint triail eile as…",
-    "details": "Cad a chuaigh amú"
+    "details": "Cad a chuaigh amú",
+    "panel": "Níorbh fhéidir linn an painéal seo a thaispeáint. Oibríonn an léarscáil agus na cluaisíní eile fós.",
+    "map": "Níorbh fhéidir linn an léarscáil a thaispeáint. Oibríonn an cuardach, na cártaí ceantair agus an cúntóir fós.",
+    "page": "Níorbh fhéidir linn an leathanach seo a thaispeáint."
   }
 }

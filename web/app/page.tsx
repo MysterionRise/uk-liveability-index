@@ -9,6 +9,7 @@ import { LoadFailure } from "@/components/LoadFailure";
 import { LocaleToggle } from "@/components/LocaleProvider";
 import { Onboarding } from "@/components/Onboarding";
 import { PanelProvider } from "@/components/PanelContext";
+import { PartBoundary } from "@/components/PartFailure";
 import { SearchBox } from "@/components/SearchBox";
 import { SidePanel } from "@/components/SidePanel";
 import { ThemeToggle } from "@/components/ThemeProvider";
@@ -67,7 +68,9 @@ export default function Home() {
             <div className="flex min-h-0 flex-col" data-testid="map-column">
               {error && <LoadFailure />}
               <div className="relative min-h-0 flex-1">
-                <LiveabilityMap />
+                <PartBoundary what="map" neighbour='[data-testid="search"] input'>
+                  <LiveabilityMap />
+                </PartBoundary>
                 {!scores && !error && (
                   <div
                     className="absolute inset-0 z-10 grid place-items-center bg-[var(--page)]/60 text-sm text-[var(--text-secondary)]"

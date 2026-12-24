@@ -488,6 +488,9 @@
     "replaced": "Mae'r ap yn rhedeg ond nid yw'n dod o hyd i'w ddata mwyach: cafodd y ffolder data ei disodli neu ei gwagio tra oedd yn rhedeg. Rhedwch <code>make down</code>, yna <code>make up</code>.",
     "retry": "Rhoi cynnig arall arni",
     "retrying": "Yn rhoi cynnig arall arni…",
-    "details": "Beth aeth o'i le"
+    "details": "Beth aeth o'i le",
+    "panel": "Methwyd dangos y panel hwn. Mae'r map a'r tabiau eraill yn dal i weithio.",
+    "map": "Methwyd dangos y map. Mae'r chwilio, y cardiau ardal a'r cynorthwyydd yn dal i weithio.",
+    "page": "Methwyd dangos y dudalen hon."
   }
 }

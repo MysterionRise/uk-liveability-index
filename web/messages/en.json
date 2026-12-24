@@ -488,6 +488,9 @@
     "replaced": "The app is running but no longer finds its data: the data folder was replaced or emptied while it ran. Run <code>make down</code>, then <code>make up</code>.",
     "retry": "Try again",
     "retrying": "Trying again…",
-    "details": "What went wrong"
+    "details": "What went wrong",
+    "panel": "This panel couldn't be shown. The map and the other tabs still work.",
+    "map": "The map couldn't be shown. Search, area cards and the assistant still work.",
+    "page": "This page couldn't be shown."
   }
 }
