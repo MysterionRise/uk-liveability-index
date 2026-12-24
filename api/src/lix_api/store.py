@@ -257,6 +257,18 @@ class Store:
         return {fold(name): row[0] for row in lads.iter_rows() for name in row[1:] if name}
 
     @cached_property
+    def joined_names(self) -> re.Pattern:
+        """The councils, counties and regions with an "and" in their names, as they are written
+        with "&", and Armagh City without its "City". Not every "&": three thousand
+        neighbourhoods have one of their own, and the search is measured by their letters."""
+        names = {*self.council_codes, *self.county_names, *self.region_councils}
+        forms = []
+        for name in sorted((n for n in names if " and " in n), key=len, reverse=True):
+            parts = [r"\W+".join(part.split()) for part in name.split(" and ")]
+            forms.append(r"\s*&\s*".join(parts).replace(r"\W+city", r"(?:\W+city)?"))
+        return re.compile(rf"\b(?:{'|'.join(forms) or '(?!)'})\b", re.IGNORECASE)
+
+    @cached_property
     def whole_names(self) -> frozenset[str]:
         """Every place's and area's folded name, for whether words name something whole."""
         return frozenset(self.place_search_names) | frozenset(self.area_search_names)

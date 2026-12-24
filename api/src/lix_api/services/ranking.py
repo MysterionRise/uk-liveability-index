@@ -152,6 +152,9 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     scopes.refuse_part(store, asked, within, place)
     left = scopes.unread(store, within, place) if place else []
     if not place or not scopes.only_about_it(left):
+        if meant := scopes.meant_by(store, within, places):
+            place, left = meant[0], scopes.unread(store, within, meant[0])
+    if not place or not scopes.only_about_it(left):
         raise scopes.not_understood(store, asked, left, place)
     if place.kind == "msoa":
         # "Crookes, Sheffield" is how a list prints the neighbourhood; to rank within, it is
