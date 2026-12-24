@@ -126,6 +126,7 @@
     "kinds": {
       "postcode": "Cod post",
       "place": "Lle",
+      "county": "Sir",
       "region": "Rhanbarth",
       "nation": "Cenedl",
       "postcode_district": "Ardal cod post",

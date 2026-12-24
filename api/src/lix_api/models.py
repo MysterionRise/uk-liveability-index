@@ -29,6 +29,7 @@ PlaceKind = Literal[
     "lsoa",
     "msoa",
     "lad",
+    "county",
     "region",
     "nation",
 ]
@@ -120,18 +121,28 @@ class IndicatorValue(BaseModel):
 
 
 class ResolvedFrom(BaseModel):
-    """The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
-    a named town or suburb's point falls in) when a profile or explanation shows one small
-    area of it. It is that neighbourhood or council, by its own name: asked about a city,
-    it is the one neighbourhood at the city's centre, not the city."""
+    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
+    named town or suburb's point falls in, or a postcode district or sector) when a profile or
+    explanation shows one small area of it. It goes by its own name: asked about a city that
+    has no council to itself, it is the one neighbourhood at the city's centre, not the city,
+    and `asked_for` is the city."""
 
-    kind: Literal["msoa", "lad"]
-    code: str
+    kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
+    code: str = Field(
+        description="The area's code; a `place` (a town in Northern Ireland, whose small areas "
+        "are its neighbourhoods) has none, and this is the small area's"
+    )
     name: str = Field(description="The area's own name, in the locale asked for")
+    asked_for: str | None = Field(
+        None,
+        description="The city, town, suburb or village that was asked for, where this area goes "
+        "by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+    )
     overall: float | None = Field(
         None,
         description="Its own overall score under the same weighting: the population-weighted "
-        "mean of its small areas, the figure compare_areas and rank_areas give for it",
+        "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
+        "postcode district or sector and a `place` have none",
     )
     median_price: float | None = Field(
         None,
@@ -201,7 +212,8 @@ class AreaProfile(BaseModel):
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
     flag_codes: list[str] = Field(
         default_factory=list,
-        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)",
+        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, "
+        "theme_off)",
     )
     centre: Point
     bbox: tuple[float, float, float, float]
@@ -357,8 +369,8 @@ class RankResult(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the councils in `covers`, of the areas a filter found no "
-        "figure for, of overalls that rest on different themes and of a list that leaves tied "
-        "areas off (English)",
+        "figure for, of overalls that rest on different themes, of themes the weights switch "
+        "off and of a list that leaves tied areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 
@@ -419,14 +431,19 @@ class Comparison(BaseModel):
         "a figure in both, that the nations measure from different sources (indicator id → "
         "why, in English)",
     )
+    estimated: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Indicator id → the codes of the areas whose figure is an estimate from "
+        "another source and no count (Greater Manchester's crime)",
+    )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict, description=OVERALL_EXCLUDES
     )
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; and of overalls that rest "
-        "on different themes",
+        "figure as its own nation's, never one against the other; of estimated figures; of "
+        "overalls that rest on different themes; and of themes the weights switch off",
     )
 
 
@@ -512,6 +529,10 @@ class Explanation(BaseModel):
     contributions: list[Contribution]
     caveats: list[str]
     sources: list[SourceRef]
+    note: str | None = Field(
+        None,
+        description="Which themes the weights switch off, so that they have no score (English)",
+    )
 
 
 class IndicatorBrief(BaseModel):

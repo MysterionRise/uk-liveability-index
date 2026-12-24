@@ -16,6 +16,7 @@ from lix_api.models import (
     RankFilter,
     RankResult,
 )
+from lix_api.services import scopes
 from lix_api.services.measures import measured
 from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
@@ -29,13 +30,15 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
+    switched_off_note,
     weighted_mean_of,
 )
 from lix_api.services.search import (
-    WideScope,
     bare_scope,
+    council_of_city,
     county_scope,
-    not_found,
+    lookup_code,
     refuse_shared,
     search_place,
     unlabelled,
@@ -63,20 +66,25 @@ PRICE_CAP_DOC = (
 )
 
 
-def _covered(store: Store, wide: WideScope, lang: str) -> list[CoveredCouncil]:
+# A list of the councils of two nations is no help to a reader
+MAX_COVERED = 100
+
+
+def _covered(
+    store: Store, inside: pl.Expr, councils: frozenset[str], lang: str
+) -> list[CoveredCouncil]:
     """Every council with a small area in the scope, by name. One the scope's edge divides
     carries the counties of its two parts, for the page to word in its own language."""
-    column = pl.col(wide.column)
-    inside = column.is_in(list(wide.values))
+    county = pl.col("county") if "county" in store.features.columns else pl.lit(None)
     other = f"lad_nm_{lang}"
     name = pl.coalesce(other, "lad_nm") if other in store.features.columns else pl.col("lad_nm")
-    councils = (
-        store.features.filter(pl.col("lad_cd").is_in(list(wide.councils)))
+    rows = (
+        store.features.filter(pl.col("lad_cd").is_in(list(councils)))
         .group_by("lad_cd")
         .agg(
             name.first().alias("name"),
-            column.filter(inside).unique().sort().alias("inside"),
-            column.filter(~inside).unique().sort().alias("outside"),
+            county.filter(inside).unique().sort().alias("inside"),
+            county.filter(~inside).unique().sort().alias("outside"),
         )
         .sort("name")
     )
@@ -85,44 +93,73 @@ def _covered(store: Store, wide: WideScope, lang: str) -> list[CoveredCouncil]:
             name=c["name"],
             part=CouncilPart(inside=c["inside"], outside=c["outside"]) if c["outside"] else None,
         )
-        for c in councils.iter_rows(named=True)
+        for c in rows.iter_rows(named=True)
     ]
 
 
+def _whole(store: Store, area: scopes.Area, lang: str) -> tuple:
+    """`_within`'s answer for every small area of one or several councils, counties or
+    regions."""
+    boxes = store.features.filter(area.inside)
+    bbox = (
+        boxes["bbox_w"].min(), boxes["bbox_s"].min(),
+        boxes["bbox_e"].max(), boxes["bbox_n"].max(),
+    )  # fmt: skip
+    few = len(area.councils) <= MAX_COVERED
+    covers = _covered(store, area.inside, area.councils, lang) if few else None
+    return area.inside, area.label, bbox, area.label, None, covers, area.note
+
+
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):
-    """Filter expression and label for "within" (an area or a place + radius); the
-    label names an area in the locale asked for where the pack has that form."""
+    """Filter expression and label for "within" (an area or a place + radius), with a note where
+    a part of the words has no answer; the label names an area in the locale asked for where
+    the pack has that form."""
     if not within:
-        return pl.lit(True), None, None, None, None, None
-    asked, within = within, bare_scope(store, within)
-    wide = county_scope(store, within)
-    if wide and radius_km is not None:
+        return pl.lit(True), None, None, None, None, None, None
+    asked, itself, area = within, scopes.printed(store, within), None
+    if not itself:
+        within = bare_scope(store, within)
+        if wide := county_scope(store, within):
+            # Every small area of the county (or counties) the words name, not the one
+            # district that search puts first
+            inside = pl.col(wide.column).is_in(list(wide.values))
+            area = scopes.Area(wide.label, inside, wide.councils)
+        else:
+            area = scopes.without_a_border(store, within, lang)
+        if not area:
+            scopes.refuse_ni_county(store, asked, within)
+            area = scopes.several(store, asked, within, lang)
+    if area and radius_km is not None:
         # A circle needs a middle: "Kent" was measured from a hamlet in the New Forest
         towns = [p for p in search_place(store, within) if p.place_type in ("City", "Town")]
         if not any(fold(within) in (fold(p.name), fold(p.name_en or "")) for p in towns):
             raise ValueError(
-                f"{wide.label} is not one place to measure {radius_km:g} km from: leave the "
+                f"{area.label} is not one place to measure {radius_km:g} km from: leave the "
                 "radius out to rank within all of it, or name a town or a postcode"
             )
-    elif wide and wide.column in store.features.columns:
-        # Every small area of the county (or counties) the words name, not the one
-        # district that search puts first
-        inside = pl.col(wide.column).is_in(list(wide.values))
-        boxes = store.features.filter(inside)
-        bbox = (
-            boxes["bbox_w"].min(), boxes["bbox_s"].min(),
-            boxes["bbox_e"].max(), boxes["bbox_n"].max(),
-        )  # fmt: skip
-        return inside, wide.label, bbox, wide.label, None, _covered(store, wide, lang)
-    places = search_place(store, within)
+    elif area:
+        return _whole(store, area, lang)
+    if not itself and (city := scopes.postal_district(store, within)):
+        *found, _ = _within(store, city, radius_km, lang)
+        return *found, f"{asked} is not in the data: this is {found[1]}"
+    own = itself or scopes.island(store, asked, within)
+    places = [own] if own else search_place(store, within)
     if radius_km is None and fold(within) in store.region_councils:
         # A region's own name is the region, not the city that shares it: "London" is its
         # 33 boroughs, not ten kilometres around Charing Cross
         places = [p for p in places if p.kind == "region"] or places
-    if not places:
-        raise not_found(store, asked)
-    place = places[0]
-    refuse_shared(store, asked, place)
+    place = places[0] if places else None
+    left: list[str] = []
+    if not itself:
+        if place:
+            refuse_shared(store, asked, place)
+        scopes.refuse_part(store, asked, within, place)
+        left = scopes.unread(store, within, place) if place else []
+        if not place or not scopes.only_about_it(left):
+            if meant := scopes.meant_by(store, within, places):
+                place, left = meant[0], scopes.unread(store, within, meant[0])
+        if not place or not scopes.only_about_it(left):
+            raise scopes.not_understood(store, asked, left, place)
     if place.kind == "msoa":
         # "Crookes, Sheffield" is how a list prints the neighbourhood; to rank within, it is
         # the suburb and what is around it, where the search has the suburb first without the
@@ -130,6 +167,9 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
         suburb = (unlabelled(store, within, limit=1) or [place])[0]
         if (suburb.kind, fold(suburb.name)) == ("place", fold(place.name)):
             place = suburb
+    if radius_km is None and (council := council_of_city(store, place)):
+        # Ten kilometres around Edinburgh took in East Lothian and Midlothian
+        place = lookup_code(store, council)
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[
             place.kind
@@ -146,7 +186,8 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 row = store.areas.filter(pl.col("code") == place.code)
                 if row.height and row[f"name_{lang}"][0]:
                     label = row[f"name_{lang}"][0]
-        return pl.col(column) == place.code, label, place.bbox, label, None, None
+        note = None if itself else scopes.note(store, asked, within, left, place, label)
+        return pl.col(column) == place.code, label, place.bbox, label, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
     dlat = km / 111.0
@@ -156,7 +197,9 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
         + ((pl.col("pwc_lon") - centre.lon) * 111.0 * math.cos(math.radians(centre.lat))) ** 2
     ).sqrt()
     bbox = (centre.lon - dlon, centre.lat - dlat, centre.lon + dlon, centre.lat + dlat)
-    return dist_km <= km, f"within {km:g} km of {place.name}", bbox, place.name, km, None
+    label = f"within {km:g} km of {place.name}"
+    note = None if itself else scopes.note(store, asked, within, left, place, label)
+    return dist_km <= km, label, bbox, place.name, km, None, note
 
 
 @dataclass(frozen=True)
@@ -330,6 +373,17 @@ def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str)
     )
 
 
+def _refuse_switched_off(measure: str, label: str, off: list[str]) -> None:
+    """A list by a theme that these weights switch off, or limited by it, is refused for that
+    and not as one the nation lacks (#505)."""
+    if measure.removeprefix("theme:") in off:
+        raise ValueError(
+            f"{label} has no score under these weights: every scored measure of it is at 0. "
+            "No data is missing. Rank by one of its measures (indicator:<id>), or give one a "
+            "weight above 0"
+        )
+
+
 def _apply(
     store: Store, df: pl.DataFrame, filters: list[tuple[str, RankFilter]]
 ) -> tuple[pl.DataFrame, list[str]]:
@@ -474,7 +528,9 @@ def rank_areas(
         [store.features.select(columns), scores.drop("lsoa21cd")],
         how="horizontal",
     )
-    where, label, bbox, place_name, radius, covers = _within(store, within, radius_km, lang)
+    where, label, bbox, place_name, radius, covers, unanswered = _within(
+        store, within, radius_km, lang
+    )
     if level in AGGREGATE_LEVELS:
         # A row is the neighbourhood's or the council's own score, the one its card and
         # a comparison give it. The scope says which of them are listed, not which of
@@ -542,6 +598,10 @@ def rank_areas(
 
     total = df.height
     filters = _filters(store, max_median_price, minimums, urban)
+    off = switched_off(store, multipliers, df["nation"].to_list())
+    _refuse_switched_off(measure.sort_by, measure.label, off)
+    for _, f in filters:
+        _refuse_switched_off(f.measure, f.label, off)
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = df.filter(pl.col(measure.score_column).is_null())
     if any(f.measure == measure.sort_by for _, f in filters):
@@ -596,7 +656,7 @@ def rank_areas(
     # How robust the top results are to the exact weights (lix_core.uncertainty); a list
     # ranked by one measure does not depend on the weights. The worst-first list is the
     # best-first list of the scores' complements.
-    present = [t for t in store.themes if f"theme__{t}" in df.columns and themes.get(t, 0) > 0]
+    present = [t for t in store.themes if t not in off and themes.get(t, 0) > 0]
     if measure.sort_by != "overall":
         shares = np.full(df.height, np.nan)
     elif df.height > limit and present:
@@ -642,10 +702,10 @@ def rank_areas(
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top
-    excludes = overall_excludes(store, themes, among["nation"].to_list())
+    excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        COVERS_NOTE if covers else None, *left_out, excludes_note(store, excludes),
-        tie.pop("note", None),
+        unanswered, COVERS_NOTE if covers else None, *left_out, excludes_note(store, excludes),
+        switched_off_note(store, off), tie.pop("note", None),
     ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,

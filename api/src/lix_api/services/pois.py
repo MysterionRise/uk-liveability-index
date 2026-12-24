@@ -45,6 +45,8 @@ def _not_covered_note(store: Store, category: str, nations: list[str], within: i
             f"The index holds {held}. `within` and `pois` count none there: say {instead}, and "
             "don't give the number as all there are"
         )
+    if category == "well_run_pub":
+        instead += "; list the nearest of the category `pub` in their place"
     return f"The index holds {held}. Say {instead}, and don't suggest a larger radius"
 
 

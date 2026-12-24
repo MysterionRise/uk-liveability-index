@@ -6,6 +6,7 @@ named; the services' own fixture is too small to hold two places of one name.
 """
 
 import json
+import math
 import re
 import time
 from types import SimpleNamespace
@@ -17,7 +18,7 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import ranking, search
+from lix_api.services import ranking, scopes, search
 from lix_api.store import Store, to_bng
 
 # code, council, region, [(county, small areas, residents of each)]
@@ -383,7 +384,7 @@ class TestWholeWords:
         assert "Solihull" not in [p.name for p in search.search_place(places, "Hull")]
 
     def test_a_name_that_only_contains_the_letters_is_not_listed(self, places):
-        assert [p.name for p in search.search_place(places, "Kent")] == ["Kent"]
+        assert {p.name for p in search.search_place(places, "Kent")} == {"Kent"}
 
     @pytest.mark.parametrize(
         "words",
@@ -523,13 +524,9 @@ class TestAScopeThatNamesNothing:
     @pytest.mark.parametrize(
         "words",
         [
-            "East Anglia",
             "County Down",
             "County Tyrone",
             "County Londonderry",
-            "Home Counties",
-            "North Wales",
-            "West Country",
             "Great Britain",
             "Outer Hebrides",
             "Isle of Skye",
@@ -959,11 +956,17 @@ REPEATED = (
     " ", "\t", "\u00a0", ",", " ,", "x", "6 ", "LS6 ", "and ", "& ", "the ", "of ", "in ", "co ",
     "county ", "city ", "council ", "royal ", "city of ", "Leeds ", "Leeds, ",
 )  # fmt: skip
-LONG_NAMES = [
-    f"{start}{repeated * (LONG // len(repeated))}{end}"
-    for repeated in REPEATED
-    for start, end in (("", ""), ("Leeds ", "x"), ("county ", "\n"))
-]
+
+
+def long_names(length: int) -> list[str]:
+    return [
+        f"{start}{repeated * (length // len(repeated))}{end}"
+        for repeated in REPEATED
+        for start, end in (("", ""), ("Leeds ", "x"), ("county ", "\n"))
+    ]
+
+
+LONG_NAMES = long_names(LONG)
 # Processor time, which other work on the machine does not add to. Read once, each of these
 # takes a few thousandths of a second; read again from every space, they took 2 to 150 s
 SECONDS = 1.0
@@ -981,19 +984,38 @@ def quickly(call, *args):
     return result
 
 
+def reads_again(pattern: re.Pattern, short: str, eight_times: str) -> bool:
+    """Whether a text eight times as long takes a pattern far more than eight times as long:
+    read again from every character, it takes 64 times. Two lengths are compared and no seconds
+    counted, for a slow machine had taken a good pattern for a bad one; and anything else that
+    a machine does only adds to a time, so the shortest of up to twenty counts."""
+    best = {short: math.inf, eight_times: math.inf}
+    for _ in range(20):
+        for text in best:
+            start = time.process_time()
+            pattern.match(text), pattern.search(text), pattern.sub("", text)
+            best[text] = min(best[text], time.process_time() - start)
+        if best[eight_times] <= 24 * best[short]:
+            return False
+    return True
+
+
 class TestVeryLongNames:
     """REST refuses a name over MAX_REF characters, but the assistant's tools hand over
     what the model wrote: 4,000 spaces in a name took over a second."""
 
     @pytest.mark.parametrize(
-        "name", [name for name, value in vars(search).items() if isinstance(value, re.Pattern)]
+        "pattern",
+        [
+            pytest.param(value, id=name)
+            for module in (search, scopes)
+            for name, value in vars(module).items()
+            if isinstance(value, re.Pattern)
+        ],
     )
-    def test_no_pattern_reads_the_same_characters_again_and_again(self, name):
-        pattern = getattr(search, name)
-        for text in LONG_NAMES:
-            quickly(pattern.match, text)
-            quickly(pattern.search, text)
-            quickly(pattern.sub, "", text)
+    def test_no_pattern_reads_the_same_characters_again_and_again(self, pattern):
+        for texts in zip(long_names(1_000), long_names(8_000), strict=True):
+            assert not reads_again(pattern, *texts), texts[0][:30]
 
     @pytest.mark.parametrize(
         "read",

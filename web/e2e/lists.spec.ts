@@ -1,5 +1,8 @@
 /** What the cards of a list say about it, and what the map beside them shows (v0.7.4). The
  * scripted assistant makes one call for each question; the sentences are the page's own. */
+import { type ChildProcess, spawn } from "node:child_process";
+import { createServer } from "node:net";
+
 import { type Page, expect, test } from "@playwright/test";
 
 import { send } from "./send";
@@ -109,4 +112,48 @@ test("a comparison across the border says which themes each overall leaves out",
   await expect(same).toBeVisible({ timeout: 30_000 });
   await expect(same.getByTestId("overall-excludes")).toHaveCount(0);
   await expect(same.locator("td.font-semibold")).toHaveCount(1);
+});
+
+test.describe("without a model key", () => {
+  let api: ChildProcess;
+  let base: string;
+
+  // The suite's API answers from a script, which makes a new id for each call. This one plays
+  // the recordings, as an API without a key does
+  test.beforeAll(async () => {
+    test.setTimeout(120_000);
+    const port = await new Promise<number>((resolve) => {
+      const free = createServer().listen(0, "127.0.0.1", () => {
+        const { port } = free.address() as { port: number };
+        free.close(() => resolve(port));
+      });
+    });
+    base = `http://127.0.0.1:${port}`;
+    api = spawn("uv", ["run", "--frozen", "lix-api"], {
+      cwd: "..",
+      env: { ...process.env, LIX_MODEL: "replay", LIX_PORT: String(port) },
+      stdio: "ignore",
+    });
+    await expect
+      .poll(() => fetch(`${base}/health`).then((r) => r.ok, () => false), { timeout: 100_000 })
+      .toBe(true);
+  });
+  test.afterAll(() => {
+    api.kill();
+  });
+
+  test("a recorded question asked twice has its card both times", async ({ page }) => {
+    await page.route("**/api/copilotkit/agent/default/run", async (route) => {
+      const response = await route.fetch({ url: `${base}/agent` });
+      await route.fulfill({ response });
+    });
+    for (const n of [1, 2]) {
+      await ask(page, "Compare Far Headingley and Chapel Allerton");
+      // The answer is there in any case; the second one's card was missing (#487)
+      await expect(page.getByTestId("copilot-assistant-message").filter({ hasText: "almost level overall" })).toHaveCount(n, {
+        timeout: 30_000,
+      });
+      await expect(page.getByTestId("comparison")).toHaveCount(n);
+    }
+  });
 });

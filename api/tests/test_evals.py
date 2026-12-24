@@ -242,6 +242,8 @@ async def test_harness_runs_profile_cases_on_the_rules(store):
 
     model = scripted_model()
     names = ["profile_owner_example", "profile_welsh_night_nurse", "profile_ignores_steering"]
+    # They ask that a measure was not raised, of a profile that does not name it (#511)
+    names += ["profile_little_money", "profile_says_only_what_it_was_told"]
     dataset = build_dataset(load_cases(names))
 
     async def task(inputs):

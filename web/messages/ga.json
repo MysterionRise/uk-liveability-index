@@ -126,6 +126,7 @@
     "kinds": {
       "postcode": "Postchód",
       "place": "Áit",
+      "county": "Contae",
       "region": "Réigiún",
       "nation": "Náisiún",
       "postcode_district": "Ceantar postchóid",
