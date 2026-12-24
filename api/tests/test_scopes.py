@@ -558,6 +558,14 @@ class TestWhereEachOfThemIs:
             ("Perth and Kinross in Scotland and Leeds", {"Perth and Kinross", "Leeds"}),
             ("Leeds, West Yorkshire, England and Cardiff, Wales, UK", {"Leeds", "Cardiff"}),
             ("York in North Yorkshire and Leeds in West Yorkshire", {"York", "Leeds"}),
+            # Northern Ireland is no place called Northern, in Ireland
+            ("Mid Ulster (Northern Ireland) and Leeds (England)", {"Mid Ulster", "Leeds"}),
+            ("Mid Ulster in Northern Ireland and Cavan", {"Mid Ulster", "Cavan"}),
+            ("Leeds and Mid and East Antrim in Northern Ireland",
+             {"Leeds", "Mid and East Antrim"}),
+            ("Newry, Mourne and Down (Northern Ireland) and Cavan (Republic of Ireland)",
+             {"Newry, Mourne and Down", "Cavan"}),
+            ("Moray (UK) and Mid Ulster in Northern Ireland, UK", {"Moray", "Mid Ulster"}),
             ("Medway, Kent and Leeds, West Yorkshire", {"Medway", "Leeds"}),
             ("Newcastle, Tyne and Wear; Leeds, West Yorkshire", {"Newcastle upon Tyne", "Leeds"}),
             ("Leeds, West Yorkshire, Bradford, West Yorkshire", {"Leeds", "Bradford"}),
@@ -630,6 +638,7 @@ class TestWhereEachOfThemIs:
             ("Cork and Dublin, Munster", "Dublin", "Munster"),
             ("Leeds in Kent and York", "Leeds", "Kent"),
             ("Leeds and York, Kent", "York", "Kent"),
+            ("Leeds and York in Northern Ireland", "York", "Northern Ireland"),
             ("Leeds, Cardiff, London", "Cardiff", "London"),
             (
                 "Lincolnshire, Yorkshire and The Humber",
@@ -765,6 +774,17 @@ class TestACouncilOfSeveralNames:
                 assert ranked(country, f"{name} and Leeds")[1] >= {council, "Leeds"}, name
 
     @pytest.mark.parametrize(
+        "words, label",
+        [
+            ("Barking council, Dagenham council and Leeds", "Barking and Dagenham and Leeds"),
+            ("Dagenham council and Barking council", "Barking and Dagenham"),
+        ],
+    )  # fmt: skip
+    def test_and_with_a_council_after_each_of_them(self, country, words, label):
+        """ "Barking council and Dagenham council" was ten kilometres around Barking."""
+        assert ranked(country, words)[::2] == (label, None)
+
+    @pytest.mark.parametrize(
         "words, label, note",
         [
             ("Bath and Leeds", "Bath and North East Somerset and Leeds",
@@ -856,12 +876,18 @@ class TestAListOfAnyLength:
         councils = "Leeds, Bradford, York, Medway, Swale, Hackney, Islington, Camden, Edinburgh"
         label, _, note = ranked(country, f"{councils} and Cumbria")
         assert label == f"{councils} and Cumbria" and note is None
-        assert work["search"] == 0
-        # Whatever kind they are said to be, with one search for all of the words
+        # Whatever kind they are said to be
         for kind in ("{} Council", "{} City Council", "London Borough of {}", "{} district"):
             six = " and ".join(map(kind.format, councils.split(", ")[:6]))
             assert ranked(country, six)[0] == "Leeds, Bradford, York, Medway, Swale and Hackney"
-        assert work["search"] == 2 * 4
+        assert work["search"] == 0
+
+    @pytest.mark.parametrize("council", ["City of London", "Bristol, City of"])
+    def test_a_citys_council_is_not_left_out(self, country, council):
+        """ "Leeds council and City of London council" was Leeds, with no word of the other."""
+        for words in ("Leeds council and {} council", "{} council, Medway council and Leeds"):
+            councils = ranked(country, words.format(council))[1]
+            assert councils - {"Medway"} == {"Leeds", council}, words
 
     def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
         with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):
@@ -870,14 +896,72 @@ class TestAListOfAnyLength:
         with pytest.raises(LookupError, match="not Nowherea, Nowhereb and Nowherec: rank"):
             ranked(country, names)
 
-    def test_too_many_that_go_by_another_name_are_refused(self, country):
-        short = ["Hull", "Dagenham", "Wrekin", "Sherwood"]
-        label, *_ = ranked(country, " and ".join(short))
-        assert label == (
-            "Kingston upon Hull, Barking and Dagenham, Telford and Wrekin and Newark and Sherwood"
-        )
+    def test_eight_that_go_by_another_name_are_ranked_and_no_more(self, country):
+        """ "Hull, Stoke, Newcastle, Southend and Brighton" was refused."""
+        short = "Hull, Newcastle, Dagenham, Wrekin, Sherwood, Furness, Bute and Brighton"
+        label, councils, _ = ranked(country, short)
+        assert label.startswith("Kingston upon Hull, Newcastle upon Tyne, Barking and Dagenham, ")
+        assert label.endswith("Argyll and Bute and Brighton and Hove") and len(councils) == 8
         with pytest.raises(LookupError, match="has too many names to look for at once: rank"):
-            ranked(country, " and ".join([*short, "Furness"]))
+            ranked(country, f"{short} and Craigavon")
+
+
+class TestAWordThatIsRepeated:
+    """A word that is said again and again in a name is looked up once: in the search, for a
+    ranking and for a profile."""
+
+    @pytest.fixture
+    def looked_up(self, monkeypatch) -> list[str]:
+        """Every text that all the names are compared with."""
+        texts, scan = [], search._scanned.__wrapped__
+
+        def scanned(store, query, limit, locale):
+            texts.append(query)
+            return scan(store, query, limit, locale)
+
+        monkeypatch.setattr(search, "_scanned", scanned)
+        return texts
+
+    @pytest.mark.parametrize("read", [ranked, search.search_place, search.resolve_area])
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "Headingley {}", "{} Headingley", "Leeds Headingley {}", "Nowton {}", "{}",
+            "Headingley LS6 {}", "Headingley, {}",
+        ],
+    )  # fmt: skip
+    @pytest.mark.parametrize("word", ["council", "city", "Leeds", "Nowhere", "station"])
+    def test_is_looked_up_once(self, country, looked_up, read, words, word):
+        def look_up(times: int) -> list[str]:
+            looked_up.clear()
+            with contextlib.suppress(LookupError):
+                read(country, words.format(" ".join([word] * times)))
+            return list(looked_up)
+
+        assert look_up(12) == look_up(1)
+
+    @pytest.mark.parametrize("read", [ranked, search.search_place, search.resolve_area])
+    @pytest.mark.parametrize("kinds", ["city council", "town station", "council city town"])
+    def test_nor_are_kinds_of_place_that_take_turns(self, country, looked_up, read, kinds):
+        def look_up(times: int) -> int:
+            looked_up.clear()
+            with contextlib.suppress(LookupError):
+                read(country, " ".join(["Headingley", *[kinds] * times]))
+            return len(set(looked_up))
+
+        assert look_up(8) == look_up(2)
+
+    def test_and_names_what_it_did_before(self, country):
+        assert ranked(country, "Leeds Leeds Leeds")[::2] == ("Leeds", None)
+        assert ranked(country, "Leeds city council city council") == ranked(country, "Leeds")
+        [headingley] = search.search_place(country, "Headingley council council council", 1)
+        assert headingley.name == "Headingley"
+
+    @pytest.mark.parametrize(
+        "name", ["New Town town centre", "Cupar South South East", "Perth Perth and Kinross"]
+    )
+    def test_twice_may_be_right(self, country, name):
+        assert search._reference(country, name) == name
 
 
 def spellings(names: list[str], outers: list[str | None], around_all: str | None) -> set[str]:
@@ -1489,6 +1573,7 @@ class TestAlsoInASearch:
         )
         monkeypatch.setattr(compare, "scores_for", lambda *_: scores)
         monkeypatch.setattr(compare, "COMPARE_INDICATORS", [])
+        monkeypatch.setattr(compare, "left_out", lambda *_: {})
         there, city = compare.compare_areas(country, [words, whole]).areas
         assert (there.level, there.name) == ("msoa", centre)
         assert (city.level, city.name) == ("lad", whole)

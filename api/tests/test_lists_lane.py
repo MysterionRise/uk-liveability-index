@@ -583,15 +583,17 @@ class TestEveryRowSaysWhichWayIsBetter:
         read = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
         headingley, chapel = read["areas"]
         better, worse, neither = self.KEYS
-        assert "Typical house price: cheaper, £257,942 against £314,917" in headingley[better]
-        assert "Typical house price: dearer, £314,917 against £257,942" in chapel[worse]
-        burglary = "Burglary: lower, 6.18 against 11.1 per 1,000 residents a year"
-        assert burglary in chapel[better]
+        low, high = self.prices(cities)
+        assert f"Typical house price: cheaper, {low} against {high}" in headingley[better]
+        assert f"Typical house price: dearer, {high} against {low}" in chapel[worse]
+        burglary = r"Burglary: lower, [\d.]+ against [\d.]+ per 1,000 residents a year"
+        assert [x for x in chapel[better] if re.fullmatch(burglary, x)]
         assert "Distance to nearest GP practice" in " ".join(chapel[worse])
         # Nobody judges the residents' ages, and no word says that one of them is worse
         ages = [x for x in headingley[neither] if x.startswith("Residents aged 20 to 34: higher, ")]
         assert ages and "%" in ages[0]
-        assert read["level_in_both"] == ["Private rent (council average): £1,148 a month"]
+        [rent] = read["level_in_both"]
+        assert re.fullmatch(r"Private rent \(council average\): £[\d,]+ a month", rent)
         assert read["rows"] == {} and "best_on" not in headingley
 
     @pytest.mark.parametrize(
@@ -655,17 +657,22 @@ class TestEveryRowSaysWhichWayIsBetter:
 
     TWO = ("Headingley, Leeds", "Chapel Allerton, Leeds")
 
+    def prices(self, store) -> list[str]:
+        """The two house prices of the demo pack, which every data release cuts anew."""
+        areas = compare.compare_areas(store, list(self.TWO)).areas
+        return [f"£{a.indicators['house_price']:,.0f}" for a in areas]
+
     def test_the_last_thing_said_is_which_is_the_dearer_to_buy(self, cities):
         """ "Safer and cheaper", of the dearer of two, and "cheaper to reach a supermarket"."""
         rule = "Say cheaper only of a price: a supermarket or a GP is nearer, a burglary rate lower"
-        read = self.read(cities, *self.TWO)
+        read, (low, high) = self.read(cities, *self.TWO), self.prices(cities)
         assert list(read)[-1] == "to_buy" and read["to_buy"] == (
-            "Chapel Allerton North is the dearer to buy (£314,917) and Headingley the cheaper "
-            f"(£257,942). {rule}"
+            f"Chapel Allerton North is the dearer to buy ({high}) and Headingley the cheaper "
+            f"({low}). {rule}"
         )
         three = self.read(cities, *self.TWO, "Harehills, Leeds")
         assert list(three)[-1] == "to_buy" and three["to_buy"].endswith(rule)
-        assert "Chapel Allerton North is the dearest to buy (£314,917) and " in three["to_buy"]
+        assert f"Chapel Allerton North is the dearest to buy ({high}) and " in three["to_buy"]
         level = self.reread(cities, *self.TWO, "Harehills, Leeds",
                             house_price=(300_000.2, 200_000, 299_999.9))  # fmt: skip
         assert level["to_buy"].startswith("Headingley and Harehills South are the dearest to buy")
@@ -684,10 +691,10 @@ class TestEveryRowSaysWhichWayIsBetter:
     def test_the_cheapest_of_two_is_not_the_cheapest_of_three(self, cities):
         """Of Dublin, Manchester and Leeds, Leeds was "the cheapest to buy", and Dublin has no
         open price."""
-        read = self.read(cities, "Dublin City", *self.TWO)
+        read, (low, high) = self.read(cities, "Dublin City", *self.TWO), self.prices(cities)
         assert read["to_buy"].startswith(
             "The data has no price for Dublin City. Of the others, Chapel Allerton North is the "
-            "dearer to buy (£314,917) and Headingley the cheaper (£257,942). "
+            f"dearer to buy ({high}) and Headingley the cheaper ({low}). "
         )
         price = read["rows"]["Typical house price"]
         assert price["figures"]["Dublin City"] is None
@@ -2147,7 +2154,9 @@ class TestOneListSpellsACouncilOneWay:
         ]  # fmt: skip
 
     def test_a_place_on_a_border_is_found_in_either_council(self, cities):
-        [name] = cities.places.filter(pl.col("local_authority").str.contains("Antrim"))["name"]
+        # As if the gazetteer had one of Belfast's in the council beside it
+        name, there = "Greencastle", pl.col("name") == "Greencastle"
+        assert cities.places.filter(there)["local_authority"].to_list() == ["Belfast"]
         other = cities.features.with_columns(
             lad_cd=pl.when(pl.col("lsoa21cd") == cities.features["lsoa21cd"][0])
             .then(pl.lit("N09000001")).otherwise("lad_cd"),
@@ -2161,6 +2170,10 @@ class TestOneListSpellsACouncilOneWay:
         more = row.with_columns(code=pl.lit("N09000001"), name=pl.lit("Antrim and Newtownabbey"))
         store.__dict__["features"] = other
         store.__dict__["areas"] = pl.concat([cities.areas, more], how="vertical_relaxed")
+        store.__dict__["places"] = cities.places.with_columns(
+            local_authority=pl.when(there).then(pl.lit("Antrim and Newtownabbey"))
+            .otherwise("local_authority")
+        )  # fmt: skip
         for council in ("Antrim and Newtownabbey", "Belfast"):
             assert name in [p.name for p in search.search_place(store, f"{name}, {council}")]
 
