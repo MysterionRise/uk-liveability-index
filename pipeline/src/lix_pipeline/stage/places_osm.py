@@ -64,8 +64,9 @@ def names_of(tags) -> tuple[str, str | None]:
 def without_taken_names(places: pl.DataFrame) -> pl.DataFrame:
     """The places without the other names from OpenStreetMap that are another place's own,
     in any nation: "Drumcondra" is a suburb of Dublin before it is Drumconrath in Meath, and
-    "Downies" a village of Aberdeenshire before it is Downings in Donegal. A city or town
-    keeps its own: "Londonderry" is Derry before it is a suburb of Sandwell."""
+    "Downies" a village of Aberdeenshire before it is Downings in Donegal. A city keeps
+    its own: "Londonderry" is Derry before it is a suburb of Sandwell; a town does not:
+    "Crossroads" is five places before it is Falcarragh."""
     holders: dict[str, set[str]] = {}
     for place, name in places.select("place_id", "name").iter_rows():
         holders.setdefault(_sound(name), set()).add(place)
@@ -73,7 +74,7 @@ def without_taken_names(places: pl.DataFrame) -> pl.DataFrame:
         None
         if alt
         and place.startswith("osm:")
-        and kind not in ("City", "Town")
+        and kind != "City"
         and holders.get(_sound(alt), set()) - {place}
         else alt
         for place, kind, alt in places.select("place_id", "place_type", "name_alt").iter_rows()
@@ -135,6 +136,8 @@ def extracts_for(nation: str) -> list:
 # A town's point at its harbour can lie off the outline drawn at the shore: Carrickfergus
 # by 28 m, Buncrana by 669 (#415). A place this close to a council is in it
 OFFSHORE_M = 1_000.0
+# The small areas' outlines follow the shore more closely: the farthest place stands 68 m off
+OFF_AREA_M = 200.0
 
 
 def council_of(

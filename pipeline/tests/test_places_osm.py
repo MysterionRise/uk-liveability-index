@@ -118,6 +118,9 @@ def test_another_places_own_name_is_not_an_other_name():
         + [("osgb2", "Londonderry", "Suburban Area", None, None, "England")]
         # A city keeps the name it shares; the Welsh form is no second name of OpenStreetMap's
         + [("osm:1", "Derry", "City", "Londonderry", None, "Northern Ireland")]
+        # A town gives way: "Crossroads" went to Donegal before five places of that name
+        + [("osm:2", "Falcarragh", "Town", "Crossroads", None, "Ireland")]
+        + [("osgb5", "Crossroads", "Hamlet", None, None, "Scotland")]
         + [("osgb3", "Bala", "Town", "Y Bala", None, "Wales")]
         + [("osgb4", "Bridge", "Village", "Bala", None, "Wales")]
     )
@@ -153,8 +156,8 @@ def test_a_place_stands_under_the_council_of_its_small_area(tmp_path, monkeypatc
         crs=27700,
     )
     at = {
-        "Tullyhommon": (9_990.0, 5_000.0), "Unionhall": (25_000.0, 10_300.0),
-        "Rockall": (25_000.0, 19_000.0), "Downies": (45_000.0, 5_000.0),
+        "Tullyhommon": (9_990.0, 5_000.0), "Unionhall": (25_000.0, 10_060.0),
+        "Rockall": (25_000.0, 10_500.0), "Downies": (45_000.0, 5_000.0),
     }  # fmt: skip
     rows = [
         ("osm:1", "Tullyhommon", "Hamlet", "Downies", "Donegal", "Ireland"),

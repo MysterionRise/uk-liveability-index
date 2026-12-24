@@ -210,7 +210,7 @@ def stage_places() -> pl.LazyFrame:
     from lix_pipeline.geo.joins import points_to_lsoa
     from lix_pipeline.stage.place_names import with_curated_names
     from lix_pipeline.stage.places_osm import (
-        OFFSHORE_M,
+        OFF_AREA_M,
         osm_places,
         under_their_areas,
         without_taken_names,
@@ -221,7 +221,7 @@ def stage_places() -> pl.LazyFrame:
         frames.append(_os_open_names_places([cfg[n].places_country for n in from_os]))
     frames.extend(osm_places(n) for n in from_osm)
     # A harbour or an islet off the outline of its area is in the nearest one (#415)
-    places = points_to_lsoa(pl.concat(frames, how="diagonal_relaxed"), within_m=OFFSHORE_M)
+    places = points_to_lsoa(pl.concat(frames, how="diagonal_relaxed"), within_m=OFF_AREA_M)
     if from_osm:
         areas = pl.read_parquet(data_dir("staged") / "geo_lsoa.parquet")
         places = without_taken_names(under_their_areas(places, areas))

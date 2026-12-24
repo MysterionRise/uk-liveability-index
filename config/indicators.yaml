@@ -277,7 +277,7 @@ indicators:
     bad: 25
     role: context
     overlap_group: flooding
-    caveats: The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account. England's file for it is not the one for all sources, and it counts some holiday park pitches and rooms in halls as homes, so this share can be the higher of the two.
+    caveats: Flood defences are taken into account. In England this share comes from another file than the one for all sources, which misses some newer homes and flats; this one counts some holiday park pitches and rooms in halls as homes. So it can be the higher of the two, and either can be nearer the truth.
 
   - id: noise_exposure
     theme: environment
