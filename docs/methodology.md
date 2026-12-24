@@ -190,7 +190,9 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   the feed say so: a feed holds overlapping copies of a timetable, and counting its rows
   made some cities' buses double. The Tuesday is the one two weeks into the feed unless
   the feed runs far fewer trips on it than on the Tuesdays around it, when the nearest
-  normal one is taken.
+  normal one is taken. Translink's files for Northern Ireland hold one timetable after
+  another, with those of the days around Christmas: only journeys that run on the Tuesday
+  count.
 - **School results nearby** (shown on their own as context) average the results of
   nearby schools (key stage 2 within 2km, Attainment 8 within 5km), weighted by
   distance. Results reflect pupils' backgrounds as well as teaching, and progress
