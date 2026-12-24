@@ -116,18 +116,25 @@ class IndicatorValue(BaseModel):
 
 
 class ResolvedFrom(BaseModel):
-    """The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
-    a named town or suburb's point falls in) when a profile or explanation shows one small
-    area of it. It is that neighbourhood or council, by its own name: asked about a city that
-    has no council to itself, it is the one neighbourhood at the city's centre, not the city."""
+    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
+    named town or suburb's point falls in, or a postcode district or sector) when a profile or
+    explanation shows one small area of it. It goes by its own name: asked about a city that
+    has no council to itself, it is the one neighbourhood at the city's centre, not the city,
+    and `asked_for` is the city."""
 
-    kind: Literal["msoa", "lad"]
+    kind: Literal["msoa", "lad", "postcode_district", "postcode_sector"]
     code: str
     name: str = Field(description="The area's own name, in the locale asked for")
+    asked_for: str | None = Field(
+        None,
+        description="The city, town, suburb or village that was asked for, where this area goes "
+        "by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+    )
     overall: float | None = Field(
         None,
         description="Its own overall score under the same weighting: the population-weighted "
-        "mean of its small areas, the figure compare_areas and rank_areas give for it",
+        "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
+        "postcode district or sector has none",
     )
     median_price: float | None = Field(
         None,

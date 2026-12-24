@@ -1911,8 +1911,21 @@
       "type": "object"
     },
     "ResolvedFrom": {
-      "description": "The larger area a reference led to (a neighbourhood, a council, or the neighbourhood\na named town or suburb's point falls in) when a profile or explanation shows one small\narea of it. It is that neighbourhood or council, by its own name: asked about a city that\nhas no council to itself, it is the one neighbourhood at the city's centre, not the city.",
+      "description": "The larger area a reference led to (a neighbourhood, a council, the neighbourhood a\nnamed town or suburb's point falls in, or a postcode district or sector) when a profile or\nexplanation shows one small area of it. It goes by its own name: asked about a city that\nhas no council to itself, it is the one neighbourhood at the city's centre, not the city,\nand `asked_for` is the city.",
       "properties": {
+        "asked_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+          "title": "Asked For"
+        },
         "code": {
           "title": "Code",
           "type": "string"
@@ -1920,7 +1933,9 @@
         "kind": {
           "enum": [
             "msoa",
-            "lad"
+            "lad",
+            "postcode_district",
+            "postcode_sector"
           ],
           "title": "Kind",
           "type": "string"
@@ -1953,7 +1968,7 @@
             }
           ],
           "default": null,
-          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it",
+          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector has none",
           "title": "Overall"
         }
       },

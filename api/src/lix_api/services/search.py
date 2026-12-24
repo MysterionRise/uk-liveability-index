@@ -1550,11 +1550,11 @@ def resolve_lsoa(store: Store, ref: str) -> str:
 
 def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     """The LSOA that stands for a reference (see ``resolve_lsoa``) and, when the reference
-    named something larger than one small area (a neighbourhood, a council, a town or a
-    suburb), the place it named: a profile of "Hebden Bridge" is of one small area in it,
-    and should say so (#228)."""
+    named something larger than one small area (a neighbourhood, a council, a town, a suburb
+    or a postcode district), the place it named: a profile of "Hebden Bridge" is of one small
+    area in it, and should say so (#228)."""
     top = _first(store, ref, "an area for ")
-    larger = top if top.kind in ("msoa", "lad", "place") else None
+    larger = None if top.kind in ("lsoa", "postcode") else top
     if top.lsoa21cd:
         return top.lsoa21cd, larger
     if top.kind in _MIDDLES:

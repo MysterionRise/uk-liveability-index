@@ -1645,3 +1645,45 @@ class TestTheFirstWordsOfAName:
 
     def test_a_hamlet_that_begins_with_a_misspelt_name_does_not_come_first(self, towns):
         assert search.search_place(towns, "Leithe")[0].name == "Leith"
+
+
+class TestWhatWasAskedFor:
+    """#353: a profile of "LS6" was one small area's with nothing saying so, and that of
+    "Newport, Pembrokeshire" said Fishguard, its neighbourhood, and the town's name nowhere."""
+
+    @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
+    @pytest.mark.parametrize(
+        "ref, kind, code, name",
+        [("LS7", "postcode_district", "LS7", "LS7"), ("ls7 4", "postcode_sector", "LS74", "LS7 4")],
+    )
+    def test_a_postcode_district_is_named_and_has_no_score(
+        self, cities, ask, ref, kind, code, name
+    ):
+        result = ask(cities, ref)
+        named = result.resolved_from
+        assert (named.kind, named.code, named.name) == (kind, code, name)
+        assert named.overall is None and named.median_price is None and named.asked_for is None
+        # Its code goes on to the next tool, and is the same small area there
+        assert ask(cities, named.code).lsoa21cd == result.lsoa21cd
+
+    @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
+    def test_a_town_in_a_neighbourhood_of_another_name_is_named_too(self, store, ask):
+        named = ask(store, "Brighton").resolved_from
+        assert (named.kind, named.name, named.asked_for) == ("msoa", "Hanover", "Brighton")
+
+    def test_a_name_that_is_the_areas_own_is_not_said_twice(self, cities, store):
+        for where, ref in ((store, "Headingley"), (store, "E02000001"), (cities, "Leeds"),
+                           (cities, "Edinburgh"), (cities, "Caerdydd")):  # fmt: skip
+            assert areas.area_profile(where, ref).resolved_from.asked_for is None, ref
+        postcode = cities.postcodes["postcode"][0]
+        assert areas.area_profile(cities, postcode).resolved_from is None
+
+    def test_the_model_reads_both(self, store, cities):
+        from lix_api.agent.brief import as_read
+
+        for tool, ask in (("get_area_profile", areas.area_profile),
+                          ("explain_score", explain.explain_score)):  # fmt: skip
+            read = as_read(tool, ask(store, "Brighton"), store, earlier=False)
+            assert read["resolved_from"]["asked_for"] == "Brighton"
+            district = as_read(tool, ask(cities, "LS7"), cities, earlier=False)
+            assert district["code"] == "LS7" and district["small_area_code"][0] == "E"

@@ -90,10 +90,12 @@ How to work:
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
   belongs to, with that area's own overall score and typical house price (`median_price`),
-  the figures a ranking or a comparison shows for it. The card says so, and a few words do
-  in the reply. Everything else in the result (the percentile and band, the themes, the
-  residents) is the small area's: give the percentile with the small area's `overall`,
-  never with `resolved_from`'s score, and don't say the profile covers the neighbourhood.
+  the figures a ranking or a comparison shows for it; a postcode district ("LS6") has
+  neither. Its `asked_for` is the place the user named, where the neighbourhood has another
+  name: name both. The card says so, and a few words do in the reply. Everything else in
+  the result (the percentile and band, the themes, the residents) is the small area's: give
+  the percentile with the small area's `overall`, never with `resolved_from`'s score, and
+  don't say the profile covers the neighbourhood.
   Neither score is a whole town's or city's unless `resolved_from.kind` is "lad" (a
   council): else, asked about a city by name, it is the one neighbourhood at its centre.
 - When the user describes priorities ("we have two kids", "I commute to Manchester"),

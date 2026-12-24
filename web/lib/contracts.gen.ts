@@ -105,8 +105,12 @@ export type PercentileWithin = ("all" | "nation") | null;
 export type Population = number;
 export type Preset = string;
 export type Region = string;
+/**
+ * The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard
+ */
+export type AskedFor = string | null;
 export type Code = string;
-export type Kind = "msoa" | "lad";
+export type Kind = "msoa" | "lad" | "postcode_district" | "postcode_sector";
 /**
  * Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`
  */
@@ -116,7 +120,7 @@ export type MedianPrice = number | null;
  */
 export type Name = string;
 /**
- * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it
+ * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector has none
  */
 export type Overall1 = number | null;
 export type Strengths = IndicatorValue[];
@@ -604,15 +608,17 @@ export interface IndicatorValue {
   value?: Value;
 }
 /**
- * The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
- * a named town or suburb's point falls in) when a profile or explanation shows one small
- * area of it. It is that neighbourhood or council, by its own name: asked about a city that
- * has no council to itself, it is the one neighbourhood at the city's centre, not the city.
+ * The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
+ * named town or suburb's point falls in, or a postcode district or sector) when a profile or
+ * explanation shows one small area of it. It goes by its own name: asked about a city that
+ * has no council to itself, it is the one neighbourhood at the city's centre, not the city,
+ * and `asked_for` is the city.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "ResolvedFrom".
  */
 export interface ResolvedFrom {
+  asked_for?: AskedFor;
   code: Code;
   kind: Kind;
   median_price?: MedianPrice;

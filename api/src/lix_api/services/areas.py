@@ -14,6 +14,7 @@ from lix_api.services.scoring import (
     weighted_mean,
 )
 from lix_api.services.search import distinct_name, named_area, resolve_area
+from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.scoring import band_of
 
@@ -193,8 +194,11 @@ def resolved_from(
 ) -> ResolvedFrom | None:
     """The larger area ``named`` by the reference a profile or explanation of the small
     area ``code`` answers, with its own overall under the same weighting (``every``: the
-    scores of every small area). None when the reference named the small area itself,
-    or a nation's small area is its own neighbourhood (Northern Ireland)."""
+    scores of every small area). A postcode district has no score of its own, and its name
+    alone is given. None when the reference named the small area itself, or a nation's small
+    area is its own neighbourhood (Northern Ireland)."""
+    if named and named.kind in ("postcode_district", "postcode_sector"):
+        return ResolvedFrom(kind=named.kind, code=named.code, name=named.name)
     area = named_area(store, named) if named else None
     if area is None or area == ("msoa", code):
         return None
@@ -207,11 +211,16 @@ def resolved_from(
         return None
     # The area's own name, whatever it was asked by: the score is the neighbourhood's, and
     # "Edinburgh as a whole scores 63" was said of the one its centre point falls in
-    name = localised(members.row(0, named=True), name_col, locale)
+    first = members.row(0, named=True)
+    name = localised(first, name_col, locale) or named.name
+    # A town's name was then nowhere in the answer: Newport's was all about Fishguard (#353)
+    own_name = {fold(n) for n in (name, first[name_col]) if n}
+    other = named.kind == "place" and level == "msoa" and fold(named.name) not in own_name
     return ResolvedFrom(
         kind=level,
         code=area_code,
-        name=name or named.name,
+        name=name,
+        asked_for=named.name if other else None,
         overall=area_score(
             store,
             area_code,
