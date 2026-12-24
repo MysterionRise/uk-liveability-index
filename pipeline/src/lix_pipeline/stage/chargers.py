@@ -146,7 +146,8 @@ def dedup_within(df: pl.DataFrame, within_m: float = DEDUP_M) -> pl.DataFrame:
     listing every bay of a car park) collapse to the row with the most points, which
     keeps that count (the bays of one site are one site). Of rows with as many the lowest
     id stands, whatever order they come in: OpenStreetMap gives no points, so all its rows
-    tie (#507)."""
+    tie (#507). Ids go by their number: as text "n14000000000" comes before "n9", and a bay
+    mapped tomorrow would stand for the site."""
     if df.height < 2:
         return df
     xy = np.column_stack([df["x"].to_numpy(), df["y"].to_numpy()])
@@ -167,11 +168,13 @@ def dedup_within(df: pl.DataFrame, within_m: float = DEDUP_M) -> pl.DataFrame:
         if ra != rb:
             parent[rb] = ra
     cluster = np.array([find(i) for i in range(df.height)])
+    kind = pl.col("charger_id").str.extract(r"^(\D+)")  # the source, and OpenStreetMap's type
+    number = pl.col("charger_id").str.extract(r"(\d+)$").cast(pl.Int64)
     out = (
         df.with_columns(pl.Series("_cluster", cluster))
         .sort(
-            ["_cluster", pl.col("points").fill_null(0), "charger_id"],
-            descending=[False, True, False],
+            ["_cluster", pl.col("points").fill_null(0), kind, number],
+            descending=[False, True, False, False],
         )
         .unique("_cluster", keep="first", maintain_order=True)
         .drop("_cluster")

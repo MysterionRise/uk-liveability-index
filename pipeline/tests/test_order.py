@@ -83,6 +83,25 @@ def test_one_charging_site_is_the_same_one_in_any_order(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
+def test_the_lowest_number_stands_for_a_site(seed):
+    """As text "n14000000000" comes before "n9": a bay mapped tomorrow would have taken the
+    place of the one that stands at 4,381 of 7,199 sites. By number it does at 1,094, where
+    only a way or a relation stands: a point goes first."""
+    from lix_pipeline.stage.chargers import dedup_within
+
+    def site(*ids):
+        n = len(ids)
+        return dedup_within(shuffled(pl.DataFrame({
+            "charger_id": ids, "points": pl.Series([None] * n, dtype=pl.Float64),
+            "x": [float(i) for i in range(n)], "y": [0.0] * n,
+        }), seed))["charger_id"].to_list()  # fmt: skip
+
+    assert site("osm:w5", "osm:n14000000000", "osm:n987654321", "osm:n9") == ["osm:n9"]
+    assert site("osm:w14000000000", "osm:r2", "osm:w987654321") == ["osm:r2"]
+    assert site("ocm:1000", "ocm:999") == ["ocm:999"]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 def test_zones_of_one_value_stay_equal_when_it_is_brought_onto_them(seed):
     """The parts of a zone were added in another order in each build. The last digit split
     zones that all have one rate, and their percentiles moved by up to 3.2 points."""
