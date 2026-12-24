@@ -492,6 +492,17 @@
           "title": "Areas",
           "type": "array"
         },
+        "estimated": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)",
+          "title": "Estimated",
+          "type": "object"
+        },
         "indicator_labels": {
           "additionalProperties": {
             "type": "string"
@@ -509,7 +520,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of overalls that rest on different themes; and of themes the weights switch off",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off",
           "title": "Note"
         },
         "overall_excludes": {

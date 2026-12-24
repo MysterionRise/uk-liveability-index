@@ -53,6 +53,9 @@ ACROSS_NOTE = (
     "as its own nation's, and do not say which area has more or less of it, or is higher, "
     "lower, cheaper or safer by it."
 )
+# Greater Manchester's crime is estimated from its deprivation ranks: "Abbey Hey has fewer
+# violent offences (67.3 against 76.9)" was said as if somebody had counted them
+ESTIMATED_NOTE = "Estimates, not counts: {rows}. Say so where you give one."
 
 
 def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
@@ -142,6 +145,7 @@ def compare_areas(
             dict[str, tuple[str | None, float | None]],
         ]
     ] = []
+    estimated: dict[str, list[str]] = {}
     seen: set[str] = set()
     for ref in refs:
         place = one_area(store, ref)
@@ -196,6 +200,8 @@ def compare_areas(
         for i in requested:
             pick = stand_in(store, first, i)
             shown[i] = (pick, figure(wmean(f"raw__{pick}")) if pick else None)
+            if pick and "imputed" in rows[f"q__{pick}"]:
+                estimated.setdefault(pick, []).append(code)
         picked.append((
             code, label, level, score("overall"),
             percentile(wmean("overall_pct")) if level == "lsoa" else None,
@@ -242,10 +248,16 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
+    name_of = {a.code: a.name for a in areas}
+    not_counted = "; ".join(
+        f"{labels[i]} in {' and '.join(name_of[c] for c in codes)}"
+        for i, codes in estimated.items()
+    )
     nations = [a.code[:1] for a in areas]
     excludes = overall_excludes(store, themes, multipliers, nations)
     notes = [
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        ESTIMATED_NOTE.format(rows=not_counted) if estimated else None,
         excludes_note(store, excludes),
         switched_off_note(store, switched_off(store, multipliers, nations)),
     ]
@@ -270,6 +282,7 @@ def compare_areas(
         theme_labels={t: s.label for t, s in store.themes.items()},
         stand_ins=stand_ins,
         across_nations=across,
+        estimated=estimated,
         overall_excludes=excludes,
         note=" ".join(n for n in notes if n) or None,
     )

@@ -420,14 +420,19 @@ class Comparison(BaseModel):
         "a figure in both, that the nations measure from different sources (indicator id → "
         "why, in English)",
     )
+    estimated: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Indicator id → the codes of the areas whose figure is an estimate from "
+        "another source and no count (Greater Manchester's crime)",
+    )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict, description=OVERALL_EXCLUDES
     )
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; of overalls that rest on "
-        "different themes; and of themes the weights switch off",
+        "figure as its own nation's, never one against the other; of estimated figures; of "
+        "overalls that rest on different themes; and of themes the weights switch off",
     )
 
 

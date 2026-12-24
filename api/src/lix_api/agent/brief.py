@@ -184,11 +184,11 @@ def _most(word: str) -> str:
 
 
 def _in_words(
-    row: ComparedRow, figures: dict[str, float], lead: list[str], theme: str
+    row: ComparedRow, figures: dict[str, float], lead: list[str], theme: str, without: list[str]
 ) -> str | None:
     """A row said out loud, with the area it favours first. ``figures``: by the areas' names;
-    ``lead``: the areas with the best score on the measure's ``theme``. None where every
-    figure is the same."""
+    ``lead``: the areas with the best score on the measure's ``theme``; ``without``: those
+    that have no figure. None where every figure is the same."""
     if len(figures) < 2 or len(set(figures.values())) < 2:
         return None
     low, high = _comparatives(row.unit)
@@ -215,7 +215,11 @@ def _in_words(
         verb = "score" if len(lead) > 1 else "scores"
         words += f", though {_and(lead)} {verb} {'higher' if len(order) == 2 else 'highest'}"
         words += f" on {theme}"
-    return words
+    return f"{words}; {_no_figure(without)}" if without else words
+
+
+def _no_figure(names: list[str]) -> str:
+    return f"no figure for {_and(names)}"
 
 
 def _and(names: list[str]) -> str:
@@ -306,6 +310,7 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
 
         figures = {name: value(a) for name, a in zip(called, content.areas, strict=True)}
         known = {name: v for name, v in figures.items() if v is not None}
+        without = [name for name in figures if name not in known]
         row = {"figures": figures}  # ``SCORES`` gives the unit of a score
         if kind == "indicator":
             row = {"unit": r.unit or None, "figures": {n: _short(v) for n, v in figures.items()}}
@@ -334,11 +339,12 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
             continue
         rows[label] = row
         if not why:
-            _stand(stands, r, label, known, first)
+            _stand(stands, r, label, known, first, without)
         # A rent is nobody's score, and is cheaper in one of them all the same
         if spec and not why and (r.better or r.unit.startswith("£")):
             theme = content.theme_labels.get(spec.theme, spec.theme)
-            if words := _in_words(r, known, leads.get(spec.theme, []) if r.better else [], theme):
+            lead = leads.get(spec.theme, []) if r.better else []
+            if words := _in_words(r, known, lead, theme, without):
                 row["in_words"] = words
     kept = {"code", "level", "overall_percentile", "percentile_within"}
     kept |= {"overall"} if sides else set()  # of more areas it is a row, with its decimals
@@ -352,9 +358,10 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     brief |= {"level_in_both": sides.level} if sides else {}
     brief |= {"rows": rows} | ({"note": content.note} if content.note else {})
     # Last, where a reply still has them in mind
-    if sides and (split := _split_on_crime(alike)):
+    estimated = {i: [name_of.get(c) for c in codes] for i, codes in content.estimated.items()}
+    if sides and (split := _split_on_crime(alike, estimated)):
         brief["on_crime"] = split
-    if to_buy := _to_buy(alike.get("house_price") or {}, several=not sides):
+    if to_buy := _to_buy(alike.get("house_price") or {}, called):
         brief["to_buy"] = to_buy
     return brief
 
@@ -363,37 +370,50 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
 CRIMES = {"crime_violence": "fewer violent and sexual offences", "crime_burglary": "less burglary"}
 
 
-def _split_on_crime(figures: dict[str, dict[str, float]]) -> str | None:
+def _split_on_crime(
+    figures: dict[str, dict[str, float]], estimated: dict[str, list[str | None]]
+) -> str | None:
     """Of two areas, the crime that is lower in the one with the worse Safety score. Gosforth
     has the better score and the more violent crime, and one reply in seven gave it "fewer
-    violent offences" too. ``figures``: Safety's under "safety" and each crime's by its id."""
+    violent offences" too. ``figures``: Safety's under "safety" and each crime's by its id;
+    ``estimated``: the areas whose figure is no count, likewise."""
     score = figures.get("safety") or {}
     if len({_said(v, "score") for v in score.values()}) < 2:
         return None
     safer, other = sorted(score, key=score.get, reverse=True)
-    against = []
+    against, guessed = [], set()
     for ident, words in CRIMES.items():
         crime = figures.get(ident) or {}
         if len(crime) == 2 and crime[other] < crime[safer]:
             here, there = _said(crime[other], ""), _said(crime[safer], "")
-            against += [f"{words} ({here} against {there})"] if here != there else []
+            if here != there:
+                against.append(f"{words} ({here} against {there})")
+                guessed |= {*estimated.get(ident, [])}
     if not against:
         return None
-    return f"{safer} scores higher on Safety, but {other} has {_and(against)}"
+    split = f"{safer} scores higher on Safety, but {other} has {_and(against)}"
+    if guessed:
+        named = [name for name in (safer, other) if name in guessed]
+        split += f". The crime figures of {_and(named)} are estimates, not counts: say so"
+    return split
 
 
-def _to_buy(prices: dict[str, float], several: bool) -> str | None:
+def _to_buy(prices: dict[str, float], areas: list[str]) -> str | None:
     """Which area is the dearer, said once more. With this as its last words a comparison no
     longer ended in "safer and cheaper", said of the dearer of two, nor in "cheaper to reach a
-    supermarket"."""
+    supermarket". An area without a price is named: of Dublin, Manchester and Leeds, Leeds was
+    "the cheapest", and the data has no price for Dublin."""
     said = {name: _said(v, "£") for name, v in prices.items()}
     if len(set(said.values())) < 2:
         return None
     low, high = min(prices, key=prices.get), max(prices, key=prices.get)
     dear, cheap = ([n for n in prices if said[n] == said[end]] for end in (high, low))
-    dearer, cheaper = ("dearest", "cheapest") if several else ("dearer", "cheaper")
+    dearer, cheaper = ("dearest", "cheapest") if len(prices) > 2 else ("dearer", "cheaper")
+    without = [name for name in areas if name not in prices]
+    of_these = f"The data has no price for {_and(without)}. Of the others, " if without else ""
     return (
-        f"{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy ({said[high]}) and "
+        f"{of_these}{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy "
+        f"({said[high]}) and "
         f"{_and(cheap)} the {cheaper} ({said[low]}). Say cheaper only of a price: a supermarket "
         "or a GP is nearer, a burglary rate lower"
     )
@@ -405,16 +425,19 @@ def _stand(
     label: str,
     known: dict[str, float],
     best: list[str],
+    without: list[str],
 ) -> None:
     """Add a row of three or more areas to those it is the best and the worst of. "Best on
-    violent offences" reads like having the most of them: it says the lowest."""
+    violent offences" reads like having the most of them: it says the lowest. ``without``: the
+    areas that have no figure, for the best of two is not the best of three."""
+    of = f", {_no_figure(without)}" if without else ""
     indicator = row.measure.startswith("indicator:")
     if indicator and not row.better:
         # Nobody judges it (the residents' ages): it has a highest and no best
         if len(set(known.values())) > 1:
             for name, v in known.items():
                 if v == max(known.values()):
-                    stands[name]["highest_on"].append(label)
+                    stands[name]["highest_on"].append(label + of)
         return
     if not best:
         return
@@ -424,9 +447,10 @@ def _stand(
     for name, v in known.items():
         if name in best:
             shown = f"{label} ({_most(top)})" if indicator and row.better == "lower" else label
-            stands[name]["best_on"].append(shown)
+            stands[name]["best_on"].append(shown + of)
         elif v == last:
-            stands[name]["worst_on"].append(f"{label} ({_most(bottom)})" if indicator else label)
+            shown = f"{label} ({_most(bottom)})" if indicator else label
+            stands[name]["worst_on"].append(shown + of)
 
 
 def as_object(content: object) -> dict | None:

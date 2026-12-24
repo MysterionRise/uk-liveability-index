@@ -670,6 +670,23 @@ class TestEveryRowSaysWhichWayIsBetter:
                             house_price=(300_000.2, 200_000, 299_999.9))  # fmt: skip
         assert level["to_buy"].startswith("Headingley and Harehills South are the dearest to buy")
 
+    def test_the_cheapest_of_two_is_not_the_cheapest_of_three(self, cities):
+        """Of Dublin, Manchester and Leeds, Leeds was "the cheapest to buy", and Dublin has no
+        open price."""
+        read = self.read(cities, "Dublin City", *self.TWO)
+        assert read["to_buy"].startswith(
+            "The data has no price for Dublin City. Of the others, Chapel Allerton North is the "
+            "dearer to buy (£314,917) and Headingley the cheaper (£257,942). "
+        )
+        price = read["rows"]["Typical house price"]
+        assert price["figures"]["Dublin City"] is None
+        assert price["in_words"].endswith("; no figure for Dublin City")
+        dublin, headingley, chapel_allerton = read["areas"]
+        missing = "no figure for Dublin City"
+        assert f"Typical house price (cheapest), {missing}" in headingley["best_on"]
+        assert f"Typical house price (dearest), {missing}" in chapel_allerton["worst_on"]
+        assert missing not in " ".join(dublin["best_on"] + dublin["worst_on"])
+
     def test_nothing_is_dearer_where_prices_are_level_missing_or_not_one_measure(self, cities):
         for prices in ((300_000.2, 300_000.1), (300_000, None), (None, None)):
             assert "to_buy" not in self.reread(cities, *self.TWO, house_price=prices), prices
@@ -700,6 +717,32 @@ class TestEveryRowSaysWhichWayIsBetter:
         # Recorded by other police forces in other ways, they are not set side by side
         dublin = self.read(cities, "Dublin City", "Belfast City Council")
         assert "on_crime" not in dublin
+
+    def test_an_estimate_is_not_said_as_a_count(self, cities, monkeypatch):
+        """All of Greater Manchester's crime is estimated, and the last line of a comparison
+        gave it like any other: "Abbey Hey has fewer violent offences (67.3 against 76.9)"."""
+        from lix_api.agent.brief import as_read
+
+        of_headingley = pl.col("msoa_name") == "Headingley"
+        assert compare.compare_areas(cities, list(self.TWO)).estimated == {}
+        monkeypatch.setattr(cities, "base_features", cities.base_features.with_columns(
+            pl.when(of_headingley).then(pl.lit("imputed")).otherwise("q__crime_violence")
+            .alias("q__crime_violence")
+        ))  # fmt: skip
+        page = compare.compare_areas(cities, list(self.TWO))
+        headingley = page.areas[0].code
+        assert page.estimated == {"crime_violence": [headingley]}
+        violence = cities.indicators["crime_violence"].label
+        assert f"Estimates, not counts: {violence} in Headingley. Say so" in page.note
+        figures = page.model_dump(mode="json")
+        for a, safety, crime in zip(figures["areas"], (42.8, 50.5), (14.53, 22.56), strict=True):
+            a["themes"]["safety"], a["indicators"]["crime_violence"] = safety, crime
+        read = as_read("compare_areas", figures, cities)
+        assert read["on_crime"].endswith(
+            "(14.5 against 22.6). The crime figures of Headingley are estimates, not counts: "
+            "say so"
+        )
+        assert read["note"] == page.note
 
     def test_the_evals_read_the_figures_from_either_form(self, cities):
         """The checks of a reply know which area is the dearer from what the model read."""
@@ -734,7 +777,7 @@ class TestEveryRowSaysWhichWayIsBetter:
         from lix_api.models import ComparedRow
 
         row = ComparedRow(measure="indicator:x", label="X", unit=unit, better="lower", best=[])
-        return _in_words(row, figures, list(lead), "Safety")
+        return _in_words(row, figures, list(lead), "Safety", [])
 
     def test_figures_that_read_alike_are_level(self):
         """ "A is the lower: 2.97 against 2.97 in B"."""

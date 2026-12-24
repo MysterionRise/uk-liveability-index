@@ -202,7 +202,7 @@ export type Measure = string;
 export type Unit1 = string;
 export type Areas = ComparedArea[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of overalls that rest on different themes; and of themes the weights switch off
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off
  */
 export type Note = string | null;
 export type Preset1 = string;
@@ -692,6 +692,7 @@ export interface ComparedRow {
 export interface Comparison {
   across_nations?: AcrossNations;
   areas: Areas;
+  estimated?: Estimated;
   indicator_labels: IndicatorLabels;
   note?: Note;
   overall_excludes?: OverallExcludes;
@@ -705,6 +706,12 @@ export interface Comparison {
  */
 export interface AcrossNations {
   [k: string]: string;
+}
+/**
+ * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)
+ */
+export interface Estimated {
+  [k: string]: string[];
 }
 export interface IndicatorLabels {
   [k: string]: string;
