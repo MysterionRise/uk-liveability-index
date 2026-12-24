@@ -12,7 +12,7 @@ import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
-const KINDS = ["postcode", "postcode_district", "postcode_sector", "place", "region", "nation"] as const;
+const KINDS = ["postcode", "postcode_district", "postcode_sector", "place", "county", "region", "nation"] as const;
 const TIERS = ["lsoa", "msoa", "lad"];
 // The gazetteer's settlement types → the words the catalogue has for them
 const TYPE_KEYS: Record<string, "city" | "town" | "village" | "hamlet" | "suburb" | "other"> = {
@@ -147,24 +147,20 @@ export function SearchBox() {
         ...s.map,
         bbox: box ?? s.map.bbox,
         // A council, a neighbourhood, a region or a nation has no small area of its own:
-        // the card of the last one must not stay beside it (#353)
+        // the card of the last one must not stay beside it (#353). Nor must an outline: a
+        // county has no code that the map could outline instead
         selected: place.lsoa21cd ?? null,
-        highlighted: place.lsoa21cd
-          ? []
-          : place.code
-            ? [place.code]
-            : s.map.highlighted,
+        highlighted: !place.lsoa21cd && place.code ? [place.code] : [],
       },
     }));
     // A small area and a postcode are answered by the card itself; for anything else the
     // Area tab says what was searched for
-    const code = place.lsoa21cd ?? place.code;
     const itself = place.kind === "lsoa" || place.kind === "postcode";
     setSearched(
-      code && !itself
+      !itself
         ? {
             name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
-            code,
+            code: place.lsoa21cd ?? place.code ?? null,
             within: SMALL_PLACES.includes(place.place_type ?? ""),
           }
         : null,

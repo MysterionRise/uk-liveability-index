@@ -10,8 +10,8 @@ export type Tab = "assistant" | "weights" | "area" | "shortlist" | "analyst";
 export interface Searched {
   name: string;
   /** The small area whose card it opened, or for a council, a neighbourhood, a region or a
-   * nation, which open none, its own code */
-  code: string;
+   * nation, which open none, its own code; null for a county, which has none */
+  code: string | null;
   /** The place is no larger than the small area it opened (a village) */
   within: boolean;
 }

@@ -25,6 +25,16 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
   const formatDate = (iso: string) => formatDay(iso, BCP47[locale as Locale] ?? "en-GB", months);
   const [open, setOpen] = useState<string | null>(explanation.contributions.length === 1 ? explanation.contributions[0].theme : null);
   const maxContribution = Math.max(...explanation.contributions.map((c) => c.contribution ?? 0), 1);
+  // Asked about a town or a council, the explanation is of one small area of it: the card says
+  // so, as the profile card does (#228), and first the name that was asked for (#353)
+  const named = explanation.resolved_from;
+  const whole = named?.overall?.toFixed(0);
+  const partOf = named && [
+    whole == null || named.asked_for
+      ? tp("oneSmallAreaOnly", { name: named.asked_for ?? named.name })
+      : tp("oneSmallArea", { name: named.name, overall: whole }),
+    whole != null && named.asked_for && tp("asAWhole", { name: named.name, overall: whole }),
+  ].filter(Boolean).join(" ");
 
   return (
     <Card
@@ -32,16 +42,9 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
       title={t("title", { name: explanation.name, score: explanation.overall?.toFixed(0) ?? "–" })}
       subtitle={t("subtitle", { preset: presetName(explanation.preset) })}
     >
-      {/* Asked about a town or a council, the explanation is of one small area of it: the
-          card says so, as the profile card does (#228) */}
-      {explanation.resolved_from && (
+      {partOf && (
         <p className="mb-2 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
-          {explanation.resolved_from.overall == null
-            ? tp("oneSmallAreaOnly", { name: explanation.resolved_from.name })
-            : tp("oneSmallArea", {
-                name: explanation.resolved_from.name,
-                overall: explanation.resolved_from.overall.toFixed(0),
-              })}
+          {partOf}
         </p>
       )}
       <ul>
