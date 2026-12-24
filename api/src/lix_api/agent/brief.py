@@ -155,10 +155,25 @@ PLAIN_WORDS = ("lower", "higher")
 
 
 def _said(value: float, unit: str) -> str:
-    """A figure as a reply would print it. The row gives the unit; only money and metres are
-    read with theirs ("0.07 rate" is not)."""
+    """A figure as a reply would print it, with its unit where that is a sign."""
     size = f"{value:,.0f}" if abs(value) >= 100 else f"{value:.3g}"
-    return f"£{size}" if unit.startswith("£") else f"{size} m" if unit == "metres" else size
+    if unit.startswith("£"):
+        return f"£{size}"
+    return f"{size} m" if unit == "metres" else f"{size}%" if unit.startswith("%") else size
+
+
+def _rest_of(unit: str) -> str:
+    """What `_said` leaves out of a unit: "£ a month" is " a month"."""
+    rest = unit.removeprefix("£").removeprefix("%").strip()
+    return "" if rest == "metres" else f" {rest}".rstrip()
+
+
+def _comparatives(unit: str) -> tuple[str, str]:
+    return WORDS.get(unit[:1], WORDS.get(unit, PLAIN_WORDS))
+
+
+def _most(word: str) -> str:
+    return "furthest" if word == "further" else word.removesuffix("er") + "est"
 
 
 def _in_words(
@@ -169,7 +184,7 @@ def _in_words(
     figure is the same."""
     if len(figures) < 2 or len(set(figures.values())) < 2:
         return None
-    low, high = WORDS.get(row.unit[:1], WORDS.get(row.unit, PLAIN_WORDS))
+    low, high = _comparatives(row.unit)
     order = sorted(figures, key=figures.get, reverse=row.better == "higher")
     word = high if row.better == "higher" else low
     said = {name: _said(figures[name], row.unit) for name in order}
@@ -182,8 +197,7 @@ def _in_words(
     if len(order) == 2:
         words = f"{order[0]} is the {word}: {said[order[0]]} against {said[order[1]]} in {order[1]}"
     else:
-        most = word.removesuffix("er") + "est" if word != "further" else "furthest"
-        words = f"From the {most}: " + ", ".join(
+        words = f"From the {_most(word)}: " + ", ".join(
             f"{_and(names)} level at {figure}" if names[1:] else f"{names[0]} {figure}"
             for figure, names in level.items()
         )
@@ -201,14 +215,52 @@ def _and(names: list[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
 
 
+# What each of two areas has: the rows it wins, those it loses, and those nobody judges (the
+# residents' ages), which are higher in one of them and no better
+BETTER, WORSE = "better_than_the_other_on", "worse_than_the_other_on"
+UNJUDGED = "neither_better_nor_worse"
+SCORES = "Overall and the themes are scores from 0 to 100, higher is better"
+
+
+class _Sides:
+    """A comparison of two areas, each with what it is better and what it is worse on.
+
+    ``best_on`` told a reader what an area leads on and nothing of the rest: a sentence that
+    began with the safer of two went on "and cheaper", for the dearer one, in 9 of 24 replies
+    (#455). Here every row is said from each side with both figures, a price as dearer or
+    cheaper, so nothing has to be turned round, and nothing is left for the table of rows but
+    what cannot be said this way."""
+
+    def __init__(self, names: list[str]):
+        self.names = names
+        self.of = {name: {key: [] for key in (BETTER, WORSE, UNJUDGED)} for name in names}
+        self.level: list[str] = []
+
+    def add(self, row: ComparedRow, label: str, figures: dict[str, float]) -> None:
+        said = {name: _said(v, row.unit) for name, v in figures.items()}
+        score = not row.measure.startswith("indicator:")
+        rest = "" if score else _rest_of(row.unit)
+        if len(set(said.values())) == 1:
+            self.level.append(f"{label}: {said[self.names[0]]}{rest}")
+            return
+        low, high = _comparatives(row.unit)
+        for name, other in (self.names, self.names[::-1]):
+            lower = figures[name] < figures[other]
+            word = "" if score else f"{low if lower else high}, "
+            key = UNJUDGED
+            if row.better:
+                key = BETTER if lower == (row.better == "lower") else WORSE
+            self.of[name][key].append(f"{label}: {word}{said[name]} against {said[other]}{rest}")
+
+
 def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dict | None:
-    """A comparison row by row, as its card shows it, and for each area the rows it leads.
+    """A comparison as a reply goes through it, area by area: of two, what each is better and
+    worse on (``_Sides``); of more, the rows each is best and worst on, and the rows with
+    their figures and their order in words.
 
     From the object, which gives every area's figures in a block of its own, Haiku named the
     wrong area as the best for schools, or as the one with less crime, in about one
-    comparison in three (#455). A reply goes area by area ("Walkley leads on ..."), and so
-    does ``best_on``; the single figures it still turned round (the dearer of two called the
-    cheaper) are said in words. None for anything that is not a comparison."""
+    comparison in three (#455). None for anything that is not a comparison."""
     try:
         if isinstance(content, str):
             content = Comparison.model_validate_json(content)
@@ -225,8 +277,10 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     names = [a.name for a in content.areas]
     called = [a.name if names.count(a.name) == 1 else f"{a.name} ({a.code})" for a in content.areas]
     name_of = {a.code: name for name, a in zip(called, content.areas, strict=True)}
-    best: dict[str, list[str]] = {name: [] for name in called}
-    highest: dict[str, list[str]] = {name: [] for name in called}
+    sides = _Sides(called) if len(called) == 2 else None
+    stands: dict[str, dict[str, list[str]]] = {
+        name: {"best_on": [], "worst_on": [], "highest_on": []} for name in called
+    }
     rows: dict[str, dict] = {}
     leads: dict[str, list[str]] = {}  # theme → the areas that score best on it
     # Worked out from the figures again and not read from ``content.rows``: an earlier turn's
@@ -243,45 +297,78 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
 
         figures = {name: value(a) for name, a in zip(called, content.areas, strict=True)}
         known = {name: v for name, v in figures.items() if v is not None}
-        unit = (r.unit or None) if kind == "indicator" else "score, 0 to 100"
-        row = rows[label] = {"unit": unit, "figures": figures}
+        # ``SCORES`` gives the unit of the rest
+        row = ({"unit": r.unit or None} if kind == "indicator" else {}) | {"figures": figures}
         first = [name_of[code] for code in r.best]
         if kind == "theme":
             leads[ident] = first
-        if r.better:
-            row["better"] = r.better
-        for name in first:
-            # "Best on violent offences" reads like having the most of them
-            best[name].append(f"{label} (lower)" if r.better == "lower" else label)
-        if why := content.across_nations.get(ident) if kind == "indicator" else None:
+        why = content.across_nations.get(ident) if kind == "indicator" else None
+        if why:
             row["not_one_measure"] = why
-        elif spec and spec.role == "context" and len(set(known.values())) > 1:
-            # Nobody judges it (the residents' ages): it has a highest and no best
-            for name, v in known.items():
-                if v == max(known.values()):
-                    highest[name].append(label)
+        if kind == "indicator" and (usual := content.stand_ins.get(ident)):
+            row["stands_in_for"] = specs[usual].label if usual in specs else usual
+        if kind == "overall" and content.overall_excludes:
+            row["leaves_out"] = {
+                name: [content.theme_labels.get(t, t) for t in content.overall_excludes[code[:1]]]
+                for code, name in name_of.items()
+                if code[:1] in content.overall_excludes
+            }
+        if sides:
+            unlike = {"not_one_measure", "leaves_out"} & row.keys()
+            if len(known) == 2 and not unlike:
+                sides.add(r, label, known)
+            if len(known) < 2 or unlike or "stands_in_for" in row:
+                rows[label] = row
+            continue
+        rows[label] = row
+        if not why:
+            _stand(stands, r, label, known, first)
         # A rent is nobody's score, and is cheaper in one of them all the same
         if spec and not why and (r.better or r.unit.startswith("£")):
             theme = content.theme_labels.get(spec.theme, spec.theme)
             if words := _in_words(r, known, leads.get(spec.theme, []) if r.better else [], theme):
                 row["in_words"] = words
-        if kind == "indicator" and (usual := content.stand_ins.get(ident)):
-            row["stands_in_for"] = specs[usual].label if usual in specs else usual
-    if content.overall_excludes:
-        rows["Overall"]["leaves_out"] = {
-            name: [content.theme_labels.get(t, t) for t in content.overall_excludes[code[:1]]]
-            for code, name in name_of.items()
-            if code[:1] in content.overall_excludes
-        }
     kept = {"code", "level", "overall_percentile", "percentile_within"}
+    kept |= {"overall"} if sides else set()  # of more areas it is a row, with its decimals
     areas = [
         {"name": name}
         | a.model_dump(mode="json", include=kept, exclude_none=True)
-        | {"best_on": best[name], "highest_on": highest[name]}
+        | (sides.of if sides else stands)[name]
         for name, a in zip(called, content.areas, strict=True)
     ]
-    brief = {"preset": content.preset, "areas": areas, "rows": rows}
-    return brief | ({"note": content.note} if content.note else {})
+    brief = {"preset": content.preset, "scores": SCORES, "areas": areas}
+    brief |= {"level_in_both": sides.level} if sides else {}
+    return brief | {"rows": rows} | ({"note": content.note} if content.note else {})
+
+
+def _stand(
+    stands: dict[str, dict[str, list[str]]],
+    row: ComparedRow,
+    label: str,
+    known: dict[str, float],
+    best: list[str],
+) -> None:
+    """Add a row of three or more areas to those it is the best and the worst of. "Best on
+    violent offences" reads like having the most of them: it says the lowest."""
+    indicator = row.measure.startswith("indicator:")
+    if indicator and not row.better:
+        # Nobody judges it (the residents' ages): it has a highest and no best
+        if len(set(known.values())) > 1:
+            for name, v in known.items():
+                if v == max(known.values()):
+                    stands[name]["highest_on"].append(label)
+        return
+    if not best:
+        return
+    low, high = _comparatives(row.unit)
+    top, bottom = (low, high) if row.better == "lower" else (high, low)
+    last = (max if row.better == "lower" else min)(known.values())
+    for name, v in known.items():
+        if name in best:
+            shown = f"{label} ({_most(top)})" if indicator and row.better == "lower" else label
+            stands[name]["best_on"].append(shown)
+        elif v == last:
+            stands[name]["worst_on"].append(f"{label} ({_most(bottom)})" if indicator else label)
 
 
 def as_object(content: object) -> dict | None:

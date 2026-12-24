@@ -574,27 +574,99 @@ class TestEveryRowSaysWhichWayIsBetter:
 
         return as_read("compare_areas", compare.compare_areas(store, list(names)), store)
 
-    def test_the_model_is_given_each_row_in_words(self, cities):
-        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
-        assert rows["Typical house price"]["in_words"] == (
-            "Headingley is the cheaper: £257,942 against £314,917 in Chapel Allerton North"
+    KEYS = ("better_than_the_other_on", "worse_than_the_other_on", "neither_better_nor_worse")
+
+    def test_of_two_areas_each_says_what_it_is_better_and_worse_on(self, cities):
+        """ "Whitby West is much safer and cheaper to live in", of the dearer of the two: it was
+        told what it is best on, and the price was in the other's list."""
+        read = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        headingley, chapel = read["areas"]
+        better, worse, neither = self.KEYS
+        assert "Typical house price: cheaper, £257,942 against £314,917" in headingley[better]
+        assert "Typical house price: dearer, £314,917 against £257,942" in chapel[worse]
+        burglary = "Burglary: lower, 6.18 against 11.1 per 1,000 residents a year"
+        assert burglary in chapel[better]
+        assert "Distance to nearest GP practice" in " ".join(chapel[worse])
+        # Nobody judges the residents' ages, and no word says that one of them is worse
+        ages = [x for x in headingley[neither] if x.startswith("Residents aged 20 to 34: higher, ")]
+        assert ages and "%" in ages[0]
+        assert read["level_in_both"] == ["Private rent (council average): £1,148 a month"]
+        assert read["rows"] == {} and "best_on" not in headingley
+
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            ("Headingley, Leeds", "Chapel Allerton, Leeds"), ("Leeds", "Cardiff"),
+            ("Headingley, Leeds", "Morningside, Edinburgh"),
+            ("Dublin City", "Belfast City Council"), ("Rathmines", "Ranelagh"),
+        ],
+    )  # fmt: skip
+    def test_every_row_is_said_once_from_each_side_or_is_in_the_table(self, cities, pair):
+        c = compare.compare_areas(cities, list(pair))
+        read = self.read(cities, *pair)
+        a, b = read["areas"]
+        better, worse, neither = self.KEYS
+
+        def labels(lines) -> list[str]:
+            return [line.rpartition(": ")[0] for line in lines]
+
+        assert labels(a[better]) == labels(b[worse]) and labels(a[worse]) == labels(b[better])
+        assert labels(a[neither]) == labels(b[neither])
+        said = [*(x for k in self.KEYS for x in labels(a[k])), *labels(read["level_in_both"])]
+        assert len(set(said)) == len(said)
+        assert {*said, *read["rows"]} == {row.label for row in c.rows}
+        # The page's table marks the same area in each row
+        for row in c.rows:
+            if row.label in said and row.label not in labels(read["level_in_both"]):
+                won = [x["code"] for x in (a, b) if row.label in labels(x[better])]
+                assert won == row.best, row.label
+        for label, row in read["rows"].items():
+            unsaid = {"not_one_measure", "leaves_out", "stands_in_for"} & row.keys()
+            assert unsaid or None in row["figures"].values(), label
+
+    def test_the_two_sided_form_is_not_longer_than_the_rows_were(self, cities):
+        """The budget of a conversation counts it (#336)."""
+        c = compare.compare_areas(cities, ["Headingley, Leeds", "Chapel Allerton, Leeds"])
+        read = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        assert len(json.dumps(read)) < 0.75 * len(c.model_dump_json())
+
+    def test_of_three_each_says_what_it_is_worst_on_too(self, cities):
+        read = self.read(cities, "Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds")
+        by_price = sorted(
+            read["areas"], key=lambda a: read["rows"]["Typical house price"]["figures"][a["name"]]
         )
-        assert rows["Distance to nearest GP practice"]["in_words"].startswith(
-            "Headingley is the nearer: "
-        )
-        assert rows["Burglary"]["in_words"].startswith(
-            "Chapel Allerton North is the lower: 6.18 against 11.1 in Headingley"
-        )
-        for quiet in ("Overall", "Safety", "Residents under 16", "Private rent (council average)"):
-            assert "in_words" not in rows[quiet], quiet
+        cheapest, middle, dearest = by_price
+        assert "Typical house price (cheapest)" in cheapest["best_on"]
+        assert "Typical house price (dearest)" in dearest["worst_on"]
+        assert "Typical house price" not in " ".join(middle["best_on"] + middle["worst_on"])
+        for a in by_price:
+            assert not {*a["best_on"]} & {*a["worst_on"]}
+
+    def test_the_evals_read_the_figures_from_either_form(self, cities):
+        """The checks of a reply know which area is the dearer from what the model read."""
+        from evals.evaluators import scored_areas
+        from evals.rows import compared
+
+        for names in (["Headingley, Leeds", "Chapel Allerton, Leeds"],
+                      ["Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds"]):  # fmt: skip
+            c = compare.compare_areas(cities, names)
+            read = json.dumps(self.read(cities, *names))
+            page, _ = compared([c.model_dump_json()])
+            areas, _ = compared([read])
+            for name, figures in page.items():
+                for i, value in figures.items():
+                    if value is not None:
+                        assert areas[name][i] == pytest.approx(value, rel=0.006), (name, i)
+            assert scored_areas([read]) == scored_areas([c.model_dump_json()])
+            assert scored_areas([read], "price") == scored_areas([c.model_dump_json()], "price")
 
     def test_a_row_that_goes_against_its_themes_score_says_so(self, cities):
         """Walkley leads Crookes on safety and has the more violent crime: 3 replies in 10
         carried the lead over to it."""
-        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
-        nearer = rows["Distance to nearest supermarket"]["in_words"]
-        assert nearer.startswith("Chapel Allerton North is the nearer: 375 m against 409 m ")
-        assert nearer.endswith(", though Headingley scores higher on Amenities & nightlife")
+        three = ("Headingley, Leeds", "Chapel Allerton, Leeds", "Harehills, Leeds")
+        rows = self.read(cities, *three)["rows"]
+        said = [row["in_words"] for row in rows.values() if "though" in row.get("in_words", "")]
+        assert said and all(" scores highest on " in words for words in said)
         assert "though" not in rows["Typical house price"]["in_words"]
 
     def words(self, figures, lead=(), unit="per 1,000 residents a year"):
@@ -687,8 +759,8 @@ class TestOverallsOnDifferentThemes:
             dublin: ["Schools & childcare", "Housing & affordability"],
             belfast: ["Schools & childcare"],
         }
-        assert "better" not in read["rows"]["Overall"]
-        assert not any("Overall" in a["best_on"] for a in read["areas"])
+        said = [x for a in read["areas"] for key, x in a.items() if isinstance(x, list)]
+        assert len(said) == 6 and not any("Overall" in line for lines in said for line in lines)
         assert "overall_excludes" in assistant.INSTRUCTIONS
 
 

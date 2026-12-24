@@ -8,7 +8,7 @@ from typing import Any, Literal
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
-from evals.rows import RowsRightWayRound
+from evals.rows import RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 
 
@@ -358,7 +358,9 @@ def scored_areas(
 
     def add(source: str, level, code, value) -> None:
         if level and code and value is not None:
-            out.setdefault((str(level), str(code)), []).append((source, float(value)))
+            # A comparison of two is read in whole pounds
+            value = float(value) if what == "overall" else float(round(value))
+            out.setdefault((str(level), str(code)), []).append((source, value))
 
     for raw in returns:
         try:
@@ -372,9 +374,9 @@ def scored_areas(
             add("profile", "lsoa", small, figure(data))
             named = data.get("resolved_from") or {}
             add("profile", named.get("kind"), named.get("code"), figure(named))
-        # A comparison as the model reads it keeps the figures in rows, by the areas' names
-        rows = data["rows"] if isinstance(data.get("rows"), dict) else {}
-        by_name = (rows.get({"overall": "Overall", "price": PRICE_ROW}[what]) or {}).get("figures")
+        # A comparison as the model reads it has its figures by the areas' names
+        rows = table(data) if isinstance(data.get("rows"), dict) else {}
+        by_name = rows.get({"overall": "Overall", "price": PRICE_ROW}[what])
         for source, key in (("compare", "areas"), ("rank", "results")):
             for area in data.get(key) or []:
                 if isinstance(area, dict):

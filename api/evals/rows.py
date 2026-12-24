@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
+from lix_api.agent.brief import BETTER, UNJUDGED, WORSE
 from lix_core.config import load_indicators
 
 # Rows a reply speaks of in words that can be told apart: indicator id → its noun
@@ -63,6 +64,27 @@ def _words(name: str) -> list[str]:
     return re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", name.lower().replace("’", "'"))
 
 
+_FIGURE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
+
+
+def table(data: dict) -> dict[str, dict[str, float]]:
+    """The rows of a comparison as the model reads it: label → area → figure. A row of two
+    areas is said on each one's side ("Typical house price: dearer, £211,277 against
+    £135,399"), its own figure first (`lix_api.agent.brief`)."""
+    out: dict[str, dict[str, float]] = {}
+    for label, row in (data.get("rows") or {}).items():
+        out[label] = dict(row.get("figures") or {})
+    areas = [a for a in data.get("areas") or [] if isinstance(a, dict)]
+    for a in areas:
+        said = [x for key in (BETTER, WORSE, UNJUDGED) for x in a.get(key) or []]
+        for line in said + (data.get("level_in_both") or []):
+            label, _, figures = line.rpartition(": ")
+            if mine := _FIGURE.search(figures):
+                value = float(mine[0].replace(",", ""))
+                out.setdefault(label, {}).setdefault(a["name"], value)
+    return out
+
+
 def compared(returns: list[str]) -> tuple[dict[str, dict[str, float]], float | None]:
     """The areas of the run's last comparison, each with its figures by indicator, and the
     price limit of its last ranking."""
@@ -82,11 +104,10 @@ def compared(returns: list[str]) -> tuple[dict[str, dict[str, float]], float | N
         if not isinstance(data.get("areas"), list) or "preset" not in data:
             continue
         areas = {a["name"]: dict(a.get("indicators") or {}) for a in data["areas"]}
-        for label, row in (
-            (data.get("rows") or {}).items() if isinstance(data.get("rows"), dict) else ()
-        ):
-            for name, value in row.get("figures", {}).items():
-                areas.setdefault(name, {})[labels.get(label, label)] = value
+        if isinstance(data.get("rows"), dict):  # as the model reads it
+            for label, figures in table(data).items():
+                for name, value in figures.items():
+                    areas.setdefault(name, {})[labels.get(label, label)] = value
     return areas, limit
 
 

@@ -665,9 +665,10 @@ def test_the_model_is_told_which_area_is_best_in_each_row_of_a_comparison(demo, 
         lower = spec.direction == "lower_better"
         if spec.role == "context":  # the residents' ages: a highest and no best
             assert said("highest_on", label) == leaders(values, max)
-            assert not said("best_on", label) and "better" not in read["rows"][label]
+            assert not said("best_on", label)
         else:
-            shown = f"{label} (lower)" if lower else label
+            low = {"£": "cheapest", "metres": "nearest"}.get(spec.unit, "lowest")
+            shown = f"{label} ({low})" if lower else label
             assert said("best_on", shown) == leaders(values, min if lower else max)
         seen.add((spec.role == "context", lower))
     assert {(False, True), (False, False), (True, False)} <= seen
@@ -689,9 +690,10 @@ def test_no_area_is_best_in_a_row_that_is_not_one_measure(demo):
     for i, why in page["across_nations"].items():
         label = page["indicator_labels"][i]
         assert read["rows"][label]["not_one_measure"] == why
-        assert "better" not in read["rows"][label]
         for a in read["areas"]:
-            assert not {label, f"{label} (lower)"} & {*a["best_on"], *a["highest_on"]}
+            assert label not in " ".join(
+                x for said in a.values() if type(said) is list for x in said
+            )
 
 
 def test_areas_that_are_level_are_both_named_and_all_level_is_no_lead(demo, demo_store):
