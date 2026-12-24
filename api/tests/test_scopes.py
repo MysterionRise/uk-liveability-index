@@ -906,6 +906,64 @@ class TestAListOfAnyLength:
             ranked(country, " and ".join([*short, "Furness"]))
 
 
+class TestAWordThatIsRepeated:
+    """A word that is said again and again in a name is looked up once: in the search, for a
+    ranking and for a profile."""
+
+    @pytest.fixture
+    def looked_up(self, monkeypatch) -> list[str]:
+        """Every text that all the names are compared with."""
+        texts, scan = [], search._scanned.__wrapped__
+
+        def scanned(store, query, limit, locale):
+            texts.append(query)
+            return scan(store, query, limit, locale)
+
+        monkeypatch.setattr(search, "_scanned", scanned)
+        return texts
+
+    @pytest.mark.parametrize("read", [ranked, search.search_place, search.resolve_area])
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "Headingley {}", "{} Headingley", "Leeds Headingley {}", "Nowton {}", "{}",
+            "Headingley LS6 {}", "Headingley, {}",
+        ],
+    )  # fmt: skip
+    @pytest.mark.parametrize("word", ["council", "city", "Leeds", "Nowhere", "station"])
+    def test_is_looked_up_once(self, country, looked_up, read, words, word):
+        def look_up(times: int) -> list[str]:
+            looked_up.clear()
+            with contextlib.suppress(LookupError):
+                read(country, words.format(" ".join([word] * times)))
+            return list(looked_up)
+
+        assert look_up(12) == look_up(1)
+
+    @pytest.mark.parametrize("read", [ranked, search.search_place, search.resolve_area])
+    @pytest.mark.parametrize("kinds", ["city council", "town station", "council city town"])
+    def test_nor_are_kinds_of_place_that_take_turns(self, country, looked_up, read, kinds):
+        def look_up(times: int) -> int:
+            looked_up.clear()
+            with contextlib.suppress(LookupError):
+                read(country, " ".join(["Headingley", *[kinds] * times]))
+            return len(set(looked_up))
+
+        assert look_up(8) == look_up(2)
+
+    def test_and_names_what_it_did_before(self, country):
+        assert ranked(country, "Leeds Leeds Leeds")[::2] == ("Leeds", None)
+        assert ranked(country, "Leeds city council city council") == ranked(country, "Leeds")
+        [headingley] = search.search_place(country, "Headingley council council council", 1)
+        assert headingley.name == "Headingley"
+
+    @pytest.mark.parametrize(
+        "name", ["New Town town centre", "Cupar South South East", "Perth Perth and Kinross"]
+    )
+    def test_twice_may_be_right(self, country, name):
+        assert search._reference(country, name) == name
+
+
 def spellings(names: list[str], outers: list[str | None], around_all: str | None) -> set[str]:
     """One list of names, written as people do: with every joint, with what each of them is in
     after it, and with what the last or all of them are in at the end."""

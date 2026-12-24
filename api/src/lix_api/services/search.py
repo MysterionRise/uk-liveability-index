@@ -5,6 +5,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import groupby, takewhile
 from typing import Literal
 
 import numpy as np
@@ -78,11 +79,18 @@ def _reference(store: Store, text: str, what: str = "") -> str:
     text = " ".join(repair_mojibake(text).split())
     if len(text) > MAX_REF:
         raise LookupError(f"Couldn't find {what}{text[:MAX_REF_SHOWN].rstrip() + '…'!r}")
-    text = _INITIALS.sub(r"\1", text)
+    text = _once(_INITIALS.sub(r"\1", text))
     if "&" not in text:
         return text
     # "Newry, Mourne & Down" was Newry in a place called Mourne & Down
     return store.joined_names.sub(lambda name: _AMPERSAND.sub(" and ", name[0]), text)
+
+
+def _once(text: str) -> str:
+    """The text with a word that is said again and again in a row said once. Said twice it may be
+    right: "New Town town centre", "Cupar South South East", "Perth Perth and Kinross"."""
+    runs = [list(run) for _, run in groupby(text.split(" "), key=str.lower)]
+    return " ".join(word for run in runs for word in (run if len(run) < 3 else run[:1]))
 
 
 _AMPERSAND = re.compile(r" ?& ?")
@@ -1020,6 +1028,10 @@ _KIND_WORDS = re.compile(
     r"council$| (?:city|town)$",
     re.IGNORECASE,
 )
+_KINDS = frozenset(
+    "airport borough center central centre city council county district international london "
+    "metropolitan of railway royal spa station the town train village".split()
+)
 _COUNCIL = re.compile(r" council$", re.IGNORECASE)
 # "Edinburgh city centre", "central Glasgow"
 _CENTRE = re.compile(r"^central | cent(?:re|er|ral)$", re.IGNORECASE)
@@ -1044,6 +1056,22 @@ def _plain(store: Store, words: str) -> str:
     if fold(words) in store.whole_names or fold(council) in store.council_codes:
         return council
     return _KIND_WORDS.sub("", words)
+
+
+def _plain_of_each(store: Store, words: str) -> str:
+    """``_plain``, until no kind of place is said twice before or after the name: "Yate council
+    city council" is Yate council, and that is Yate."""
+
+    def twice(end: list[str]) -> bool:
+        kinds = list(takewhile(_KINDS.__contains__, end))
+        return len(kinds) > len(set(kinds))
+
+    plain = _plain(store, words)
+    while twice(said := fold(plain).split()) or twice(said[::-1]):
+        if (less := _plain(store, plain)) == plain:
+            break
+        plain = less
+    return plain
 
 
 def _bare(words: str) -> str:
@@ -1645,7 +1673,7 @@ def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Pl
     if longer := [p for p in found if fold(p.name).startswith(f"{fold(query)} ")]:
         # "London Bridge" is London Bridge & Bermondsey West before it is London
         return (longer + [p for p in found if p not in longer])[:limit]
-    plain = _plain(store, query)
+    plain = _plain_of_each(store, query)
     if plain != query and (named := _search(store, plain, limit, locale)):
         # "Newcastle upon Tyne city centre" is the neighbourhood Newcastle City Centre
         asked, town = set(_words(fold(query))), councils_of(store, named[0])
