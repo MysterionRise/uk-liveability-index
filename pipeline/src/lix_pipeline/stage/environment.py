@@ -328,21 +328,6 @@ def _sepa_homes_at_risk() -> pl.DataFrame:
     )
 
 
-def _part_of_any_source(homes: pl.DataFrame) -> pl.DataFrame:
-    """The homes at risk from rivers and the sea, no more than from any source (#316).
-
-    England's rivers-and-sea file counts every residential unit of AddressBase, the pitches of a
-    holiday park and the rooms of a hall among them: 6,473 in one area of Ingoldmells with
-    1,180 dwellings. The any-source file counts postal addresses, which is nearer to homes,
-    so it holds where the two disagree. In Wales and Scotland they can differ by one home,
-    as each band is rounded.
-    """
-    res = {b: pl.col(f"res_{b}").fill_null(0) for b in ("high", "medium")}
-    high = pl.min_horizontal(res["high"], "any_high")
-    both = pl.min_horizontal(res["high"] + res["medium"], pl.col("any_high") + pl.col("any_medium"))
-    return homes.with_columns(res_high=high, res_medium=both - high)
-
-
 def stage_flood() -> pl.LazyFrame:
     """Homes per flood likelihood band per LSOA for every active nation.
 
@@ -383,7 +368,7 @@ def stage_flood() -> pl.LazyFrame:
         }
         return pl.DataFrame(schema=schema).lazy()
     return (
-        _part_of_any_source(pl.concat(frames, how="diagonal_relaxed"))
+        pl.concat(frames, how="diagonal_relaxed")
         .with_columns(pl.col(c).fill_null(0) for c in COUNT_COLUMNS)
         .select("lsoa21cd", *COUNT_COLUMNS, "estimated")
         .sort("lsoa21cd")

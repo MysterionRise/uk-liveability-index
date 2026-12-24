@@ -260,7 +260,7 @@ indicators:
     good: 0
     bad: 25
     overlap_group: flooding
-    caveats: Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
+    caveats: In England some newer homes and flats are missing from the file, so the true share can be higher, and the figure for rivers and the sea alone, from another file, can stand above it. Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
 
   - id: flood_rivers_sea
     theme: environment
@@ -277,7 +277,7 @@ indicators:
     bad: 25
     role: context
     overlap_group: flooding
-    caveats: The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account. England's source counts holiday park pitches and rooms in halls as homes, so an area's figure is held at its figure for all sources.
+    caveats: The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account. England's file for it is not the one for all sources, and it counts some holiday park pitches and rooms in halls as homes, so this share can be the higher of the two.
 
   - id: noise_exposure
     theme: environment

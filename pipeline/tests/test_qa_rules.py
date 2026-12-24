@@ -152,20 +152,6 @@ def test_a_sliver_of_a_council_in_a_second_county_fails():
     ]
 
 
-def test_more_homes_at_risk_from_rivers_than_from_any_source_fails():
-    from lix_pipeline.qa.validate import flood_part_problems
-
-    long = pl.DataFrame({
-        "indicator_id": ["flood_rivers_sea"] * 3 + ["flood_risk"] * 3,
-        "lsoa21cd": ["a", "b", "c"] * 2,
-        "value": [100.0, 5.0, None, 9.8, 5.0, 3.0],
-    })  # fmt: skip
-    assert flood_part_problems(long) == [
-        "1 areas have more homes at risk from rivers and the sea than from any source, "
-        "e.g. a (100.0% and 9.8%)"
-    ]
-
-
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry

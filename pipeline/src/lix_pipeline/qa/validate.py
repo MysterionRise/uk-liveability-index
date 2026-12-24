@@ -559,35 +559,12 @@ def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
     ]
 
 
-def flood_part_problems(long: pl.DataFrame) -> list[str]:
-    """The homes at risk from rivers and the sea are among those at risk from any source:
-    in 324 areas they were more (#316)."""
-    wide = {
-        i: long.filter(pl.col("indicator_id") == i).select("lsoa21cd", "value")
-        for i in ("flood_rivers_sea", "flood_risk")
-    }
-    over = (
-        wide["flood_rivers_sea"]
-        .join(wide["flood_risk"], on="lsoa21cd", suffix="_any")
-        .filter(pl.col("value") > pl.col("value_any") + 0.05)
-        .sort("lsoa21cd")
-    )
-    if over.is_empty():
-        return []
-    code, part, whole = over.select("lsoa21cd", "value", "value_any").row(0)
-    return [
-        f"{over.height} areas have more homes at risk from rivers and the sea than from any "
-        f"source, e.g. {code} ({part:.1f}% and {whole:.1f}%)"
-    ]
-
-
 def validate_indicators() -> list[str]:
     """The flags of the indicator table are true of their areas, no large council is without
-    an A&E in reach, the listed A&Es are where their rows say, no county holds a sliver of a
-    council, and flood risk from rivers is part of the whole. A check on a build, not on a
-    pack: ``make data-unpack`` runs ``validate serve`` on published packs, and those up to
-    data-2026-11.1 carry the flags, the missing hospitals, the slivers and the floods this
-    refuses."""
+    an A&E in reach, the listed A&Es are where their rows say, and no county holds a sliver
+    of a council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate
+    serve`` on published packs, and those up to data-2026-11.1 carry the flags, the missing
+    hospitals and the slivers this refuses."""
     from lix_pipeline.serve.scores import small_area_counties
 
     long = pl.read_parquet(data_dir("indicators") / "long.parquet")
@@ -606,7 +583,6 @@ def validate_indicators() -> list[str]:
         + ae_reach_problems(long, geo)
         + ae_position_problems(listed, sites, _ae_own_places(sites))
         + county_sliver_problems(geo.join(small_area_counties(geo), on="lsoa21cd"))
-        + flood_part_problems(long)
     )
 
 
