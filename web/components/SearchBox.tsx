@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
@@ -28,6 +28,8 @@ const TYPE_KEYS: Record<string, "city" | "town" | "village" | "hamlet" | "suburb
 const SMALL_PLACES = ["Village", "Hamlet", "Other Settlement"];
 // The longest search the API reads (main.py's /search)
 const MAX_QUERY = 200;
+// Between the list and the window's edge, px
+const MARGIN = 16;
 
 function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
@@ -56,6 +58,13 @@ export function SearchBox() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef("");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // Only typing asks for the list. The box also searches again when a choice puts the
+  // place's name in it and when the page's language changes, and the list came back over
+  // the map with nothing to close it (#364)
+  const typed = useRef(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -67,13 +76,50 @@ export function SearchBox() {
           if (latest.current !== q) return; // a newer query is on its way
           setFound({ query: q, places });
           setActive(0);
-          setOpen(true);
+          if (typed.current && document.activeElement === inputRef.current) setOpen(true);
           setError(null);
         })
         .catch(() => latest.current === q && setError(t("unavailable")));
     }, 200);
     return () => clearTimeout(timer);
   }, [query, t, locale]);
+
+  // The list is wider than the box. It starts at the box's left edge, or as far to the left
+  // of it as the window's right edge asks: hung from the box's right edge, it began off the
+  // screen where the header has just fitted into one row (762 to 825 px, #364)
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const [box, list] = [boxRef.current, listRef.current];
+      if (!box || !list) return;
+      const room = document.documentElement.clientWidth - MARGIN - list.offsetWidth;
+      list.style.left = `${Math.min(0, room - box.getBoundingClientRect().left)}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
+  // A press on what cannot take the focus leaves it in the box on a touch screen, and a list
+  // that says there are no matches has no choice to escape from: the page closes it
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // (or the browser empties a search box too)
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   // "City, Leeds": the settlement type in the interface language, then the council
   function detailOf(place: Place): string {
@@ -122,13 +168,15 @@ export function SearchBox() {
         : null,
     );
     if (place.lsoa21cd) setTab("area");
+    typed.current = false;
     setQuery(place.name);
     setOpen(false);
   }
 
   return (
-    <div className="relative w-full max-w-xs" data-testid="search">
+    <div ref={boxRef} className="relative w-full max-w-xs" data-testid="search">
       <input
+        ref={inputRef}
         className="input w-full text-sm"
         type="search"
         maxLength={MAX_QUERY}
@@ -143,6 +191,7 @@ export function SearchBox() {
         }
         value={query}
         onChange={(e) => {
+          typed.current = true;
           setQuery(e.target.value);
           if (e.target.value.trim().length < 2) setOpen(false);
         }}
@@ -154,16 +203,16 @@ export function SearchBox() {
             setActive((a) => Math.min(a + 1, results.length - 1));
           else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
           else if (e.key === "Enter") choose(results[active]);
-          else if (e.key === "Escape") setOpen(false);
           else return;
           e.preventDefault();
         }}
       />
       {open && (
         <ul
+          ref={listRef}
           id="search-results"
           role="listbox"
-          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] sm:left-auto sm:right-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
         >
           {results.length === 0 && (
             <li className="px-3 py-2 text-[var(--text-muted)]">
