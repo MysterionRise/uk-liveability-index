@@ -83,7 +83,7 @@ _COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
 _JOINED_AT_MOST = 3
 # So many names of a list are looked for by the search, and so many of them in vain. Councils,
 # counties and regions are found in the tables, and those of a city by its name
-_SOUGHT_AT_MOST, _UNKNOWN_AT_MOST = 4, 3
+_SOUGHT_AT_MOST, _UNKNOWN_AT_MOST = 8, 3
 # "Camdn council" is Camden's. Without the words that anything may have beside it, a name of four
 # letters is no other with one wrong
 _MIN_HELD_LETTERS = 5
@@ -253,7 +253,7 @@ def _title(words: str) -> str:
 #    d. Otherwise they are all ranked, each read by 2 and 3, and then by one of the names that a
 #       council joins ("Dagenham", "East Riding"; "Windsor", with a note, for the town is less than
 #       its council). If one of them is no such area, all is refused, and so it is if more than
-#       four of them are in no table and have to be searched for.
+#       eight of them are in no table and have to be searched for.
 # 5. One name, with or without an address: a postal district's city, an island, or what the search
 #    has first. Then what is in the words and not in its name: a part without a border, a letter
 #    wrong, or a word that nothing answers.

@@ -896,14 +896,14 @@ class TestAListOfAnyLength:
         with pytest.raises(LookupError, match="not Nowherea, Nowhereb and Nowherec: rank"):
             ranked(country, names)
 
-    def test_too_many_that_go_by_another_name_are_refused(self, country):
-        short = ["Hull", "Dagenham", "Wrekin", "Sherwood"]
-        label, *_ = ranked(country, " and ".join(short))
-        assert label == (
-            "Kingston upon Hull, Barking and Dagenham, Telford and Wrekin and Newark and Sherwood"
-        )
+    def test_eight_that_go_by_another_name_are_ranked_and_no_more(self, country):
+        """ "Hull, Stoke, Newcastle, Southend and Brighton" was refused."""
+        short = "Hull, Newcastle, Dagenham, Wrekin, Sherwood, Furness, Bute and Brighton"
+        label, councils, _ = ranked(country, short)
+        assert label.startswith("Kingston upon Hull, Newcastle upon Tyne, Barking and Dagenham, ")
+        assert label.endswith("Argyll and Bute and Brighton and Hove") and len(councils) == 8
         with pytest.raises(LookupError, match="has too many names to look for at once: rank"):
-            ranked(country, " and ".join([*short, "Furness"]))
+            ranked(country, f"{short} and Craigavon")
 
 
 class TestAWordThatIsRepeated:
