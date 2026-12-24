@@ -313,7 +313,9 @@ class RankRequest(BaseModel):
     preset: str | None = Field(None, max_length=MAX_REF)
     theme_weights: ThemeWeightMap | None = None
     indicator_weights: IndicatorWeightMap | None = None
-    max_median_price: float | None = Field(None, ge=0, allow_inf_nan=False)
+    max_median_price: float | None = Field(
+        None, ge=0, allow_inf_nan=False, description=ranking.PRICE_CAP_DOC
+    )
     min_theme_scores: dict[str, ThemeScore] | None = None
     urban: bool | None = None
     limit: int = Field(10, ge=1, le=50)
@@ -370,7 +372,7 @@ async def generate_profile(req: ProfileRequest) -> WeightProfile:
 def nearest_pois(
     category: Annotated[str, Query(max_length=60)],
     near: Ref,
-    max_km: Annotated[float, Query(gt=0, le=20)] = 2.0,
+    max_km: Annotated[float, Query(gt=0, le=pois.MAX_KM)] = 2.0,
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> PoiResult:
     return pois.nearest_pois(get_store(), category, near, max_km, limit)

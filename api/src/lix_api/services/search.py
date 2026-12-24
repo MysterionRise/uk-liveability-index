@@ -266,8 +266,10 @@ def _area_place(
         # A name shared within the council: the code tells the areas apart
         detail = f"{council} ({row['code']})"
     shown = name or row["name"]
+    # A neighbourhood of Northern Ireland is a small area too, with a card of its own
+    small = row["code"] if store is not None and row["code"] in store.lsoa_index else None
     return Place(kind=row["level"], name=shown, code=row["code"], detail=detail,
-                 centre=centre, bbox=bbox,
+                 centre=centre, bbox=bbox, lsoa21cd=small,
                  name_en=row["name"] if shown != row["name"] else None)  # fmt: skip
 
 
@@ -288,6 +290,68 @@ def lookup_area_name(store: Store, text: str, locale: str | None = None) -> Plac
         return None
     row = max(rows, key=lambda r: KIND_PRIORITY.get(r["level"], 0))
     return _area_place(row, store=store, locale=locale)
+
+
+# An area's code inside a label: "Kilmeadan (I02002703), Waterford"
+_CODE_IN_LABEL = re.compile(r"\b[EWSNI]\d{8}\b", re.IGNORECASE)
+
+
+def _by_code(store: Store, code: str) -> tuple[str, int] | None:
+    """The level and a row of ``features`` of a neighbourhood or a small area."""
+    for level, column in (("msoa", "msoa21cd"), ("lsoa", "lsoa21cd")):
+        rows = (store.features[column] == code).arg_true()
+        if len(rows):
+            return level, rows[0]
+    return None
+
+
+def lookup_label(store: Store, text: str, locale: str | None = None) -> list[Place]:
+    """The neighbourhood or the small area that a result prints this way: "Crookes, Sheffield",
+    "Crookes (Sheffield)", "Leeds 003A (Headingley)", "Togher 001 (Togher, I01013732)", with
+    the names in any language; and a small area's bare name, which nothing else has. Several
+    where they share it ("Church Hill 001 (Church Hill)", in two counties) and no code says
+    which; none when it is no label.
+
+    A result that was printed has to come back as itself (#352). A neighbourhood's bare name is
+    left to the search: a town or a suburb is meant by it first."""
+
+    def read(level: str, i: int, name: str, rest: str) -> bool:
+        row = store.features.row(i, named=True)
+
+        def names(column: str) -> list[str]:
+            forms = (row.get(column), *(row.get(f"{column}_{x}") for x in ("cy", "gd", "ga")))
+            return [fold(name) for name in forms if name]
+
+        council = set(names("lad_nm"))
+        if level == "msoa":
+            return rest in council
+        around = names("msoa_name")
+        after = {*around, *(f"{a} {c}" for a in around for c in council)}
+        # A village and a small area of Fife have one name: "Auchtertool, Fife" is the village.
+        # "Leeds 044A, Leeds" can be nothing else
+        return rest in after or (rest in council and name not in store.whole_names)
+
+    found = set()
+    if (code := _CODE_IN_LABEL.search(text)) and code[0] != text:
+        found = {hit for hit in [_by_code(store, code[0].upper())] if hit}
+    for cut in re.finditer(r"[,(]", text) if not found else ():
+        name, rest = fold(text[: cut.start()]), fold(text[cut.end() :])
+        for level, i in store.labelled_areas.get(name, ()) if rest else ():
+            if read(level, i, name, rest):
+                found.add((level, i))
+    if not found and fold(text) not in store.whole_names:
+        found = {hit for hit in store.labelled_areas.get(fold(text), ()) if hit[0] == "lsoa"}
+    # Ten small areas of Fife have their neighbourhood's name with no number after it
+    found = {hit for hit in found if hit[0] == "msoa"} or found
+
+    def area(level: str, i: int) -> Place:
+        code = store.features["msoa21cd" if level == "msoa" else "lsoa21cd"][i]
+        if level == "lsoa":
+            return lookup_code(store, code)
+        row = store.areas.filter((pl.col("code") == code) & (pl.col("level") == level))
+        return _area_place(row.row(0, named=True), store=store, locale=locale)
+
+    return [area(level, i) for level, i in sorted(found)]
 
 
 def _words(folded: str) -> list[str]:
@@ -347,6 +411,17 @@ def _short_names(name: str, kind: str, council: str | None) -> list[str]:
     short = " ".join(words[:end])
     shorter = dict.fromkeys((short, short.removesuffix(" Spa")))
     return [n for n in shorter if len(n) < len(name)]
+
+
+# "City of Edinburgh", "Glasgow City", "Kingston upon Hull, City of": the council of a city,
+# and of nothing else ("Derry City and Strabane" is of two towns)
+_COUNCIL_OF_CITY = re.compile(r"^City of (.+)$|^(.+?),? City(?: of)?$")
+
+
+def town_of(council: str) -> str:
+    """The city that a council is named for alone, or the council's name as it is."""
+    found = _COUNCIL_OF_CITY.match(council)
+    return (found[1] or found[2]) if found else council
 
 
 # How much more a city or a town is meant by its name than a suburb or a village is
@@ -1118,9 +1193,46 @@ def _uses_every_word(query: str, place: Place) -> bool:
     )
 
 
+# "Portswood (Southampton)", as search results and lists of the nearest places are labelled
+_IN_BRACKETS = re.compile(r"^([^()]+) \((.+)\)$")
+
+
 def search_place(
     store: Store, query: str, limit: int = 8, locale: str | None = None
 ) -> list[Place]:
+    """What a text may mean, best first (see ``_search``). The neighbourhood or small area
+    whose printed label it is comes before anything else, unless the first result means it
+    already: "Headingley, Leeds" stays the suburb, which has a card to open."""
+    query = _reference(query)
+    found = _search(store, query, limit, locale)
+    printed = lookup_label(store, query, locale)
+    own = [(p.kind, p.code) for p in printed]
+    if found and ((found[0].kind, found[0].code) in own or named_area(store, found[0]) in own):
+        return found
+    return [*printed, *(p for p in found if (p.kind, p.code) not in own)][:limit]
+
+
+def refuse_shared(store: Store, ref: str, place: Place) -> None:
+    """Ask which one, where ``place`` was found by a label that several areas have: Waterford
+    has two neighbourhoods called Kilmeadan. A list prints the code of each beside it."""
+    if place.kind not in ("msoa", "lsoa"):
+        return
+    shared = lookup_label(store, _reference(ref))
+    if len(shared) < 2:
+        return
+    rows = [store.features.row(_by_code(store, p.code)[1], named=True) for p in shared[:6]]
+    which = [f"{p.code} in {row['lad_nm']}" for p, row in zip(shared, rows, strict=False)]
+    raise LookupError(
+        f"{ref!r} is the name of {len(shared)} areas: {_listed(which)}. Name one by its code"
+    )
+
+
+def unlabelled(store: Store, query: str, limit: int = 8) -> list[Place]:
+    """What the search has for a text, whether or not a result is printed so."""
+    return _search(store, _reference(query), limit, None)
+
+
+def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Place]:
     """Rank candidate places for free text, best first.
 
     A postcode, an area code or a nation's name is exact. "Place, Scope" (one or more
@@ -1130,9 +1242,11 @@ def search_place(
     that names nothing known finds nothing ("Perth, Australia"). "Rye East Sussex" without
     the comma is tried as "Rye, East Sussex" when no name has all the words.
     """
-    query = _reference(query)
     if not query:
         return []
+    label = _IN_BRACKETS.match(query)
+    if label and fold(query) not in store.whole_names:
+        query = f"{label[1]}, {label[2]}"
     for exact in (
         lookup_postcode(store, query),
         lookup_postcode_group(store, query, locale),
@@ -1145,7 +1259,7 @@ def search_place(
     area = bare_scope(store, query)  # "the South East of England", "E Yorks"
     if fold(area) != fold(query) and "," not in query:
         if fold(area) in store.region_councils or fold(area) in store.council_codes:
-            return search_place(store, area, limit, locale)
+            return _search(store, area, limit, locale)
     if (found := _in_postcode(store, query, locale)) is not None:
         return found[:limit]
     code = _CODE_AT_START.match(query)  # "SE22 London" is "SE22, London"
@@ -1192,7 +1306,7 @@ def search_place(
         # "London Bridge" is London Bridge & Bermondsey West before it is London
         return (longer + [p for p in found if p not in longer])[:limit]
     plain = _plain(store, query)
-    if plain != query and (named := search_place(store, plain, limit, locale)):
+    if plain != query and (named := _search(store, plain, limit, locale)):
         # "Newcastle upon Tyne city centre" is the neighbourhood Newcastle City Centre
         asked, town = set(_words(fold(query))), _councils_of(store, named[0])
         centre = [
@@ -1209,10 +1323,10 @@ def search_place(
     if _COUNTY_WORDS.match(query):
         # A county that the pack does not hold is not a town that shares its name
         county = bare_county(store, query)
-        return search_place(store, county, limit, locale) if county != query else []
+        return _search(store, county, limit, locale) if county != query else []
     town = fold(query).removesuffix("shire")
     if not found and len(town) >= 6 and town in store.whole_names:
-        return search_place(store, town, limit, locale)  # "Stirlingshire": Stirling
+        return _search(store, town, limit, locale)  # "Stirlingshire": Stirling
     # A region is only itself: "the West of England" is not the East of England
     return [p for p in found if p.kind != "region" or _is_named(query, p)][:limit]
 
@@ -1251,22 +1365,58 @@ def _reject_wide(place: Place) -> None:
         )
 
 
-def resolve_point(store: Store, ref: str) -> tuple[Point, str]:
-    """A location for "near X": postcode, code or place name → (point, label)."""
+# The levels that have a middle, and the column of a small area that holds each
+_MIDDLES = {"msoa": "msoa21cd", "lad": "lad_cd"}
+
+
+def middle_of(store: Store, level: str, code: str) -> tuple[str, Point]:
+    """Where a council or a neighbourhood is, as a small area and a point: the place of its
+    own name inside it (York's city centre), a city or a town before a suburb or a village;
+    where it has none, its most populous small area.
+
+    One rule for a name and a code, for "near" and for a profile. A council was in three
+    places (#351): by its name its namesake, by its code its most populous small area (the
+    students' halls), and for "near" the middle of its bounding box."""
+    inside = store.features.filter(pl.col(_MIDDLES[level]) == code)
+    first = inside.row(0, named=True)
+    # Only from inside it: there is a village called Croydon in Cambridgeshire, and it was
+    # the London borough's profile
+    named = store.places.filter(pl.col("lsoa21cd").is_in(inside["lsoa21cd"].to_list()))
+    area_name = first[{"msoa": "msoa_name", "lad": "lad_nm"}[level]]
+    names = {fold(area_name), fold(town_of(area_name))}
+    named = named.filter(pl.col("name").map_elements(fold, pl.String).is_in(names))
+    if named.height:
+        rank = pl.col("place_type").replace_strict(KIND_PRIORITY, default=0)
+        place = named.sort(rank, "place_id", descending=[True, False]).row(0, named=True)
+        return place["lsoa21cd"], Point(lat=place["lat"], lon=place["lon"])
+    # A real place inside it: the middle of its bounding box may be a bay or the next council
+    home = inside.sort("population", "lsoa21cd", descending=[True, False]).row(0, named=True)
+    return home["lsoa21cd"], Point(lat=home["pwc_lat"], lon=home["pwc_lon"])
+
+
+def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
+    """A location for "near X": postcode, code or place name → (point, label, nation)."""
     places = search_place(store, ref, limit=1)
     if not places or places[0].centre is None:
         raise not_found(store, ref, "a place called ")
     place = places[0]
     _reject_wide(place)
-    return place.centre, place.name if not place.detail else f"{place.name} ({place.detail})"
+    refuse_shared(store, ref, place)
+    label = place.name if not place.detail else f"{place.name} ({place.detail})"
+    point = place.centre
+    if place.kind in _MIDDLES:
+        # The middle of Sheffield's bounding box is on the moors, 7 km from the city
+        point = middle_of(store, place.kind, place.code)[1]
+    # A postcode or a town by its small area, and an area by its own code: both begin with
+    # the nation's letter
+    return point, label, (place.lsoa21cd or place.code)[0]
 
 
 def resolve_lsoa(store: Store, ref: str) -> str:
     """An LSOA for a postcode, LSOA code or place name (the LSOA it sits in).
 
-    A local authority or region resolves through its namesake place ("Manchester" the
-    city, whose point is the city centre) rather than the middle of its bounding box,
-    which is often a suburb.
+    A council or a neighbourhood resolves through its namesake place ("Manchester" the
+    city, whose point is the city centre), see ``middle_of``.
     """
     return resolve_area(store, ref)[0]
 
@@ -1276,39 +1426,17 @@ def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     named something larger than one small area (a neighbourhood, a council, a town or a
     suburb), the place it named: a profile of "Hebden Bridge" is of one small area in it,
     and should say so (#228)."""
-    places = search_place(store, ref, limit=6)
+    places = search_place(store, ref, limit=1)
     if not places:
         raise not_found(store, ref, "an area for ")
     top = places[0]
     _reject_wide(top)  # the middle of a nation is not a neighbourhood
+    refuse_shared(store, ref, top)
     larger = top if top.kind in ("msoa", "lad", "place") else None
     if top.lsoa21cd:
         return top.lsoa21cd, larger
-    column = {"msoa": "msoa21cd", "lad": "lad_cd"}.get(top.kind)
-    inside = (
-        store.features.filter(pl.col(column) == top.code)
-        if column and top.code
-        else store.features.clear()
-    )
-    # A namesake stands for a neighbourhood or a council only from inside it: there is a
-    # village called Croydon in Cambridgeshire, and it was the London borough's profile
-    within = set(inside["lsoa21cd"]) if inside.height else None
-    namesake = next(
-        (
-            p
-            for p in places[1:]
-            if p.lsoa21cd
-            and p.name.lower() == top.name.lower()
-            and (within is None or p.lsoa21cd in within)
-        ),
-        None,
-    )
-    if namesake:
-        return namesake.lsoa21cd, larger
-    # A neighbourhood or council without a namesake place: its most populous area, which
-    # is inside it (the middle of its bounding box may be a bay or the next council)
-    if inside.height:
-        return inside.sort("population", descending=True)["lsoa21cd"][0], larger
+    if top.kind in _MIDDLES:
+        return middle_of(store, top.kind, top.code)[0], larger
     if top.centre:
         return nearest_lsoa(store, top.centre), larger
     raise LookupError(f"Couldn't find an area for {ref!r}")

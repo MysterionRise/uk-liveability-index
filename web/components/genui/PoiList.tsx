@@ -5,6 +5,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, formatValue } from "@/components/ui";
 import type { PoiResult } from "@/lib/contracts.gen";
+import { useCoverageIn } from "@/lib/copy";
+
+// The widest search the API makes (pois.MAX_KM): from here "a larger radius" is no advice
+const WIDEST_KM = 20;
 
 export function PoiList({ result }: { result: PoiResult }) {
   const { update } = useLiveability();
@@ -14,6 +18,20 @@ export function PoiList({ result }: { result: PoiResult }) {
   const title = t.has(`titles.${result.category}`)
     ? t(`titles.${result.category}` as never)
     : result.category.replaceAll("_", " ");
+  // The list is the nearest few: a bare count of its rows read as all there are
+  const shown = result.pois.length;
+  const subtitle =
+    result.within > shown
+      ? t("foundOf", { count: shown, total: result.within, km: result.max_km })
+      : t("found", { count: shown });
+  // The nations in the circle that the index has no such places for, in place of advice to
+  // search wider. Of pubs it lacks only the ratings
+  const lacking = result.not_covered ?? [];
+  const where = useCoverageIn(lacking.length ? lacking : undefined);
+  const kind = result.category === "well_run_pub" ? "notRated" : shown ? "notCoveredPart" : "notCovered";
+  const said = lacking.length
+    ? t(kind, { where })
+    : shown === 0 && (result.max_km < WIDEST_KM ? t("none") : t("noneAtAll", { km: result.max_km }));
   const sources = [...new Set(result.pois.map((p) => `${p.source} (${p.licence})`))];
 
   // A school's phase is an English key in the data; the catalogue words it
@@ -36,8 +54,8 @@ export function PoiList({ result }: { result: PoiResult }) {
   }
 
   return (
-    <Card testId="poi-list" title={t("near", { title, place: result.origin_label })} subtitle={t("found", { count: result.pois.length })}>
-      {result.pois.length === 0 && <p className="text-xs text-[var(--text-secondary)]">{t("none")}</p>}
+    <Card testId="poi-list" title={t("near", { title, place: result.origin_label })} subtitle={subtitle}>
+      {said && <p className="text-xs text-[var(--text-secondary)]">{said}</p>}
       <ul className="divide-y divide-[var(--border)]">
         {result.pois.map((p, i) => (
           <li key={`${p.name}-${i}`}>
@@ -46,7 +64,12 @@ export function PoiList({ result }: { result: PoiResult }) {
               onClick={() =>
                 update((s) => ({
                   ...s,
-                  map: { ...s.map, bbox: [p.point.lon - 0.006, p.point.lat - 0.004, p.point.lon + 0.006, p.point.lat + 0.004] },
+                  map: {
+                    ...s.map,
+                    // This list's markers: a later answer has taken them off, or put on its own
+                    pois: result.pois,
+                    bbox: [p.point.lon - 0.006, p.point.lat - 0.004, p.point.lon + 0.006, p.point.lat + 0.004],
+                  },
                 }))
               }
             >

@@ -10,7 +10,7 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
-from pydantic import Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from lix_api.agent.brief import BriefExplanation, brief_explanation
 from lix_api.models import (
@@ -49,9 +49,43 @@ mcp = FastMCP(
         "the data pack says which nations are covered (see get_area_profile.nation_name). "
         "Scores are 0–100, higher is better, with country-wide and within-nation "
         "percentiles. Use search_place to resolve names, then profile, rank, compare or "
-        "explain areas."
+        "explain areas. Refer to an area a tool has returned by its code: its name can be "
+        "another area's. A profile or an explanation of a town, a neighbourhood or a council is "
+        "of one small area of it, and has a code for each use: `code_to_compare`, the area asked "
+        "for, goes to compare_areas; `code_to_explain`, the small area, goes to explain_score, "
+        "nearest_pois and get_area_profile."
     ),
 )
+
+
+class CodeToExplain(BaseModel):
+    code_to_explain: str = Field(
+        description="The small area these figures are of: for explain_score, nearest_pois and "
+        "another get_area_profile. By the other code they may take another small area"
+    )
+
+
+class Codes(CodeToExplain):
+    """What a client goes on with. The page's assistant is told which card a code is from; a
+    client over MCP has no page, and with one code either the comparison or the explanation
+    was of another area than the one it had just read about."""
+
+    code_to_compare: str = Field(
+        description="The area that was asked for, a whole neighbourhood or council where it is "
+        "larger than a small area: for compare_areas"
+    )
+
+
+class ProfileWithCodes(AreaProfile, Codes):
+    pass
+
+
+def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
+    larger = result.resolved_from
+    return {
+        "code_to_explain": result.lsoa21cd,
+        "code_to_compare": larger.code if larger else result.lsoa21cd,
+    }
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -61,12 +95,13 @@ def search_place(query: Ref) -> list[Place]:
 
 
 @mcp.tool(annotations=READ_ONLY)
-def get_area_profile(area: Ref, preset: Preset = None) -> AreaProfile:
+def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
     """Profile a neighbourhood: overall and theme scores, strengths, weaknesses, key facts.
 
     preset: balanced (default), family, young_professional, retiree or commuter.
     """
-    return areas.area_profile(get_store(), area, preset=preset)
+    profile = areas.area_profile(get_store(), area, preset=preset)
+    return ProfileWithCodes(**dict(profile), **_codes(profile))
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -76,7 +111,9 @@ def rank_areas(
     level: Level = "msoa",
     preset: Preset = None,
     theme_weights: ThemeWeightMap | None = None,
-    max_median_price: Annotated[float, Field(ge=0)] | None = None,
+    max_median_price: Annotated[
+        float | None, Field(ge=0, description=ranking.PRICE_CAP_DOC)
+    ] = None,
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
     sort_by: Annotated[str, Field(max_length=80)] = "overall",
     direction: Literal["best", "worst"] = "best",
@@ -106,18 +143,20 @@ def compare_areas(
 def nearest_pois(
     category: Annotated[str, Field(min_length=1, max_length=50)],
     near: Ref,
-    max_km: Annotated[float, Field(gt=0, le=20)] = 2.0,
+    max_km: Annotated[float, Field(gt=0, le=pois.MAX_KM)] = 2.0,
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
 ) -> PoiResult:
-    """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...)."""
+    """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...).
+    `within` is how many there are in the radius; `pois` lists only the nearest of them."""
     return pois.nearest_pois(get_store(), category, near, max_km, limit)
 
 
 # Either form is the result itself: a union as the return type would wrap both in
 # {"result": ...}, and move what a client already reads
 EXPLANATION_SCHEMA = {
-    "type": "object",
+    **Codes.model_json_schema(mode="serialization"),
     **TypeAdapter(BriefExplanation | Explanation).json_schema(mode="serialization"),
+    "required": ["code_to_explain"],
 }
 
 
@@ -129,7 +168,13 @@ def explain_score(
     indicators, with the ids of the sources. With a ``theme`` (safety, transport, ...), that
     theme in full: its context measures, caveats and sources too."""
     explanation = explain.explain_score(get_store(), area, theme=theme, preset=preset)
-    return brief_explanation(explanation, one_theme=False, sources=True) or explanation
+    codes = _codes(explanation)
+    if explanation.resolved_from is None:
+        # Asked by the small area's own code after a profile: the code to compare is the
+        # profile's, and this one would take its place
+        del codes["code_to_compare"]
+    brief = brief_explanation(explanation, one_theme=False, sources=True)
+    return codes | (brief or explanation.model_dump(mode="json"))
 
 
 @mcp.tool(annotations=READ_ONLY)

@@ -28,6 +28,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
 from lix_api.agent.brief import as_read
+from lix_api.agent.cards import Card, card_of, cards_of, typed_now
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import (
@@ -83,15 +84,18 @@ How to work:
   no headings or bullet lists. Go longer only when the user asks for detail.
 - Names can be ambiguous ("Clapham" is in London and in North Yorkshire). If a tool
   picks a place the user probably didn't mean, say which one you used.
+- An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
+  next tool by its `code`: its name can be another area's. A place the user names goes in
+  the user's words.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
-  belongs to, with that area's own overall score, the figure a ranking or a comparison
-  shows for it. The card says so, and a few words do in the reply. Everything else in
-  the result (the percentile and band, the themes, the residents) is the small area's:
-  give the percentile with the small area's `overall`, never with `resolved_from`'s
-  score, and don't say the profile covers the neighbourhood. Neither score is a
-  whole town's or city's unless `resolved_from.kind` is "lad" (a council): asked about a
-  city by name, it is the one neighbourhood at the city's centre.
+  belongs to, with that area's own overall score and typical house price (`median_price`),
+  the figures a ranking or a comparison shows for it. The card says so, and a few words do
+  in the reply. Everything else in the result (the percentile and band, the themes, the
+  residents) is the small area's: give the percentile with the small area's `overall`,
+  never with `resolved_from`'s score, and don't say the profile covers the neighbourhood.
+  Neither score is a whole town's or city's unless `resolved_from.kind` is "lad" (a
+  council): asked about a city by name, it is the one neighbourhood at the city's centre.
 - When the user describes priorities ("we have two kids", "I commute to Manchester"),
   call set_weights before ranking so the sliders and map reflect them. When they
   describe themselves rather than name a preset or a slider ("young professional, one
@@ -119,6 +123,9 @@ How to work:
   the area cards and can be ranked or mapped with sort_by, but they count toward no
   score: never name one as a reason a score is high or low. Before saying the index
   lacks a measure, check list_indicators.
+- An overall score can rest on fewer themes in one nation than in another: where a result
+  has `overall_excludes` or `leaves_out`, name the themes a nation's overall leaves out
+  before you call one area better overall than another.
 - Mention caveats the tools return when they matter to the answer, and always say when
   a figure is an estimate: an indicator whose quality is "imputed", "low_n" or
   "broadcast_lad" (crime in Greater Manchester, a price from few sales, a council-wide
@@ -150,8 +157,9 @@ def as_the_model_reads_it(
 
     An explanation of every theme is short in its own turn too, one theme's from the next
     turn on (#336); a county's ranking leaves out the nulls of its councils (#413); a
-    comparison goes row by row, with the area that does best in each (#455); and what is of
-    one part of a town says so. The parts are copied, never changed: the browser's copy of a
+    comparison goes row by row, with the area that does best in each (#455); a profile and an
+    explanation have the code of the area asked for first (#352); and what is of one part of a
+    town says so. The parts are copied, never changed: the browser's copy of a
     tool result is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
 
@@ -276,7 +284,10 @@ def current_state(ctx: RunContext[Deps]) -> str:
     run_id = getattr(ctx, "run_id", None)
     if run_id and run_id in _TURN_STATE:
         return _TURN_STATE[run_id]
-    text = _state_lines(ctx.deps.state)
+    selected = ctx.deps.state.map.selected
+    messages = getattr(ctx, "messages", ())
+    card = card_of(messages, selected) if selected else None
+    text = _state_lines(ctx.deps.state, card)
     if run_id:
         if len(_TURN_STATE) > 256:
             _TURN_STATE.clear()
@@ -284,9 +295,10 @@ def current_state(ctx: RunContext[Deps]) -> str:
     return text
 
 
-def _state_lines(s: LiveabilityState) -> str:
+def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     """The page's state as the assistant reads it: the weights, what is open and what is
-    saved, in the pack's own ids and names."""
+    saved, in the pack's own ids and names. ``card``: the one of the conversation that the
+    open small area is on."""
     store = get_store()
     lines = [coverage_note(), f"Current weighting: preset '{s.preset}'"]
     if language := language_instruction(s.locale):
@@ -307,11 +319,36 @@ def _state_lines(s: LiveabilityState) -> str:
             lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))
     if s.map.selected:
-        lines.append(f"Area open on the page: {s.map.selected}")
+        lines.append(_open_area(store, s.map.selected, card, s.locale))
     if saved := [n for i in s.shortlist if (n := _saved_area(store, i, s.locale))]:
         lines.append("Shortlist: " + ", ".join(saved))
     lines.append("(the page's state as this turn began; your own tool calls change it)")
     return "\n".join(lines)
+
+
+def _open_area(store, code: str, card: Card | None, locale: str) -> str:
+    """The line about the small area whose card is open. It names the area to compare it as:
+    one opened by a click was set, 1,500 residents, against a neighbourhood of 8,000. That is
+    the one the card was asked for, or its neighbourhood. The name is the pack's: the
+    conversation is the browser's to send."""
+    line = f"Small area open on the page: {code}"
+    row = store.features.row(store.lsoa_index[code], named=True)
+    if card and card.larger != code and (asked := search.lookup_code(store, card.larger)):
+        return f"{line}, one small area of {asked.name} ({asked.code}), which was asked for"
+    if row["msoa21cd"] == code:  # Northern Ireland's are neighbourhoods themselves
+        return line
+    name = localised(row, "msoa_name", locale)
+    return (
+        f"{line}, in the neighbourhood {name} ({row['msoa21cd']}): compare that one with "
+        "another town or neighbourhood"
+    )
+
+
+def _title(store, code: str, locale: str) -> str:
+    """A small area as its card is headed: its neighbourhood and its council."""
+    row = store.features.row(store.lsoa_index[code], named=True)
+    name = localised(row, "msoa_name", locale) or row["lsoa21nm"]
+    return f"{name}, {council_name(store, row['lad_nm'], locale)}"
 
 
 def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
@@ -320,9 +357,7 @@ def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
     name, code = item.name, item.code
     if code in store.lsoa_index:
         if not search.POSTCODE.match(search.normalise_postcode(name)):
-            row = store.features.row(store.lsoa_index[code], named=True)
-            parts = [localised(row, "msoa_name", locale) or row["lsoa21nm"]]
-            name = ", ".join([*parts, council_name(store, row["lad_nm"], locale)])
+            name = _title(store, code, locale)
         return f"{name} ({code})"
     # A sector goes by its name alone: "LS1 1" is saved as LS11, which is a district too
     if name == f"{code[:-1]} {code[-1:]}" and code in store.postcode_groups["sector"]:
@@ -345,6 +380,45 @@ def _weights(ctx: RunContext[Deps]) -> dict:
 def _locale(ctx: RunContext[Deps]) -> dict:
     """The interface language, for services that name areas (names come back localised)."""
     return {"locale": ctx.deps.state.locale}
+
+
+def _card(ctx: RunContext[Deps], ref: str, *, lists: bool = False) -> Card | None:
+    """The card of the conversation that a tool's argument points to (``cards``)."""
+    messages = getattr(ctx, "messages", ())
+    return None if typed_now(messages, ref) else card_of(messages, ref, lists=lists)
+
+
+def _as_asked(ctx: RunContext[Deps], ref: str) -> str:
+    """A code taken from a card, as the words the card was asked by."""
+    card = _card(ctx, ref)
+    return card.asked if card else ref
+
+
+def _as_compared(ctx: RunContext[Deps], refs: list[str]) -> list[str]:
+    """What a comparison takes for each: of a card, the area it was asked for. Two cards of one
+    neighbourhood are compared as the small areas they are of."""
+    messages = getattr(ctx, "messages", ())
+    cards: dict[str, Card] = {}
+    for ref in refs:
+        if not typed_now(messages, ref) and (found := cards_of(messages, ref, lists=True)):
+            cards[ref] = found[0]
+    larger = {small: larger for small, larger in {(c.small_area, c.larger) for c in cards.values()}}
+    shared = {code for code in larger.values() if list(larger.values()).count(code) > 1}
+    return [
+        ref if (card := cards.get(ref)) is None
+        else card.small_area if card.larger in shared
+        else card.asked
+        for ref in refs
+    ]  # fmt: skip
+
+
+def _show_areas(ctx: RunContext[Deps], codes: list[str], bbox=None) -> None:
+    """Outline a list's areas and move the map to ``bbox``, or to the areas themselves. The
+    markers of an earlier list of places go with it: the map shows the last answer, and a
+    field left alone is one the last tool set."""
+    view = ctx.deps.state.map
+    view.highlighted, view.pois = codes, []
+    view.bbox = bbox or areas.box_of(get_store(), codes) or view.bbox
 
 
 def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
@@ -370,10 +444,12 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
     earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
 
     Args:
-        area: a postcode, place name or LSOA code (a place resolves to the neighbourhood
-            it sits in)
+        area: the `code` of an area a tool has returned, or a postcode or place name (a
+            place resolves to the neighbourhood it sits in)
     """
-    profile: AreaProfile = areas.area_profile(get_store(), area, **_weights(ctx), **_locale(ctx))
+    profile: AreaProfile = areas.area_profile(
+        get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
+    )
     ctx.deps.state.map.selected = profile.lsoa21cd
     ctx.deps.state.map.bbox = profile.bbox
     return _with_state(ctx, profile)
@@ -405,8 +481,9 @@ def rank_areas(
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"
             (whole councils, as population-weighted averages)
-        max_median_price: only areas whose typical house price is at most this, in the
-            local currency (not available where the nation has no open prices)
+        max_median_price: only areas whose typical house price is at most this, in pounds
+            sterling (only the UK's nations have open prices). An amount in another
+            currency is not converted: apply no cap and say why, or ask
         min_theme_scores: e.g. {"safety": 60} to require a minimum theme score
         urban: True for towns and cities only, False for rural areas only
         limit: how many to return (max 20)
@@ -418,26 +495,34 @@ def rank_areas(
         direction: "best" (highest scores first) or "worst" (lowest first: the most
             polluted, the furthest from a hospital)
     """
+    # "Which part of it is the quietest?" is about the neighbourhood of the card itself; its
+    # neighbours are what is ranked around it
+    if within and not (level == "lsoa" and radius_km is None):
+        within = _as_asked(ctx, within)
     result: RankResult = ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level,
         max_median_price=max_median_price, min_theme_scores=min_theme_scores, urban=urban,
         limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
         **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
-    ctx.deps.state.map.highlighted = [r.code for r in result.results]
-    if result.bbox:
-        ctx.deps.state.map.bbox = result.bbox
-    if result.sort_by != "overall":
-        ctx.deps.state.map.layer = result.sort_by
+    _show_areas(ctx, [r.code for r in result.results], result.bbox)
+    ctx.deps.state.map.layer = result.sort_by
     return _with_state(ctx, result)
 
 
 @agent.tool
 @_recoverable
 def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
-    """Compare 2–5 areas side by side (postcodes, places, neighbourhoods or local authorities)."""
-    result: Comparison = compare.compare_areas(get_store(), areas, **_weights(ctx), **_locale(ctx))
-    ctx.deps.state.map.highlighted = [a.code for a in result.areas]
+    """Compare 2–5 areas side by side.
+
+    Args:
+        areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
+            or a postcode, place, neighbourhood or local authority
+    """
+    result: Comparison = compare.compare_areas(
+        get_store(), _as_compared(ctx, areas), **_weights(ctx), **_locale(ctx)
+    )
+    _show_areas(ctx, [a.code for a in result.areas])
     return _with_state(ctx, result)
 
 
@@ -448,15 +533,19 @@ def nearest_pois(
 ) -> ToolReturn:
     """Find the nearest places of a category and show them on the map.
 
+    Give `within` as the number there are in the radius: `pois` has only the nearest few.
+
     Args:
         category: well_run_pub, pub, gp, primary_school, secondary_school, nursery,
             supermarket, convenience_store, pharmacy, dentist, cafe, restaurant, bar, park,
             playground, gym, sports_centre, library, cinema, theatre, museum, post_office,
             bakery, ev_charging, ...
-        near: a postcode, place or area
-        max_km: search radius
+        near: the `code` of an area a tool has returned, or a postcode or place name
+        max_km: search radius, at most 20
     """
-    result: PoiResult = pois.nearest_pois(get_store(), category, near, max_km, min(limit, 25))
+    result: PoiResult = pois.nearest_pois(
+        get_store(), category, _as_asked(ctx, near), max_km, min(limit, 25)
+    )
     ctx.deps.state.map.pois = result.pois
     # Fit the map to the search point and the places found, so the markers are in view
     lons = [result.origin.lon, *(p.point.lon for p in result.pois)]
@@ -480,13 +569,13 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     earlier list showed one part of it ("Exmouth Brixington"): that part is not the town.
 
     Args:
-        area: a postcode, place name or LSOA code
+        area: the `code` of an area a tool has returned, or a postcode or place name
         theme: limit the explanation to one theme (e.g. "safety"), with its context
             measures, caveats and sources as well
     """
     store = get_store()
     result: Explanation = explain.explain_score(
-        store, area, theme=theme, **_weights(ctx), **_locale(ctx)
+        store, _as_asked(ctx, area), theme=theme, **_weights(ctx), **_locale(ctx)
     )
     # The map follows the conversation: select and show the area being explained
     row = store.features.row(store.lsoa_index[result.lsoa21cd], named=True)
@@ -647,11 +736,18 @@ def show_on_map(
 @_recoverable
 def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) -> ToolReturn:
     """Save an area to the user's shortlist."""
-    place = (search.search_place(get_store(), area, limit=1) or [None])[0]
+    store, s = get_store(), ctx.deps.state
+    card = _card(ctx, area, lists=True)
+    place = (search.search_place(store, card.asked if card else area, limit=1) or [None])[0]
     if place is None:
-        raise search.not_found(get_store(), area)
+        raise search.not_found(store, area)
+    search.refuse_shared(store, area, place)
+    if card and place.kind != "place":
+        # The small area that the card is of, as the card's own button saves it: a
+        # neighbourhood or a council has no card to open from the list
+        place = search.lookup_code(store, card.small_area)
+        place.name = _title(store, card.small_area, s.locale)
     code = place.lsoa21cd if place.kind in ("postcode", "place", "lsoa") else place.code
-    s = ctx.deps.state
     already = any(i.code == code for i in s.shortlist)
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:

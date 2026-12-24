@@ -17,7 +17,15 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_core import to_json
 
-from lix_api.models import Comparison, Explanation, IndicatorValue, RankResult, ResolvedFrom
+from lix_api.models import (
+    ComparedRow,
+    Comparison,
+    Explanation,
+    IndicatorValue,
+    RankResult,
+    ResolvedFrom,
+)
+from lix_api.services.measures import compared_rows
 from lix_core.config import IndicatorSpec
 
 if TYPE_CHECKING:
@@ -140,13 +148,67 @@ def brief_ranking(content: object) -> dict | None:
     return content.model_dump(mode="json") | {"covers": covers}
 
 
+# How a row is said of the lower and of the higher area. The unit tells: a price is cheaper and
+# a distance nearer, and "lower" of either is one step more for a reader to go wrong in
+WORDS = {"£": ("cheaper", "dearer"), "metres": ("nearer", "further")}
+PLAIN_WORDS = ("lower", "higher")
+
+
+def _said(value: float, unit: str) -> str:
+    """A figure as a reply would print it. The row gives the unit; only money and metres are
+    read with theirs ("0.07 rate" is not)."""
+    size = f"{value:,.0f}" if abs(value) >= 100 else f"{value:.3g}"
+    return f"£{size}" if unit.startswith("£") else f"{size} m" if unit == "metres" else size
+
+
+def _in_words(
+    row: ComparedRow, figures: dict[str, float], lead: list[str], theme: str
+) -> str | None:
+    """A row said out loud, with the area it favours first. ``figures``: by the areas' names;
+    ``lead``: the areas with the best score on the measure's ``theme``. None where every
+    figure is the same."""
+    if len(figures) < 2 or len(set(figures.values())) < 2:
+        return None
+    low, high = WORDS.get(row.unit[:1], WORDS.get(row.unit, PLAIN_WORDS))
+    order = sorted(figures, key=figures.get, reverse=row.better == "higher")
+    word = high if row.better == "higher" else low
+    said = {name: _said(figures[name], row.unit) for name in order}
+    # "2.97 against 2.97" is no difference to a reader
+    level: dict[str, list[str]] = {}
+    for name in order:
+        level.setdefault(said[name], []).append(name)
+    if len(level) == 1:
+        return f"{_and(order)} are level at {said[order[0]]}"
+    if len(order) == 2:
+        words = f"{order[0]} is the {word}: {said[order[0]]} against {said[order[1]]} in {order[1]}"
+    else:
+        most = word.removesuffix("er") + "est" if word != "further" else "furthest"
+        words = f"From the {most}: " + ", ".join(
+            f"{_and(names)} level at {figure}" if names[1:] else f"{names[0]} {figure}"
+            for figure, names in level.items()
+        )
+    # Walkley leads Crookes on safety and has the more violent crime: a reply that knows the
+    # one says the other of it. An area with no figure in the row is not part of it
+    lead = [name for name in lead if name in figures]
+    if lead and said[order[0]] not in [said[name] for name in lead]:
+        verb = "score" if len(lead) > 1 else "scores"
+        words += f", though {_and(lead)} {verb} {'higher' if len(order) == 2 else 'highest'}"
+        words += f" on {theme}"
+    return words
+
+
+def _and(names: list[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
 def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dict | None:
     """A comparison row by row, as its card shows it, and for each area the rows it leads.
 
     From the object, which gives every area's figures in a block of its own, Haiku named the
     wrong area as the best for schools, or as the one with less crime, in about one
     comparison in three (#455). A reply goes area by area ("Walkley leads on ..."), and so
-    does ``best_on``. None for anything that is not a comparison."""
+    does ``best_on``; the single figures it still turned round (the dearer of two called the
+    cheaper) are said in words. None for anything that is not a comparison."""
     try:
         if isinstance(content, str):
             content = Comparison.model_validate_json(content)
@@ -162,43 +224,55 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
         return None  # no comparison of ours
     names = [a.name for a in content.areas]
     called = [a.name if names.count(a.name) == 1 else f"{a.name} ({a.code})" for a in content.areas]
+    name_of = {a.code: name for name, a in zip(called, content.areas, strict=True)}
     best: dict[str, list[str]] = {name: [] for name in called}
     highest: dict[str, list[str]] = {name: [] for name in called}
     rows: dict[str, dict] = {}
+    leads: dict[str, list[str]] = {}  # theme → the areas that score best on it
+    # Worked out from the figures again and not read from ``content.rows``: an earlier turn's
+    # result comes back from the page
+    for r in compared_rows(content, specs):
+        kind, _, ident = r.measure.partition(":")
+        spec = specs.get(ident) if kind == "indicator" else None
+        label = content.indicator_labels.get(ident, r.label) if kind == "indicator" else r.label
 
-    def add(label: str, unit: str | None, value, better: str | None, into: dict | None) -> None:
+        def value(a, kind=kind, ident=ident) -> float | None:
+            if kind == "overall":
+                return a.overall
+            return (a.themes if kind == "theme" else a.indicators).get(ident)
+
         figures = {name: value(a) for name, a in zip(called, content.areas, strict=True)}
-        rows[label] = {"unit": unit, "figures": figures}
-        if better:
-            rows[label]["better"] = better
         known = {name: v for name, v in figures.items() if v is not None}
-        if into is None or len(known) < 2:
-            return
-        top = (min if better == "lower" else max)(known.values())
-        first = [name for name, v in known.items() if v == top]
-        for name in first if len(first) < len(known) else []:
+        unit = (r.unit or None) if kind == "indicator" else "score, 0 to 100"
+        row = rows[label] = {"unit": unit, "figures": figures}
+        first = [name_of[code] for code in r.best]
+        if kind == "theme":
+            leads[ident] = first
+        if r.better:
+            row["better"] = r.better
+        for name in first:
             # "Best on violent offences" reads like having the most of them
-            into[name].append(f"{label} (lower)" if better == "lower" else label)
-
-    score = "score, 0 to 100"
-    add("Overall", score, lambda a: a.overall, "higher", best)
-    for theme, label in content.theme_labels.items():
-        add(label, score, lambda a, t=theme: a.themes.get(t), "higher", best)
-    for i, label in content.indicator_labels.items():
-        spec = specs.get(i)
-        if spec is None or i in content.across_nations:
-            # Not one measure in these nations: no area has the better figure (#332)
-            better, into = None, None
-        elif spec.role == "context":
+            best[name].append(f"{label} (lower)" if r.better == "lower" else label)
+        if why := content.across_nations.get(ident) if kind == "indicator" else None:
+            row["not_one_measure"] = why
+        elif spec and spec.role == "context" and len(set(known.values())) > 1:
             # Nobody judges it (the residents' ages): it has a highest and no best
-            better, into = None, highest
-        else:
-            better, into = spec.direction.removesuffix("_better"), best
-        add(label, spec.unit if spec else None, lambda a, i=i: a.indicators.get(i), better, into)
-        if usual := content.stand_ins.get(i):
-            rows[label]["stands_in_for"] = specs[usual].label if usual in specs else usual
-        if why := content.across_nations.get(i):
-            rows[label]["not_one_measure"] = why
+            for name, v in known.items():
+                if v == max(known.values()):
+                    highest[name].append(label)
+        # A rent is nobody's score, and is cheaper in one of them all the same
+        if spec and not why and (r.better or r.unit.startswith("£")):
+            theme = content.theme_labels.get(spec.theme, spec.theme)
+            if words := _in_words(r, known, leads.get(spec.theme, []) if r.better else [], theme):
+                row["in_words"] = words
+        if kind == "indicator" and (usual := content.stand_ins.get(ident)):
+            row["stands_in_for"] = specs[usual].label if usual in specs else usual
+    if content.overall_excludes:
+        rows["Overall"]["leaves_out"] = {
+            name: [content.theme_labels.get(t, t) for t in content.overall_excludes[code[:1]]]
+            for code, name in name_of.items()
+            if code[:1] in content.overall_excludes
+        }
     kept = {"code", "level", "overall_percentile", "percentile_within"}
     areas = [
         {"name": name}
@@ -210,12 +284,8 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     return brief | ({"note": content.note} if content.note else {})
 
 
-def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]]]) -> dict | None:
-    """A profile or an explanation that says it is of one part of a town, where it is.
-
-    Asked "is Exmouth prone to flooding?" after a ranking with Exmouth Brixington in it, Haiku
-    answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
-    (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
+def as_object(content: object) -> dict | None:
+    """A tool's result, given as the object, a dictionary or JSON text, as a dictionary."""
     if isinstance(content, str):
         try:
             content = json.loads(content)
@@ -223,7 +293,43 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
             return None
     elif isinstance(content, BaseModel):
         content = content.model_dump(mode="json")
-    if not isinstance(content, dict) or not isinstance(content.get("resolved_from"), dict):
+    return content if isinstance(content, dict) else None
+
+
+def with_its_code(content: object) -> dict | None:
+    """A profile or an explanation with one ``code`` to go on with, the one of the area that
+    was asked for, and its small area's named for what it is.
+
+    The page's form begins with the small area's, and the larger area's is inside
+    ``resolved_from``. "Tell me about Headingley", then "compare it with Chapel Allerton", set
+    one small area of Headingley against the whole of Chapel Allerton North in 21 of 24 runs
+    on Haiku, told to pass on the code a tool had returned. None for anything else."""
+    content = as_object(content)
+    if content is None or not isinstance(small := content.get("lsoa21cd"), str):
+        return None
+    named = content.get("resolved_from")
+    code = named.get("code") if isinstance(named, dict) else None
+    rest = {k: v for k, v in content.items() if k != "lsoa21cd"}
+    return {"code": code or small, "small_area_code": small} | rest
+
+
+def _as_returned(content: object) -> object:
+    """What `with_its_code` made, back in the form the tool gave: a script that keeps the
+    history (the evals do) sends an earlier turn's results as the model read them."""
+    if isinstance(content, dict) and "lsoa21cd" not in content and "small_area_code" in content:
+        rest = {k: v for k, v in content.items() if k not in ("code", "small_area_code")}
+        return {"lsoa21cd": content["small_area_code"]} | rest
+    return content
+
+
+def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]]]) -> dict | None:
+    """A profile or an explanation that says it is of one part of a town, where it is.
+
+    Asked "is Exmouth prone to flooding?" after a ranking with Exmouth Brixington in it, Haiku
+    answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
+    (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
+    content = as_object(content)
+    if content is None or not isinstance(content.get("resolved_from"), dict):
         return None
     named = content["resolved_from"]
     if named.get("code") not in town_parts:
@@ -256,6 +362,9 @@ def _other_form(tool: str | None, content: object, store: "Store", earlier: bool
     if tool == "compare_areas":
         return brief_comparison(content, store.indicators)
     if tool in ("explain_score", "get_area_profile"):
-        brief = brief_explanation(content, one_theme=earlier) if tool == "explain_score" else None
-        return with_the_town(content if brief is None else brief, store.town_parts) or brief
+        read = _as_returned(content)
+        if tool == "explain_score":
+            read = brief_explanation(read, one_theme=earlier) or read
+        coded = with_its_code(read)
+        return with_the_town(coded or read, store.town_parts) or coded
     return None

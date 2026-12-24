@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useData } from "@/components/AppData";
+import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit } from "@/components/ui";
 import { acrossNations } from "@/lib/cards";
 import type { Comparison } from "@/lib/contracts.gen";
@@ -23,7 +24,10 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   // The rows the areas' nations measure from different sources: marked, and said why below
   const across = acrossNations(comparison);
   const why = new Map(across.map((r) => [r.id, r.note]));
-  const best = (values: (number | null)[]) => Math.max(...values.map((v) => v ?? -Infinity));
+  // The API says which areas a row favours: none where the figures are not like for like, as
+  // two overalls that rest on different themes are not (#410)
+  const best = new Map(comparison.rows?.map((r) => [r.measure, r.best ?? []]));
+  const bold = (measure: string, code: string) => (best.get(measure)?.includes(code) ? "font-semibold" : "");
 
   return (
     <Card testId="comparison" title={t("title")} subtitle={t("subtitle", { preset: presetName(comparison.preset) })}>
@@ -40,22 +44,20 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           <tbody className="tabular-nums">
             <tr className="border-t border-[var(--border)]">
               <td className="py-1 pr-2 font-medium">{t("overall")}</td>
-              {areas.map((a) => {
-                const top = a.overall === best(areas.map((x) => x.overall));
-                return <td key={a.code} className={`py-1 pr-2 text-sm ${top ? "font-semibold" : ""}`}>{a.overall?.toFixed(0) ?? "–"}</td>;
-              })}
+              {areas.map((a) => (
+                <td key={a.code} className={`py-1 pr-2 text-sm ${bold("overall", a.code)}`}>{a.overall?.toFixed(0) ?? "–"}</td>
+              ))}
             </tr>
             {themeRows.map(([theme]) => {
               const label = labels.theme(theme);
               const values = areas.map((a) => (a.themes as Record<string, number | null>)[theme] ?? null);
-              const top = best(values);
               return (
                 <tr key={theme} className="border-t border-[var(--border)]">
                   <td className="py-1 pr-2 text-[var(--text-secondary)]">{label}</td>
                   {values.map((v, i) => (
                     <td key={areas[i].code} className="py-1 pr-2">
                       <span className="flex items-center gap-1.5">
-                        <span className={`w-6 ${v === top ? "font-semibold" : ""}`}>{v?.toFixed(0) ?? "–"}</span>
+                        <span className={`w-6 ${bold(`theme:${theme}`, areas[i].code)}`}>{v?.toFixed(0) ?? "–"}</span>
                         <span className="h-1.5 w-12 rounded-r-[4px] bg-[var(--track)]">
                           <span className="block h-1.5 rounded-r-[4px]" style={{ width: `${v ?? 0}%`, background: themeVar(theme) }} />
                         </span>
@@ -86,6 +88,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           </tbody>
         </table>
       </div>
+      <OverallExcludes excludes={comparison.overall_excludes} />
       {across.length > 0 && (
         <details className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="across-nations">
           <summary className="cursor-pointer">† {t("acrossNations")}</summary>

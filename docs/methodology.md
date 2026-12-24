@@ -296,6 +296,14 @@ answers the practical problem.
 - **Theme score**: weighted mean of the theme's scored indicators that the LSOA has.
   If less than half of the theme's weight is available, the theme score is missing.
 - **Overall score**: weighted mean of theme scores, using the preset's theme weights.
+- **An area larger than one LSOA** (a neighbourhood of several, a council) has the mean of
+  its LSOAs by residents, for every score and measure but the typical house price. That is
+  their geometric mean, because a few expensive streets pull a plain mean up. We set both
+  against the median of a year's sales in England and Wales. For 7,176 neighbourhoods the
+  geometric mean is typically 2.7% out and is more than 10% too high for 5.3% of them (plain
+  mean: 2.9% and 8.2%). For 317 councils it is 2.8% out and more than 10% too high for 0.9%
+  (4.0% and 13.9%): Cambridge's sales have a median of £476,000, the plain mean gives
+  £572,635 and the geometric mean £540,310.
 - **Percentiles** of each theme and of the overall score are reported alongside
   ("better than 72% of neighbourhoods in the index"), and again within the nation. The
   consumer view shows a band of 1–5 (fifths of the headline percentile, derived from

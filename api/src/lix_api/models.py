@@ -128,6 +128,11 @@ class ResolvedFrom(BaseModel):
         description="Its own overall score under the same weighting: the population-weighted "
         "mean of its small areas, the figure compare_areas and rank_areas give for it",
     )
+    median_price: float | None = Field(
+        None,
+        description="Its own typical house price, which those two give for it as well: the "
+        "small area's is among the profile's `key_facts`",
+    )
 
 
 class AreaProfile(BaseModel):
@@ -212,7 +217,11 @@ class RankedArea(BaseModel):
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
     themes: dict[str, float | None]
-    median_price: float | None = None
+    median_price: float | None = Field(
+        None,
+        description="Typical house price: a small area's is the median of its sales, a larger "
+        "area's their geometric mean by residents, as a comparison gives it",
+    )
     population: int
     centre: Point
     sort_value: float | None = Field(
@@ -247,6 +256,42 @@ class CoveredCouncil(BaseModel):
     )
 
 
+class Measured(BaseModel):
+    """A measure wherever a result lists one: a row of a comparison, a condition of a
+    ranking (``services.measures``)."""
+
+    measure: str = Field(description='"overall", "theme:<id>" or "indicator:<id>", as in `sort_by`')
+    label: str = Field(description="The measure's label (English)")
+    unit: str = Field(description='The unit of its figures; "score" for a 0–100 score')
+    better: Literal["higher", "lower"] | None = Field(
+        None,
+        description="Which way is better; null where nobody judges it (the residents' ages) "
+        "or the areas' figures are not like for like",
+    )
+
+
+# What `overall_excludes` says on a comparison and on a ranking alike
+OVERALL_EXCLUDES = (
+    "Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) "
+    "→ the ids of the themes with a weight that its areas' overall leaves out, for want of "
+    "open data. A nation that leaves none out is not in it"
+)
+
+
+class RankFilter(Measured):
+    """One condition a ranking was limited by, as it was applied: a measure and the figure
+    it had to stay under or reach. ``measure`` can also be "urban_share", for the choice of
+    urban or rural areas."""
+
+    at_most: float | None = Field(None, description="Areas above this are left out")
+    at_least: float | None = Field(None, description="Areas below this are left out")
+    missing: int = Field(
+        description="Of the `total` areas, how many have no figure for the measure: they are "
+        "left out too, whatever their figure would have been. Each filter counts them over "
+        "the whole scope, so the same area can be missing from two",
+    )
+
+
 class RankResult(BaseModel):
     level: Level
     within: str | None = Field(
@@ -262,6 +307,11 @@ class RankResult(BaseModel):
     )
     sort_label: str | None = Field(None, description="Label of that measure (English)")
     sort_unit: str | None = Field(None, description="Unit of sort_value for an indicator")
+    sort_missing: int = Field(
+        0,
+        description="How many areas of the scope are not ranked because they have no figure for "
+        "that measure; 0 as well where a filter on the same measure counts them (`missing`)",
+    )
     direction: Literal["best", "worst"] = Field(
         "best", description="best: highest first · worst: lowest first"
     )
@@ -278,7 +328,20 @@ class RankResult(BaseModel):
         "that share the county's name with it (the council County Durham is one of four in "
         "the county County Durham); one that is only partly inside has its `part` set",
     )
-    candidates: int = Field(description="Areas that passed the filters and have the measure")
+    filters: list[RankFilter] = Field(
+        default_factory=list,
+        description="What the list was limited by, beside its scope: empty when by nothing. "
+        "Every listed area meets all of them",
+    )
+    total: int = Field(description="Areas in the scope before any filter, at this level")
+    candidates: int = Field(
+        description="How many of the `total` passed the filters and have the measure ranked by"
+    )
+    overall_excludes: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description=f"{OVERALL_EXCLUDES}. Ranked by the overall, it is of all the candidates: "
+        "a list of one nation's areas was still ranked against the others'",
+    )
     results: list[RankedArea]
     tied_with_last: int | None = Field(
         None,
@@ -288,8 +351,9 @@ class RankResult(BaseModel):
     tied_listed: int | None = Field(None, description="How many of those are listed")
     note: str | None = Field(
         None,
-        description="How to speak of the councils in `covers` and of a list that leaves tied areas "
-        "off (English)",
+        description="How to speak of the councils in `covers`, of the areas a filter found no "
+        "figure for, of overalls that rest on different themes and of a list that leaves tied "
+        "areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 
@@ -312,9 +376,25 @@ class ComparedArea(BaseModel):
     )
 
 
+class ComparedRow(Measured):
+    """One row of the table. The figures are the areas' own (``overall``, ``themes``,
+    ``indicators``)."""
+
+    best: list[str] = Field(
+        default_factory=list,
+        description="The codes of the areas with the best figure, more than one when they "
+        "are level; empty when all are, or when `better` is null",
+    )
+
+
 class Comparison(BaseModel):
     preset: str
     areas: list[ComparedArea]
+    rows: list[ComparedRow] = Field(
+        default_factory=list,
+        description="The table row by row: the overall, each theme, each indicator. Which area "
+        "a row favours is said here, so nobody need work out whether more is better",
+    )
     indicator_labels: dict[str, str]
     theme_labels: dict[str, str]
     stand_ins: dict[str, str] = Field(
@@ -328,10 +408,14 @@ class Comparison(BaseModel):
         "a figure in both, that the nations measure from different sources (indicator id → "
         "why, in English)",
     )
+    overall_excludes: dict[str, list[str]] = Field(
+        default_factory=dict, description=OVERALL_EXCLUDES
+    )
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other",
+        "figure as its own nation's, never one against the other; and of overalls that rest "
+        "on different themes",
     )
 
 
@@ -349,6 +433,17 @@ class PoiResult(BaseModel):
     category: str
     origin: Point
     origin_label: str
+    max_km: float = Field(description="The radius searched, in km (straight-line)")
+    within: int = Field(
+        description="How many there are within max_km. `pois` has only the nearest of them, up "
+        "to the limit asked for: its length is not a count of what is there"
+    )
+    not_covered: list[str] = Field(
+        default_factory=list,
+        description="The nations (E, W, S, N, I) that the radius takes in and the index holds "
+        "no places of this category for: neither `pois` nor `within` counts any there",
+    )
+    note: str | None = Field(None, description="How to speak of not_covered (English)")
     pois: list[Poi]
 
 

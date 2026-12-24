@@ -7,17 +7,26 @@ import polars as pl
 
 from lix_api.models import ComparedArea, Comparison
 from lix_api.services.areas import stand_in
+from lix_api.services.measures import compared_rows
 from lix_api.services.names import localised
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
+    excludes_note,
     figure,
+    overall_excludes,
     percentile,
     resolve_weights,
     scores_for,
     weighted_mean,
 )
-from lix_api.services.search import distinct_name, resolve_lsoa, search_place, small_area_label
+from lix_api.services.search import (
+    distinct_name,
+    refuse_shared,
+    resolve_lsoa,
+    search_place,
+    small_area_label,
+)
 from lix_api.store import Store
 
 # v0.7.3 adds rent, crowding and students: asked which of two places is cheaper to rent
@@ -114,9 +123,11 @@ def compare_areas(
             dict[str, tuple[str | None, float | None]],
         ]
     ] = []
-    seen: set[tuple[str, str]] = set()
+    seen: set[str] = set()
     for ref in refs:
         place = (search_place(store, ref, limit=1) or [None])[0]
+        if place:
+            refuse_shared(store, ref, place)
         if place and place.kind in ("msoa", "lad"):
             column, name_col = {"msoa": ("msoa21cd", "msoa_name"), "lad": ("lad_cd", "lad_nm")}[
                 place.kind
@@ -150,9 +161,11 @@ def compare_areas(
                 None if own_tier else localised(r, "msoa_name", locale),
             )
             level = "lsoa"
-        if (level, code) in seen:  # the same area under another reference
+        # The same area under another reference: a neighbourhood of Northern Ireland is a
+        # small area as well, by the one code
+        if code in seen:
             continue
-        seen.add((level, code))
+        seen.add(code)
 
         def wmean(col: str, rows: pl.DataFrame = rows) -> float | None:
             return weighted_mean(rows[col], rows["population"])
@@ -213,12 +226,34 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
-    return Comparison(
+    excludes = overall_excludes(store, themes, [a.code[:1] for a in areas])
+    notes = [
+        ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        excludes_note(store, excludes),
+    ]
+    # A small area of 1,500 residents beside a neighbourhood of 8,000 (or in Northern Ireland,
+    # where the two are one, beside nothing larger)
+    parts = {
+        code
+        for code, _, level, *_ in picked
+        if level == "lsoa" and store.features["msoa21cd"][store.lsoa_index[code]] != code
+    }
+    if parts and len(parts) < len(areas):
+        small = " and ".join(a.name for a in areas if a.code in parts)
+        whole = " and ".join(a.name for a in areas if a.code not in parts)
+        notes.append(
+            f"Not areas of one size: {small} is one small area, and {whole} a whole "
+            "neighbourhood or council. Say so."
+        )
+    comparison = Comparison(
         preset=name,
         areas=areas,
         indicator_labels=labels,
         theme_labels={t: s.label for t, s in store.themes.items()},
         stand_ins=stand_ins,
         across_nations=across,
-        note=ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        overall_excludes=excludes,
+        note=" ".join(n for n in notes if n) or None,
     )
+    comparison.rows = compared_rows(comparison, store.indicators)
+    return comparison

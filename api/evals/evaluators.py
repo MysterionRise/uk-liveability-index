@@ -3,11 +3,12 @@
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
+from evals.rows import RowsRightWayRound
 from lix_api.agent.agent import INSTRUCTIONS
 
 
@@ -62,6 +63,25 @@ class NoTools(Evaluator):
         return _ok(not called, f"called {called}" if called else "")
 
 
+@dataclass
+class MostCalls(Evaluator):
+    """``tool`` is called at most ``most`` times on the last turn; with ``arg``, only the
+    calls that give that argument count."""
+
+    tool: str = ""
+    most: int = 1
+    arg: str | None = None
+
+    def get_default_evaluation_name(self) -> str:
+        return f"most:{self.tool}" + (f".{self.arg}" if self.arg else "")
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        calls = [c.args for c in ctx.output.calls if c.name == self.tool]
+        if self.arg:
+            calls = [a for a in calls if a.get(self.arg) is not None]
+        return _ok(len(calls) <= self.most, f"{len(calls)} calls, at most {self.most}: {calls}")
+
+
 def _check(actual: Any, op: str, value: Any) -> bool:
     if op == "truthy":
         return bool(actual)
@@ -76,6 +96,8 @@ def _check(actual: Any, op: str, value: Any) -> bool:
             return abs(float(actual) - float(value)) <= 0.1 * abs(float(value))
         except (TypeError, ValueError):
             return False
+    if op == "codes":
+        return bool(actual) and all(re.fullmatch(r"[EWSNI]\d{8}", str(a)) for a in actual)
     if op == "len":
         return hasattr(actual, "__len__") and len(actual) == int(value)
     if op == "gte":
@@ -314,15 +336,29 @@ class Grounded(Evaluator):
         return _ok(not bad, f"unsupported numbers {bad}" if bad else "")
 
 
-def scored_areas(returns: list[str]) -> dict[tuple[str, str], list[tuple[str, float]]]:
+# The row of a comparison, as the model reads it, that has the areas' typical prices
+PRICE_ROW = "Typical house price"
+
+
+def scored_areas(
+    returns: list[str], what: Literal["overall", "price"] = "overall"
+) -> dict[tuple[str, str], list[tuple[str, float]]]:
     """Every area the run's tool results scored, by (level, code), with each overall it
     was given and the kind of result that gave it: "profile" (a profile or explanation's
-    small area, and the larger area it names in ``resolved_from``), "compare", "rank"."""
+    small area, and the larger area it names in ``resolved_from``), "compare", "rank".
+    With ``what`` "price", the same for the typical house prices they were given."""
     out: dict[tuple[str, str], list[tuple[str, float]]] = {}
 
-    def add(source: str, level, code, overall) -> None:
-        if level and code and overall is not None:
-            out.setdefault((str(level), str(code)), []).append((source, float(overall)))
+    def figure(area: dict) -> float | None:
+        if what == "overall":
+            return area.get("overall")
+        facts = {f.get("id"): f.get("value") for f in area.get("key_facts") or []}
+        rows = area.get("indicators") or {}
+        return area.get("median_price") or rows.get("house_price") or facts.get("house_price")
+
+    def add(source: str, level, code, value) -> None:
+        if level and code and value is not None:
+            out.setdefault((str(level), str(code)), []).append((source, float(value)))
 
     for raw in returns:
         try:
@@ -331,28 +367,33 @@ def scored_areas(returns: list[str]) -> dict[tuple[str, str], list[tuple[str, fl
             continue
         if not isinstance(data, dict):
             continue
-        if "lsoa21cd" in data:
-            add("profile", "lsoa", data["lsoa21cd"], data.get("overall"))
+        # As the page is given it, and as the model is (`brief.with_its_code`)
+        if small := data.get("lsoa21cd") or data.get("small_area_code"):
+            add("profile", "lsoa", small, figure(data))
             named = data.get("resolved_from") or {}
-            add("profile", named.get("kind"), named.get("code"), named.get("overall"))
-        # A comparison as the model reads it keeps the scores in rows, by the areas' names
-        row = (data.get("rows") or {}).get("Overall") if isinstance(data.get("rows"), dict) else {}
-        by_name = (row or {}).get("figures") or {}
+            add("profile", named.get("kind"), named.get("code"), figure(named))
+        # A comparison as the model reads it keeps the figures in rows, by the areas' names
+        rows = data["rows"] if isinstance(data.get("rows"), dict) else {}
+        by_name = (rows.get({"overall": "Overall", "price": PRICE_ROW}[what]) or {}).get("figures")
         for source, key in (("compare", "areas"), ("rank", "results")):
             for area in data.get(key) or []:
                 if isinstance(area, dict):
-                    overall = area.get("overall", by_name.get(area.get("name")))
-                    add(source, area.get("level"), area.get("code"), overall)
+                    value = figure(area)
+                    if value is None:
+                        value = (by_name or {}).get(area.get("name"))
+                    add(source, area.get("level"), area.get("code"), value)
     return out
 
 
 @dataclass
 class ConsistentScores(Evaluator):
-    """One area, one score: every overall the run's tools gave the same area agrees
-    (#228: a town profiled as one of its small areas and compared as the whole showed two
-    numbers for one name). For cases that keep one weighting. It fails too unless some
-    area was scored by two kinds of result (a profile and a comparison, say): the same
-    profile fetched twice agrees with itself and shows nothing."""
+    """One area, one score and one price: every overall the run's tools gave the same area
+    agrees (#228: a town profiled as one of its small areas and compared as the whole showed
+    two numbers for one name), and so does every typical house price (#284: a list gave the
+    middle of an area's prices and the comparison their mean). For cases that keep one
+    weighting. It fails too unless some area was scored by two kinds of result (a profile
+    and a comparison, say): the same profile fetched twice agrees with itself and shows
+    nothing."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         areas = scored_areas(ctx.output.returns)
@@ -361,12 +402,81 @@ class ConsistentScores(Evaluator):
             return _ok(False, "no area was scored by two kinds of tool result")
         # Every tool gives a small area one decimal and an average of small areas two, so
         # the figures are equal, not close: a tolerance hid a ranking that rounded apart
-        apart = {
-            k: [score for _, score in v]
-            for k, v in areas.items()
-            if max(s for _, s in v) - min(s for _, s in v) > 1e-9
-        }
-        return _ok(not apart, f"one area, two scores: {apart}" if apart else "")
+        for word, given in (
+            ("scores", areas),
+            ("prices", scored_areas(ctx.output.returns, "price")),
+        ):
+            apart = {
+                k: [value for _, value in v]
+                for k, v in given.items()
+                if max(s for _, s in v) - min(s for _, s in v) > 1e-9
+            }
+            if apart:
+                return _ok(False, f"one area, two {word}: {apart}")
+        return _ok(True)
+
+
+@dataclass
+class SameLevel(Evaluator):
+    """Every comparison of the run is of areas of one level. After a profile of Headingley,
+    "compare it with Chapel Allerton" set one small area of it against the whole of the other
+    in 21 of 24 runs (#352), and the prices and scores beside each other were not of the same
+    kind of thing."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        compared = 0
+        for raw in ctx.output.returns:
+            try:
+                areas = json.loads(raw)["areas"]
+                levels = [a["level"] for a in areas]
+            except (KeyError, TypeError, ValueError):
+                continue
+            compared += 1
+            if len(set(levels)) > 1:
+                said = ", ".join(f"{a.get('name')} ({a['level']})" for a in areas)
+                return _ok(False, f"areas of different levels compared: {said}")
+        return _ok(compared > 0, "" if compared else "nothing was compared")
+
+
+@dataclass
+class OnTheCard(Evaluator):
+    """After a profile, whatever follows is about its card, by code: an explanation or another
+    profile is of the same small area, "near it" starts inside that small area, what is saved is
+    it, and a comparison has the larger area that was asked for. "Why does it score that?" after
+    a profile of Whitby (56.6) explained another small area (63.0), and no words show it. It
+    fails too when nothing followed the first profile."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        card, followed, saved = None, [], ctx.output.state.get("shortlist") or []
+        for raw in ctx.output.returns:
+            try:
+                data = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            small = data.get("lsoa21cd") or data.get("small_area_code")
+            if card is None:
+                if small and data.get("bbox"):
+                    larger = (data.get("resolved_from") or {}).get("code") or small
+                    card = (small, larger, data["bbox"])
+                continue
+            if small:
+                followed.append(("explained", small, small == card[0]))
+            elif "origin" in data:
+                lat, lon = data["origin"]["lat"], data["origin"]["lon"]
+                west, south, east, north = card[2]
+                inside = west <= lon <= east and south <= lat <= north
+                followed.append(("near", data.get("origin_label"), inside))
+            elif isinstance(data.get("rows"), dict | list) and data.get("areas"):
+                codes = [a.get("code") for a in data["areas"]]
+                followed.append(("compared", ", ".join(codes), card[1] in codes))
+        if card:
+            followed += [("saved", i.get("code"), i.get("code") == card[0]) for i in saved]
+        for what, which, right in followed:
+            if not right:
+                return _ok(False, f"{what} {which}, and the card is {card[0]} of {card[1]}")
+        return _ok(bool(followed), "" if followed else "nothing followed a profile")
 
 
 def _written(score: float) -> set[str]:
@@ -433,6 +543,26 @@ class PercentileOfItsScore(Evaluator):
 def _plain(text: str) -> str:
     """Lower case, "&" as "and", one space: a name as a reply may write it."""
     return re.sub(r"\s+", " ", text.lower().replace("&", " and ")).strip()
+
+
+@dataclass
+class CountsWithin(Evaluator):
+    """The reply gives how many places there are in the radius, which is the last result's
+    ``within`` and not the length of its list (#355)."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        for raw in reversed(ctx.output.returns):
+            try:
+                result = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(result, dict) and "pois" in result and "within" in result:
+                break
+        else:
+            return _ok(False, "no list of places to count")
+        numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*", ctx.output.reply)}
+        within = str(result["within"])
+        return _ok(within in numbers, f"{within} in the radius, {len(result['pois'])} listed")
 
 
 @dataclass
@@ -522,6 +652,7 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     if expect.get("no_tools"):
         out.append(NoTools())
     out += [ArgCheck(**a) for a in expect.get("args", [])]
+    out += [MostCalls(**m) for m in expect.get("most_calls", [])]
     out += [StateCheck(**s) for s in expect.get("state", [])]
     if expect.get("reply_any") or expect.get("reply_none"):
         out.append(
@@ -535,8 +666,16 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(LanguageCheck(lang=expect["reply_lang"]))
     if expect.get("consistent"):
         out.append(ConsistentScores())
+    if expect.get("same_level"):
+        out.append(SameLevel())
+    if expect.get("on_the_card"):
+        out.append(OnTheCard())
+    if expect.get("rows_right_way_round"):
+        out.append(RowsRightWayRound())
     if expect.get("percentile_of_its_score"):
         out.append(PercentileOfItsScore())
+    if expect.get("counts_within"):
+        out.append(CountsWithin())
     if expect.get("cheapest_named"):
         out.append(CheapestNamed())
     if expect.get("ranked_within"):
