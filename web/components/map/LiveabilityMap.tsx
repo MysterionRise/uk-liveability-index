@@ -100,6 +100,27 @@ function collapseAttribution(container: HTMLElement | null): void {
   }
 }
 
+/** Does the work when the map comes to rest, and again as the shapes it shows arrive after
+ * that. "idle" alone waits for every request, and one that is refused can wait for long (#367). */
+function whenDrawn(map: maplibregl.Map, work: () => void): () => void {
+  let later: ReturnType<typeof setTimeout>;
+  const onTile = (e: maplibregl.MapSourceDataEvent) => {
+    if (!e.tile || !LAYERS.some(({ id }) => id === e.sourceId)) return;
+    clearTimeout(later);
+    // Several come at once, and they are drawn before they can be looked at
+    later = setTimeout(work, 100);
+  };
+  map.on("moveend", work);
+  map.on("idle", work);
+  map.on("sourcedata", onTile);
+  return () => {
+    clearTimeout(later);
+    map.off("moveend", work);
+    map.off("idle", work);
+    map.off("sourcedata", onTile);
+  };
+}
+
 /** Adds our sources and layers once per style, and (re)applies the theme's colours. */
 function addOverlay(map: maplibregl.Map, dark: boolean): void {
   const chrome = CHROME[dark ? "dark" : "light"];
@@ -354,15 +375,16 @@ export function LiveabilityMap() {
       if (err && (err.name === "AbortError" || /abort|cancel|Failed to fetch/i.test(err.message ?? ""))) return;
       console.error(err ?? e);
     });
-    // MapLibre opens the attribution on first paint; watch until the map has loaded, then
-    // leave it to the user
-    const attribWatch = new MutationObserver(() => collapseAttribution(container.current));
-    if (container.current) attribWatch.observe(container.current, { subtree: true, attributes: true, attributeFilter: ["class"] });
-    collapseAttribution(container.current);
-    map.once("load", () => {
-      collapseAttribution(container.current);
-      setTimeout(() => attribWatch.disconnect(), 1500);
-    });
+    // MapLibre opens the attribution on first paint: closed again until the visitor presses
+    // its button. Not until "load", which a refused request for shapes keeps away (#367)
+    const frame = container.current;
+    const attribWatch = new MutationObserver(() => collapseAttribution(frame));
+    attribWatch.observe(frame, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    collapseAttribution(frame);
+    const onPress = (e: MouseEvent) => {
+      if ((e.target as Element).closest(".maplibregl-ctrl-attrib-button")) attribWatch.disconnect();
+    };
+    frame.addEventListener("click", onPress, { capture: true });
     let coloured: maplibregl.Source | undefined;
     map.on("style.load", () => {
       addOverlay(map, darkRef.current);
@@ -386,6 +408,7 @@ export function LiveabilityMap() {
       setStyleVersion(0);
       // Or it would go on closing the credits of the next map: this one never loads
       attribWatch.disconnect();
+      frame.removeEventListener("click", onPress, { capture: true });
       // On its way it is nowhere yet
       left = map.isMoving() ? null : { center: map.getCenter(), zoom: map.getZoom(), bbox: appliedBbox.current };
       map.remove();
@@ -412,8 +435,6 @@ export function LiveabilityMap() {
     map.addControl(control, "bottom-right");
     attribRef.current = control;
     collapseAttribution(container.current);
-    const later = setTimeout(() => collapseAttribution(container.current), 300);
-    return () => clearTimeout(later);
   }, [credits, ready]);
 
   // The basemap of the theme, laid under the areas. Their own colours change with the theme
@@ -556,7 +577,7 @@ export function LiveabilityMap() {
     const map = mapRef.current;
     if (!map || !ready || !scores || !values) return;
     const look = () => {
-      if (levelAt(map.getZoom()) !== "msoa") return;
+      if (map.isMoving() || levelAt(map.getZoom()) !== "msoa") return;
       // Those in grey have no figure of either kind: no data on the layer, or an area at the
       // edge of the demo, which has shapes for more areas than it has scores
       const codes = map
@@ -567,10 +588,7 @@ export function LiveabilityMap() {
       setOwn(!theirs.length ? "none" : theirs.length === codes.length ? "all" : (theirs[0][0] as Nation));
     };
     look();
-    map.on("idle", look);
-    return () => {
-      map.off("idle", look);
-    };
+    return whenDrawn(map, look);
   }, [ready, styleVersion, scores, values]);
 
   // Click to select; hover to see which area it is, and its value
@@ -622,20 +640,20 @@ export function LiveabilityMap() {
       touched = e.originalEvent.timeStamp;
       onLeave();
     };
-    // Gone while the map moves, and back for what is under the mouse once it has stopped;
-    // "idle" too, since the tiles of the new view can come after the stop
-    const looks = ["movestart", "moveend", "idle"] as const;
+    // Gone while the map moves, and back for what is under the mouse once it has stopped
+    map.on("movestart", look);
+    const forget = whenDrawn(map, look);
     const touches = ["touchstart", "touchend", "touchcancel"] as const;
     map.on("click", onClick);
     map.on("mousemove", onMouseMove);
     map.on("mouseout", onLeave);
-    for (const type of looks) map.on(type, look);
     for (const type of touches) map.on(type, onTouch);
     return () => {
       map.off("click", onClick);
       map.off("mousemove", onMouseMove);
       map.off("mouseout", onLeave);
-      for (const type of looks) map.off(type, look);
+      map.off("movestart", look);
+      forget();
       for (const type of touches) map.off(type, onTouch);
     };
   }, [ready, update]);

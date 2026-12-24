@@ -333,6 +333,34 @@ test("on a phone the message about shapes stays until it is pressed, and leaves 
   await expect(failure).toHaveCount(0, { timeout: 15_000 });
 });
 
+// MapLibre's "load" and "idle" come when no request is left
+test("while a file of shapes is waited for, the credits open and the legend and the hover follow the view", async ({ page }) => {
+  await welcomed(page);
+  await refuse(page, tiles("lad"));
+  await open(page);
+  const credits = page.locator(".maplibregl-ctrl-attrib");
+  const words = credits.locator(".maplibregl-ctrl-attrib-inner");
+  await expect(credits).toBeVisible();
+  await expect(words).toBeHidden();
+  for (const see of ["toBeVisible", "toBeHidden", "toBeVisible"] as const) {
+    await credits.locator(".maplibregl-ctrl-attrib-button").click();
+    await page.waitForTimeout(500);
+    await expect(words)[see]({ timeout: 100 });
+  }
+  await credits.locator(".maplibregl-ctrl-attrib-button").click();
+
+  // Northern Ireland's neighbourhoods have figures of their own (#358). The mouse stays where
+  // it is, and the shapes come under it after the map has stopped
+  const map = (await page.getByTestId("map").boundingBox())!;
+  await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  await expect.poll(await areasAt(page, "msoa", 9.3, [-5.93, 54.6]), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoaOwn);
+  await expect(page.getByTestId("map-hover")).toHaveText(/: better than \d+% of /);
+  await areasAt(page, "msoa", 8, [-1.55, 53.8]);
+  await expect(page.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoa);
+  await expect(page.getByTestId("map-hover")).toHaveText(/: its small areas average better than \d+% of /);
+});
+
 const input = (page: Page) => page.getByTestId("chat").locator("textarea");
 
 test("a card that cannot be drawn is one line in the chat, and the conversation goes on", async ({ page }) => {
