@@ -49,6 +49,7 @@ import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
 import { encodeHash, readHash, writeHash } from "@/lib/urlState";
+import { useEntryNotes } from "@/lib/entryNotes";
 
 interface DataContext {
   manifest: Manifest | null;
@@ -180,6 +181,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   });
   const { manifest, scores } = useData();
   const onMap = MAP_ROUTE.test(usePathname() ?? "/");
+  useEntryNotes();
   // The view on show when the address held what is no view: that is said until it changes
   const [unreadOver, setUnreadOver] = useState<string | null>(null);
   const [held, setState] = useState<LiveabilityState>(opening.state);
