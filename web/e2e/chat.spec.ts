@@ -204,6 +204,8 @@ for (const [when, begun] of [
       ["assistant", en.SidePanel.stopped],
       ["user", "Where is the nearest GP?"],
     ]);
+    // The API tells the model that the question is withdrawn where it finds this id
+    expect(runs[1].messages[1].id).toBe(`${runs[0].messages[0].id}-closed`);
     expect(decodeURIComponent(page.url())).toContain('"p":"family"');
   });
 }
@@ -228,6 +230,7 @@ test("a question sent before the stopped one has let go finds its turn closed", 
   stop.open();
   await expect(page.getByTestId("chat")).toContainText("The nearest one is 300 m away.", { timeout: 15_000 });
   expect(runs[1].messages.map(({ role }) => role)).toEqual(["user", "assistant", "user"]);
+  expect(runs[1].messages[1].id).toBe(`${runs[0].messages[0].id}-closed`);
   // In the order in which they were said
   await expect(page.getByTestId("chat")).toContainText(new RegExp(`Where\\?${en.SidePanel.stopped}.*nearest GP\\?The nearest one`));
 });

@@ -20,7 +20,9 @@ export function isUnanswered(messages: Message[]): boolean {
  * The messages with the turn of the question `id`, the last one, closed by a few words of the
  * assistant's. The whole conversation goes with every question, and a model that found two
  * questions without an answer gave both: the one that was stopped cost its answer after all,
- * and its tools changed the page. Calls that got no result go, for the same reason.
+ * and its tools changed the page. Calls that got no result go, for the same reason. By the id of
+ * the words the API knows such a turn from an answer, in every language, and tells the model
+ * that the question is withdrawn (`FriendlyAGUIAdapter`).
  */
 export function closeTurn(messages: Message[], id: string, words: string): Message[] {
   const asked = messages.findIndex((m) => m.id === id);
