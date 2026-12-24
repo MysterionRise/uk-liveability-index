@@ -63,6 +63,9 @@ IRISH_ECLIPSIS = (
     ("t", "s"),
 )
 IRISH_VOWELS = "aeiouáéíóú"
+# The words of a place name that put an h before a vowel ("Cnoc na hAoine", "Béal Átha
+# hAmhnais"). After any other the h is the word's own: "Halla na Cathrach", "Baile Haicéid"
+IRISH_H_AFTER = {"na", "átha"}
 _WORD_BREAK = re.compile(r"([\s\-/()]+)")
 
 
@@ -97,12 +100,14 @@ def english_title(name: str | None) -> str | None:
 
 def irish_title(name: str | None) -> str | None:
     """ "CEATHARLACH (TUATH)" → "Ceatharlach (Tuath)", "DÚN NA NGALL" → "Dún na nGall",
-    "NA HÁIRDE" → "Na hÁirde": title case that respects Irish particles and mutations."""
+    "NA HÁIRDE" → "Na hÁirde", "HALLA NA CATHRACH" → "Halla na Cathrach": title case that
+    respects Irish particles and mutations."""
     if name is None:
         return None
     parts = _WORD_BREAK.split(name.strip().lower())
     out = []
     first = True
+    before = None
     for part in parts:
         if not part or _WORD_BREAK.fullmatch(part):
             out.append(part)
@@ -119,11 +124,11 @@ def irish_title(name: str | None) -> str | None:
         ):
             prefix, letter = eclipsed
             out.append(prefix + letter.upper() + part[len(prefix) + 1 :])
-        elif part[0] == "h" and len(part) > 1 and part[1] in IRISH_VOWELS:
+        elif before in IRISH_H_AFTER and part[0] == "h" and part[1:2] in tuple(IRISH_VOWELS):
             out.append("h" + _cap(part[1:]))
         else:
             out.append(_cap(part))
-        first = False
+        first, before = False, part
     return "".join(out)
 
 

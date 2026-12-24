@@ -3,15 +3,35 @@
 import numpy as np
 import polars as pl
 
-
-def column(ctx, slug: str, column: str) -> pl.DataFrame:
-    """A column of a staged LSOA-level table, as is."""
-    return ctx.staged(slug).select("lsoa21cd", pl.col(column).alias("value"))
+from lix_core.codes import nation_of
 
 
-def deprivation(ctx, column: str) -> pl.DataFrame:
-    """A harmonised deprivation column (IoD in England, WIMD in Wales): see stage/deprivation.py."""
-    return ctx.staged("deprivation").select("lsoa21cd", pl.col(column).alias("value"))
+def _staged_column(ctx, slug: str, name: str, wider_in: list[str] | None) -> pl.DataFrame:
+    df = ctx.staged(slug).select("lsoa21cd", pl.col(name).alias("value"))
+    if not wider_in:
+        return df
+    # The figure of a division that is one small area is that area's own
+    shared = ctx.geo.filter(pl.len().over("msoa21cd") > 1)["lsoa21cd"].implode()
+    return df.with_columns(
+        pl.when(nation_of("lsoa21cd").is_in(wider_in) & pl.col("lsoa21cd").is_in(shared))
+        .then(pl.lit("broadcast_msoa"))
+        .otherwise(pl.lit("ok"))
+        .alias("quality")
+    )
+
+
+def column(ctx, slug: str, column: str, wider_in: list[str] | None = None) -> pl.DataFrame:
+    """A column of a staged LSOA-level table, as is. ``wider_in`` names the nations whose
+    source publishes a wider area's figure only, which the stager copied down to its small
+    areas (Ireland's by Electoral Division): flagged ``broadcast_msoa`` where the division
+    holds more than one (#343)."""
+    return _staged_column(ctx, slug, column, wider_in)
+
+
+def deprivation(ctx, column: str, wider_in: list[str] | None = None) -> pl.DataFrame:
+    """A harmonised deprivation column (IoD in England, WIMD in Wales): see
+    stage/deprivation.py, and ``column`` for ``wider_in``."""
+    return _staged_column(ctx, "deprivation", column, wider_in)
 
 
 def iod(ctx, column: str) -> pl.DataFrame:

@@ -26,7 +26,8 @@ def two_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(run_mod.planning, "serve_step", lambda force: None)
     monkeypatch.setattr(run_mod.planning, "tiles_step", lambda lock, nations, force: None)
     monkeypatch.setattr(
-        "lix_pipeline.qa.validate.VALIDATORS", {"serve": lambda: [], "places": lambda: []}
+        "lix_pipeline.qa.validate.VALIDATORS",
+        {"indicators": lambda: [], "serve": lambda: [], "places": lambda: []},
     )
     fetched: list[str] = []
 

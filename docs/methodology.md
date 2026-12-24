@@ -29,8 +29,10 @@ lie in ten councils. In Great Britain each small area takes the ceremonial count
 Boundary-Line: England's lieutenancies, the Welsh preserved counties, the Scottish
 lieutenancy areas) that its population-weighted centre lies in, so a county is a set of
 small areas, and a council a county boundary divides is divided: Stockton-on-Tees north of
-the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. Nine
-councils lie in more than one county. Ireland's counties come from a curated list of its
+the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. A part
+with under 2% of a council's residents is no such division (one street of North Somerset
+lies in Bristol) and takes the county of the rest. Eight councils lie in more than one
+county. Ireland's counties come from a curated list of its
 councils (Dublin is four). A county's own name is the county, a word that ends several
 counties' names is all of them ("Yorkshire", "Sussex"), and a name that is exactly a place
 stays the place ("Durham" is the city, "County Durham" the county). Outside England a
@@ -67,6 +69,27 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   15-minute walk: over the types, the share of the area's homes with one in reach,
   summed, over the types the nation stages (Ireland stages no school list, so its homes
   are measured over six). A walking network is planned to replace the radius.
+- **Distance to the nearest A&E** uses a list of consultant-led emergency departments
+  kept by hand, each row with its source. England's are the sites with type 1 attendances
+  in NHS England's monthly return, Wales's the major departments of StatsWales, Scotland's
+  Public Health Scotland's type 1 sites. Departments that see adults only (Chorley,
+  Southport and Navan among them), those that close or are led by nurses at night
+  (Cheltenham, Chorley, Stafford, Weston-super-Mare), and Navan, which ambulances pass with
+  the critically ill, count. Departments for children only don't, here or in the distance to
+  urgent care, as they turn an adult away; nor do eye, dental and women's hospitals, minor
+  injury units and urgent treatment centres. The nearest one may be across a border.
+- **Distance to urgent care** (context) adds to that list, in every nation alike, the units
+  that the health service runs as an urgent treatment centre, a walk-in centre or a minor
+  injury unit and that see people on the same day, whether they walk in or are booked
+  through 111 or the unit's own line. They are England's sites with type 3 attendances in
+  the same return, each at its postcode in the NHS directory unless its trust or integrated
+  care board gives another, and the units in no return that they name; those the Welsh health
+  boards and NHS 111 Wales name; Public Health Scotland's other sites; nidirect's five units
+  in Northern Ireland; and the HSE's injury units. GP hubs and out-of-hours services with
+  booked slots only, private units and closed ones are left out. The distance takes no
+  account of opening hours: many units close at night, some see only people who ring or book
+  first, and an injury unit can turn away an illness or a child. The list is kept by hand, so
+  a small or new unit can be missing.
 - **Distance to the coast** (context) is the straight-line kilometres from each home to
   the nearest point of the mapped coastline (OS Boundary-Line's high water mark in Great
   Britain, Tailte Éireann's high water mark in Ireland, the OSNI outline in Northern
@@ -173,8 +196,12 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   distance. Results reflect pupils' backgrounds as well as teaching, and progress
   measures aren't published for 2024/25, so they make up only 40% of a school's quality.
 - **Area-level values** are copied to each LSOA where a source isn't published for
-  smaller areas: council tax per billing authority (`broadcast_lad`) and household
-  income per MSOA (`broadcast_msoa`).
+  smaller areas: council tax per billing authority (`broadcast_lad`), household income
+  per MSOA, Northern Ireland's house prices per ward (`broadcast_msoa`, or `broadcast_lad`
+  where the council's figure stands in), and in Ireland the deprivation index, unemployment
+  and gigabit coverage per Electoral Division, where it holds more than one small area, and
+  recorded crime per Garda sub-district (`broadcast_msoa`). `lix validate indicators`
+  refuses a build in which a wider area's figure is flagged as the area's own.
 - **Listed buildings** (context) are the statutory lists' points within 1 km of homes,
   per km²: Historic England's, Cadw's, Historic Environment Scotland's, the Department for
   Communities' statutory grades and, in Ireland, the National Inventory of Architectural
@@ -310,6 +337,8 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 | Problem | Treatment | Flag |
 |---|---|---|
 | Greater Manchester Police publishes no crime data (since 2019) | Rates for its 1,702 LSOAs are estimated from IoD 2025's crime domain score, using a monotone fit on the rest of England | `imputed` |
+| police.uk moves every record to one of a fixed set of map points, and an area is given none of them (14 in London and Cardiff) | Takes its MSOA's rate, over all the MSOA's residents, rather than none | `broadcast_msoa` |
+| The SIMD withholds a data zone's crime rate for small counts (501 of 6,976 zones of 2011) | Read off the zones around it in the SIMD's crime rank; the 107 that rank below every published rate take the lowest one | `imputed` where they hold most of the 2022 zone |
 | Forces missing months (Gloucestershire stopped reporting in January 2026) | Each force's counts are divided by the months it reported, then annualised | — |
 | British Transport Police records crime on the railway | Excluded | — |
 | Few house sales | The LSOA median is blended with its MSOA's median, weighted as if the MSOA were 5 extra sales | `low_n` (fewer than 5 sales) |
@@ -398,9 +427,10 @@ and crosses to the 2022 zones as a population-weighted mean through postcodes, u
 SIMD postcode lookup, the NSPL and NRS's output-area populations; 94% of 2022 zones
 are mostly one 2011 zone and the mixing moves ranks little, Spearman 0.99), Registers
 of Scotland's annual small-area prices (on the 2011 zones through the crosswalk; the
-latest calendar year, suppressed under five sales, when the Intermediate Zone's median
-stands in), the Scottish Government's council tax
-by band and school roll (no inspection grades or primary attainment in open data: a
+latest calendar year, suppressed under five sales; where the priced 2011 zones hold under
+half of a zone's residents its Intermediate Zone's price stands in, the average of its
+zones' or, where none has one, the median published for the 2011 Intermediate Zone), the
+Scottish Government's council tax by band and school roll (no inspection grades or primary attainment in open data: a
 secondary's quality is its leavers' average tariff as a percentile within Scotland,
 primaries count as present but ungraded), the Care Inspectorate's register of day care
 of children (its grades, 1–6, on the 0–1 scale), Public Health Scotland's GP, dispenser,
@@ -430,8 +460,9 @@ for the DfT connectivity index, its living environment domain for housing condit
 the PSNI's street-level crime on police.uk, whose records carry no area code and are
 placed by their coordinates, and the PSNI's injury collisions; Land & Property Services'
 annual sale prices by electoral ward (a zone takes the ward its centroid falls in; a
-ward with a suppressed year takes its five years pooled, and a ward suppressed in every
-year takes the council's sales-weighted figure, flagged council-wide), its domestic
+ward with too few sales in the latest year takes the average of the medians published in
+the last five, and one with none in any takes the council's sales-weighted figure, flagged
+council-wide), its domestic
 properties by capital-value band, and the regional and district rates, which give a
 typical home's domestic rates bill in place of council tax; the Business Services
 Organisation's GP practices with their list sizes, dentists and pharmacies; the
@@ -464,8 +495,8 @@ the Census 2022 Small Area Population Statistics (populations and the CSO's six-
 urban/rural classification); the Pobal HP Deprivation Index 2022, published by Electoral
 Division and broadcast to its Small Areas, which stands in for the income deprivation
 share (the index has no income domain) with its unemployment rates as the employment
-context; the CSO's recorded crime by Garda station (statistics under reservation), spread
-over the Census 2011 Garda sub-district of each station in proportion to population, with
+context; the CSO's recorded crime by Garda station, spread over the Census 2011 Garda
+sub-district of each station in proportion to population, with
 the station names that changed since 2011 matched through a curated list and "theft and
 related offences" counted as theft in full (benchmarked within Ireland); the EEA's 1 km
 interpolated maps of Europe for NO₂ and PM2.5 (sampled at the home points, reprojected to
@@ -481,8 +512,9 @@ dentists and pharmacies, parks, play spaces and allotments from OpenStreetMap (t
 publishes no current lists); charging sites from OpenStreetMap, ESB's network and Open Charge Map; the
 National Inventory of Architectural Heritage at regional rating or above, standing in for
 the councils' Records of Protected Structures, which have no national open file; and a
-curated list of the 27 emergency departments and 7 injury units. Schools (no results or inspection grades) and housing (no neighbourhood
-prices or property tax) are declared gaps: limited data, outside the Irish overall. Ireland
+curated list of the HSE's 29 emergency departments (three for children only) and 15 injury
+units. Schools (no results or inspection grades) and housing (no neighbourhood prices or
+property tax) are declared gaps: limited data, outside the Irish overall. Ireland
 also lacks road danger (the RSA's collision data is suspended), flood risk (the OPW's maps
 are non-commercial), well-run pubs (no hygiene scheme), rail service levels and the health
 deprivation share, which is why its themes keep 50–86% of their weight in the table below;
@@ -528,7 +560,10 @@ has.
   connectivity scores.
 - **Flood risk** allows for flood defences and leaves out groundwater and sewer
   flooding. In England the counts are addresses rather than homes, so a flood-prone
-  high street's shops count alongside its flats. In Scotland the SEPA coastal extent
+  high street's shops count alongside its flats, and they miss some newer homes and flats,
+  so the true share can be higher. The share at risk from rivers and the sea alone comes
+  from another file, which counts some holiday park pitches and rooms in halls as homes:
+  in some areas it is the higher of the two. In Scotland the SEPA coastal extent
   touches very few property points, so coastal risk there is under-counted until the
   layer is understood better; surface water dominates the Scottish figures.
 - **Crime rates per resident** overstate risk in town centres, where visitors

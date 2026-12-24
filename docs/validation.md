@@ -6,7 +6,7 @@ population-weighted, with the default (balanced) weights. Expectations are in
 [config/validation_places.yaml](../config/validation_places.yaml); regenerate this
 page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 
-**169 of 169 checks pass** (109 of 109 anchors) across 59 places.
+**172 of 172 checks pass** (112 of 112 anchors) across 62 places.
 
 ## Scores
 
@@ -19,40 +19,43 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 | Fort William | Fort William South, Highland | 50 | 70 | 14 | 45 | 23 | 79 | 81 | 46 | 50 | 26 |
 | Lerwick | Lerwick North, Shetland Islands | 55 | 57 | 20 | 53 | 53 | 67 | 95 | 50 | 48 | 31 |
 | St Andrews | St Andrews Central, Fife | 66 | 93 | 69 | 88 | 75 | 78 | 79 | 15 | 52 | 47 |
-| Pontcanna | Pontcanna, Cardiff | 74 | 100 | 78 | 80 | 96 | 81 | 87 | 29 | 33 | 86 |
+| Pontcanna | Pontcanna, Cardiff | 76 | 100 | 78 | 80 | 96 | 81 | 100 | 29 | 33 | 86 |
 | Rhyl | Rhyl North, Denbighshire | 56 | 81 | 72 | 11 | 27 | 72 | 98 | 62 | 19 | 71 |
-| Merthyr Tydfil | Gelli-deg & Town, Merthyr Tydfil | 56 | 72 | 43 | 18 | 57 | 80 | 84 | 60 | 17 | 65 |
-| Abergavenny | Abergavenny South & Crucorney, Monmouthshire | 57 | 48 | 70 | 75 | 56 | 82 | 75 | 24 | 39 | 50 |
-| Penarth | Penarth, Vale of Glamorgan | 74 | 91 | 82 | 83 | 77 | 90 | 84 | 35 | 50 | 77 |
+| Merthyr Tydfil | Gelli-deg & Town, Merthyr Tydfil | 58 | 72 | 43 | 18 | 57 | 80 | 98 | 60 | 17 | 65 |
+| Abergavenny | Abergavenny South & Crucorney, Monmouthshire | 55 | 48 | 70 | 75 | 56 | 82 | 60 | 24 | 39 | 50 |
+| Penarth | Penarth, Vale of Glamorgan | 75 | 91 | 82 | 83 | 77 | 90 | 95 | 35 | 51 | 77 |
 | Blaenau Ffestiniog | Blaenau Ffestiniog & Trawsfynydd, Gwynedd | 47 | 38 | 24 | 47 | 33 | 68 | 51 | 60 | 53 | 40 |
 | Hampstead | Hampstead Town, Camden | 72 | 99 | 87 | 88 | 86 | 67 | 89 | 17 | 29 | 94 |
 | Shoreditch | Shoreditch, Hackney | 61 | 100 | 89 | 44 | 90 | 29 | 76 | 28 | 10 | 96 |
 | Whitechapel | Spitalfields, Tower Hamlets | 58 | 100 | 88 | 26 | 81 | 34 | 75 | 36 | 8 | 91 |
 | Kensington | Kensington Abingdon, Kensington and Chelsea | 70 | 100 | 92 | 91 | 96 | 49 | 76 | 18 | 23 | 93 |
 | Manchester | Castlefield & Deansgate, Manchester | 65 | 100 | 62 | 63 | 57 | 46 | 82 | 55 | 19 | 97 |
-| Salford | Weaste & Seedley, Salford | 55 | 55 | 64 | 21 | 52 | 64 | 86 | 54 | 30 | 75 |
+| Salford | Weaste & Seedley, Salford | 55 | 55 | 64 | 21 | 52 | 64 | 88 | 54 | 30 | 75 |
 | Jesmond | South Jesmond & Sandyford, Newcastle upon Tyne | 71 | 98 | 73 | 70 | 70 | 78 | 89 | 46 | 43 | 75 |
 | Headingley | Headingley, Leeds | 68 | 97 | 65 | 62 | 61 | 78 | 90 | 49 | 30 | 81 |
 | Harrogate | Central Harrogate, North Yorkshire | 68 | 93 | 51 | 67 | 66 | 79 | 90 | 34 | 41 | 82 |
 | Winchester | Winchester East, Winchester | 69 | 85 | 83 | 42 | 79 | 85 | 94 | 41 | 45 | 78 |
-| St Albans | St Albans Central, St Albans | 72 | 98 | 84 | 73 | 93 | 74 | 80 | 30 | 27 | 92 |
+| St Albans | St Albans Central, St Albans | 72 | 98 | 84 | 73 | 94 | 74 | 79 | 30 | 27 | 92 |
 | Royal Sutton Coldfield | Sutton Coldfield South & Central, Birmingham | 69 | 78 | 74 | 62 | 81 | 74 | 85 | 44 | 41 | 80 |
 | Cambridge | Central & West Cambridge, Cambridge | 70 | 90 | 79 | 95 | 84 | 79 | 87 | 13 | 33 | 77 |
-| Chipping Campden | Willersey, Chipping Campden & Blockley, Cotswold | 52 | 24 | 76 | 78 | 45 | 73 | 59 | 29 | 59 | 42 |
+| Chipping Campden | Willersey, Chipping Campden & Blockley, Cotswold | 53 | 24 | 76 | 78 | 45 | 73 | 59 | 29 | 59 | 42 |
 | Holsworthy | Holsworthy, Bradworthy & Welcombe, Torridge | 48 | 30 | 62 | 53 | 24 | 80 | 52 | 34 | 76 | 27 |
 | Sidmouth | Sidmouth Town, East Devon | 64 | 71 | 88 | 78 | 40 | 84 | 81 | 26 | 69 | 54 |
 | Jaywick Sands | Tendring 018A (Jaywick & St Osyth), Tendring | 44 | 35 | 99 | 0 | 27 | 59 | 63 | 67 | 20 | 55 |
 | Blackpool | North Shore, Blackpool | 54 | 83 | 68 | 5 | 29 | 74 | 86 | 60 | 7 | 81 |
 | Middlesbrough | Middlesbrough Central, Middlesbrough | 56 | 84 | 70 | 8 | 46 | 64 | 85 | 66 | 7 | 79 |
-| Burnley | Central Burnley & Daneshouse, Burnley | 52 | 57 | 37 | 8 | 41 | 79 | 73 | 60 | 33 | 75 |
-| Goole | Goole East, East Riding of Yorkshire | 60 | 77 | 75 | 30 | 52 | 62 | 73 | 68 | 44 | 69 |
+| Burnley | Central Burnley & Daneshouse, Burnley | 51 | 57 | 37 | 8 | 41 | 79 | 64 | 60 | 33 | 75 |
+| Goole | Goole East, East Riding of Yorkshire | 59 | 77 | 75 | 30 | 52 | 62 | 63 | 68 | 44 | 69 |
 | Spalding | Spalding North, South Holland | 67 | 70 | 81 | 59 | 62 | 76 | 60 | 76 | 56 | 68 |
-| Wisbech | Wisbech South & Peckover, Fenland | 54 | 67 | 78 | 25 | 43 | 71 | 59 | 65 | 27 | 67 |
+| Wisbech | Wisbech South & Peckover, Fenland | 55 | 67 | 78 | 25 | 43 | 71 | 62 | 65 | 27 | 67 |
 | Hounslow West | Heston Central & Lampton West, Hounslow | 61 | 71 | 95 | 49 | 88 | 50 | 74 | 34 | 31 | 75 |
 | Milton Keynes | Central Milton Keynes & Newlands, Milton Keynes | 63 | 85 | 79 | 29 | 50 | 83 | 81 | 74 | 18 | 80 |
 | Clifton | Clifton East, Bristol, City of | 71 | 100 | 84 | 90 | 82 | 70 | 88 | 18 | 37 | 81 |
-| Bexhill-on-Sea | Bexhill Central, Rother | 62 | 99 | 96 | 25 | 57 | 71 | 66 | 51 | 31 | 80 |
-| Bognor Regis | Bognor Regis Central, Arun | 62 | 93 | 97 | 23 | 53 | 79 | 77 | 58 | 17 | 74 |
+| Bexhill-on-Sea | Bexhill Central, Rother | 63 | 99 | 96 | 25 | 57 | 71 | 71 | 51 | 31 | 80 |
+| Ronkswood | Worcester 010D (Ronkswood & Nunnery Wood), Worcester | 62 | 58 | 79 | 36 | 55 | 79 | 84 | 65 | 40 | 74 |
+| Harper Green | Bolton 029D (Harper Green), Bolton | 56 | 42 | 45 | 35 | 56 | 74 | 80 | 63 | 26 | 73 |
+| Heath | Cardiff 018B (Heath), Cardiff | 66 | 78 | 77 | 55 | 75 | 87 | 100 | 32 | 15 | 76 |
+| Bognor Regis | Bognor Regis Central, Arun | 62 | 93 | 97 | 23 | 53 | 79 | 84 | 58 | 17 | 74 |
 | Penzance | Penzance Quay, Cornwall | 58 | 92 | 77 | 23 | 34 | 85 | 71 | 41 | 33 | 76 |
 | Hounslow | Hounslow High Street, Hounslow | 63 | 91 | 96 | 47 | 80 | 51 | 75 | 42 | 19 | 80 |
 | Upper Malone | Balmoral L, Belfast | 60 | 33 | 43 | 98 | – | 77 | 93 | 8 | 53 | 66 |
@@ -104,12 +107,12 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 - ✅ community score ≥ 60: 83.4 ⚓
 - ✅ safety score ≥ 55: 73.8 ⚓
 
-**Govan** (Govan and Linthouse). Deprived inner Glasgow by the Clyde; the subway and the hospital nearby. Flags: broadcast_lad, broadcast_msoa, imputed, low_n, not_available.
+**Govan** (Govan and Linthouse). Deprived inner Glasgow by the Clyde; the subway and the hospital nearby. Flags: broadcast_lad, broadcast_msoa, imputed, not_available.
 
 - ✅ community score ≤ 35: 7.4 ⚓
 - ✅ hospital_ae_distance ≤ 3,000: 1,168.8 ⚓
 
-**Fort William** (Fort William South). Highland town under Ben Nevis: clean air, trees, a small hospital with an A&E. Flags: broadcast_lad, broadcast_msoa, imputed, low_n, not_available.
+**Fort William** (Fort William South). Highland town under Ben Nevis: clean air, trees, a small hospital with an A&E. Flags: broadcast_lad, broadcast_msoa, imputed, not_available.
 
 - ✅ hilliness ≥ 9: 13.0
 - ✅ river_status ≥ 3.5: 4.0 ⚓
@@ -117,7 +120,7 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 - ✅ environment score ≥ 50: 78.8 ⚓
 - ✅ hospital_ae_distance ≤ 5,000: 951.8 ⚓
 
-**Lerwick** (Lerwick North). Remote island capital: no railway anywhere near, clean air, its own A&E. Flags: broadcast_lad, broadcast_msoa, capped, imputed, low_n, not_available.
+**Lerwick** (Lerwick North). Remote island capital: no railway anywhere near, clean air, its own A&E. Flags: broadcast_lad, broadcast_msoa, capped, imputed, not_available.
 
 - ✅ summer_warmth ≤ 15: 14.2 ⚓
 - ✅ station_distance ≥ 40,000: 50,000.0 ⚓
@@ -334,6 +337,18 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 
 - ✅ aged_65_plus ≥ 30: 30.6
 
+**Ronkswood** (Worcester 010D (Ronkswood & Nunnery Wood)). The part of Worcester around Worcestershire Royal Hospital and its A&E. Flags: broadcast_lad, broadcast_msoa, not_available.
+
+- ✅ hospital_ae_distance ≤ 3,000: 1,155.5 ⚓
+
+**Harper Green** (Bolton 029D (Harper Green)). Farnworth's edge of Bolton, around the Royal Bolton Hospital and its A&E. Flags: broadcast_lad, broadcast_msoa, imputed, not_available.
+
+- ✅ hospital_ae_distance ≤ 3,000: 441.3 ⚓
+
+**Heath** (Cardiff 018B (Heath)). The part of Cardiff around the University Hospital of Wales and its A&E. Flags: broadcast_lad, broadcast_msoa, imputed, not_available.
+
+- ✅ hospital_ae_distance ≤ 3,000: 580.8 ⚓
+
 **Bognor Regis** (Bognor Regis Central). The sunniest stretch of the English coast, by the Met Office's long-term averages. Flags: broadcast_lad, broadcast_msoa, not_available.
 
 - ✅ sunshine ≥ 1,700: 1,896.5 ⚓
@@ -348,36 +363,36 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 
 - ✅ aircraft_noise ≥ 50: 98.1 ⚓
 
-**Upper Malone** (Balmoral L). South Belfast's leafy, affluent quarter beyond Queen's: high prices, low deprivation. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Upper Malone** (Balmoral L). South Belfast's leafy, affluent quarter beyond Queen's: high prices, low deprivation. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≥ 60: 97.7 ⚓
 - ✅ house_price ≥ 250,000: 310,000.0 ⚓
 
-**Shankill** (Court K). Inner west Belfast, among the most deprived areas in Northern Ireland. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Shankill** (Court K). Inner west Belfast, among the most deprived areas in Northern Ireland. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≤ 35: 4.9 ⚓
 - ✅ house_price ≤ 160,000: 121,000.0 ⚓
 
-**Holywood** (Holywood and Clandeboye H). Prosperous commuter town on Belfast Lough with its own station. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Holywood** (Holywood and Clandeboye H). Prosperous commuter town on Belfast Lough with its own station. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≥ 60: 70.4 ⚓
 - ✅ station_distance ≤ 2,000: 371.7 ⚓
 
-**Enniskillen** (Enniskillen E). Lakeland county town with the South West Acute Hospital and no railway; Lough Erne is no coast. Flags: broadcast_lad, broadcast_msoa, capped, not_available.
+**Enniskillen** (Enniskillen E). Lakeland county town with the South West Acute Hospital and no railway; Lough Erne is no coast. Flags: broadcast_msoa, capped, not_available.
 
 - ✅ hospital_ae_distance ≤ 5,000: 2,336.9 ⚓
 - ✅ station_distance ≥ 40,000: 50,000.0 ⚓
 - ✅ coast_distance ≥ 30: 39.9 ⚓
 
-**Lurgan** (Lurgan K). On Lough Neagh's southern shore, 30 km from the sea: the lough is a hole in the outline, and no coast. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Lurgan** (Lurgan K). On Lough Neagh's southern shore, 30 km from the sea: the lough is a hole in the outline, and no coast. Flags: broadcast_msoa, not_available.
 
 - ✅ coast_distance ≥ 25: 30.8 ⚓
 
-**Antrim** (Antrim G). Lough Neagh's north-eastern corner, 20 km from Belfast Lough. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Antrim** (Antrim G). Lough Neagh's north-eastern corner, 20 km from Belfast Lough. Flags: broadcast_msoa, not_available.
 
 - ✅ coast_distance ≥ 15: 20.9 ⚓
 
-**Cavan** (Cavan Urban). Landlocked border county town among the Erne loughs: the border through the water is no coast. Flags: not_available.
+**Cavan** (Cavan Urban). Landlocked border county town among the Erne loughs: the border through the water is no coast. Flags: broadcast_msoa, not_available.
 
 - ✅ coast_distance ≥ 45: 61.3 ⚓
 
@@ -385,12 +400,12 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 
 - ✅ community score ≤ 35: 3.0 ⚓
 
-**Portrush** (Causeway B). North coast resort: clean air, the sea, a station. Flags: broadcast_lad, broadcast_msoa, not_available.
+**Portrush** (Causeway B). North coast resort: clean air, the sea, a station. Flags: broadcast_msoa, not_available.
 
 - ✅ no2 ≤ 10: 2.9 ⚓
 - ✅ station_distance ≤ 2,000: 439.8
 
-**Ranelagh** (Rathmines East D). Dublin 6's affluent Victorian suburb: a Luas stop, buses, everything on foot. Flags: not_available.
+**Ranelagh** (Rathmines East D). Dublin 6's affluent Victorian suburb: a Luas stop, buses, everything on foot. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≥ 80: 99.1 ⚓
 - ✅ station_distance ≤ 1,000: 239.1 ⚓
@@ -398,17 +413,17 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 - ✅ leisure ≥ 0.2: 1.0 ⚓
 - ✅ everyday_services ≥ 90: 100.0 ⚓
 
-**Bettystown** (St. Mary's). A commuter coast north of Dublin whose Garda station stopped reporting in 2025: its crime must come from a neighbouring station, not read as zero (#143). Flags: not_available.
+**Bettystown** (St. Mary's). A commuter coast north of Dublin whose Garda station stopped reporting in 2025: its crime must come from a neighbouring station, not read as zero (#143). Flags: broadcast_msoa, not_available.
 
 - ✅ crime_violence ≥ 0.5: 2.4 ⚓
 - ✅ safety score ≤ 97: 73.6 ⚓
 
-**Ballymun** (Ballymun D). North Dublin's regenerated tower-block estate, long among the most deprived areas. Flags: not_available.
+**Ballymun** (Ballymun D). North Dublin's regenerated tower-block estate, long among the most deprived areas. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≤ 20: 0.8 ⚓
 - ✅ bus_access ≥ 5: 15.0
 
-**Clifden** (Clifden). Connemara's market town at the edge of the island: no railway, Galway's A&E 80 km away. Flags: capped, not_available.
+**Clifden** (Clifden). Connemara's market town at the edge of the island: no railway, Galway's A&E 80 km away. Flags: broadcast_msoa, capped, not_available.
 
 - ✅ street_connectivity ≤ 100: 33.3
 - ✅ river_status ≥ 3.5: 4.0
@@ -416,18 +431,18 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 - ✅ station_distance ≥ 40,000: 48,364.5 ⚓
 - ✅ rainfall_total ≥ 1,200: 1,463.9
 
-**Kilkenny** (Kilkenny No. 2 Urban). Medieval city with its station and St Luke's General Hospital. Flags: not_available.
+**Kilkenny** (Kilkenny No. 2 Urban). Medieval city with its station and St Luke's General Hospital. Flags: broadcast_msoa, not_available.
 
 - ✅ hospital_ae_distance ≤ 4,000: 1,722.0 ⚓
 - ✅ station_distance ≤ 2,000: 624.3 ⚓
 
-**Dalkey** (Dalkey-Bullock). Affluent coastal village on the DART, wooded hills above Killiney Bay. Flags: not_available.
+**Dalkey** (Dalkey-Bullock). Affluent coastal village on the DART, wooded hills above Killiney Bay. Flags: broadcast_msoa, not_available.
 
 - ✅ community score ≥ 75: 89.3 ⚓
 - ✅ station_distance ≤ 1,500: 684.3 ⚓
 - ✅ tree_canopy ≥ 30: 45.8
 
-**Letterkenny** (Letterkenny Urban). Donegal's largest town with the county's hospital; no railway in the county, the nearest station across the border in Derry. Flags: not_available.
+**Letterkenny** (Letterkenny Urban). Donegal's largest town with the county's hospital; no railway in the county, the nearest station across the border in Derry. Flags: broadcast_msoa, not_available.
 
 - ✅ hospital_ae_distance ≤ 3,000: 1,084.5 ⚓
 - ✅ station_distance ≥ 20,000: 27,623.4 ⚓

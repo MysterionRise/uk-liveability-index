@@ -46,17 +46,17 @@ indicators:
   - id: crime_violence
     theme: safety
     label: Violent and sexual offences
-    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, statistics under reservation, spread over the station's 2011 sub-district).
+    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, spread over the station's 2011 sub-district).
     unit: per 1,000 residents a year
     direction: lower_better
     benchmark: nation
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Violence and sexual offences"]}
+    params: {types: ["Violence and sexual offences"], wider_in: [I]}
     log1p: true
     weight: 1.5
-    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain.
+    caveats: Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
     overlap_group: violence_disorder
 
   - id: crime_burglary
@@ -69,8 +69,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Burglary"]}
+    params: {types: ["Burglary"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_asb
     theme: safety
@@ -82,8 +83,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Anti-social behaviour"]}
+    params: {types: ["Anti-social behaviour"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_theft
     theme: safety
@@ -95,8 +97,9 @@ indicators:
     coverage: [E, W, N, I]  # iod_2025 only imputes Greater Manchester
     sources: [police_crime, iod_2025, cso_cja11, cso_garda_subdistricts, garda_station_aliases]
     builder: safety:crime_rate
-    params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"]}
+    params: {types: ["Robbery", "Theft from the person", "Vehicle crime", "Bicycle theft"], wider_in: [I]}
     log1p: true
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.
 
   - id: crime_damage_disorder
     theme: safety
@@ -112,6 +115,7 @@ indicators:
     log1p: true
     role: context
     overlap_group: violence_disorder
+    caveats: Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.
 
   - id: road_danger
     theme: safety
@@ -151,13 +155,12 @@ indicators:
     benchmark: nation
     coverage: [S]
     sources: [simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nspl]
-    builder: common:deprivation
-    params: {column: crime_rate_1000}
+    builder: safety:recorded_crime
     log1p: true
     weight: 2.0
     overlap_group: crime
     substitute_for: [crime_violence, crime_burglary, crime_asb, crime_theft]
-    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere.
+    caveats: Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere. The SIMD withholds the rate of about 7% of zones for small counts; a figure resting mostly on one is estimated from its crime rank, and the zones with the least crime share one rank, so one figure.
 
   - id: no2
     theme: environment
@@ -257,7 +260,7 @@ indicators:
     good: 0
     bad: 25
     overlap_group: flooding
-    caveats: Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
+    caveats: In England some newer homes and flats are missing from the file, so the true share can be higher, and the figure for rivers and the sea alone, from another file, can stand above it. Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
 
   - id: flood_rivers_sea
     theme: environment
@@ -274,7 +277,7 @@ indicators:
     bad: 25
     role: context
     overlap_group: flooding
-    caveats: The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account.
+    caveats: Flood defences are taken into account. In England this share comes from another file than the one for all sources, which misses some newer homes and flats; this one counts some holiday park pitches and rooms in halls as homes. So it can be the higher of the two, and either can be nearer the truth.
 
   - id: noise_exposure
     theme: environment
@@ -527,12 +530,12 @@ indicators:
     bad: 40000
     log1p: true
     weight: 0.75
-    caveats: Scotland's departments come from Public Health Scotland's list; England's and Wales's from OpenStreetMap hospitals tagged with an emergency department, which may include some minor injury units. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Some see adults only (Chorley, Southport and Navan among them), or close or are led by nurses at night (Cheltenham, Chorley, Stafford, Weston-super-Mare). Ambulances take the critically ill past Navan. Those for children only don't count. With none within 50km the figure is 50km, the search cap.
 
   - id: hospital_distance
     theme: health
     label: Distance to nearest urgent care
-    description: Average straight-line distance from homes to the nearest emergency department or minor injury unit.
+    description: Average straight-line distance from homes to the nearest emergency department, urgent treatment centre, walk-in centre or minor injury unit. Many close at night or at weekends, and some see only people who ring or book first, so check before you set out.
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
@@ -540,12 +543,12 @@ indicators:
     builder: common:nearest
     params: {slug: ae_sites, column: type, values: [type1, other], beyond_cap: 50000}
     role: context
-    caveats: Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: A unit that closes at night counts like any other. Some see injuries only, some don't treat children, and those for children only don't count. Out-of-hours GP services are left out, and a small or new unit may be missing. With nothing within 50km the figure is 50km, the search cap.
 
   - id: gp_distance
     theme: health
     label: Distance to nearest GP practice
-    description: Average straight-line distance from homes to the nearest GP practice.
+    description: Average straight-line distance from homes to the nearest GP practice (official lists in the UK, OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
@@ -555,6 +558,7 @@ indicators:
     good: 1000
     bad: 8000
     log1p: true
+    caveats: Irish GP practices come from OpenStreetMap, where whole towns have none mapped; there the figure is the distance to another town's practice, and the nearest one can be much closer.
 
   - id: patients_per_gp
     theme: health
@@ -613,7 +617,7 @@ indicators:
   - id: pharmacy_distance
     theme: health
     label: Distance to nearest pharmacy
-    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in Great Britain and Northern Ireland, OpenStreetMap in Wales and Ireland).
+    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in England, Scotland and Northern Ireland, OpenStreetMap in Wales and Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]  # NHSBSA in England, OpenStreetMap in Wales, PHS dispenser list in Scotland
@@ -629,7 +633,7 @@ indicators:
 
   - id: dentist_distance
     theme: health
-    label: Distance to nearest NHS dentist
+    label: Distance to nearest dentist
     description: Average straight-line distance from homes to the nearest dental practice (with an NHS contract in the UK; OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
@@ -677,7 +681,7 @@ indicators:
     good: 0.8
     bad: 0.4
     weight: 1.5
-    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (flagged broadcast_lad). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
+    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
 
   - id: school_choice
     theme: education
@@ -927,10 +931,11 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [ofcom_broadband, comreg_gigabit, cso_sa22_boundaries]
     builder: common:column
-    params: {slug: ofcom_broadband, column: gigabit_pct}
+    params: {slug: ofcom_broadband, column: gigabit_pct, wider_in: [I]}
     normalise: scale
     scale_max: 100
     weight: 0.75
+    caveats: In Ireland ComReg publishes the share by Electoral Division (about 1,500 people), and a Small Area takes its division's.
 
   - id: slow_broadband
     theme: transport
@@ -1157,7 +1162,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's (the average of its zones' prices); where none of them has one, it shows its own over the last five years or, without that, the median published for the 2011 intermediate zone as a whole. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing
@@ -1180,8 +1185,7 @@ indicators:
     benchmark: nation
     coverage: [E, W, S, N]
     sources: [price_paid, ros_house_prices, lps_house_prices_ward]
-    builder: common:column
-    params: {slug: price_paid, column: yoy_change_pct}
+    builder: housing:price_change
     role: context
     caveats: Noisy where sales are few; in Scotland and Northern Ireland the change is between calendar years, and a Northern Irish ward whose median is suppressed in either year has none.
 
@@ -1348,7 +1352,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, wimd_2025_indicators, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: employment_score}
+    params: {column: employment_score, wider_in: [I]}
     role: context
     overlap_group: income_work
     caveats: In Wales the rate is WIMD 2025's "working age people in employment deprivation" indicator (StatsWales), the measure behind the domain score.
@@ -1388,7 +1392,7 @@ indicators:
     coverage: [I]
     sources: [pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: pobal_index}
+    params: {column: pobal_index, wider_in: [I]}
     normalise: rank
     substitute_for: [income_deprivation]
     caveats: Published for Electoral Divisions (about 1,500 people); the Small Area version is licensed. Stands in for the income deprivation share, which Ireland does not publish below county level.
@@ -1444,7 +1448,7 @@ indicators:
     coverage: [E, W, S, N, I]
     sources: [iod_2025, wimd_2025_scores, wimd_2025_ranks, simd_2020_ranks, simd_2020_indicators, simd_postcode_lookup, nrs_oa22_population, nimdm_2017, osni_soa01_boundaries, pobal_hp_2022, cso_sa22_boundaries]
     builder: common:deprivation
-    params: {column: imd_score}
+    params: {column: imd_score, wider_in: [I]}
     role: context
 
   - id: population_density

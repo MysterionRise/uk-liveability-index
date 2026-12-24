@@ -1,5 +1,7 @@
 """Tests for registry loading and validation."""
 
+import re
+
 import pytest
 import yaml
 from pydantic import ValidationError
@@ -150,6 +152,94 @@ def test_label_catalogues_load_and_the_welsh_draft_is_complete():
     gaps = catalogue_gaps(load_indicators(), load_weights(), catalogues["cy"])
     assert gaps == [], gaps[:5]
     assert catalogue_gaps(load_indicators(), load_weights(), {}) != []
+
+
+def _texts(field: str, *ids: str) -> list[tuple[str, str, str]]:
+    """(language, indicator, text) of a field in English and in every translation."""
+    from lix_core.config import load_label_catalogues
+
+    english = load_indicators().by_id()
+    out = [("en", i, getattr(english[i], field) or "") for i in ids]
+    for lang, labels in load_label_catalogues().items():
+        out += [(lang, i, labels["indicators"][i].get(field) or "") for i in ids]
+    return out
+
+
+def test_the_gp_distance_says_where_irelands_practices_come_from():
+    """Portlaoise reads 12 km from a GP because OpenStreetMap has none mapped there."""
+    for field in ("description", "caveats"):
+        for lang, _, text in _texts(field, "gp_distance"):
+            assert "OpenStreetMap" in text, (lang, field)
+
+
+def test_a_preset_said_to_weigh_all_themes_alike_names_the_one_it_does_not():
+    """ "Every theme counts equally." stood beside eight sliders at 1 and Climate at a half,
+    and the assistant read it too (#381)."""
+    from lix_core.config import load_label_catalogues, load_weights
+
+    balanced = load_weights().presets["balanced"]
+    apart = [t for t, w in balanced.themes.items() if w != balanced.themes["safety"]]
+    assert apart == ["climate"]
+    assert "equally" in balanced.description and "climate" in balanced.description
+    # Stems: Gaelic softens the first letter (Gnàth-shìde, a' ghnàth-shìde)
+    stems = {"cy": "hinsawdd", "gd": "nàth-shìde", "ga": "aeráid"}
+    for lang, labels in load_label_catalogues().items():
+        assert stems[lang] in labels["presets"]["balanced"]["description"], lang
+
+
+def test_the_hospital_distances_say_who_is_not_seen_there():
+    """Barry's unit sees only people who ring 111 first, and ambulances pass Navan (#491). An
+    assistant reads the first 300 characters of a caveat, which cut off the 50km cap."""
+    ring = {"en": "ring or book", "cy": "ffonio", "gd": "dh'fhònas", "ga": "ghlaonn"}
+    for lang, _, text in _texts("description", "hospital_distance"):
+        assert ring[lang] in text, lang
+    for lang, _, text in _texts("caveats", "hospital_ae_distance"):
+        assert ("Uaimh" if lang == "ga" else "Navan") in text, lang
+    for lang, i, text in _texts("caveats", "hospital_ae_distance", "hospital_distance"):
+        assert len(text) <= 300 and "50km" in text, (lang, i)
+
+
+def test_no_text_a_reader_sees_holds_a_flags_code():
+    """The caveat of secondary schools said "flagged broadcast_lad" on its card (#298)."""
+    from lix_core.quality import QUALITY_LEVELS
+
+    ids = [i.id for i in load_indicators().indicators]
+    codes = [c for c in QUALITY_LEVELS if "_" in c]
+    texts = [t for field in ("label", "description", "caveats") for t in _texts(field, *ids)]
+    assert [(lang, i) for lang, i, text in texts if any(c in text for c in codes)] == []
+
+
+# Ireland's name in each language, and not Northern Ireland's
+IRELAND = {
+    "en": r"(?<!Northern )(Ireland|Irish)",
+    "cy": r"(?<!ogledd )Iwerddon",
+    "gd": r"(Èirinn|Èireann)(?! a Tuath)",
+    "ga": r"(?<!aisceart )(?<!aiscirt )(Éirinn|Éireann|Éire)",
+}
+
+
+def test_a_translation_speaks_of_ireland_where_the_english_does():
+    """The Irish card said "NHS dentist", and three translations gave an Irish area's crime
+    as a 36-month average, which is the UK's (#416)."""
+    ids = [i.id for i in load_indicators().indicators if "I" in (i.coverage or [])]
+    named = {
+        (lang, i) for lang, i, text in _texts("description", *ids) if re.search(IRELAND[lang], text)
+    }
+    missing = {(lang, i) for en, i in named if en == "en" for lang in IRELAND} - named
+    assert missing == set()
+
+
+def test_no_irish_card_is_headed_nhs():
+    ids = [i.id for i in load_indicators().indicators if "I" in (i.coverage or [])]
+    assert [x for x in _texts("label", *ids) if re.search(r"\b(NHS|GIG)\b", x[2])] == []
+
+
+def test_irelands_crime_is_not_called_under_reservation():
+    """The CSO lifted the label in 2023, for the years we show."""
+    crime = load_registry()["cso_cja11"]
+    catalogue = [i.description + (i.caveats or "") for i in load_indicators().indicators]
+    for text in (crime.description, crime.attribution, *catalogue):
+        assert "under reservation" not in text
 
 
 def test_every_unit_has_a_code():

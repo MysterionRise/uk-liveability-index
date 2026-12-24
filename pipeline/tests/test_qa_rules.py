@@ -39,6 +39,148 @@ def test_zero_crime_warnings_find_a_populous_irish_district_with_no_crime():
     assert len(out) == 1 and out[0].startswith("I02000001: 2 Irish areas with 7,000 people")
 
 
+def test_a_flag_must_be_true_of_its_areas():
+    """A wider area's figure is not "ok", and one that varies within a council is not
+    council-wide (#343)."""
+    from lix_pipeline.qa.validate import flag_problems
+
+    codes = [f"N21000{i:03}" for i in range(200)]
+    geo = pl.DataFrame({
+        "lsoa21cd": codes, "lad_cd": [f"N0900000{i // 100}" for i in range(200)],
+        "nation": ["N"] * 200,
+    })  # fmt: skip
+
+    def rows(iid: str, value, quality: str) -> pl.DataFrame:
+        return pl.DataFrame({
+            "indicator_id": [iid] * 200, "lsoa21cd": codes,
+            "value": [float(value(i)) for i in range(200)], "quality": [quality] * 200,
+        })  # fmt: skip
+
+    by_ward = lambda i: 100 + i // 4  # noqa: E731
+    long = pl.concat([
+        rows("ward_price", by_ward, "ok"),
+        rows("ward_price_said", by_ward, "broadcast_msoa"),
+        rows("own", lambda i: i, "ok"),
+        rows("river_class", by_ward, "ok"),
+        rows("near_airport", lambda i: i if i < 20 else 0, "ok"),
+        rows("bill", lambda i: i, "broadcast_lad"),
+        rows("council_tax", lambda i: i // 100, "broadcast_lad"),
+    ])  # fmt: skip
+    problems = flag_problems(long, geo, classes=["river_class"])
+    assert [p.split(" is flagged ")[0] for p in problems] == ["ward_price", "bill"]
+    assert "Northern Ireland and 100% of them" in problems[0]
+    assert "varies within 2 councils" in problems[1]
+
+
+def test_an_area_without_any_crime_is_unmeasured():
+    from lix_pipeline.qa.validate import unmeasured_crime_problems
+
+    long = pl.DataFrame({
+        "indicator_id": ["crime_asb", "crime_theft"] * 3,
+        "lsoa21cd": ["E01000001"] * 2 + ["E01000002"] * 2 + ["I01000001"] * 2,
+        "value": [0.0, 0.0, 0.0, 3.0, 0.0, 0.0],
+        "quality": ["ok"] * 4 + ["low_n"] * 2,
+    })  # fmt: skip
+    assert unmeasured_crime_problems(long) == [
+        "1 areas read no crime of any kind, flagged ok, e.g. ['E01000001']"
+    ]
+
+
+def test_a_large_council_far_from_every_ae_points_at_a_missing_hospital():
+    """Worcester read 32 km from an A&E because its own was not on the list (#342)."""
+    from lix_pipeline.qa.validate import ae_reach_problems
+
+    geo = pl.DataFrame({
+        "lsoa21cd": ["E1", "E2", "E3", "E4", "W1"],
+        "lad_cd": ["a", "a", "b", "c", "W06000023"],
+        "lad_nm": ["Worcester", "Worcester", "Rutland", "Leeds", "Powys"],
+        "population": [60_000, 50_000, 41_000, 800_000, 135_000],
+    })  # fmt: skip
+    long = pl.DataFrame({
+        "indicator_id": ["hospital_ae_distance"] * 5 + ["gp_distance"],
+        "lsoa21cd": ["E1", "E2", "E3", "E4", "W1", "E1"],
+        "value": [32_010.0, 34_000.0, 25_000.0, 900.0, 15_000.0, 300.0],
+    })  # fmt: skip
+    assert ae_reach_problems(long, geo) == [
+        "Worcester (110,000 residents) has no area within 14 km of an A&E (nearest 32.0 km): "
+        "is one missing from ae_sites.csv?"
+    ]
+
+
+def test_an_ae_placed_elsewhere_than_its_row_says_is_named():
+    """A position of 0,0 dropped a hospital from the staged table without a word (#342)."""
+    from lix_pipeline.qa.validate import ae_position_problems
+
+    names = ["Right", "Lost", "Abroad", "Away", "No own place"]
+    listed = pl.DataFrame({"name": names, "source": ["s"] * 5})
+    staged = pl.DataFrame({
+        "name": [n for n in names if n != "Lost"],
+        "source": ["s"] * 4,
+        "nation": ["E", "W", "E", "I"],
+        "lsoa21cd": ["E01000001", "E01000002", "E01000003", "I01000001"],
+        "x": [1_000.0, 0.0, 0.0, 0.0],
+        "y": [0.0, 0.0, 0.0, 0.0],
+    })  # fmt: skip
+    own = pl.DataFrame({
+        "name": ["Right", "Away", "Away"],
+        "source": ["s"] * 3,
+        "x": [0.0, 30_000.0, 40_000.0],
+        "y": [0.0, 0.0, 0.0],
+    })  # fmt: skip
+    assert ae_position_problems(listed, staged, own) == [
+        "Lost is on the list but not in the staged table: its position is in no small area, "
+        "or the list has changed since",
+        "Abroad is placed in E01000002, outside its nation (W)",
+        "Away is placed 30.0 km from its own postcode or map object",
+    ]
+
+
+def test_a_sliver_of_a_council_in_a_second_county_fails():
+    """#467: a street of North Somerset in the county of Bristol."""
+    from lix_pipeline.qa.validate import county_sliver_problems
+
+    areas = pl.DataFrame(
+        {
+            "lad_cd": ["a", "a", "b", "b", "c"],
+            "lad_nm": ["North Somerset", "North Somerset", "Highland", "Highland", "Mid Ulster"],
+            "county": ["Bristol", "Somerset", "Nairnshire", "Inverness-shire", None],
+            "population": [1_000, 99_000, 5_000, 95_000, 150_000],
+        }
+    )
+    assert county_sliver_problems(areas) == [
+        "North Somerset has 1.0% of its residents in the county Bristol, the rest in Somerset"
+    ]
+
+
+def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypatch):
+    """A rule that nothing calls finds nothing."""
+    from lix_pipeline.qa import validate
+    from lix_pipeline.serve import scores
+
+    tables = {
+        "indicators/long": ["indicator_id", "lsoa21cd", "value", "quality"],
+        "staged/geo_lsoa": ["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
+        "staged/ae_sites": ["name", "source", "postcode"],
+    }
+    for table, columns in tables.items():
+        (tmp_path / table).parent.mkdir(exist_ok=True)
+        pl.DataFrame(schema=dict.fromkeys(columns, pl.Utf8)).write_parquet(
+            tmp_path / f"{table}.parquet"
+        )
+    rules = {
+        "flag_problems", "unmeasured_crime_problems", "ae_reach_problems",
+        "ae_position_problems", "county_sliver_problems",
+    }  # fmt: skip
+    monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(validate, "_ae_own_places", lambda sites: None)
+    monkeypatch.setattr(
+        scores, "small_area_counties", lambda geo: geo.select("lsoa21cd", county="lad_nm")
+    )
+    for rule in rules:
+        monkeypatch.setattr(validate, rule, lambda *args, _name=rule: [_name])
+    assert set(validate.validate_indicators()) == rules
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry
