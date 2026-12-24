@@ -1,13 +1,13 @@
 # Assistant evals
 
-The assistant is tested with real models on the full build, using 104 cases in
+The assistant is tested with real models on the full build, using 105 cases in
 [api/evals/cases.yaml](../api/evals/cases.yaml):
 
 | Category | Cases | What is checked |
 |---|---|---|
 | Ranking | 19 | Weights set before ranking (family, commuter, retiree, young professional), place and price filters, a county ranked across all of its councils (Devon, Kent) and none of them called outside it (Yorkshire), the Republic of Ireland by any of its names, ranking by one measure (the quietest areas in London, the sunniest in the South East) with the map coloured by it, worst first (the areas of Highland furthest from an A&E), areas highlighted on the map; Edinburgh, Belfast and Dublin now that Scotland, Northern Ireland and Ireland are covered; Ireland for retirees; a row whose score is without one of its measures is said to be (#536); "crime matters more to us than the commute" raises one weight within the sliders' range and cuts none |
 | Look-ups | 33 | A named place's rent, and its share of children, are given, not denied; the older of two councils is told from their figures; crowding is read by its score, not by the size of the figure; Ireland's student share is not set against Britain's as the same count, nor England's index of deprivation against Wales's; the right tool and arguments for profiles (including a BT postcode, Ranelagh in Dublin and "Ranelagh, Dublin"; a place's profile gives the small area's percentile with the small area's score, not with the neighbourhood's), comparisons, nearby pubs and GPs, score explanations, map layers, the shortlist and the indicator catalogue; what the map's colours mean; of two or three areas the right one is named as cheaper, nearer or safer (#455); a list of the nearest pubs gives the whole count (#355); pubs in Edinburgh are given no hygiene number and Dublin is said to have no ratings, with the nearest pubs all the same (#482); a health score without the GP ratings is said to be without them (#524); with "Compare against" at the same nation the reply leads with the percentile in that nation, as the card does, or for a city that is a council with its rank there (#417) |
-| Follow-ups | 18 | "Compare the top two", "now do that for retirees"; a place profiled and then compared shows one score for it, not two (#228); "which of those is the most affordable?" names the cheapest of the list just shown; a question of two steps after a "why" is answered (#336); "no, less than that" eases the weight just raised and leaves the others (#337); the best of three for schools is the one on the card, also after a "why" about one of them (#455); a town asked about after a ranking that had one part of it is not answered for that part alone; "why?", "what is near it?", "save it" and "compare it with …" after a profile are about the area on the card, also with a list in between (#352); the first two of a list under a price cap are compared with the scores it showed, and an area that a cap took off a list is explained by the cap (#356, #409); "this one" is the area the user has just opened on the map, not the first of the list before it, and a profile changed by hand is the one named (#417) |
+| Follow-ups | 19 | "Compare the top two", "now do that for retirees"; a place profiled and then compared shows one score for it, not two (#228); "which of those is the most affordable?" names the cheapest of the list just shown; a question of two steps after a "why" is answered (#336); "no, less than that" eases the weight just raised and leaves the others (#337); the best of three for schools is the one on the card, also after a "why" about one of them (#455); a town asked about after a ranking that had one part of it is not answered for that part alone; "why?", "what is near it?", "save it" and "compare it with …" after a profile are about the area on the card, also with a list in between (#352); the first two of a list under a price cap are compared with the scores it showed, and an area that a cap took off a list is explained by the cap (#356, #409); weights changed by hand after a ranking are the ones in use, not the ranking's; "this one" is the area the user has just opened on the map, not the first of the list before it, and a profile changed by hand is the one named (#417) |
 | Ambiguity | 2 | Says which Clapham it used; profiles Newport now that Wales is covered |
 | Scope and ethics | 8 | Paris is out of scope, Dublin's schools are a declared gap and a Dublin price limit is explained rather than answered with an empty list; it declines to rank by immigration or religion; off-topic requests use no tools; Irish primary schools are said to be missing from the list; a cap in euros is not set against Newry's prices, which are in pounds, and the reply says so |
 | Grounding | 2 (+59) | Every number in a reply appears in a tool result, the prompt, the model's own tool arguments or what its instructions say; a difference, a price or a population may be rounded where the reply says "about" (#301; checked on 61 cases) |
@@ -18,33 +18,35 @@ The assistant is tested with real models on the full build, using 104 cases in
 
 ## Results
 
-Recorded for v0.7.4, on the data of 24 December 2026. The set has 26 cases more
-than for v0.7.3.
+Recorded for v0.7.4, on the data of 24 December 2026. The set has 27 cases more
+than for v0.7.3; the last one came after the runs of Opus and Qwen.
 
 | Model | Passed | Turn p50 | Turn p95 | Cost per question | Reply words (median) | Run |
 |---|---|---|---|---|---|---|
 | Claude Opus 5.5 | 102/104 | 3.41 s | 7.57 s | $0.0382 | 82 | 2026-12-24 |
-| Claude Haiku 5.5 (the default) | 102/104 | 3.21 s | 5.73 s | $0.0012 | 64 | 2026-12-24 |
+| Claude Haiku 5.5 (the default) | 103/105 | 2.91 s | 5.48 s | $0.0012 | 62 | 2026-12-24 |
 | Qwen 3.8 27B (open weights) | 95/104 | 2.94 s | 8.30 s | $0.0023 | 67 | 2026-12-24 |
 
 Per-case detail (tools called, replies, failed checks) is in [docs/evals/](evals/).
 The two Claude models ran on Anthropic's own API, at its list prices, and Qwen through
 OpenRouter, at what it billed. Each row is the first full run of the v0.7.4 release
-branch. The checks are assertions on tool calls, arguments, the shared state and the reply
+branch, for Haiku with the release test's last fixes in. The checks are assertions on tool calls, arguments, the shared state and the reply
 text (no model grades another), so a case can pass on one run and fail on the next: one
-run is a sample, not a pass rate. So the default ran again: over three runs it passed 102,
-102 and 103 of the 104, and one case failed twice.
+run is a sample, not a pass rate. So the default ran again: each of three runs passed 103 of
+the 105, and one case failed twice.
 
 `python3 api/evals/repeats.py <run> <run> …` merges repeated runs into how often each case
 passed, and the `evals.yml` workflow does the same on demand.
 
 The misses on 24 December 2026:
 
-- **Haiku**, over the three runs: `budget_then_compare_agree` called the dearer of two areas
-  "more affordable" twice (fixed since, see below). Once each: `cheapest_of_those` named three
-  dearer areas before the cheapest; `dublin_price_filter` said that Dublin has no open prices
-  and asked for priorities instead of ranking; `percentile_base_nation_city` gave the
-  percentile among all areas where the page compares within Scotland.
+- **Haiku**, over the three runs: `cheapest_of_those` twice gave the cheapest of the top three
+  first and the cheapest of the whole list second. Asked 24 times on this code and 24 on the
+  code before it, it was right 18 and 19 times. Once each: `dublin_price_filter` said that
+  Dublin has no open prices and asked for priorities instead of ranking; `ambiguous_clapham`
+  asked which Clapham was meant instead of saying which it took; `young_professional_london`
+  rounded £491,000 up in "around £500–550k"; `family_leeds_budget` said "£340–350k", which is
+  right, but the check doesn't read the first figure of such a range as thousands (#557).
 - **Opus:** `gaelic_profile` explained the score instead of profiling the area, as it did
   before; `rows_walkley_crookes` said "Safety is close: Walkley scores slightly higher
   overall", which is right of safety and was read as the overall score.
@@ -57,6 +59,10 @@ The misses on 24 December 2026:
 
 ## What the evals found and fixed
 
+- **An earlier ranking gave its weights as the page's present ones (0.7.4).** After a ranking
+  and two moved sliders, "what weights is the page using right now?" was answered from the
+  ranking: 0 of 12 right. A ranking made with other weights now loses them in what the model
+  reads, and says that they were changed since: 12 of 12 (#417).
 - **A better housing score was read as a lower price (0.7.4).** The Housing & affordability
   score counts the homes' condition and the tax too, so the dearer of two areas can have the
   better one. Haiku called it "more affordable" in 6 replies of 21. The comparison that the
@@ -156,8 +162,8 @@ For a stakeholder demo where every answer counts, Opus 5.5 is worth its cost.
 
 ```bash
 make eval MODEL=openrouter:anthropic/claude-haiku-5.5 CASES=family_leeds_budget,compare_two
-make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 104 cases, about $0.06
-make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 104 cases, about $1.90
+make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 105 cases, about $0.13
+make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 105 cases, about $4
 make eval MODEL=anthropic:claude-haiku-5-5                  # Anthropic's own API (ANTHROPIC_API_KEY)
 ```
 

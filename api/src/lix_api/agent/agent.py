@@ -152,42 +152,50 @@ How to work:
 """
 
 
-# The tools that set the weights
+# The tools that set the weights, and the one whose result says which it used
 WEIGHTS_TOOLS = frozenset({"set_profile", "set_weights"})
+RANKING = "rank_areas"
 # What `_changed_since` found when each run began, by run id: a call that sets weights in this turn
 # must not change what an earlier message says between two requests of it
-_TURN_CHANGED: dict[str, tuple[str, str] | None] = {}
+_TURN_CHANGED: dict[str, dict[str, str]] = {}
 
 
-def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> tuple[str, str] | None:
-    """The last call that set the weights, by its id, and what to say with its result where the
-    user has changed them on the page since. None where they are still on, or none were set.
+def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> dict[str, str]:
+    """What to say with an earlier result, by the id of its call, where the user has changed the
+    weights on the page since: with the last that set them, and with every ranking made with
+    others. Empty where they are still on, or none were set.
 
     The page's state says which profile is on, and that it is later than every earlier result.
     Haiku still went by its own call: with a profile made in one turn and another chosen on the
-    page, it named the first as the one in use in 36 of 36 replies (#417)."""
+    page, it named the first as the one in use in 36 of 36 replies (#417). With that call marked
+    it went by the weights in the ranking that followed, in 12 of 12."""
     run_id = getattr(ctx, "run_id", None)
     if run_id and run_id in _TURN_CHANGED:
         return _TURN_CHANGED[run_id]
+    state = getattr(getattr(ctx, "deps", None), "state", None)
     # As the turn begins, so every call is of an earlier one
     results = [
-        (part.tool_call_id, was)
+        (part.tool_name, part.tool_call_id, was)
         for m in messages
-        if isinstance(m, ModelRequest)
+        if state and isinstance(m, ModelRequest)
         for part in m.parts
         if isinstance(part, ToolReturnPart)
-        and part.tool_name in WEIGHTS_TOOLS
+        and part.tool_name in {*WEIGHTS_TOOLS, RANKING}
         and (was := weights_set(part.content))
     ]
-    state = getattr(getattr(ctx, "deps", None), "state", None)
-    changed = None
-    if results and state and weights_changed(results[-1][1], state, get_store()):
+    changed = {
+        call: "Ranked with the weights of then. They were changed on the page since: in use now "
+        "are those that the page's state gives"
+        for tool, call, was in results
+        if tool == RANKING and weights_changed(was, state, get_store(), themes_only=True)
+    }
+    last = next(((call, was) for tool, call, was in reversed(results) if tool != RANKING), None)
+    if last and weights_changed(last[1], state, get_store()):
         name = _told_profile(state)
         now = f"the profile '{name}'" if name else f"preset '{state.preset}'"
-        changed = (
-            results[-1][0],
+        changed[last[0]] = (
             "This was in use until the weights on the page were changed, after your answer. In "
-            f"use now is what the page's state says: {now}, with the weights given there",
+            f"use now is what the page's state says: {now}, with the weights given there"
         )
     if run_id:
         if len(_TURN_CHANGED) > 256:
@@ -216,7 +224,8 @@ def as_the_model_reads_it(
     never changed: the browser's copy of a tool result is written from the part the tool
     returned, which stays whole.
 
-    The last weights that the assistant set say so when the page has others since."""
+    The last weights that the assistant set, and an earlier ranking's, say so when the page has
+    others since."""
     run_id = getattr(ctx, "run_id", None)
     changed = _changed_since(ctx, messages)
     base = getattr(getattr(getattr(ctx, "deps", None), "state", None), "compare_within", None)
@@ -225,9 +234,8 @@ def as_the_model_reads_it(
         if not isinstance(part, ToolReturnPart):
             return part
         read = as_read(part.tool_name, part.content, get_store(), earlier=earlier, base=base)
-        if part.tool_name in WEIGHTS_TOOLS:
-            call, since = changed or (None, None)
-            read = with_the_change(read, since if part.tool_call_id == call else None)
+        if part.tool_name in {*WEIGHTS_TOOLS, RANKING}:
+            read = with_the_change(read, changed.get(part.tool_call_id), part.tool_name == RANKING)
         return part if read is part.content else dataclasses.replace(part, content=read)
 
     def without(m: ModelMessage) -> ModelMessage:

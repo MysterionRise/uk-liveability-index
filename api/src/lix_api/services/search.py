@@ -1790,7 +1790,11 @@ def middle_of(store: Store, level: str, code: str) -> tuple[str, Point]:
     named = store.places.filter(pl.col("lsoa21cd").is_in(inside["lsoa21cd"].to_list()))
     area_name = first[{"msoa": "msoa_name", "lad": "lad_nm"}[level]]
     names = {fold(area_name), fold(town_of(area_name))}
-    named = named.filter(pl.col("name").map_elements(fold, pl.String).is_in(names))
+    # Folded here and not by polars (``map_elements``): a Python function in one of its threads
+    # waits for the interpreter, which another look-up holds while it waits for those threads
+    named = named.filter(
+        pl.Series([fold(name) in names for name in named["name"]], dtype=pl.Boolean)
+    )
     if named.height:
         rank = pl.col("place_type").replace_strict(KIND_PRIORITY, default=0)
         place = named.sort(rank, "place_id", descending=[True, False]).row(0, named=True)

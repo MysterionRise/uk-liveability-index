@@ -27,7 +27,7 @@ assistant that answers with maps, profiles and comparisons instead of walls of t
   about yourself ("young professional, one child starting school, I need sunshine") or
   any weighting of your own, with a range for how much a preset's result depends on the
   exact weights.
-- **An assistant that shows its working**, tested on 104 cases, 61 of them also checking
+- **An assistant that shows its working**, tested on 105 cases, 61 of them also checking
   that every number in the reply traces to a tool result ([evals](docs/evals.md)).
 - **Open**: MIT code, open data under the ODbL, a documented and validated
   [method](docs/methodology.md). It runs on your own machine.
@@ -150,12 +150,12 @@ as the fallback:
 
 | Model | Eval cases passed | Typical answer | Cost per question |
 |---|---|---|---|
-| Claude Haiku 5.5 (default) | 102/104 | 3 s | about $0.001 |
+| Claude Haiku 5.5 (default) | 103/105 | 3 s | about $0.001 |
 | Qwen 3.8 27B (fallback, open weights) | 95/104 | 3 s | about $0.002 |
 | Claude Opus 5.5 | 102/104 | 3 s | about $0.04 |
 
 One full run each on 24 December 2026; a case can pass on one run and fail on the next (two
-more runs of the default passed 102 and 103), and [docs/evals.md](docs/evals.md) lists every
+more runs of the default passed 103 each), and [docs/evals.md](docs/evals.md) lists every
 miss. The $1 daily budget buys several hundred Haiku questions and about twenty-five Opus ones
 (the stable prefix is cached, so an Opus follow-up costs a few cents).
 

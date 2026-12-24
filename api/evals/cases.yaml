@@ -733,6 +733,24 @@ cases:
       reply_any: [Heworth, Groves, York]
       grounded: true
 
+  # Sliders moved after a ranking. The ranking said which weights it was made with, and 12 replies
+  # of 12 took those for the page's present ones, or could not tell (v0.7.4 pass)
+  - name: weights_changed_after_a_ranking
+    category: multi_turn
+    turns:
+      - "I'm retired and I have asthma. Set up a profile for me."
+      - "Which neighbourhoods in Leeds suit me best?"
+      - "What weights is the page using right now?"
+    page:
+      3:
+        theme_weights: {safety: 0.5, climate: 0}
+    expect:
+      reply_any: ["0.5", half, halv]
+      reply_none: [conflict, "can't tell", "can't confirm", "don't match", "doesn't match",
+                   "safety 2", "safety: 2", "safety at 2", "safety are at 2"]
+      state:
+        - {path: theme_weights.safety, op: eq, value: 0.5}
+
   # The profile was replaced by hand after the assistant had set one: 3 replies of 3 named
   # the old one, from its own result further up
   - name: profile_changed_by_hand
