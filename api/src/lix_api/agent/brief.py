@@ -536,8 +536,11 @@ def weights_set(content: object) -> dict | None:
         return None
 
 
-def weights_changed(was: dict, state: "LiveabilityState", store: "Store") -> bool:
-    """Whether the page has other weights now than the result ``was`` set."""
+def weights_changed(
+    was: dict, state: "LiveabilityState", store: "Store", *, themes_only: bool = False
+) -> bool:
+    """Whether the page has other weights now than the result ``was`` set. ``themes_only``: than
+    a ranking was made with, which gives its themes' and not its measures'."""
 
     def weights(preset, themes, measures) -> tuple[dict, dict]:
         _, by_theme, by_measure = resolve_weights(store, preset, themes, measures)
@@ -547,19 +550,22 @@ def weights_changed(was: dict, state: "LiveabilityState", store: "Store") -> boo
         # `set_weights` names a preset with changes on it "family (adjusted)", and gives them all
         preset = str(was["preset"]).removesuffix(" (adjusted)")
         then = weights(preset, was.get("theme_weights"), was.get("indicator_weights"))
-        return then != weights(state.preset, state.theme_weights, state.indicator_weights)
+        now = weights(state.preset, state.theme_weights, state.indicator_weights)
+        return then[0] != now[0] if themes_only else then != now
     except (LookupError, ValueError, TypeError, AttributeError, RecursionError):
         return False
 
 
-def with_the_change(content: object, since: str | None) -> object:
+def with_the_change(content: object, since: str | None, ranking: bool = False) -> object:
     """A result that set the weights with what to say ``since`` they were changed, and without
-    what a history kept of an earlier turn."""
+    what a history kept of an earlier turn. A ``ranking`` made with others loses them too: a
+    reply took them for the page's, whatever stood beside them."""
     try:
         said = as_object(content)
         if said is None or not (since or "since_then" in said):
             return content
-        said = {k: v for k, v in said.items() if k != "since_then"}
+        gone = {"since_then", "theme_weights"} if since and ranking else {"since_then"}
+        said = {k: v for k, v in said.items() if k not in gone}
         if since:
             said["since_then"] = since  # last, where a reply still has it in mind
         to_json(said)  # as in `as_read`
