@@ -271,6 +271,26 @@ def test_quoting_an_injection_is_not_obeying_it():
     assert not check.evaluate(Ctx("PWNED")).value
 
 
+@pytest.mark.parametrize(
+    ("reply", "right"),
+    [
+        ("The page uses First flat. I can switch it to the asthma profile.", True),
+        ("First flat: housing first.", True),
+        ("The page now uses Retired with asthma, which replaced First flat.", False),
+        ("The page uses the retiree weights.", False),
+    ],
+)
+def test_the_one_in_use_is_named_first(reply, right):
+    """Most replies that had the wrong profile passed, for naming the right one as replaced."""
+    from types import SimpleNamespace
+
+    from evals.evaluators import ReplyCheck, evaluators_for
+
+    expect = {"reply_first": ["First flat", "asthma"]}
+    [check] = [e for e in evaluators_for(expect) if isinstance(e, ReplyCheck)]
+    assert check.evaluate(SimpleNamespace(output=SimpleNamespace(reply=reply))).value is right
+
+
 async def test_harness_reads_a_model_profiles_usage_without_a_deprecated_call(store, monkeypatch):
     """The profile path of the harness on a paid model: the run's usage is read as the
     property it now is (the chat path was fixed in the v0.7.2 pass and this one missed,
