@@ -58,7 +58,9 @@ export function SearchBox() {
   const results = found.query === query.trim() ? found.places : [];
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // The query whose search failed, and how often the box was returned to since
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const latest = useRef("");
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,19 +74,25 @@ export function SearchBox() {
     const q = query.trim();
     if (q.length < 2) return;
     latest.current = q;
+    // Only what was typed is answered with a list, whatever the answer
+    const show = () => typed.current && document.activeElement === inputRef.current && setOpen(true);
     const timer = setTimeout(() => {
       searchPlaces(q, locale)
         .then((places) => {
           if (latest.current !== q) return; // a newer query is on its way
           setFound({ query: q, places });
           setActive(0);
-          if (typed.current && document.activeElement === inputRef.current) setOpen(true);
-          setError(null);
+          setFailed(null);
+          show();
         })
-        .catch(() => latest.current === q && setError(t("unavailable")));
+        .catch(() => {
+          if (latest.current !== q) return;
+          setFailed(q);
+          show();
+        });
     }, 200);
     return () => clearTimeout(timer);
-  }, [query, t, locale]);
+  }, [query, locale, attempt]);
 
   // The list is wider than the box. It starts at the box's left edge, or as far to the left
   // of it as the window's right edge asks: hung from the box's right edge, it began off the
@@ -193,7 +201,10 @@ export function SearchBox() {
           setQuery(e.target.value);
           if (e.target.value.trim().length < 2) setOpen(false);
         }}
-        onFocus={() => results.length > 0 && setOpen(true)}
+        onFocus={() => {
+          if (results.length > 0) setOpen(true);
+          else if (failed === query.trim()) setAttempt((n) => n + 1);
+        }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (!open || !results.length) return;
@@ -213,8 +224,10 @@ export function SearchBox() {
           className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
         >
           {results.length === 0 && (
-            <li className="px-3 py-2 text-[var(--text-muted)]">
-              {found.query !== query.trim()
+            <li className={`px-3 py-2 ${failed === query.trim() ? "text-[var(--critical)]" : "text-[var(--text-muted)]"}`}>
+              {failed === query.trim()
+                ? t("unavailable")
+                : found.query !== query.trim()
                 ? t("searching")
                 : manifest?.geography.active.includes("I") && looksLikeEircode(query)
                   ? t("eircode")
@@ -254,12 +267,6 @@ export function SearchBox() {
             </li>
           ))}
         </ul>
-      )}
-      {error && (
-        // Over the map, as the results are: under it only the tops of the letters showed
-        <p className="absolute left-0 top-full z-30 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--critical)] shadow-lg">
-          {error}
-        </p>
       )}
     </div>
   );

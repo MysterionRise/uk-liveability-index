@@ -4,11 +4,14 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useData } from "@/components/AppData";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
-import { Card, Muted, ValueWithUnit } from "@/components/ui";
+import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
 import type { Comparison } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { themeVar } from "@/lib/palette";
+
+const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
+const figure = (area: Comparison["areas"][number], id: string) => (area.indicators as Record<string, number | null>)[id];
 
 export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   const { manifest } = useData();
@@ -29,7 +32,11 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   // The API says which areas a row favours: none where the figures are not like for like, as
   // two overalls that rest on different themes are not (#410)
   const best = new Map(comparison.rows?.map((r) => [r.measure, r.best ?? []]));
-  const bold = (measure: string, code: string) => (best.get(measure)?.includes(code) ? "font-semibold" : "");
+  // By the figure as it is printed: of 13.71 and 13.68, both "13.7", neither is the better one
+  const bold = (measure: string, shown: string[], i: number) => {
+    const leads = areas.flatMap((a, k) => (best.get(measure)?.includes(a.code) ? [shown[k]] : []));
+    return leads.includes(shown[i]) && new Set(shown.filter((v) => v !== "–")).size > 1 ? "font-semibold" : "";
+  };
 
   return (
     <Card testId="comparison" title={t("title")} subtitle={t("subtitle", { preset: presetName(comparison.preset) })}>
@@ -46,8 +53,8 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           <tbody className="tabular-nums">
             <tr className="border-t border-[var(--border)]">
               <td className="py-1 pr-2 font-medium">{t("overall")}</td>
-              {areas.map((a) => (
-                <td key={a.code} className={`py-1 pr-2 text-sm ${bold("overall", a.code)}`}>{a.overall?.toFixed(0) ?? "–"}</td>
+              {areas.map((a, i) => (
+                <td key={a.code} className={`py-1 pr-2 text-sm ${bold("overall", areas.map((b) => score(b.overall)), i)}`}>{score(a.overall)}</td>
               ))}
             </tr>
             {themeRows.map(([theme]) => {
@@ -59,7 +66,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
                   {values.map((v, i) => (
                     <td key={areas[i].code} className="py-1 pr-2">
                       <span className="flex items-center gap-1.5">
-                        <span className={`w-6 ${bold(`theme:${theme}`, areas[i].code)}`}>{v?.toFixed(0) ?? "–"}{leftOut.some((l) => l.code === areas[i].code && l.theme === theme) && "*"}</span>
+                        <span className={`w-6 ${bold(`theme:${theme}`, values.map(score), i)}`}>{score(v)}{leftOut.some((l) => l.code === areas[i].code && l.theme === theme) && "*"}</span>
                         <span className="h-1.5 w-12 rounded-r-[4px] bg-[var(--track)]">
                           <span className="block h-1.5 rounded-r-[4px]" style={{ width: `${v ?? 0}%`, background: themeVar(theme) }} />
                         </span>
@@ -80,9 +87,9 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
                     </span>
                   )}
                 </td>
-                {areas.map((a) => (
-                  <td key={a.code} className={`py-1 pr-2 ${bold(`indicator:${id}`, a.code)}`}>
-                    <ValueWithUnit value={(a.indicators as Record<string, number | null>)[id]} id={id} unit={units.get(id) ?? ""} />
+                {areas.map((a, i) => (
+                  <td key={a.code} className={`py-1 pr-2 ${bold(`indicator:${id}`, areas.map((b) => formatValue(figure(b, id), units.get(id) ?? "", locale)), i)}`}>
+                    <ValueWithUnit value={figure(a, id)} id={id} unit={units.get(id) ?? ""} />
                   </td>
                 ))}
               </tr>

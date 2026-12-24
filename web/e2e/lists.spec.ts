@@ -111,7 +111,7 @@ test("a comparison across the border says which themes each overall leaves out",
   const same = page.getByTestId("comparison").nth(1);
   await expect(same).toBeVisible({ timeout: 30_000 });
   await expect(same.getByTestId("overall-excludes")).toHaveCount(0);
-  await expect(same.locator("td.font-semibold")).toHaveCount(1);
+  await expect(same.locator("tbody tr").first().locator("td.font-semibold")).toHaveCount(1);
 });
 
 test.describe("without a model key", () => {

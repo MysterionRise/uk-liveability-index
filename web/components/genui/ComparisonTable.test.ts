@@ -72,6 +72,10 @@ describe("overall scores that rest on different themes", () => {
   });
 });
 
+/** What stands in bold, scores and figures, without a unit. */
+const boldCells = (html: string) =>
+  [...html.matchAll(/<(?:td|span) class="[^"]*font-semibold[^"]*">([^<]*)/g)].map((m) => m[1].replace("£", ""));
+
 describe("a row of figures", () => {
   it("has the better one in bold, as the API says, and none where nobody judges it", () => {
     const figures = (a: object, indicators: object) => ({ ...a, indicators });
@@ -85,8 +89,20 @@ describe("a row of figures", () => {
       overall_excludes: {},
       indicator_labels: { house_price: "Typical house price", students: "Full-time students" },
     } as unknown as Comparison);
-    const cells = [...html.matchAll(/<td class="([^"]*)">(?!<span class="flex)(.*?)<\/td>/g)].filter((m) => m[1].includes("font-semibold"));
-    expect(cells).toHaveLength(1);
-    expect(cells[0][2]).toContain("260");
+    expect(boldCells(html)).toEqual(["260,000"]);
+  });
+
+  it("has neither of two figures in bold that are printed alike", () => {
+    const crime = (violence: number[], safety = [40, 40]) => boldCells(card({
+      ...ACROSS,
+      areas: violence.map((v, i) => ({ ...area(`E0200233${i}`, `Area ${i}`, 60, safety[i] ?? 40, 50), indicators: { crime_violence: v } })),
+      rows: [row("theme:safety", ["E02002331"]), row("indicator:crime_violence", ["E02002330"])],
+      overall_excludes: {},
+      indicator_labels: { crime_violence: "Violent and sexual offences" },
+    } as unknown as Comparison));
+    expect(crime([13.68, 13.71], [40.1, 40.4])).toEqual([]);
+    expect(crime([13.68, 13.8], [40.1, 41.4])).toEqual(["41", "13.7"]);
+    // Two of three are the lowest, as far as the card shows
+    expect(crime([13.68, 13.71, 15])).toEqual(["13.7", "13.7"]);
   });
 });
