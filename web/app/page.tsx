@@ -74,7 +74,8 @@ export default function Home() {
               <div role="status" data-testid="link-unread" className="text-sm">
                 {unread && <p className="border-b border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">{t("linkUnread")}</p>}
               </div>
-              <div className="relative min-h-0 flex-1">
+              {/* What stands in place of the map can be higher than it, and lay over the tabs */}
+              <div className="relative min-h-0 flex-1 has-[[data-testid=failure-map]]:overflow-y-auto">
                 <LoadFailure />
                 <PartBoundary what="map" neighbour='[data-testid="search"] input'>
                   <LiveabilityMap />

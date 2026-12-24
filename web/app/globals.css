@@ -303,6 +303,13 @@ input[type="checkbox"] {
 .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) {
   z-index: 11;
 }
+/* On the smallest phones the map is too low for the legend 5rem up and the message about the
+   data, whose button it covered (#367) */
+@container map (height < 17rem) {
+  [data-testid="legend"] {
+    bottom: 0.5rem;
+  }
+}
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
   --lift: min(8.5rem, 45cqh);
   box-sizing: border-box;

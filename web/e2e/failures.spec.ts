@@ -369,6 +369,41 @@ test("on a phone the message about shapes stays until it is pressed, and leaves 
   await expect(failure).toHaveCount(0, { timeout: 15_000 });
 });
 
+test("on the smallest phone the legend is clear of the message and its button", async ({ page }) => {
+  await welcomed(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await refuse(page, tiles("lad"));
+  await refuse(page, tiles("msoa"));
+  // A link that can't be read takes a row of the map's part as well
+  for (const path of ["/", "/#%7Bnot-a-view"]) {
+    await page.goto("about:blank");
+    await open(page, path);
+    const failure = page.getByTestId("load-failure");
+    await expect(failure).toBeVisible({ timeout: 40_000 });
+    for (const [language, { Failure }] of Object.entries({ cy, ga, gd, en })) {
+      await page.getByTestId("locale-toggle").selectOption(language);
+      await expect(failure).toContainText(Failure.noShapes);
+      expect(await overlap(failure, page.getByTestId("legend")), `${language} ${path}`).toBe(false);
+      await failure.getByRole("button").click({ trial: true, timeout: 3_000 });
+    }
+  }
+});
+
+test("the message leaves by itself, and whoever was on its button is in the search box", async ({ page }) => {
+  await welcomed(page);
+  await open(page);
+  await expect.poll(await areasAt(page, "msoa", 9), { timeout: 20_000 }).toBeGreaterThan(0);
+  await refuse(page, tiles("lsoa"));
+  await areasAt(page, "lsoa", 12);
+  const failure = page.getByTestId("load-failure");
+  await expect(failure).toBeVisible({ timeout: 40_000 });
+  await failure.getByRole("button", { name: en.Failure.retry }).focus();
+  // Out to where nobody needs those shapes
+  await areasAt(page, "msoa", 9);
+  await expect(failure).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId("search").locator("input")).toBeFocused();
+});
+
 // MapLibre's "load" and "idle" come when no request is left
 test("while a file of shapes is waited for, the credits open and the legend and the hover follow the view", async ({ page }) => {
   await welcomed(page);
@@ -495,6 +530,25 @@ test("on a phone without a map and without the scores both are said, one above t
   await expect(page.getByTestId("load-failure")).toContainText(en.Failure.noScores, { timeout: 40_000 });
   await expect(page.getByTestId("failure-map")).toContainText(en.Failure.map);
   expect(await overlap(page.getByTestId("load-failure"), page.getByTestId("failure-map"))).toBe(false);
+});
+
+test("on the smallest phone both messages keep to the map's part, and the tabs are free", async ({ page }) => {
+  await welcomed(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await noWebGL(page);
+  await refuse(page, SCORES);
+  await page.goto("/");
+  const map = page.getByTestId("failure-map");
+  await expect(map).toContainText(en.Failure.map, { timeout: 40_000 });
+  await expect(page.getByTestId("load-failure")).toContainText(en.Failure.noScores, { timeout: 40_000 });
+  for (const tab of ["weights", "area", "shortlist", "assistant"]) {
+    await page.getByTestId(`tab-${tab}`).click({ timeout: 3_000 });
+  }
+  const again = map.getByRole("button", { name: en.Failure.retry });
+  await again.scrollIntoViewIfNeeded();
+  const [button, column] = [(await again.boundingBox())!, (await page.getByTestId("map-column").boundingBox())!];
+  expect(button.y + button.height).toBeLessThanOrEqual(column.y + column.height);
+  await again.click({ trial: true, timeout: 3_000 });
 });
 
 test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
