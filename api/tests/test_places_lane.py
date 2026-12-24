@@ -973,15 +973,52 @@ SECONDS = 1.0
 
 
 def quickly(call, *args):
-    """What the call gives, or the error it raises, with the time it may take checked."""
-    start = time.process_time()
-    try:
-        result = call(*args)
-    except (LookupError, ValueError, ModelRetry) as e:
-        result = e
-    took = time.process_time() - start
-    assert took < SECONDS, f"{took:.1f} s on {str(args[-1])[:30]!r}…"
-    return result
+    """What the call gives, or the error it raises, with the time it may take checked. The
+    clock counts whatever the process does, its own cleaning up too, and that only adds to a
+    time: the shortest of up to three counts. A second try has a text of its own, which no
+    cache can know."""
+    *before, text = args
+    results, best = [], math.inf
+    for again in range(3):
+        start = time.process_time()
+        try:
+            results.append(call(*before, f"{text}{'y' * again}" if again else text))
+        except (LookupError, ValueError, ModelRetry) as e:
+            results.append(e)
+        best = min(best, time.process_time() - start)
+        if best < SECONDS:
+            return results[0]
+    raise AssertionError(f"{best:.1f} s on {str(text)[:30]!r}…")
+
+
+class TestQuickly:
+    """The measure itself, by a clock of its own."""
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        now = [0.0]
+        monkeypatch.setattr(time, "process_time", lambda: now[0])
+        return now
+
+    def test_what_happens_once_beside_a_call_is_not_its_time(self, clock):
+        """1.003 s on a slow machine for a call of a few thousandths: the process had
+        something else to do."""
+        texts = []
+
+        def call(text):
+            clock[0] += 0.03 if texts else 1.003
+            texts.append(text)
+            return "found"
+
+        assert quickly(call, "Leeds, Leeds") == "found"
+        assert len(texts) == 2 and texts[0] == "Leeds, Leeds" != texts[1]
+
+    def test_a_slow_call_is_slow_each_time(self, clock):
+        def call(text):
+            clock[0] += 2.0
+
+        with pytest.raises(AssertionError, match=r"2\.0 s on"):
+            quickly(call, "Leeds, Leeds")
 
 
 # The least that a time counts for: a few steps of the clock, which goes in millionths of a second
@@ -1096,10 +1133,14 @@ class TestVeryLongNames:
                 ("explain_score", lambda text: {"area": text}),
             ):
                 for text in LONG_NAMES:
-                    start = time.process_time()
-                    with pytest.raises(ToolError, match=f"at most {search.MAX_REF} characters"):
-                        await c.call_tool(tool, args(text))
-                    assert time.process_time() - start < SECONDS, (tool, text[:30])
+                    for again in range(3):  # as `quickly`
+                        start = time.process_time()
+                        with pytest.raises(ToolError, match=f"at most {search.MAX_REF} characters"):
+                            await c.call_tool(tool, args(f"{text}{'y' * again}"))
+                        if time.process_time() - start < SECONDS:
+                            break
+                    else:
+                        pytest.fail(f"slow each time: {tool} {text[:30]!r}")
 
     def test_white_space_of_any_kind_and_length_is_one_space(self, places):
         spaces = f" \t\n\u00a0{' ' * LONG}"
