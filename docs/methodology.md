@@ -78,6 +78,11 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   or in the distance to urgent care, as they turn an adult away; nor do eye, dental and
   women's hospitals, minor injury units and urgent treatment centres. The nearest one may
   be across a border.
+- **Distance to urgent care** (context) adds the urgent treatment centres, minor injury
+  units and walk-in centres to that list: England's sites with type 3 attendances in the
+  same return, each at its postcode in the NHS directory, those the Welsh health boards
+  and NHS 111 Wales name, and Public Health Scotland's other sites. It takes no account of
+  opening hours.
 - **Distance to the coast** (context) is the straight-line kilometres from each home to
   the nearest point of the mapped coastline (OS Boundary-Line's high water mark in Great
   Britain, Tailte Éireann's high water mark in Ireland, the OSNI outline in Northern

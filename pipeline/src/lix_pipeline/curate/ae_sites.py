@@ -1,6 +1,6 @@
 """Bring config/data/ae_sites.csv up to date: emergency departments and urgent-care sites.
 
-    python -m lix_pipeline.curate.ae_sites
+    python -m lix_pipeline.curate.ae_sites [--return <ECDS activity file of NHS England>]
 
 The list is kept by hand. Each row has a ``type``: ``type1`` (a consultant-led emergency
 department), ``children`` (one that sees children only: no distance counts it, as it turns
@@ -13,11 +13,15 @@ it gives positions only (#342). ``postcode`` is the NHS directory's, or the trus
 row is placed by it where it has no coordinates, and a build checks the coordinates by it.
 
 A run replaces the rows that came from Public Health Scotland's site list with the list as
-it is now and keeps every other row as it stands. It adds no row from OpenStreetMap: it
+it is now and keeps every other row as it stands. With NHS England's monthly return it also
+replaces the rows compiled from an earlier one: the sites with attendances of type 3, which
+is any urgent treatment centre, minor injury unit or walk-in centre, each at the postcode
+the NHS directory has for its code (#491). It adds no row from OpenStreetMap: it
 names the hospitals tagged with an emergency department that the list has no row for, for
 a person to check against an official page.
 """
 
+import argparse
 import csv
 import math
 import re
@@ -25,6 +29,7 @@ from datetime import date
 from pathlib import Path
 
 import polars as pl
+import requests
 
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir, get_project_root
@@ -38,6 +43,22 @@ PHS_SOURCE = "Public Health Scotland A&E sites"
 # Its list doesn't say that these see children only (the hospitals' own pages do): Aberdeen,
 # Glasgow, Edinburgh
 PHS_CHILDREN = {"N121H", "G513H", "S319H"}
+NHSE_URL = (
+    "https://www.england.nhs.uk/statistics/statistical-work-areas/ae-waiting-times-and-activity/"
+)
+NHSE_SOURCE = "NHS England A&E attendances by site"
+DIRECTORY = "https://directory.spineservices.nhs.uk/ORD/2-0-0/organisations/{}?_format=json"
+COMPILED = "urgent care only; position: its postcode"
+# Codes of the return that no row is compiled for: what an official page says of them
+# stands against the return or its directory address (checked 23 December 2026)
+NOT_COMPILED = {
+    "NCE01": "Mastercall: the code is its head office's in Stockport",
+    "DCX01": "Greenwich Health: the code is its office's at Eltham, not the hospital's",
+    "8J094": "Badger, Birmingham: the code is the out-of-hours GP service's head office",
+    "NX101": "The Practice (Amersham): a closed code, at an office",
+    "RJ613": "Purley GP hub: booked through NHS 111 (Croydon Health Services)",
+    "RJ615": "Parkway GP hub: booked through NHS 111 (Croydon Health Services)",
+}
 # A tagged hospital this close to a row of the list is taken to be that row's
 SAME_SITE_KM = 1.0
 
@@ -71,6 +92,81 @@ def scotland_rows(today: str) -> list[dict]:
             }
         )
     return rows
+
+
+def _count(cell: str | None) -> int:
+    return int(cell) if re.fullmatch(r"\d+", cell or "") else 0
+
+
+def urgent_sites(path: Path) -> tuple[str, list[tuple[str, str]]]:
+    """The month of an ECDS activity file and its sites (code, name) with attendances of
+    type 3: more of all types than of types 1 and 2, whose count is starred where it is
+    none."""
+    raw = pl.read_excel(path, sheet_name="Summary", has_header=False, infer_schema_length=0)
+    rows = raw.rows()
+    if not any(r[0] == "Status: Finalised" for r in rows):
+        raise ValueError(f"{path} is provisional: sites that report late are missing from it")
+    month = next(r[0] for r in rows if str(r[0]).startswith("Period: ")).removeprefix("Period: ")
+    # The regions come first, then their integrated care boards, whose codes look like a site's
+    regions = {r[1] for r in rows if r[0] == "England"}
+    return month, [
+        (code, name)
+        for parent, name, code, major, _, attendances, _ in rows
+        # A provider's own line is called "Total"
+        if parent not in regions and code and name != "Total" and re.fullmatch(r"\w{5}", code)
+        if _count(attendances) > _count(major)
+    ]
+
+
+def from_directory(code: str) -> dict:
+    """The NHS directory's entry for a site: its status, town and postcode."""
+    response = requests.get(DIRECTORY.format(code), timeout=30)
+    if response.status_code == 404:
+        return {}
+    response.raise_for_status()
+    entry = response.json()["Organisation"]
+    place = entry["GeoLoc"]["Location"]
+    return {
+        "status": entry["Status"],
+        "town": (place.get("Town") or "").title(),
+        "postcode": place.get("PostCode") or "",
+    }
+
+
+def england_rows(
+    path: Path, listed: list[dict], today: str, look_up=from_directory
+) -> tuple[list[dict], list[str]]:
+    """The rows of the return's urgent-care sites that the list doesn't have by hand, and
+    what could not be compiled, for a person to check."""
+    month, sites = urgent_sites(path)
+    by_hand = {c for r in listed for c in re.findall(r"\((\w{5})\)", r["source"])}
+    rows, left = [], []
+    for code, name in sites:
+        if code in by_hand:
+            continue
+        if code in NOT_COMPILED:
+            left.append(f"{name} ({code}): {NOT_COMPILED[code]}")
+            continue
+        entry = look_up(code)
+        if entry.get("status") != "Active" or not entry["postcode"]:
+            left.append(f"{name} ({code}): no open entry with a postcode in the NHS directory")
+            continue
+        if name.lower() in ("urgent treatment centre", "urgent care centre", "walk in centre"):
+            name = f"{name}, {entry['town']}"
+        rows.append(
+            {
+                "name": name,
+                "nation": "E",
+                "type": "other",
+                "postcode": entry["postcode"],
+                "lat": "",
+                "lon": "",
+                "source": f"{NHSE_SOURCE}, {month} ({code}), {COMPILED}",
+                "source_url": NHSE_URL,
+                "checked_on": today,
+            }
+        )
+    return rows, left
 
 
 def osm_hospitals() -> list[dict]:
@@ -126,10 +222,22 @@ def merge(rows: list[dict], scotland: list[dict]) -> list[dict]:
     return kept[:at] + sorted(scotland, key=lambda r: r["name"]) + kept[at:]
 
 
-def update_list(path: Path | None = None) -> Path:
+def _by_name(row: dict) -> str:
+    return row["name"].casefold()
+
+
+def update_list(path: Path | None = None, nhs_england: Path | None = None) -> Path:
     path = path or get_project_root() / "config" / "data" / "ae_sites.csv"
+    today = date.today().isoformat()
     with open(path, encoding="utf-8", newline="") as f:
-        rows = merge(list(csv.DictReader(f)), scotland_rows(date.today().isoformat()))
+        rows = merge(list(csv.DictReader(f)), scotland_rows(today))
+    if nhs_england:
+        kept = [r for r in rows if not r["source"].endswith(COMPILED)]
+        compiled, left = england_rows(nhs_england, kept, today)
+        english = sorted([r for r in kept if r["nation"] == "E"] + compiled, key=_by_name)
+        rows = english + [r for r in kept if r["nation"] != "E"]
+        for site in left:
+            logger.warning(f"Not compiled, check by hand: {site}")
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()
@@ -145,4 +253,11 @@ def update_list(path: Path | None = None) -> Path:
 
 
 if __name__ == "__main__":
-    update_list()
+    parser = argparse.ArgumentParser(description="Bring config/data/ae_sites.csv up to date")
+    parser.add_argument(
+        "--return",
+        dest="nhs_england",
+        type=Path,
+        help="the ECDS activity file (xlsx) of NHS England's monthly A&E return",
+    )
+    update_list(nhs_england=parser.parse_args().nhs_england)

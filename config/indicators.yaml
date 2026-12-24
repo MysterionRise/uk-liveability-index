@@ -543,7 +543,7 @@ indicators:
     builder: common:nearest
     params: {slug: ae_sites, column: type, values: [type1, other], beyond_cap: 50000}
     role: context
-    caveats: Many of England's urgent treatment centres and minor injury units are missing from the list, so the nearest can be closer than this. Departments for children only are not counted. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Some urgent treatment centres and minor injury units close at night or at weekends, or ask you to ring first. Most of Northern Ireland's units and a few small ones in England and Wales are missing from the list. Departments for children only are not counted. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: gp_distance
     theme: health

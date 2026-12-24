@@ -31,6 +31,26 @@ NHS_ENGLAND_SITES = """
 # Of them, those that see children only, by their own pages. St Thomas' (RJ122) has two
 # rows: its own, and Evelina London's
 CHILDREN_ONLY = {"RBS25", "RQ301", "RA723", "RBN52", "G0W1C", "R0A03", "RCUEF", "RJ122"}
+# The other sites of the same file with more attendances of all types than of types 1 and 2:
+# urgent treatment centres, minor injury units and walk-in centres
+NHS_ENGLAND_URGENT = """
+    8J094 A5D4Q A9W0U AD903 AD913 ANH02 ANH27 ANH28 AQN04 ARN02 ARN17 AXA03 B0J4D B5A1X
+    B9A0M D0W0K DCX01 DX802 E2O8F F4I4D G0Q0L H8E8U H8F4D I6W3G I9M1D J4X8V K6K0R M8Z3A
+    N4N7E NCE01 NIT03 NNF09 NNF16 NNF41 NNF94 NNFA7 NNJ07 NNJ0H NNJ14 NQT4Q NQT5F NQT5H
+    NQTE4 NQTE8 NQTE9 NR318 NTPAD NTPAN NTV0B NTV0W NX101 NXL03 O8F6N Q0C6J R0A09 R0D0I
+    R0D0K R1D21 R1D22 R1D34 R1DF5 R1K02 R6H5N RA20B RA957 RA979 RALC7 RATAC RAX05 RBN55
+    RBT21 RCB07 RCBL8 RCD02 RDE81 RDEE2 RDR3E RDRBM RDRCK RDRCR RDRHM RDRLV RDYFQ RDYJG
+    RDYJJ RDYJK REF01 REF04 REF27 REF81 REF85 REF86 REF87 REF90 REFWW REM40 REM77 RGN49
+    RH5F2 RH5F4 RH5F5 RH5F7 RH5F8 RH5G5 RH5K6 RH854 RH858 RH8H8 RHQHH RHU10 RJ121 RJ230 RJ613
+    RJ615 RJC03 RJE05 RJE07 RK5HP RK906 RK922 RK935 RKB03 RKB36 RL402 RM131 RM316 RN542
+    RN701 RNNBD RNNBE RNUDY RNUED RNUEE RNUEG RP5MM RPA17 RPA29 RQM25 RR729 RRF92 RRK99
+    RT1LE RT1LF RT1LG RTDCA RTDEN RTFDH RTFDJ RTFDR RTFED RTFFS RTG50 RTG54 RTQ04 RTQ21
+    RTQ29 RTQ42 RTQ87 RTR18 RTR45 RTXBW RV9WE RVV02 RVVKC RVWAA RW170 RW43D RW43E RW44V
+    RW45A RWF07 RWG08 RWH20 RWP03 RWP05 RWP06 RWP31 RWW18 RWWHG RWX86 RXF03 RXQ50 RXR10
+    RXR74 RY539 RY550 RY552 RY567 RY568 RY572 RY702 RY704 RY8AE RY8AH RY8DG RY8RH RYFFC
+    RYJ03 RYX01 RYX02 RYX11 RYX23 RYX24 RYYCH RYYCW U3P3E U4H8W V3G5N V3M0G W5R9N W8J8H
+    W8S2X Y4W1S Z4L8T
+""".split()
 RETURN = r"NHS England A&E attendances by site, [A-Z][a-z]+ 20\d\d \((\w{5})\)"
 # A nation's furthest south, north, west and east, in degrees, rounded outwards
 BOUNDS = {
@@ -74,6 +94,62 @@ def test_every_type_1_department_of_england_is_on_the_list(sites):
     assert cited["children"] == CHILDREN_ONLY
     # Every other site has a row that an adult can go to
     assert cited["type1"] == set(NHS_ENGLAND_SITES) - CHILDREN_ONLY | {"RJ122"}
+
+
+def test_every_urgent_care_site_of_england_is_on_the_list(sites):
+    """The list had 14 of them: Redcar read the way to Middlesbrough (#491)."""
+    from lix_pipeline.curate.ae_sites import NOT_COMPILED
+
+    cited = {c[1] for r in sites if r["type"] == "other" and (c := re.match(RETURN, r["source"]))}
+    assert set(NHS_ENGLAND_URGENT) - cited == set(NOT_COMPILED)
+    # Rotherham's urgent care has a row beside the one of its emergency department
+    assert cited - set(NHS_ENGLAND_URGENT) == {"RFRPA"}
+
+
+def test_a_compiled_site_is_open_and_not_an_office(monkeypatch):
+    from lix_pipeline.curate import ae_sites
+
+    head = ["Parent Organisation", "Organisation", "Organisation Code", "a", "b", "All", "c"]
+    sheet = [
+        ["Period: October 2026"] + [None] * 6,
+        ["Status: Finalised"] + [None] * 6,
+        head,
+        ["England", "London", "Y56", "9", "9", "99", "9"],
+        ["London", "NHS Thames Valley ICB", "S0E4D", "9", "9", "99", "9"],
+        ["Trust", "Total", "RXX", "**", "**", "70", "0"],
+        ["Trust", "Big Hospital", "RXX01", "50", "9", "80", "9"],
+        ["Trust", "Eye Hospital", "RXX06", "60", "*", "60", "*"],
+        ["Trust", "Eyes and Injuries", "RXX07", "60", "*", "90", "*"],
+        ["Trust", "Urgent Treatment Centre", "RXX02", "**", "**", "20", "0"],
+        ["Trust", "Shut Centre", "RXX03", "**", "**", "20", "0"],
+        ["Trust", "Kept By Hand", "RXX04", "**", "**", "20", "0"],
+        ["Trust", "Quiet Ward", "RXX05", "**", "**", "*", "0"],
+        ["Mastercall", "Mastercall HQ", "NCE01", "**", "**", "20", "0"],
+    ]
+    frame = pl.DataFrame(sheet, schema=[str(i) for i in range(7)], orient="row")
+    monkeypatch.setattr(ae_sites.pl, "read_excel", lambda *a, **k: frame)
+    directory = {
+        "RXX02": {"status": "Active", "town": "Redcar", "postcode": "TS10 4NW"},
+        "RXX07": {"status": "Active", "town": "Sheffield", "postcode": "S10 2JF"},
+        "RXX03": {"status": "Inactive", "town": "Redcar", "postcode": "TS10 1AA"},
+    }
+    hand = [
+        _row(name, "E", f"NHS England A&E attendances by site, May 2026 ({code})")
+        for name, code in (("Big Hospital", "RXX01"), ("Kept", "RXX04"))
+    ]
+
+    rows, left = ae_sites.england_rows("a file", hand, "2026-12-23", directory.__getitem__)
+
+    assert [(r["name"], r["type"], r["postcode"]) for r in rows] == [
+        ("Eyes and Injuries", "other", "S10 2JF"),
+        ("Urgent Treatment Centre, Redcar", "other", "TS10 4NW"),
+    ]
+    assert re.match(RETURN, rows[1]["source"])[1] == "RXX02"
+    assert [re.search(r"\((\w{5})\)", site)[1] for site in left] == ["RXX03", "NCE01"]
+
+    frame = frame.filter(pl.col("0") != "Status: Finalised")
+    with pytest.raises(ValueError, match="provisional"):
+        ae_sites.england_rows("a file", hand, "2026-12-23", directory.__getitem__)
 
 
 def test_a_department_for_children_only_has_its_own_type(sites):
