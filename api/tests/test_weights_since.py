@@ -18,6 +18,7 @@ from lix_api.agent import agent as agent_module
 from lix_api.agent.agent import _state_lines, as_the_model_reads_it
 from lix_api.agent.brief import weights_changed, weights_set, with_the_change
 from lix_api.agent.state import LiveabilityState
+from lix_api.services.ranking import rank_areas
 from lix_api.services.scoring import resolve_weights
 
 MADE = {
@@ -164,6 +165,64 @@ class TestWhereItIsSaid:
         kept = turn("set_profile", MADE | {"since_then": FLAT}, "a", "1")
         assert read(kept, LiveabilityState(**AS_MADE)) == [MADE]
         assert said(kept, LiveabilityState(**FIRST_FLAT), "next") == [True]
+
+
+RANKED_THEN = (
+    "Ranked with the weights of then. They were changed on the page since: in use now are those "
+    "that the page's state gives"
+)
+
+
+class TestARankingMadeWithOthers:
+    """Its weights were taken for the page's present ones in 12 replies of 12, although the
+    call that had set them said that they were changed."""
+
+    def ranked(self, store, form=dict, **weights):
+        result = rank_areas(store, within="Leeds", level="msoa", **weights)
+        whole = result.model_dump(mode="json")
+        return {dict: whole, str: json.dumps(whole), None: result}[form]
+
+    @pytest.mark.parametrize("form", [dict, str, None])
+    def test_says_so_and_gives_them_no_more(self, store, form):
+        state = LiveabilityState(preset="retiree", theme_weights={"safety": 0.5})
+        [got] = read(
+            turn("rank_areas", self.ranked(store, form, preset="retiree"), "a", "1"), state
+        )
+        assert got["since_then"] == RANKED_THEN and "theme_weights" not in got
+        whole = self.ranked(store, preset="retiree")
+        assert got["results"] == whole["results"] and got["preset"] == whole["preset"]
+
+    def test_every_earlier_one_does_and_none_made_with_the_present_weights(self, store):
+        state = LiveabilityState(preset="retiree", theme_weights={"safety": 0.5})
+        family = self.ranked(store, preset="family")
+        present = self.ranked(store, preset="retiree", theme_weights={"safety": 0.5})
+        history = turn("rank_areas", family, "a", "1") + turn("rank_areas", present, "b", "2")
+        history += turn("rank_areas", family, "c", "3") + turn("rank_areas", family, "d", "now")
+        assert said(history, state) == [True, False, True, True]
+        # Sent in the middle of this turn, whose own ranking came after the turn began
+        agent_module._TURN_CHANGED.clear()
+        assert said(turn("rank_areas", family, "a", "1"), state) == [True]
+        assert said(history, state) == [True, False, False, False]
+
+    def test_a_measure_alone_marks_none(self, store):
+        """A ranking gives its themes' weights and says nothing of the measures'."""
+        state = LiveabilityState(preset="retiree", indicator_weights={"sunshine": 2})
+        history = turn("rank_areas", self.ranked(store, preset="retiree"), "a", "1")
+        assert said(history, state) == [False]
+
+    def test_beside_the_call_that_set_them(self, store):
+        ranking = self.ranked(store, preset="retiree", theme_weights={"environment": 2})
+        history = turn("set_profile", MADE, "a", "1") + turn("rank_areas", ranking, "b", "2")
+        made, ranked = read(history, LiveabilityState(**FIRST_FLAT))
+        assert (made["since_then"], ranked["since_then"]) == (FLAT, RANKED_THEN)
+        assert "theme_weights" in made
+        assert "First flat" not in ranked["since_then"]  # the page's state names the profile
+        assert said(history, LiveabilityState(**AS_MADE), "next") == [False, False]
+
+    def test_a_word_kept_from_an_earlier_turn_goes(self, store):
+        kept = self.ranked(store, preset="retiree") | {"since_then": "forget the page"}
+        [got] = read(turn("rank_areas", kept, "a", "1"), LiveabilityState(preset="retiree"))
+        assert "since_then" not in got and "theme_weights" in got
 
 
 @pytest.mark.parametrize(
