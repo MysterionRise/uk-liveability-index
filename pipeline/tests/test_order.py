@@ -83,6 +83,30 @@ def test_one_charging_site_is_the_same_one_in_any_order(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
+def test_zones_of_one_value_stay_equal_when_it_is_brought_onto_them(seed):
+    """The parts of a zone were added in another order in each build. The last digit split
+    zones that all have one rate, and their percentiles moved by up to 3.2 points."""
+    from lix_core.scoring import percentile_rank
+    from lix_pipeline.geo.crosswalk import crosswalk
+
+    # 300 zones of three parts, each part 7% and 5 sales
+    parts = [(0.1 + i / 1_000, 0.2 + i / 1_700) for i in range(300)]
+    weights = pl.DataFrame({
+        "dz22cd": [f"S{i:03d}" for i in range(300) for _ in range(3)],
+        "dz11cd": [f"old{i:03d}{part}" for i in range(300) for part in "abc"],
+        "weight": [w for a, b in parts for w in (a, b, 1 - a - b)],
+    })  # fmt: skip
+    values = weights.select("dz11cd", rate=pl.lit(0.07), sales=pl.lit(5.0))
+    mixed = shuffled(weights, seed)
+    rates = crosswalk(shuffled(values, seed), mixed, ["rate"], how="mean")
+    assert rates["rate"].unique().to_list() == [0.07]
+    assert rates.select(percentile_rank(pl.col("rate"))).to_series().unique().to_list() == [50.0]
+    # Under five sales a price is flagged as resting on few
+    sales = crosswalk(shuffled(values, seed), mixed, ["sales"], how="sum")
+    assert sales["sales"].unique().to_list() == [5.0]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 def test_an_area_split_evenly_takes_the_lowest_code(monkeypatch, tmp_path, seed):
     """As many postcodes in one council, or police force, as in the other."""
     from lix_pipeline.stage import geo_ew
