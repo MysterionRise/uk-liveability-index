@@ -150,13 +150,13 @@ as the fallback:
 
 | Model | Eval cases passed | Typical answer | Cost per question |
 |---|---|---|---|
-| Claude Haiku 5.5 (default) | 77/78 | 3 s | about $0.001 |
-| Qwen 3.8 27B (fallback, open weights) | 69/78 | 4 s | about $0.002 |
-| Claude Opus 5.5 | 76/78 | 5 s | about $0.03 |
+| Claude Haiku 5.5 (default) | 102/104 | 3 s | about $0.001 |
+| Qwen 3.8 27B (fallback, open weights) | 95/104 | 3 s | about $0.002 |
+| Claude Opus 5.5 | 102/104 | 3 s | about $0.04 |
 
-One full run each on 23 December 2026; a case can pass on one run and fail on the next (two
-more runs of the default passed 78 and 76), and [docs/evals.md](docs/evals.md) lists every
-miss. The $1 daily budget buys several hundred Haiku questions and about thirty Opus ones
+One full run each on 24 December 2026; a case can pass on one run and fail on the next (two
+more runs of the default passed 102 and 103), and [docs/evals.md](docs/evals.md) lists every
+miss. The $1 daily budget buys several hundred Haiku questions and about twenty-five Opus ones
 (the stable prefix is cached, so an Opus follow-up costs a few cents).
 
 Set `LIX_MODEL` in `.env` to use another: `anthropic:claude-opus-5-5`, `openai:gpt-5`,
