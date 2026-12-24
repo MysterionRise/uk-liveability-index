@@ -32,8 +32,9 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
   card: the geometric mean of its parts, weighted by residents (#284).
 - A ranking says what limited it: the price cap, how many places are left under it, and how
   many have no price (#356, #409). A list of the nearest places gives the whole count (#355).
-- A comparison says which way is better in every row, and ends in words with which area is the
-  dearer and which is the safer (#410, #455).
+- A comparison has the better figure of each row in bold, prices, crime rates and distances
+  included, and the assistant says in words which area is the dearer and which is the safer
+  (#410, #455).
 - On a phone the conversation has the map's room, and "Show the map" brings it back (#512).
 - The map follows the answer: to a comparison's areas, to a place picked from a list, and
   every area of the answer is marked (#361, #362). Averages are called averages (#358).
@@ -43,14 +44,16 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
 - One failed request no longer ends a visit. A reply that cannot be read, a broken card or a
   refused file says so in its own place, with "Try again" where that helps; the map is drawn
   without its background if need be (#365, #366, #367, #383).
+- "Search is unavailable" can be read: it lay under the map.
 - In a private window the map could lose its colours, or some measures, from the second visit
   on (#500). First colours come sooner: 3.4 s, not 14, at phone size on a slowed processor.
 - A profile keeps to what was asked for in every nation that measures it (#369). "We have
   little money" and "a wealthy area is too expensive for us" no longer favour better-off areas
   (#511).
 - The assistant knows which area is open, what it is compared with, whose profile is on, and when
-  the weights have been changed since it set them (#417, #294). It gives Scottish pubs no hygiene
-  number (#482).
+  the weights have been changed since it set them or ranked with them (#417, #294). It gives
+  Scottish pubs no hygiene number (#482), and no longer calls the dearer of two areas "more
+  affordable" for its better housing score (#549).
 - "Newcastle", "Hull" and "Stoke" find the cities first, and "Londonderry" finds Derry (#375).
 - Choosing a council, county or region in the search box leaves nothing of the last place
   (#353).
