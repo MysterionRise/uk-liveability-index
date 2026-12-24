@@ -92,7 +92,9 @@
       "explainTitle": "Explain a score",
       "explainMessage": "Why does Leeds city centre score low on safety?"
     },
-    "copyMessage": "Copy"
+    "copyMessage": "Copy",
+    "newConversation": "New conversation",
+    "chatFull": "This conversation has reached its limit of {turns} questions. The map, your weights and your shortlist stay as they are in a new one."
   },
   "Onboarding": {
     "title": "Find a neighbourhood that suits you",

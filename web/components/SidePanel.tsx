@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useLiveability } from "@/components/AppData";
+import { EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
 import { useLocaleChoice } from "@/components/LocaleProvider";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
@@ -12,7 +13,7 @@ import { AnalystPanel } from "@/components/panels/AnalystPanel";
 import { AreaPanel } from "@/components/panels/AreaPanel";
 import { ShortlistPanel } from "@/components/panels/ShortlistPanel";
 import { WeightPanel } from "@/components/panels/WeightPanel";
-import { assistantIsRecorded } from "@/lib/api";
+import { assistantStatus } from "@/lib/api";
 import { useCoverageName } from "@/lib/copy";
 
 const SUGGESTION_KEYS = ["family", "pubs", "compare", "explain"] as const;
@@ -20,6 +21,7 @@ const SUGGESTION_KEYS = ["family", "pubs", "compare", "explain"] as const;
 // CopilotKit's "+" menu lists attachments and tools; the app registers neither, so the
 // button only ever rendered disabled (#231). A component slot that renders nothing drops it.
 const NoAddMenu = () => null;
+const NoBox = () => null;
 
 export function SidePanel() {
   const t = useTranslations("SidePanel");
@@ -57,6 +59,7 @@ export function SidePanel() {
   // nothing in the box. Whoever had just pressed it from the keyboard was left on nothing
   // (#372): the box takes the focus, in the same turn, before the browser drops it
   const chat = useRef<HTMLDivElement>(null);
+  useNewestInView(chat, tab === "assistant");
   useEffect(() => {
     if (!chat.current) return;
     const watch = new MutationObserver((changes) => {
@@ -70,14 +73,29 @@ export function SidePanel() {
   }, []);
   // Without a working model key (or in the offline demo) the replies are recordings of
   // the suggested questions, and the panel says so (#239)
-  const [recorded, setRecorded] = useState(false);
+  const [{ recorded, turns }, setStatus] = useState<Awaited<ReturnType<typeof assistantStatus>>>({ recorded: false, turns: null });
   useEffect(() => {
     let live = true;
-    assistantIsRecorded().then((is) => live && setRecorded(is));
+    assistantStatus().then((is) => live && setStatus(is));
     return () => {
       live = false;
     };
   }, []);
+
+  // Only a reload began a conversation again, and the API ends one at `turns` questions (#368)
+  const conversation = useConversation();
+  const full = turns !== null && conversation.questions >= turns && !conversation.running;
+  const startAgain = () => {
+    conversation.startAgain();
+    askRefocus();
+    // On a touch screen the box would bring the keyboard up, and the button goes away
+    if (!window.matchMedia("(pointer: fine)").matches) document.getElementById("tab-assistant")?.focus();
+  };
+  // The box had the focus when the last answer began, and is gone when it ends
+  const again = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (full && document.activeElement === document.body) again.current?.focus({ preventScroll: true });
+  }, [full]);
 
   const tabs: [Tab, string][] = [
     ["assistant", t("tabs.assistant")],
@@ -171,6 +189,17 @@ export function SidePanel() {
             if (e.target instanceof Element && e.target.closest('[data-testid="copilot-send-button"]')) askRefocus();
           }}
         >
+          {conversation.questions > 0 && !full && (
+            <div className="flex justify-end border-b border-[var(--border)] px-3 py-1">
+              <button
+                data-testid="new-conversation"
+                onClick={startAgain}
+                className="text-xs text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+              >
+                {t("newConversation")}
+              </button>
+            </div>
+          )}
           {unreachable && (
             <p
               role="status"
@@ -189,13 +218,14 @@ export function SidePanel() {
               {t("chatRecorded")}
             </p>
           )}
-          <PartBoundary what="panel" neighbour="#tab-assistant">
+          <PartBoundary key={conversation.number} what="panel" neighbour="#tab-assistant">
             <CopilotChat
               className="min-h-0 flex-1"
               // A reply opens at its start: the question is pinned to the top of the panel
               // and the answer grows below it. Following the bottom, as the default does,
               // left only the tail of a tall card on show, most of all on a phone (#231)
               autoScroll="pin-to-send"
+              messageView={{ children: EveryMessage }}
               onError={(event) => {
                 // A stopped run (a second Enter, leaving the page) is not a failure
                 const error = "error" in event ? event.error : undefined;
@@ -218,13 +248,30 @@ export function SidePanel() {
               }}
               // The box stops at the longest message the assistant reads
               // (MAX_USER_MESSAGE_CHARS, #214)
-              input={{
-                autoFocus: refocus,
-                textArea: { maxLength: 4000 },
-                addMenuButton: NoAddMenu,
-              }}
+              input={
+                full
+                  ? NoBox
+                  : {
+                      autoFocus: refocus,
+                      textArea: { maxLength: 4000 },
+                      addMenuButton: NoAddMenu,
+                    }
+              }
             />
           </PartBoundary>
+          {full && (
+            <div className="border-t border-[var(--border)] px-4 py-3 text-sm" data-testid="chat-full">
+              <p className="mb-2 text-[var(--text-secondary)]">{t("chatFull", { turns })}</p>
+              <button
+                ref={again}
+                data-testid="new-conversation"
+                onClick={startAgain}
+                className="btn"
+              >
+                {t("newConversation")}
+              </button>
+            </div>
+          )}
         </div>
         {tab !== "assistant" && (
           <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
