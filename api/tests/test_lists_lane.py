@@ -1000,12 +1000,107 @@ class TestAPrintedNameComesBackAsItself:
         assert (first.kind, first.name) == ("place", "Headingley")
 
     def test_a_name_two_areas_have_is_neither(self, cities, neighbourhoods):
-        assert search.lookup_label(cities, "Headingley") is None  # a bare name is a search
-        assert search.lookup_label(cities, "Headingley, Sheffield") is None
+        assert search.lookup_label(cities, "Headingley") == []  # a bare name is a search
+        assert search.lookup_label(cities, "Headingley, Sheffield") == []
 
     def test_a_suburb_is_still_ranked_with_what_is_around_it(self, cities):
-        _, label, *_ = ranking._within(cities, "Headingley, Leeds", None)
-        assert label == "within 10 km of Headingley"
+        """Also where the suburb's point is in the next neighbourhood, and the label is first."""
+        assert search.search_place(cities, "Alwoodley, Leeds")[0].kind == "msoa"
+        for name in ("Headingley", "Alwoodley"):
+            _, label, *_ = ranking._within(cities, f"{name}, Leeds", None)
+            assert label == f"within 10 km of {name}"
+
+    @pytest.mark.parametrize("name", ["Methley", "Kirkliston", "Portslade by Sea"])
+    def test_a_neighbourhood_that_the_search_has_first_is_ranked_by_itself(self, cities, name):
+        """There is a place of the name too: "Strensall" became ten kilometres around York's
+        village, 76 areas for the neighbourhood's own."""
+        assert search.search_place(cities, name)[0].kind == "msoa"
+        others = search.search_place(cities, name)[1:]
+        assert any(p.kind == "place" and search.fold(p.name) == search.fold(name) for p in others)
+        inside, label, *_ = ranking._within(cities, name, None)
+        assert label == name
+        assert set(cities.features.filter(inside)["msoa_name"]) == {name}
+        assert ranking._within(cities, name, 3)[1] == f"within 3 km of {name}"
+
+    def test_a_label_is_read_in_every_language_and_in_brackets(self, cities):
+        for label in (
+            "Y Rhath, Cardiff",
+            "Y Rhath, Caerdydd",
+            "Roath (Caerdydd)",
+            "Y Rhath (Cardiff)",
+        ):
+            [place] = search.lookup_label(cities, label)
+            assert (place.kind, place.code) == ("msoa", "W02000396"), label
+        assert search.lookup_label(cities, "Y Rhath, Leeds") == []
+
+    def test_the_search_reads_brackets_as_a_place_and_what_it_is_in(self, cities):
+        """With a comma inside them "Leith (Edinburgh, Scotland)" was the city of Edinburgh."""
+        for name, inside in (("Leith", "Edinburgh, Scotland"), ("Roath", "Cardiff, Wales")):
+            assert search.lookup_label(cities, f"{name} ({inside})") == []
+            [first, *_] = search.search_place(cities, f"{name} ({inside})")
+            assert (first.kind, first.name) == ("place", name)
+
+    @pytest.fixture(scope="class")
+    def shared(self, cities):
+        """Two neighbourhoods of Leeds with one name, as Waterford has two Kilmeadans; one of a
+        small area in Leeds and one in Cardiff printed alike; and a small area that has its
+        village's name, as Auchtertool has in Fife."""
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        two = {"E02002373": "Kilmeadan", "E02002363": "Kilmeadan"}
+        alike = {"E01011358": "Church Hill 001", "W01001880": "Church Hill 001"}
+        hill = {code: "Church Hill" for code in cities.features.filter(
+            pl.col("lsoa21cd").is_in(list(alike)))["msoa21cd"]}  # fmt: skip
+        village = cities.places.row(by_predicate=pl.col("name") == "Ratho", named=True)["lsoa21cd"]
+        other.features = cities.features.with_columns(
+            msoa_name=pl.col("msoa21cd").replace(two | hill, default=pl.col("msoa_name")),
+            lsoa21nm=pl.col("lsoa21cd").replace(
+                alike | {"S01015067": "Ratho"}, default=pl.col("lsoa21nm")
+            ),
+        )
+        other.areas = cities.areas.with_columns(
+            name=pl.col("code").replace(two | hill, default=pl.col("name"))
+        )
+        assert village != "S01015067"
+        return other
+
+    def test_the_code_in_a_label_decides(self, shared):
+        for code in ("E02002373", "E02002363"):
+            for label in (f"Kilmeadan ({code}), Leeds", f"Kilmeadan, Leeds ({code})",
+                          f"Kilmeadan ({code})"):  # fmt: skip
+                assert self.meant(shared, label) == code
+                assert ranking._within(shared, label, None)[2] is not None
+        for code in ("E01011358", "W01001880"):
+            assert search.resolve_area(shared, f"Church Hill 001 (Church Hill, {code})")[0] == code
+
+    @pytest.mark.parametrize(
+        "label, codes",
+        [
+            ("Kilmeadan, Leeds", ("E02002363 in Leeds", "E02002373 in Leeds")),
+            ("Church Hill 001 (Church Hill)", ("E01011358 in Leeds", "W01001880 in Cardiff")),
+        ],
+    )
+    def test_a_label_that_several_areas_share_asks_which(self, shared, label, codes):
+        listed = {p.code for p in search.search_place(shared, label)}
+        assert {code.split()[0] for code in codes} <= listed  # the search box lists them
+        for ask in (
+            lambda: areas.area_profile(shared, label),
+            lambda: search.resolve_point(shared, label),
+            lambda: compare.compare_areas(shared, [label, "Leeds"]),
+            lambda: ranking._within(shared, label, None),
+        ):
+            with pytest.raises(LookupError, match="is the name of 2 areas: .*by its code") as said:
+                ask()
+            assert all(code in str(said.value) for code in codes)
+
+    def test_a_village_with_its_council_is_no_small_area_of_the_name(self, shared):
+        """ "Auchtertool, Fife" was compared as one small area with the neighbourhood of
+        Kinghorn, for 45 villages of Scotland."""
+        assert search.lookup_label(shared, "Ratho, City of Edinburgh") == []
+        assert [p.code for p in search.lookup_label(shared, "Leeds 044A, Leeds")] == ["E01011435"]
+        [found, _] = compare.compare_areas(shared, ["Ratho, City of Edinburgh", "Leith"]).areas
+        assert found.level == "msoa"
 
     def test_the_model_is_told_to_pass_a_code(self):
         assert "goes to the\n  next tool by its `code`" in assistant.INSTRUCTIONS

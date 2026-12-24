@@ -20,7 +20,13 @@ from lix_api.services.scoring import (
     scores_for,
     weighted_mean,
 )
-from lix_api.services.search import distinct_name, resolve_lsoa, search_place, small_area_label
+from lix_api.services.search import (
+    distinct_name,
+    refuse_shared,
+    resolve_lsoa,
+    search_place,
+    small_area_label,
+)
 from lix_api.store import Store
 
 # v0.7.3 adds rent, crowding and students: asked which of two places is cheaper to rent
@@ -120,6 +126,8 @@ def compare_areas(
     seen: set[str] = set()
     for ref in refs:
         place = (search_place(store, ref, limit=1) or [None])[0]
+        if place:
+            refuse_shared(store, ref, place)
         if place and place.kind in ("msoa", "lad"):
             column, name_col = {"msoa": ("msoa21cd", "msoa_name"), "lad": ("lad_cd", "lad_nm")}[
                 place.kind

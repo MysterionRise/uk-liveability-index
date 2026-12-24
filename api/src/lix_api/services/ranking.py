@@ -36,7 +36,9 @@ from lix_api.services.search import (
     bare_scope,
     county_scope,
     not_found,
+    refuse_shared,
     search_place,
+    unlabelled,
 )
 from lix_api.services.text import fold
 from lix_api.store import Store
@@ -120,13 +122,14 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     if not places:
         raise not_found(store, asked)
     place = places[0]
+    refuse_shared(store, asked, place)
     if place.kind == "msoa":
         # "Crookes, Sheffield" is how a list prints the neighbourhood; to rank within, it is
-        # the suburb and what is around it, as any suburb's name is
-        there = (fold(place.name), place.detail)
-        place = next(
-            (p for p in places if p.kind == "place" and (fold(p.name), p.detail) == there), place
-        )
+        # the suburb and what is around it, where the search has the suburb first without the
+        # label. "Strensall" it has as the neighbourhood, and that is ranked by itself
+        suburb = (unlabelled(store, within, limit=1) or [place])[0]
+        if (suburb.kind, fold(suburb.name)) == ("place", fold(place.name)):
+            place = suburb
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[
             place.kind
