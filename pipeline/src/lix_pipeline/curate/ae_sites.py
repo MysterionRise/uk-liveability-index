@@ -236,7 +236,7 @@ def dropped(old: list[dict], new: list[dict]) -> list[str]:
     """The compiled rows of ``old`` whose code ``new`` has on no row, for a person to check."""
     codes = {c for r in new for c in _codes(r)}
     return [
-        f"{r['name']}, {r['postcode']} ({', '.join(_codes(r))})"
+        f"{r['name']} ({', '.join(_codes(r))})"
         for r in old
         if r["source"].endswith(COMPILED) and codes.isdisjoint(_codes(r))
     ]
