@@ -1019,7 +1019,7 @@ def test_a_request_that_would_overshoot_the_budget_is_refused_before_the_run():
     limits = Limits(session_turns=30, rate_per_minute=20, daily_budget=1.0)
     limits.spent = 0.10
     refusal = limits.admit(1, "en", input_chars=85_000)
-    assert refusal is not None and "too long" in refusal and "new conversation" in refusal
+    assert refusal is not None and "too long" in refusal and "“New conversation”" in refusal
     assert limits.admit(1, "en", input_chars=2_000) is None
     # When even a new conversation would not fit, it is the day that is nearly over
     limits.spent = 0.90
