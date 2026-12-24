@@ -28,7 +28,7 @@ from pydantic_ai.messages import (
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
-from lix_api.agent.brief import as_read
+from lix_api.agent.brief import as_read, weights_changed, weights_set, with_the_change
 from lix_api.agent.cards import Card, card_of, cards_of, open_card, typed_now
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
@@ -152,6 +152,50 @@ How to work:
 """
 
 
+# The tools that set the weights
+WEIGHTS_TOOLS = frozenset({"set_profile", "set_weights"})
+# What `_changed_since` found when each run began, by run id: a call that sets weights in this turn
+# must not change what an earlier message says between two requests of it
+_TURN_CHANGED: dict[str, tuple[str, str] | None] = {}
+
+
+def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> tuple[str, str] | None:
+    """The last call that set the weights, by its id, and what to say with its result where the
+    user has changed them on the page since. None where they are still on, or none were set.
+
+    The page's state says which profile is on, and that it is later than every earlier result.
+    Haiku still went by its own call: with a profile made in one turn and another chosen on the
+    page, it named the first as the one in use in 36 of 36 replies (#417)."""
+    run_id = getattr(ctx, "run_id", None)
+    if run_id and run_id in _TURN_CHANGED:
+        return _TURN_CHANGED[run_id]
+    # As the turn begins, so every call is of an earlier one
+    results = [
+        (part.tool_call_id, was)
+        for m in messages
+        if isinstance(m, ModelRequest)
+        for part in m.parts
+        if isinstance(part, ToolReturnPart)
+        and part.tool_name in WEIGHTS_TOOLS
+        and (was := weights_set(part.content))
+    ]
+    state = getattr(getattr(ctx, "deps", None), "state", None)
+    changed = None
+    if results and state and weights_changed(results[-1][1], state, get_store()):
+        name = _told_profile(state)
+        now = f"the profile '{name}'" if name else f"preset '{state.preset}'"
+        changed = (
+            results[-1][0],
+            "This was in use until the weights on the page were changed, after your answer. In "
+            f"use now is what the page's state says: {now}, with the weights given there",
+        )
+    if run_id:
+        if len(_TURN_CHANGED) > 256:
+            _TURN_CHANGED.clear()
+        _TURN_CHANGED[run_id] = changed
+    return changed
+
+
 def as_the_model_reads_it(
     ctx: RunContext[Deps], messages: list[ModelMessage]
 ) -> list[ModelMessage]:
@@ -170,14 +214,20 @@ def as_the_model_reads_it(
     explanation have the code of the area asked for first (#352), and a profile the percentile
     that the page shows (#417); and what is of one part of a town says so. The parts are copied,
     never changed: the browser's copy of a tool result is written from the part the tool
-    returned, which stays whole."""
+    returned, which stays whole.
+
+    The last weights that the assistant set say so when the page has others since."""
     run_id = getattr(ctx, "run_id", None)
+    changed = _changed_since(ctx, messages)
     base = getattr(getattr(getattr(ctx, "deps", None), "state", None), "compare_within", None)
 
     def in_brief(part, earlier: bool):
         if not isinstance(part, ToolReturnPart):
             return part
         read = as_read(part.tool_name, part.content, get_store(), earlier=earlier, base=base)
+        if part.tool_name in WEIGHTS_TOOLS:
+            call, since = changed or (None, None)
+            read = with_the_change(read, since if part.tool_call_id == call else None)
         return part if read is part.content else dataclasses.replace(part, content=read)
 
     def without(m: ModelMessage) -> ModelMessage:
@@ -306,6 +356,13 @@ def current_state(ctx: RunContext[Deps]) -> str:
     return text
 
 
+def _told_profile(s: LiveabilityState) -> str | None:
+    """The name of the profile on the page, for whatever tells the assistant of it. One without a
+    sentence and without the user's own words goes unnamed."""
+    p = s.profile
+    return p.name if p and (p.description or p.rationale) else None
+
+
 def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     """The page's state as the assistant reads it: the weights, what is open and what is
     saved, in the pack's own ids and names. ``card``: the one of the conversation that the
@@ -320,13 +377,14 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     if s.indicator_weights:
         lines.append(f"  indicator multipliers: {s.indicator_weights}")
     if s.profile:
+        name = _told_profile(s)
         described = (
             f' (the user described themselves as: "{s.profile.description}")'
             if s.profile.description
             else ""
         )
-        if described or s.profile.rationale:
-            name, why = s.profile.name, s.profile.rationale
+        if name:
+            why = s.profile.rationale
             lines.append(f"  the profile on the page now: '{name}': {why}{described}")
             if why:
                 # "Schools count more" stood beside a weight of 0 that the user had set since

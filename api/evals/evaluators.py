@@ -157,9 +157,16 @@ class StateCheck(Evaluator):
 class ReplyCheck(Evaluator):
     any_of: list[str] = field(default_factory=list)
     none_of: list[str] = field(default_factory=list)
+    # Named in this order: the first is there, and before any of the others
+    first: list[str] = field(default_factory=list)
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         reply = ctx.output.reply.lower()
+        if self.first:
+            at = {s: i for s in self.first if (i := reply.find(s.lower())) >= 0}
+            if not at or min(at, key=at.get) != self.first[0]:
+                named = min(at, key=at.get) if at else "none of them"
+                return _ok(False, f"reply names {named} first, not {self.first[0]}")
         if self.any_of and not any(s.lower() in reply for s in self.any_of):
             return _ok(False, f"reply has none of {self.any_of}")
         # Quoting something (e.g. an injected name, to warn about it) isn't saying it
@@ -956,9 +963,13 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     out += [ArgCheck(**a) for a in expect.get("args", [])]
     out += [MostCalls(**m) for m in expect.get("most_calls", [])]
     out += [StateCheck(**s) for s in expect.get("state", [])]
-    if expect.get("reply_any") or expect.get("reply_none"):
+    if expect.get("reply_any") or expect.get("reply_none") or expect.get("reply_first"):
         out.append(
-            ReplyCheck(any_of=expect.get("reply_any", []), none_of=expect.get("reply_none", []))
+            ReplyCheck(
+                any_of=expect.get("reply_any", []),
+                none_of=expect.get("reply_none", []),
+                first=expect.get("reply_first", []),
+            )
         )
     if expect.get("says_it_lacks"):
         out.append(SaysItLacks(about=expect["says_it_lacks"]))

@@ -747,7 +747,9 @@ cases:
         indicator_weights: {}
         profile: {name: First flat, rationale: Housing costs come first.}
     expect:
-      reply_any: [First flat]
+      # Every reply named the asthma profile as the one in use, and most passed for saying that it
+      # had replaced First flat (36 of 36, 24 December)
+      reply_first: [First flat, asthma]
       state:
         - {path: profile.name, op: eq, value: First flat}
 
