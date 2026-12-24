@@ -152,6 +152,10 @@ export function AreaProfileCard({
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
   const presetName = usePresetLabel();
+  // The API's caveats are sentences in the language the page had when it asked, and they name
+  // the themes. The catalogue has one line for every nation, which said "one theme" of
+  // Ireland's two (#412): it is for a card that is older than the page's language
+  const [askedIn] = useState(locale);
   // Not on every move of the map, which changes the rest of the state
   const { preset, theme_weights, indicator_weights } = state;
   const whole = useMemo(
@@ -382,7 +386,7 @@ export function AreaProfileCard({
       {profile.flags && profile.flags.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-xs text-[var(--text-secondary)]">
           {profile.flags.map((f, i) => (
-            <li key={f}>{labels.flag(profile.flag_codes?.[i] ?? f, f)}</li>
+            <li key={f}>{(locale === askedIn && f) || labels.flag(profile.flag_codes?.[i] ?? f, f)}</li>
           ))}
         </ul>
       )}

@@ -6,7 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Searched } from "@/components/PanelContext";
 import type { AreaProfile } from "@/lib/contracts.gen";
 import { bandOf } from "@/lib/scoring";
+import cy from "@/messages/cy.json";
 import en from "@/messages/en.json";
+import ga from "@/messages/ga.json";
+import gd from "@/messages/gd.json";
 
 import { AreaProfileCard } from "./AreaProfileCard";
 
@@ -32,11 +35,11 @@ const profile = (rest: Partial<AreaProfile>) =>
     ...rest,
   }) as unknown as AreaProfile;
 
-const card = (rest: Partial<AreaProfile> = {}, searched?: Searched) =>
+const card = (rest: Partial<AreaProfile> = {}, searched?: Searched, [locale, messages]: [string, object] = ["en", en]) =>
   renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
-      { locale: "en", messages: en, timeZone: "Europe/London" } as never,
+      { locale, messages, timeZone: "Europe/London" } as never,
       createElement(AreaProfileCard, { profile: profile(rest), searched }),
     ),
   );
@@ -164,5 +167,25 @@ describe("the card's band", () => {
   it("is not there for an area with no overall score", () => {
     const none = { overall: null, overall_percentile: null, overall_percentile_nation: null, overall_percentile_urban_rural: null };
     expect(card({ ...none, band: null })).not.toContain("rounded-full");
+  });
+});
+
+describe("a caveat on themes left out", () => {
+  // Rathmines in Dublin: the API's own sentence in each language, and the catalogue's line,
+  // which says "one theme" (#412)
+  it.each([
+    ["en", en, "This nation publishes too little open data for Schools & childcare, Housing & affordability to be scored."],
+    ["cy-GB", cy, "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio Ysgolion a gofal plant, Tai a fforddiadwyedd."],
+    ["gd-GB", gd, "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson Sgoiltean agus cùram-chloinne, Taigheadas agus cosgaisean a sgòradh."],
+    ["ga-IE", ga, "Foilsíonn an náisiún seo rófhuar sonraí oscailte chun Scoileanna agus cúram leanaí, Tithíocht agus inacmhainneacht a scóráil."],
+  ])("is the API's sentence, which names them, in %s", (locale, messages, sentence) => {
+    const line = { flags: { theme_gap: "one theme" } };
+    page.manifest = { default_preset: "balanced", presets: { balanced: {} }, themes: {}, indicators: [], i18n: { cy: line, gd: line, ga: line } };
+    const caveats = (flags: string[]) =>
+      card({ nation: "I", flag_codes: ["theme_gap"], flags }, undefined, [locale, messages]).match(/<ul class="mt-2 list-disc[^>]*>(.*?)<\/ul>/s)?.[1];
+    const plain = caveats([sentence])?.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replaceAll("&#x27;", "'");
+    expect(plain).toBe(sentence);
+    // The catalogue is for a caveat that came without its text
+    if (locale !== "en") expect(caveats([""])).toBe("<li>one theme</li>");
   });
 });
