@@ -40,7 +40,7 @@ const card = (comparison: Comparison, locale = "en", messages: object = en) =>
     createElement(NextIntlClientProvider, { locale, messages, timeZone: "Europe/London" } as never, createElement(ComparisonTable, { comparison })),
   );
 const lines = (html: string) =>
-  [...html.matchAll(/<p[^>]*data-testid="overall-excludes"[^>]*>(.*?)<\/p>/g)].map((m) => m[1].replaceAll("&amp;", "&").replaceAll("&#x27;", "'"));
+  [...html.matchAll(/<p[^>]*data-testid="overall-excludes"[^>]*>(.*?)<\/p>/g)].map((m) => m[1].replaceAll("&#x27;", "'").replaceAll("&amp;", "&"));
 /** The figures in bold, in the order of the table. */
 const bold = (html: string) => [...html.matchAll(/<(?:td|span) class="[^"]*font-semibold[^"]*">([^<]*)</g)].map((m) => m[1]);
 
