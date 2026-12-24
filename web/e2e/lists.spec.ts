@@ -81,6 +81,11 @@ test("the map follows a comparison, and a ranking by the overall score colours i
   expect(await markers(page)).toBe(0);
   await expect(page.getByTestId("legend")).toContainText("noise");
 
+  // A pub in the older card went to a map without a marker on it
+  await page.getByTestId("poi-list").getByRole("listitem").first().getByRole("button").click();
+  await expect.poll(() => markers(page)).toBe(8);
+  await expect.poll(() => inView(page, [CARDIFF_BAY])).toBe(false);
+
   await ask(page, "What are the best areas in Leeds?");
   await expect(page.getByTestId("ranked-list")).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByTestId("legend")).toContainText("Overall");

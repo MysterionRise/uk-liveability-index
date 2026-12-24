@@ -64,7 +64,12 @@ export function PoiList({ result }: { result: PoiResult }) {
               onClick={() =>
                 update((s) => ({
                   ...s,
-                  map: { ...s.map, bbox: [p.point.lon - 0.006, p.point.lat - 0.004, p.point.lon + 0.006, p.point.lat + 0.004] },
+                  map: {
+                    ...s.map,
+                    // This list's markers: a later answer has taken them off, or put on its own
+                    pois: result.pois,
+                    bbox: [p.point.lon - 0.006, p.point.lat - 0.004, p.point.lon + 0.006, p.point.lat + 0.004],
+                  },
                 }))
               }
             >
