@@ -76,6 +76,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         # What a profile weighs that one nation alone has (#369)
         "profile_one_nation_note": "{measures} are scored in {nation} only.",
         "profile_one_nation_note_one": "{measures} is scored in {nation} only.",
+        # Asked for good neighbours, or a friendly community (#511)
+        "profile_friendly_note": "The index has no measure of how friendly an area is.",
         "profile_rationale_context_only": "Starts from {preset}; {measures} are shown on the "
         "cards, not scored.",
         "profile_rationale_context_only_one": "Starts from {preset}; {measures} is shown on "
@@ -169,6 +171,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "profile_context_note_one": "Dangosir {measures} ar y cardiau, heb ei sgorio.",
         # The nation in brackets: after "yn" its name would mutate
         "profile_one_nation_note": "Sgorir {measures} mewn un genedl yn unig ({nation}).",
+        "profile_friendly_note": "Nid oes gan y mynegai fesur o ba mor gyfeillgar yw ardal.",
         "profile_rationale_context_only": "Yn dechrau o {preset}; dangosir {measures} ar y "
         "cardiau, heb eu sgorio.",
         "profile_rationale_context_only_one": "Yn dechrau o {preset}; dangosir {measures} ar "
@@ -251,6 +254,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "profile_context_note": "Chithear {measures} air na cairtean, gun sgòr.",
         "profile_one_nation_note": "Chan eil sgòr airson {measures} ach ann an aon nàisean "
         "({nation}).",
+        "profile_friendly_note": "Chan eil tomhas aig a' chlàr-amais air cho càirdeil 's a tha "
+        "sgìre.",
         "profile_rationale_context_only": "A' tòiseachadh bho {preset}; chithear {measures} "
         "air na cairtean, gun sgòr.",
     },
@@ -330,6 +335,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "théama.",
         "profile_context_note": "Taispeántar {measures} ar na cártaí, gan scór.",
         "profile_one_nation_note": "Ní scóráiltear {measures} ach i náisiún amháin ({nation}).",
+        "profile_friendly_note": "Níl aon tomhas ag an innéacs ar cé chomh cairdiúil is atá "
+        "ceantar.",
         "profile_rationale_context_only": "Ag tosú ó {preset}; taispeántar {measures} ar na "
         "cártaí, gan scór.",
     },

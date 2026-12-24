@@ -258,19 +258,29 @@ INCOME_STEMS: dict[str, tuple[str, ...]] = {
 # The Community theme goes the same way: what it scores is income and health, its rank within
 # England is the reverse of income deprivation's (-0.95) and goes with house prices (0.61), and
 # the model raised it in 93 of 100 profiles for "We have little money and two small children".
-# So its raise needs a wish too: one of the above, or these beside the plain words of
-# ``THEME_WORDS``. Not "community" alone in English: that is a nurse, a centre or a college
-COMMUNITY_WISHES: dict[str, tuple[str, ...]] = {
+# So its raise needs a wish too: one of the above, or a word for the theme ("wellbeing").
+# Neighbours who are friendly are none. The index does not measure it, and the raise sent
+# people who asked for them to the better-off areas: these are read, longest first, so that
+# "cymuned gyfeillgar" is not the plain "cymuned"; they weigh nothing, and the sentence says so
+FRIENDLY_WORDS: dict[str, tuple[str, ...]] = {
     "en": (
         *(f"{kind} community"
-          for kind in ("friendly", "good", "healthy", "strong", "close knit", "tight knit",
-                       "welcoming", "supportive", "real", "sense of")),
+          for kind in ("friendly", "good", "strong", "close knit", "tight knit", "welcoming",
+                       "supportive", "real", "sense of")),
         "community spirit", "community feel", "community matters", "community is important",
         "good neighbours", "friendly neighbours", "nice neighbours",
     ),
-    "cy": ("cymdogion da", "cymdogion cyfeillgar"),
-    "gd": ("nàbaidhean math", "nàbaidhean càirdeil"),
-    "ga": ("comharsana maithe", "comharsana cairdiúla", "dea chomharsana"),
+    "cy": ("cymuned gyfeillgar", "cymuned dda", "cymuned glos", "cymuned groesawgar",
+           "ymdeimlad o gymuned", "ysbryd cymunedol", "cymdogion da", "cymdogion cyfeillgar"),
+    "gd": ("coimhearsnachd chàirdeil", "coimhearsnachd mhath", "coimhearsnachd dhlùth",
+           "spiorad coimhearsnachd", "nàbaidhean math", "nàbaidhean càirdeil"),
+    "ga": ("pobal cairdiúil", "pobal maith", "pobal dlúth", "pobal fáilteach",
+           "spiorad pobail", "comharsana maithe", "comharsana cairdiúla", "dea chomharsana"),
+}  # fmt: skip
+# How a sentence speaks of either
+FRIENDLY_STEMS: dict[str, tuple[str, ...]] = {
+    "en": ("friendl", "neighbours", "neighbourl", "close knit"), "cy": ("cyfeillgar", "cymdog"),
+    "gd": ("cairdeil", "nabaidh"), "ga": ("cairdiuil", "cairdiula", "comharsan"),
 }  # fmt: skip
 COMMUNITY_STEMS: dict[str, tuple[str, ...]] = {
     "en": ("communit", "wellbeing"), "cy": ("cymuned",), "gd": ("coimhearsnachd",),
@@ -464,6 +474,8 @@ class Matches:
     # held to. A bare "no" or "not" near a word is read less surely ("not far from a
     # station" asks for one) and is left out
     disowned: set[tuple[str, str]] = field(default_factory=set)
+    # It asks for friendly neighbours, which nothing in the index measures
+    friendly: bool = False
 
 
 CLAUSE = "|"
@@ -515,9 +527,8 @@ def _phrase_table(store: Store, locale: str = "en") -> list[tuple[str, list[tupl
         for wish in INCOME_WISHES.get(language, ()):
             if "income_deprivation" in store.indicators:
                 add(wish, "indicator", "income_deprivation", language)
-        for wish in COMMUNITY_WISHES.get(language, ()):
-            if "community" in store.themes:
-                add(wish, "theme", "community", language)
+        for words in FRIENDLY_WORDS.get(language, ()):
+            add(words, "unmeasured", "friendly", language)
     for word, theme in THEME_WORDS_BY_LOCALE.get(locale, {}).items():
         if theme in store.themes:
             add(word, "theme", theme, locale)
@@ -686,6 +697,8 @@ def match_rules(store: Store, description: str, locale: str = "en") -> Matches:
             else:
                 out.indicators[ind] = max(out.indicators.get(ind, 0.0), INDICATOR_STEP)
                 out.hits.append(("indicator", ind))
+        elif kind == "unmeasured":
+            out.friendly = out.friendly or effect == "up"
         elif kind == "preset" and out.preset is None:
             out.preset = str(payload)
     return out
@@ -821,11 +834,24 @@ def _in_every_nation(store: Store, multipliers: dict[str, float]) -> dict[str, f
 SENTENCE_ROOM = 90
 
 
-def _one_nation_note(store: Store, multipliers: dict[str, float], locale: str) -> str:
+def _unmeasured_note(matches: Matches, locale: str) -> str:
+    """The sentence for a wish that no measure answers, "" without one."""
+    return message("profile_friendly_note", locale) if matches.friendly else ""
+
+
+def _room_beside(note: str) -> int:
+    """What is left of the sentence's length with ``note`` after it."""
+    return RATIONALE_MAX - (len(note) + 1 if note else 0)
+
+
+def _one_nation_note(
+    store: Store, multipliers: dict[str, float], locale: str, room: int | None = None
+) -> str:
     """The sentence naming what a profile weighs that one nation alone scores, with nothing
     in its place elsewhere ("" for none): "Good primary schools nearby is scored in England
     only." What is lacking in one nation or two is not named: the sentence has 200
-    characters, and most measures lack Ireland's."""
+    characters (``room``: fewer), and most measures lack Ireland's."""
+    room = (RATIONALE_MAX if room is None else room) - SENTENCE_ROOM
     labels = _labels(store, locale)["indicators"]
     by_nation: dict[str, list[str]] = {}
     for measure, value in multipliers.items():
@@ -846,14 +872,14 @@ def _one_nation_note(store: Store, multipliers: dict[str, float], locale: str) -
 
     said = ""
     for nation, names in by_nation.items():
-        while len(names) > 1 and len(note(nation, names)) > RATIONALE_MAX - SENTENCE_ROOM:
+        while len(names) > 1 and len(note(nation, names)) > room:
             names = names[:-1]
         longer = f"{said} {note(nation, names)}".strip()
-        said = longer if not said or len(longer) <= RATIONALE_MAX - SENTENCE_ROOM else said
+        said = longer if not said or len(longer) <= room else said
     return said
 
 
-def _with_context(text: str, shown: list[str], locale: str) -> str:
+def _with_context(text: str, shown: list[str], locale: str, room: int | None = None) -> str:
     """``text`` with the sentence naming the context measures after it, naming fewer
     when the whole would not fit, none when even one would not (#223)."""
     shown = list(shown)
@@ -866,7 +892,7 @@ def _with_context(text: str, shown: list[str], locale: str) -> str:
             measures=", ".join(shown),
         )
         joined = f"{text} {note}".strip()
-        if len(joined) <= RATIONALE_MAX:
+        if len(joined) <= (RATIONALE_MAX if room is None else room):
             return joined
         shown.pop()
     return text
@@ -898,7 +924,7 @@ def _less_notes(themes: list[str], measures: list[str], locale: str) -> list[str
     return notes
 
 
-def _context_only(preset_label: str, shown: list[str], locale: str) -> str:
+def _context_only(preset_label: str, shown: list[str], locale: str, room: int) -> str:
     """The sentence for a description that named only context measures."""
     shown = list(shown)
     text = ""
@@ -911,10 +937,10 @@ def _context_only(preset_label: str, shown: list[str], locale: str) -> str:
             preset=preset_label,
             measures=", ".join(shown),
         )
-        if len(text) <= RATIONALE_MAX:
+        if len(text) <= room:
             return text
         shown.pop()
-    return _cut(text, RATIONALE_MAX)
+    return _cut(text, room)
 
 
 def _rationale(
@@ -925,9 +951,12 @@ def _rationale(
     base: dict[str, float],
     indicators: dict[str, float],
     context: list[str] | tuple[str, ...] = (),
+    unmeasured: str = "",
 ) -> str:
+    """``unmeasured``: the sentence that ends it, for a wish that nothing measures."""
     labels = _labels(store, locale)
-    one_nation = _one_nation_note(store, indicators, locale)
+    room = _room_beside(unmeasured)
+    one_nation = _one_nation_note(store, indicators, locale, room)
     # Measures named that the cards show but the score cannot weigh (#223)
     shown = [labels["indicators"].get(i, i) for i in context]
     names = {
@@ -975,10 +1004,9 @@ def _rationale(
         return " ".join(" ".join([first, *_less_notes(*less, locale)]).split())
 
     if shown and not any(names.values()):
-        return _context_only(preset_label, shown, locale)
+        return f"{_context_only(preset_label, shown, locale, room)} {unmeasured}".strip()
     # With context measures to name as well, leave room for the note naming the first
-    reserve = len(_with_context("", shown[:1], locale)) + 1 if shown else 0
-    reserve += len(one_nation) + 1 if one_nation else 0
+    beside = len(_with_context("", shown[:1], locale)) + 1 if shown else 0
     # Room is short (a profile travels in a shared link). Names are given it in the order
     # of what changes the ranking most, each kept if the whole still fits, and a list that
     # runs out says no more: a sentence loses names from its end, never its ending. One
@@ -988,20 +1016,30 @@ def _rationale(
     # from home), those that weigh less, the rest
     steps = (("up", 1), ("down", 1), ("up", None), ("down", None))
     steps += (("inds", 1), ("inds_down", None), ("inds", None))
-    said, full = dict.fromkeys(names, 0), set()
-    text = render(said)
-    for key, upto in steps:  # a list, and how many of its names by this step (None: all)
-        while key not in full and said[key] < len(names[key][:upto]):
-            longer = render({**said, key: said[key] + 1})
-            # The first name is said whatever its length
-            if any(said.values()) and len(longer) + reserve > RATIONALE_MAX:
-                full.add(key)
-            else:
-                said[key], text = said[key] + 1, longer
+
+    def filled(reserve: int) -> str:
+        said, full = dict.fromkeys(names, 0), set()
+        text = render(said)
+        for key, upto in steps:  # a list, and how many of its names by this step (None: all)
+            while key not in full and said[key] < len(names[key][:upto]):
+                longer = render({**said, key: said[key] + 1})
+                # The first name is said whatever its length
+                if any(said.values()) and len(longer) + reserve > room:
+                    full.add(key)
+                else:
+                    said[key], text = said[key] + 1, longer
+        return text
+
+    text = filled(beside + (len(one_nation) + 1 if one_nation else 0))
+    if unmeasured and one_nation and len(f"{text} {one_nation}") > room:
+        # The two notes can leave the sentence no room to end in, in Gaelic and Irish nearly
+        # always. A wish that is met nowhere is said before one that is met in one nation
+        one_nation, text = "", filled(beside)
     if one_nation:
-        text = f"{_cut(text, RATIONALE_MAX - len(one_nation) - 1)} {one_nation}"
-    text = _cut(text, RATIONALE_MAX)
-    return _with_context(text, shown, locale) if shown else text
+        text = f"{_cut(text, room - len(one_nation) - 1)} {one_nation}"
+    text = _cut(text, room)
+    text = _with_context(text, shown, locale, room) if shown else text
+    return f"{text} {unmeasured}".strip()
 
 
 def profile_by_rules(
@@ -1037,6 +1075,7 @@ def profile_by_rules(
             base,
             multipliers,
             context=context_measures(store, description, locale),
+            unmeasured=_unmeasured_note(matches, locale),
         ),  # fmt: skip
         locale=locale if locale in LANGUAGE_NAMES else "en",
         engine="rules",
@@ -1210,10 +1249,10 @@ def _hold_to_incomes(
     """The draft's sentence, or "" for one that has to be written again. In place, the
     multipliers of ``INCOME_MEASURES`` that a draft raised go, unless the description asks for
     a well-off area; and the Community theme goes back to the preset's weight, unless it asks
-    for that or for a community. What a draft lowered stays. A sentence that speaks of incomes
+    for that or for wellbeing. What a draft lowered stays. A sentence that speaks of incomes
     goes as well, whatever the draft did: one in five said "lower-income areas also favoured" or
     the like, and one draft in twelve had raised them (#511). So does one that speaks of a
-    community that the draft did not lower."""
+    community that the draft did not lower, or of friendly neighbours, whatever the weights."""
     well_off = any(matches.indicators.get(m, 0.0) > 1 for m in INCOME_MEASURES)
     community = well_off or matches.theme_deltas.get("community", 0.0) > 0
     own = base.get("community", 1.0)
@@ -1228,6 +1267,8 @@ def _hold_to_incomes(
     if raised:
         logger.info(f"profile draft raised what nobody asked for: {', '.join(raised)}")
     if raised or (not well_off and _speaks_of(INCOME_STEMS, rationale, locale)):
+        return ""
+    if matches.friendly and _speaks_of(FRIENDLY_STEMS, rationale, locale):
         return ""
     lowered = overrides.get("community", own) < own
     if not community and not lowered and _speaks_of(COMMUNITY_STEMS, rationale, locale):
@@ -1297,15 +1338,18 @@ def _from_draft(
     # One that only the sentence names was never asked for: "hills and beaches are not
     # scored" came back to a student, from the prompt's own examples (#370)
     unasked = set(context_measures(store, rationale, locale)) - set(context)
-    one_nation = _one_nation_note(store, multipliers, locale)
-    if one_nation and rationale:
-        joined = f"{rationale} {one_nation}"
-        rationale = joined if len(joined) <= RATIONALE_MAX else ""
+    unmeasured = _unmeasured_note(matches, locale)
+    room = _room_beside(unmeasured)
+    one_nation = _one_nation_note(store, multipliers, locale, room)
+    joined = f"{rationale} {one_nation}".strip() if rationale else ""
+    rationale = joined if len(joined) <= room else ""
     if not rationale or unasked or re.search(r"\d", rationale):
-        rationale = _rationale(store, locale, preset, overrides, base, multipliers, context=context)
-    elif context:
+        rationale = _rationale(
+            store, locale, preset, overrides, base, multipliers, context, unmeasured
+        )
+    else:
         shown = [_labels(store, locale)["indicators"].get(i, i) for i in context]
-        rationale = _with_context(rationale, shown, locale)
+        rationale = f"{_with_context(rationale, shown, locale, room)} {unmeasured}".strip()
     return WeightProfile(
         preset=preset,
         theme_weights=overrides,

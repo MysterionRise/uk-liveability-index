@@ -10,7 +10,7 @@ import pytest
 from lix_api.agent.messages import MESSAGES
 from lix_api.models import ProfileDraft
 from lix_api.services.profiles import (
-    COMMUNITY_WISHES,
+    FRIENDLY_WORDS,
     INCOME_MEASURES,
     INCOME_WISHES,
     PROFILE_INSTRUCTIONS,
@@ -18,6 +18,7 @@ from lix_api.services.profiles import (
     RATIONALE_MAX,
     _counterparts,
     _from_draft,
+    _one_nation_note,
     match_rules,
     profile_by_rules,
 )
@@ -422,12 +423,10 @@ class TestTheCommunityTheme:
     @pytest.mark.parametrize(
         "locale, wish",
         [
-            ("en", "We have little money and want a friendly community for two small children"),
-            ("en", "a close-knit community"), ("en", "good neighbours"), ("en", "wellbeing"),
-            ("en", "somewhere with low unemployment"), ("en", "a well-off area"),
-            ("cy", "cymuned gyfeillgar"), ("cy", "cymdogion da"), ("cy", "ardal gefnog"),
-            ("gd", "coimhearsnachd chàirdeil"), ("gd", "nàbaidhean math"),
-            ("ga", "pobal cairdiúil"), ("ga", "comharsana maithe"),
+            ("en", "We have little money and two small children, and wellbeing matters"),
+            ("en", "a healthy community"), ("en", "somewhere with low unemployment"),
+            ("en", "a well-off area"), ("cy", "cymuned"), ("cy", "ardal gefnog"),
+            ("gd", "coimhearsnachd"), ("ga", "pobal"),
         ],
     )  # fmt: skip
     def test_a_wish_for_it_lets_the_draft_stand(self, cities, locale, wish):
@@ -435,24 +434,16 @@ class TestTheCommunityTheme:
         p = self.draft(cities, {"community": 1.5}, wish, said, locale=locale)
         assert p.theme_weights == {"community": 1.5} and p.rationale.startswith(said)
 
-    def test_a_wish_for_neighbours_is_none_for_what_they_earn(self, cities):
+    def test_a_wish_for_the_theme_is_none_for_what_they_earn(self, cities):
         draft = ProfileDraft(
             preset="balanced", theme_weights={"community": 1.5}, name="x",
             indicator_weights={"income_deprivation": 2, "house_price": 2},
             rationale="Community counts more, with higher incomes.",
         )  # fmt: skip
-        p = _from_draft(cities, draft, "en", "model", description="good neighbours, cheap")
+        p = _from_draft(cities, draft, "en", "model", description="wellbeing, cheap")
         assert p.theme_weights == {"community": 1.5}
         assert p.indicator_weights == {"house_price": 2}
         assert "incomes" not in p.rationale and "Community" in p.rationale
-
-    def test_every_wish_is_read_and_turned_round(self, cities):
-        for locale, wishes in COMMUNITY_WISHES.items():
-            for wish in wishes:
-                deltas = match_rules(cities, wish, locale).theme_deltas
-                assert deltas == {"community": 1}, wish
-                away = match_rules(cities, f"not bothered about {wish}", locale)
-                assert away.theme_deltas == {"community": -1}, wish
 
     @pytest.mark.parametrize(
         "locale, words",
@@ -465,3 +456,98 @@ class TestTheCommunityTheme:
     def test_the_rules_do_not_raise_it_either(self, cities, locale, words):
         assert "community" not in profile_by_rules(cities, words, locale).theme_weights
         assert all("community" not in rule.themes for rule in PROFILE_RULES)
+
+
+class TestFriendlyNeighbours:
+    """Nothing in the index measures them. The Community theme did for it, which is of incomes
+    and health, and somebody who asked for good neighbours was sent to the better-off areas."""
+
+    SAID = {locale: MESSAGES[locale]["profile_friendly_note"] for locale in LOCALES}
+
+    def test_the_words_are_read_and_weigh_nothing(self, cities):
+        assert len(set(self.SAID.values())) == 4
+        for locale, wishes in FRIENDLY_WORDS.items():
+            for wish in wishes:
+                matches = match_rules(cities, wish, locale)
+                assert matches.friendly and not matches.theme_deltas, wish
+                assert not matches.indicators and not matches.hits, wish
+                assert not match_rules(cities, f"not bothered about {wish}", locale).friendly
+
+    @pytest.mark.parametrize(
+        "locale, words",
+        [
+            ("en", "a friendly community"), ("en", "good neighbours"),
+            ("cy", "mewn cymuned gyfeillgar"), ("gd", "nàbaidhean math"), ("ga", "pobal cairdiúil"),
+        ],
+    )  # fmt: skip
+    def test_alone_it_changes_no_weight_and_is_named(self, cities, locale, words):
+        rules = profile_by_rules(cities, words, locale)
+        assert (rules.theme_weights, rules.indicator_weights) == ({}, {})
+        assert rules.rationale.endswith(self.SAID[locale])
+        # And of a draft that raised the theme for it
+        draft = ProfileDraft(
+            preset="balanced", theme_weights={"community": 2}, indicator_weights={}, name="x",
+            rationale="Friendly areas count more.",
+        )  # fmt: skip
+        p = _from_draft(cities, draft, locale, "model", description=words)
+        assert (p.theme_weights, p.indicator_weights) == ({}, {})
+        assert p.rationale == rules.rationale
+
+    def test_with_a_tight_budget(self, cities):
+        words = "Little money, two small children, and we'd like friendly neighbours"
+        rules = profile_by_rules(cities, words, "en")
+        assert rules.theme_weights == {"housing": 2.5}
+        assert rules.rationale == (
+            "Starts from Family with children; Housing & affordability counts more, and Typical "
+            f"house price weighs more within its theme. {self.SAID['en']}"
+        )
+
+        def drafted(sentence, **themes):
+            draft = ProfileDraft(
+                preset="family", theme_weights={"housing": 2} | themes, indicator_weights={},
+                name="x", rationale=sentence,
+            )  # fmt: skip
+            return _from_draft(cities, draft, "en", "model", description=words)
+
+        own = "Housing counts more, since money is tight."
+        p = drafted(own)
+        assert p.theme_weights == {"housing": 2} and p.rationale == f"{own} {self.SAID['en']}"
+        for sentence, themes in (
+            ("Housing and the community count more.", {"community": 1.5}),
+            ("Housing counts more, and so do friendly areas.", {}),
+            ("Housing counts more, " + "and more " * 16 + "still.", {}),  # no room for the other
+        ):
+            p = drafted(sentence, **themes)
+            assert p.theme_weights == {"housing": 2}
+            assert p.rationale == (
+                f"Starts from Family with children; Housing & affordability counts more. "
+                f"{self.SAID['en']}"
+            )
+
+    @pytest.mark.parametrize(
+        "words",
+        ["I'm a community nurse", "a family-friendly area", "a well-off area", "wellbeing",
+         "Student on a tight budget", "not bothered about good neighbours"],
+    )  # fmt: skip
+    def test_nothing_is_said_where_nobody_asked(self, cities, words):
+        assert self.SAID["en"] not in profile_by_rules(cities, words, "en").rationale
+        own = "House prices weigh more, in family-friendly areas."
+        assert drafted(cities, {"house_price": 2}, own, words).rationale == own
+
+    @pytest.mark.parametrize("locale", LOCALES)
+    def test_the_sentence_is_whole_whatever_goes_with_it(self, cities, locale):
+        """One place, 200 characters: what one nation alone has, what the cards show, and this."""
+        friendly = FRIENDLY_WORDS[locale][0]
+        for preset in cities.presets:
+            for more in (
+                "", "hills", "good primary school", "hills, good primary school, gp",
+                "no schools, pubs, sunshine, broadband, a good primary school",
+            ):  # fmt: skip
+                p = profile_by_rules(cities, f"{preset}, {friendly}, {more}", locale)
+                assert len(p.rationale) <= RATIONALE_MAX and p.rationale.endswith(self.SAID[locale])
+                rest = p.rationale.removesuffix(self.SAID[locale]).rstrip()
+                one_nation = _one_nation_note(cities, p.indicator_weights, locale, 0)
+                assert rest.endswith("."), rest
+                assert rest.removesuffix(one_nation).rstrip().endswith("."), rest
+                if locale == "en":  # there is always room for both
+                    assert one_nation in rest
