@@ -274,12 +274,8 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     return brief | ({"note": content.note} if content.note else {})
 
 
-def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]]]) -> dict | None:
-    """A profile or an explanation that says it is of one part of a town, where it is.
-
-    Asked "is Exmouth prone to flooding?" after a ranking with Exmouth Brixington in it, Haiku
-    answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
-    (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
+def _object(content: object) -> dict | None:
+    """A tool's result, given as the object, a dictionary or JSON text, as a dictionary."""
     if isinstance(content, str):
         try:
             content = json.loads(content)
@@ -287,7 +283,43 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
             return None
     elif isinstance(content, BaseModel):
         content = content.model_dump(mode="json")
-    if not isinstance(content, dict) or not isinstance(content.get("resolved_from"), dict):
+    return content if isinstance(content, dict) else None
+
+
+def with_its_code(content: object) -> dict | None:
+    """A profile or an explanation with one ``code`` to go on with, the one of the area that
+    was asked for, and its small area's named for what it is.
+
+    The page's form begins with the small area's, and the larger area's is inside
+    ``resolved_from``. "Tell me about Headingley", then "compare it with Chapel Allerton", set
+    one small area of Headingley against the whole of Chapel Allerton North in 21 of 24 runs
+    on Haiku, told to pass on the code a tool had returned. None for anything else."""
+    content = _object(content)
+    if content is None or not isinstance(small := content.get("lsoa21cd"), str):
+        return None
+    named = content.get("resolved_from")
+    code = named.get("code") if isinstance(named, dict) else None
+    rest = {k: v for k, v in content.items() if k != "lsoa21cd"}
+    return {"code": code or small, "small_area_code": small} | rest
+
+
+def _as_returned(content: object) -> object:
+    """What `with_its_code` made, back in the form the tool gave: a script that keeps the
+    history (the evals do) sends an earlier turn's results as the model read them."""
+    if isinstance(content, dict) and "lsoa21cd" not in content and "small_area_code" in content:
+        rest = {k: v for k, v in content.items() if k not in ("code", "small_area_code")}
+        return {"lsoa21cd": content["small_area_code"]} | rest
+    return content
+
+
+def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]]]) -> dict | None:
+    """A profile or an explanation that says it is of one part of a town, where it is.
+
+    Asked "is Exmouth prone to flooding?" after a ranking with Exmouth Brixington in it, Haiku
+    answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
+    (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
+    content = _object(content)
+    if content is None or not isinstance(content.get("resolved_from"), dict):
         return None
     named = content["resolved_from"]
     if named.get("code") not in town_parts:
@@ -320,6 +352,9 @@ def _other_form(tool: str | None, content: object, store: "Store", earlier: bool
     if tool == "compare_areas":
         return brief_comparison(content, store.indicators)
     if tool in ("explain_score", "get_area_profile"):
-        brief = brief_explanation(content, one_theme=earlier) if tool == "explain_score" else None
-        return with_the_town(content if brief is None else brief, store.town_parts) or brief
+        read = _as_returned(content)
+        if tool == "explain_score":
+            read = brief_explanation(read, one_theme=earlier) or read
+        coded = with_its_code(read)
+        return with_the_town(coded or read, store.town_parts) or coded
     return None

@@ -50,7 +50,8 @@ mcp = FastMCP(
         "Scores are 0–100, higher is better, with country-wide and within-nation "
         "percentiles. Use search_place to resolve names, then profile, rank, compare or "
         "explain areas. Refer to an area a tool has returned by its code: its name can be "
-        "another area's."
+        "another area's. A profile or an explanation of anything larger than a small area is "
+        "referred to by `resolved_from.code`: its `lsoa21cd` is one small area of it."
     ),
 )
 

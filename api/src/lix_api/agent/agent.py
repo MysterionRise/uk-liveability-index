@@ -156,8 +156,9 @@ def as_the_model_reads_it(
 
     An explanation of every theme is short in its own turn too, one theme's from the next
     turn on (#336); a county's ranking leaves out the nulls of its councils (#413); a
-    comparison goes row by row, with the area that does best in each (#455); and what is of
-    one part of a town says so. The parts are copied, never changed: the browser's copy of a
+    comparison goes row by row, with the area that does best in each (#455); a profile and an
+    explanation have the code of the area asked for first (#352); and what is of one part of a
+    town says so. The parts are copied, never changed: the browser's copy of a
     tool result is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
 
@@ -313,7 +314,7 @@ def _state_lines(s: LiveabilityState) -> str:
             lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))
     if s.map.selected:
-        lines.append(f"Area open on the page: {s.map.selected}")
+        lines.append(f"Small area open on the page: {s.map.selected}")
     if saved := [n for i in s.shortlist if (n := _saved_area(store, i, s.locale))]:
         lines.append("Shortlist: " + ", ".join(saved))
     lines.append("(the page's state as this turn began; your own tool calls change it)")

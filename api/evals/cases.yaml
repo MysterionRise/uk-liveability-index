@@ -24,6 +24,7 @@
 #     consistent:     every overall score the run's tools gave one area agrees, and every
 #                     typical house price, and at least one area was scored twice (a case
 #                     that keeps one weighting)
+#     same_level:     every comparison of the run is of areas of one level
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
 #                     lower or under the price limit where it is the other that is
 #     counts_within:  the reply gives the number of places in the radius that the last
@@ -420,6 +421,7 @@ cases:
     expect:
       tools: [compare_areas]
       consistent: true
+      same_level: true
       rows_right_way_round: true
       grounded: true
 

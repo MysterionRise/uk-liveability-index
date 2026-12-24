@@ -740,6 +740,21 @@ class TestTheEvals:
             assert not told.value and code in told.reason
             row["median_price"] -= 1_000
 
+    def test_a_comparison_of_two_levels_fails_the_same_level_check(self, store):
+        from evals.evaluators import evaluators_for
+
+        [_, check] = evaluators_for({"same_level": True})
+        profile = areas.area_profile(store, "Headingley").model_dump_json()
+        small = json.loads(profile)["lsoa21cd"]
+
+        def told(first: str):
+            c = compare.compare_areas(store, [first, "Hanover"])
+            return self.judge(check, returns=[profile, "Unknown place 'x'", c.model_dump_json()])
+
+        assert told("Headingley").value
+        assert not told(small).value and "(lsoa)" in told(small).reason
+        assert not self.judge(check, returns=[profile]).value
+
     # Real replies on Haiku 5.5, of two and three areas; the words are on the wrong area in
     # the first five
     HEADINGLEY = {"house_price": 258_832, "crime_burglary": 11.06, "gp_distance": 341}
@@ -958,3 +973,65 @@ class TestAPrintedNameComesBackAsItself:
         ):  # fmt: skip
             schema = tools[name].function_schema.json_schema
             assert "`code` of an area" in schema["properties"][argument]["description"], name
+
+
+class TestAProfileIsPassedOnAsWhatWasAskedFor:
+    """ "Tell me about Headingley", "compare it with Chapel Allerton": the comparison was of one
+    small area of the one with the whole of the other, once the model was told to pass on the
+    code a tool had returned (#352). A profile's first code was its small area's."""
+
+    @pytest.fixture(params=["get_area_profile", "explain_score"])
+    def tool(self, request):
+        return request.param
+
+    def result(self, store, tool: str, ref: str, **options):
+        run = {"get_area_profile": areas.area_profile, "explain_score": explain.explain_score}
+        return run[tool](store, ref, **options)
+
+    @pytest.mark.parametrize(
+        "ref, level",
+        [
+            ("Headingley, Leeds", "msoa"),
+            ("E02002373", "msoa"),
+            ("E08000035", "lad"),
+            ("LS6 3HN", "lsoa"),
+            ("E01011435", "lsoa"),
+        ],
+    )
+    def test_it_has_one_code_to_go_on_with(self, cities, tool, ref, level):
+        from lix_api.agent.brief import as_read
+
+        page = self.result(cities, tool, ref)
+        read = as_read(tool, page, cities, earlier=False)
+        larger = page.resolved_from.code if page.resolved_from else page.lsoa21cd
+        assert (read["code"], read["small_area_code"]) == (larger, page.lsoa21cd)
+        assert "lsoa21cd" not in read
+        [first, _] = compare.compare_areas(cities, [read["code"], "Chapel Allerton, Leeds"]).areas
+        assert (first.level, first.code) == (level, larger)
+
+    def test_an_outside_client_is_told_which_code_it_is(self):
+        """Its results keep the form that clients read already."""
+        from lix_api.mcp_server import mcp
+
+        assert "referred to by `resolved_from.code`" in mcp.instructions
+
+    def test_it_is_read_alike_from_the_page_and_from_a_kept_history(self, cities, tool):
+        from lix_api.agent.brief import as_read
+
+        for options in ({}, {"theme": "safety"} if tool == "explain_score" else {}):
+            page = self.result(cities, tool, "Headingley, Leeds", **options)
+            later = as_read(tool, page.model_dump_json(), cities)
+            now = as_read(tool, page, cities, earlier=False)
+            assert as_read(tool, now, cities) == later == as_read(tool, later, cities)
+        if tool == "explain_score":
+            assert "caveats" in now and "caveats" not in later  # one theme in full, for a turn
+
+    def test_the_evals_read_the_same_scores_in_it_as_on_the_page(self, cities, tool):
+        from evals.evaluators import scored_areas
+
+        from lix_api.agent.brief import as_read
+
+        page = self.result(cities, tool, "Headingley, Leeds")
+        read = json.dumps(as_read(tool, page, cities))
+        found = scored_areas([read])
+        assert found == scored_areas([page.model_dump_json()]) and len(found) == 2

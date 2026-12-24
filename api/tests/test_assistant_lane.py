@@ -544,7 +544,7 @@ def test_the_budget_counts_an_explanation_as_the_model_reads_it(demo):
     [_, [read]] = model.read
     assert conversation_chars(body("explain_score")) == asked + len(read)
     # No other tool's result is shortened, whatever it holds
-    assert conversation_chars(body("get_area_profile")) == asked + len(page)
+    assert conversation_chars(body("search_place")) == asked + len(page)
     limits = Limits(session_turns=30, rate_per_minute=20, daily_budget=1.0)
     assert limits.admit(2, "en", input_chars=conversation_chars(body("explain_score"))) is None
 

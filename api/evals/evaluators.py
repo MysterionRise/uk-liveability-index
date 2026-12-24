@@ -367,8 +367,9 @@ def scored_areas(
             continue
         if not isinstance(data, dict):
             continue
-        if "lsoa21cd" in data:
-            add("profile", "lsoa", data["lsoa21cd"], figure(data))
+        # As the page is given it, and as the model is (`brief.with_its_code`)
+        if small := data.get("lsoa21cd") or data.get("small_area_code"):
+            add("profile", "lsoa", small, figure(data))
             named = data.get("resolved_from") or {}
             add("profile", named.get("kind"), named.get("code"), figure(named))
         # A comparison as the model reads it keeps the figures in rows, by the areas' names
@@ -413,6 +414,28 @@ class ConsistentScores(Evaluator):
             if apart:
                 return _ok(False, f"one area, two {word}: {apart}")
         return _ok(True)
+
+
+@dataclass
+class SameLevel(Evaluator):
+    """Every comparison of the run is of areas of one level. After a profile of Headingley,
+    "compare it with Chapel Allerton" set one small area of it against the whole of the other
+    in 21 of 24 runs (#352), and the prices and scores beside each other were not of the same
+    kind of thing."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        compared = 0
+        for raw in ctx.output.returns:
+            try:
+                areas = json.loads(raw)["areas"]
+                levels = [a["level"] for a in areas]
+            except (KeyError, TypeError, ValueError):
+                continue
+            compared += 1
+            if len(set(levels)) > 1:
+                said = ", ".join(f"{a.get('name')} ({a['level']})" for a in areas)
+                return _ok(False, f"areas of different levels compared: {said}")
+        return _ok(compared > 0, "" if compared else "nothing was compared")
 
 
 def _written(score: float) -> set[str]:
@@ -602,6 +625,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(LanguageCheck(lang=expect["reply_lang"]))
     if expect.get("consistent"):
         out.append(ConsistentScores())
+    if expect.get("same_level"):
+        out.append(SameLevel())
     if expect.get("rows_right_way_round"):
         out.append(RowsRightWayRound())
     if expect.get("percentile_of_its_score"):
