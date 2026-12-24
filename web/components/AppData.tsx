@@ -22,11 +22,14 @@ import {
 
 import { searchPlaces } from "@/lib/api";
 import {
+  LoadError,
   type Manifest,
   type ScoreData,
   headlineWithin,
+  loadBuild,
   loadManifest,
-  loadScores,
+  nationsWithValues,
+  sameScores,
   scoredIndicators,
   themeGaps,
 } from "@/lib/data";
@@ -40,51 +43,79 @@ import {
   scoreLsoas,
 } from "@/lib/scoring";
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
-import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState } from "@/lib/state";
+import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState, withPageBox, withoutBox } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
-import { readHash, writeHash } from "@/lib/urlState";
+import { encodeHash, readHash, writeHash } from "@/lib/urlState";
 
 interface DataContext {
   manifest: Manifest | null;
   scores: ScoreData | null;
-  error: string | null;
+  /** Why the data is not here after the last try. Never set over scores that are */
+  error: LoadError | null;
+  /** The visitor asked for another try, and it is under way */
+  retrying: boolean;
+  retry: () => void;
 }
 
-const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: null });
+const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: null, retrying: false, retry: () => {} });
 
 /** Fired when a link pasted into an open tab was followed; detail is the selected area. */
 export const LINK_ARRIVED = "lix:link-arrived";
 
 // Only the map page needs the scores file, the largest download of the site: pages of
-// text (and the not-found page) need the manifest alone (#188)
+// text (and the not-found page) need the manifest alone (#188). Only its address holds the
+// view: theirs may name a heading (#371)
 const MAP_ROUTE = /^\/?$/;
 
+/** The manifest and the scores of one build. Once they are here they stay until those of
+ * another build are here too: a check that fails on the way back from a page of text used to
+ * put an error in place of a map that worked (#367). */
 export function DataProvider({ children }: { children: React.ReactNode }) {
-  const [value, setValue] = useState<DataContext>({ manifest: null, scores: null, error: null });
+  const [value, setValue] = useState<Omit<DataContext, "retry">>({ manifest: null, scores: null, error: null, retrying: false });
+  const [attempt, setAttempt] = useState(0);
+  const here = useRef(value);
+  useEffect(() => {
+    here.current = value;
+  }, [value]);
   const pathname = usePathname();
   const docsOnly = !MAP_ROUTE.test(pathname ?? "/");
   useEffect(() => {
-    let cancelled = false;
+    // A page of text is about the build that the tab holds
+    if (docsOnly && here.current.manifest) return;
+    const stop = new AbortController();
+    const { signal } = stop;
+    const settle = (news: Partial<DataContext>) => {
+      if (!signal.aborted) setValue((v) => ({ ...v, error: null, retrying: false, ...news }));
+    };
     (async () => {
+      const { manifest: old, scores: drawn } = here.current;
       try {
-        const manifest = await loadManifest();
-        if (cancelled) return;
-        setValue((v) => ({ ...v, manifest, error: null }));
-        if (docsOnly) return;
-        const scores = await loadScores(manifest);
-        if (!cancelled) setValue({ manifest, scores, error: null });
+        const manifest = await loadManifest(signal);
+        if (docsOnly) return settle({ manifest });
+        if (drawn && sameScores(manifest, old)) {
+          return settle(manifest.generated_at === old?.generated_at ? {} : { manifest });
+        }
+        // Half of it is here, and the page with it; an old failure of the scores stands
+        // until they come
+        if (!drawn && !signal.aborted) setValue((v) => ({ ...v, manifest, error: v.manifest && v.error }));
+        settle(await loadBuild(manifest, signal));
       } catch (e) {
-        if (!cancelled) setValue((v) => ({ ...v, error: String(e) }));
+        if (drawn) console.warn("The map stays as it was", e);
+        // A page of text says nothing of it: the map asks again
+        settle(drawn || docsOnly ? {} : { error: e instanceof LoadError ? e : new LoadError(String((e as Error)?.message ?? e)) });
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [docsOnly]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+    return () => stop.abort();
+  }, [docsOnly, attempt]);
+  const retry = useCallback(() => {
+    setValue((v) => ({ ...v, retrying: true }));
+    setAttempt((n) => n + 1);
+  }, []);
+  const context = useMemo(() => ({ ...value, retry }), [value, retry]);
+  return <Ctx.Provider value={context}>{children}</Ctx.Provider>;
 }
 
 export const useData = () => useContext(Ctx);
@@ -96,9 +127,14 @@ interface StateContext {
   link: SavedProfile | null;
   /** From here on the active profile is the reader's own: they kept it, or chose theirs */
   leaveLink: () => void;
+  /** The address held something that is no view, and the view has not changed since */
+  unread: boolean;
 }
 
-const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {}, link: null, leaveLink: () => {} });
+const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {}, link: null, leaveLink: () => {}, unread: false });
+
+/** The shareable view, whatever language it is read in. */
+const viewOf = (state: LiveabilityState) => encodeHash({ ...state, locale: DEFAULT_STATE.locale });
 
 /** What the page itself has handed to an agent. An agent keeps a copy of what it is given,
  * so the page sees its own push come back as a new object: that is an echo, not a snapshot
@@ -119,8 +155,8 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
  * - a new agent instance (CopilotKit swaps in the runtime's agent once it connects, a few
  *   seconds after load) is given the current state, so early changes aren't lost; every
  *   change goes to the agent of the moment (`commit`), never to one captured earlier;
- * - the URL hash mirrors the shareable part, and a shared link seeds the first state;
- *   without one, the profile this browser keeps (lix.profile) does, and while a profile
+ * - on the map the URL hash mirrors the shareable part, whatever was pasted over it, and
+ *   a shared link seeds the first state; without one, the profile this browser keeps (lix.profile) does, and while a profile
  *   is active the saved copy follows the sliders, unless a link brought the profile;
  * - the state the page gives out holds only the themes, measures, presets and layers of
  *   the manifest (`normaliseState`). The address and the saved copies are read before the
@@ -139,6 +175,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     return { state: normaliseState({ ...DEFAULT_STATE, ...seed } as Partial<WireState>), link: null };
   });
   const { manifest, scores } = useData();
+  const onMap = MAP_ROUTE.test(usePathname() ?? "/");
+  // The view on show when the address held what is no view: that is said until it changes
+  const [unreadOver, setUnreadOver] = useState<string | null>(null);
   const [held, setState] = useState<LiveabilityState>(opening.state);
   // The same object while there is nothing to take out of it
   const state = useMemo(() => normaliseState(held, manifest), [held, manifest]);
@@ -195,11 +234,20 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // replaceState, which fires no hashchange). The link replaces the shareable state, as
   // a fresh load would, and keeps what is this browser's own (shortlist, mode, language);
   // the assistant is told, so its next answer starts from the view the user sees, the
-  // map goes to the area it names and the side panel opens its profile
+  // map goes to the area it names and the side panel opens its profile. What cannot be read
+  // makes way for the view that is on show, and the page says so
+  const address = useRef<string | null>(null);
   useEffect(() => {
     const onHash = () => {
+      // A heading of a page of text; or Back from one, which brings the view the page has.
+      // The HTML standard has this event there, and browsers have so far left it out
+      if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
       const hash = readHash();
-      if (!Object.keys(hash).length) return;
+      if (!Object.keys(hash).length) {
+        if (window.location.hash) setUnreadOver(viewOf(latest.current));
+        if (address.current !== null) writeHash(address.current);
+        return;
+      }
       const s = latest.current;
       // The saved copy is whole, so it is compared before the manifest has its say (`state`)
       const { state: next, link: brought } = fromLink(
@@ -229,9 +277,17 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     setSeenAgentState(agent.state);
     const incoming = agent.state as Partial<WireState> | undefined;
     if (incoming && Object.keys(incoming).length && !pushedByPage.has(incoming)) {
-      setState(normaliseState(incoming, manifest));
+      setState(withPageBox(held, seenAgentState, normaliseState(incoming, manifest)));
     }
   }
+
+  // A link can be cut short in a message, too. Before the effect below writes over it, and
+  // after the first frame, which has to match the server's
+  useEffect(() => {
+    if (MAP_ROUTE.test(window.location.pathname) && window.location.hash && !Object.keys(readHash()).length) {
+      setUnreadOver(viewOf(latest.current));
+    }
+  }, []);
 
   const restored = useRef(false);
   useEffect(() => {
@@ -240,7 +296,8 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     latest.current = state;
     const saved = readSavedProfile();
     const own = asKept(state, saved, link, manifest);
-    writeHash(own);
+    address.current = encodeHash(own);
+    if (onMap) writeHash(address.current);
     // Never write the empty first frame over a saved list: persist once it has been read
     if (restored.current || state.shortlist.length) {
       restored.current = true;
@@ -248,13 +305,32 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
     const next = savedFromState(own, saved, link);
     if (next) saveProfile(next);
-  }, [state, held, link, manifest]);
+  }, [state, held, link, manifest, onMap]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {
     if (pushedTo.current === agent) return;
     pushedTo.current = agent;
     push(agent, latest.current);
+  }, [agent]);
+
+  // A question leaves without the map's box (withoutBox). What the agent holds from then to
+  // the first event of its answer is still the page's own, and not a snapshot
+  useEffect(() => {
+    let leaving = false;
+    const { unsubscribe } = agent.subscribe({
+      onRunInitialized: ({ state }) => {
+        leaving = true;
+        return { state: withoutBox(state) };
+      },
+      onStateChanged: ({ agent: { state } }) => {
+        if (leaving && state && typeof state === "object") pushedByPage.add(state);
+      },
+      onEvent: () => {
+        leaving = false;
+      },
+    });
+    return unsubscribe;
   }, [agent]);
 
   // The shortlist this browser keeps joins the state right after mount (not in the first
@@ -281,7 +357,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
 
   const leaveLink = useCallback(() => setArrived(null), []);
 
-  const value = useMemo(() => ({ state, update, link, leaveLink }), [state, update, link, leaveLink]);
+  const unread = unreadOver !== null;
+  if (unread && unreadOver !== viewOf(state)) setUnreadOver(null);
+  const value = useMemo(() => ({ state, update, link, leaveLink, unread }), [state, update, link, leaveLink, unread]);
   return <StateCtx.Provider value={value}>{children}</StateCtx.Provider>;
 }
 
@@ -301,6 +379,8 @@ export interface LayerValues {
   measure?: string;
   /** Theme of the active layer (a theme, or the indicator's theme); none for the overall score */
   theme?: string;
+  /** The nations with a value on the layer, when they are not all of the build's */
+  nations: string[] | null;
   /** Why the map shows nothing: every theme weight is 0 */
   notice?: string;
 }
@@ -402,6 +482,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       label,
       measure,
       theme,
+      nations: nationsWithValues(lsoa, scores.nation, manifest.geography.active),
       notice,
     };
   }, [manifest, scores, result, weights, state.map.layer, state.compare_within, t, locale]);

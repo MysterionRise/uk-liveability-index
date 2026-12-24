@@ -1,30 +1,63 @@
 /** Small shared pieces: cards, score bars in their theme's colour, bands and number formatting. */
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { bandVar } from "@/lib/colors";
 import { useCoverageOf } from "@/lib/copy";
 import { classOf, formatValue, pctRank, unitCode, unitSuffix } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { themeVar } from "@/lib/palette";
+import { bandOf } from "@/lib/scoring";
 
 export { formatValue } from "@/lib/format";
 
-export function Card({ title, subtitle, children, testId }: {
+export function Card({ title, subtitle, actions, children, testId }: {
   title?: ReactNode;
   subtitle?: ReactNode;
+  /** Buttons at the right end of the title's row */
+  actions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }) {
+  const heading = title && <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{title}</h3>;
   return (
     <section
       data-testid={testId}
       className="my-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 text-sm text-[var(--text-primary)]"
     >
-      {title && <h3 className="text-[15px] font-semibold leading-snug">{title}</h3>}
+      {actions ? (
+        <div className="flex items-start gap-2">
+          {heading}
+          <div className="flex shrink-0 gap-1">{actions}</div>
+        </div>
+      ) : (
+        heading
+      )}
       {subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
       <div className={title ? "mt-2" : ""}>{children}</div>
     </section>
+  );
+}
+
+/** A button that can be out of use and keep the focus. With `disabled` the browser takes the
+ * focus from the button that was just pressed and gives it to nothing: the next Tab started
+ * from the top of the page, or left it (#372). A control never takes itself from under the
+ * focus: this one stays, says that it is out of use, and ignores the press. One that has to
+ * go with what it acts on hands the focus to its neighbour first (ShortlistPanel). */
+export function Button({ inactive, busy, onClick, className = "btn", ...rest }: ComponentProps<"button"> & {
+  inactive?: boolean;
+  /** Its work is under way */
+  busy?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-disabled={inactive || busy || undefined}
+      aria-busy={busy || undefined}
+      onClick={inactive || busy ? undefined : onClick}
+      {...rest}
+    />
   );
 }
 
@@ -73,10 +106,14 @@ export function ScoreBar({
   );
 }
 
-export function Band({ band, percentile, nationOf, urbanRural }: { band?: number | null; percentile?: number | null; nationOf?: string; urbanRural?: boolean }) {
+/** The fifth a percentile falls in, as a word and five boxes, beside the percentile itself.
+ * The fifth is worked out here: the API's `band` is for one base, and the percentile shown
+ * follows "Compare against" (#359). */
+export function Band({ percentile, nationOf, urbanRural }: { percentile?: number | null; nationOf?: string; urbanRural?: boolean }) {
   const t = useTranslations("Band");
   const coverageOf = useCoverageOf();
-  if (!band) return null;
+  if (percentile == null) return null;
+  const band = bandOf(percentile);
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
       <span className="flex gap-0.5" aria-hidden>
@@ -88,15 +125,14 @@ export function Band({ band, percentile, nationOf, urbanRural }: { band?: number
           />
         ))}
       </span>
-      {t(String(Math.min(5, Math.max(1, band))) as "1" | "2" | "3" | "4" | "5")}
-      {percentile != null &&
-        ` · ${
-          urbanRural
-            ? t("betterThanUrbanRural", { pct: pctRank(percentile) })
-            : nationOf
-              ? t("betterThanNation", { pct: pctRank(percentile), nationOf })
-              : t("betterThan", { pct: pctRank(percentile), of: coverageOf })
-        }`}
+      {t(String(band) as "1" | "2" | "3" | "4" | "5")}
+      {` · ${
+        urbanRural
+          ? t("betterThanUrbanRural", { pct: pctRank(percentile) })
+          : nationOf
+            ? t("betterThanNation", { pct: pctRank(percentile), nationOf })
+            : t("betterThan", { pct: pctRank(percentile), of: coverageOf })
+      }`}
     </span>
   );
 }

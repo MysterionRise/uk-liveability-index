@@ -24,11 +24,15 @@ body {
   color: var(--text-primary);
   background: var(--surface-1);
 }
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--hover);
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   color: var(--text-muted);
+}
+[aria-disabled="true"] {
+  cursor: default;
 }
 /* A choice that stays on show: the demo city the welcome card sent the map to (on a
    phone the map is under the card, so the button is the only sign of it) */
@@ -212,6 +216,29 @@ input[type="checkbox"] {
   text-decoration: underline;
 }
 
+/* The page's ring, drawn inside: MapLibre cuts off what is outside its map, and the canvas
+   fills it, so the ring of a focused map was nowhere to be seen. Its buttons had a blue glow
+   of their own (#373) */
+.maplibregl-canvas:focus-visible {
+  outline-offset: -2px;
+}
+.maplibregl-ctrl.maplibregl-ctrl :is(button, .maplibregl-ctrl-attrib-button):focus:focus {
+  box-shadow: none;
+}
+.maplibregl-ctrl.maplibregl-ctrl :is(button, .maplibregl-ctrl-attrib-button):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The chat box is a pill, and the ring was a rectangle around the text in it */
+[data-testid="copilot-chat-input"]:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+[data-testid="copilot-chat-input"] textarea:focus-visible {
+  outline: none;
+}
+
 /* MapLibre's zoom buttons and attribution take the chrome's dark tokens */
 :root.dark .maplibregl-ctrl-group,
 :root.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
@@ -220,6 +247,44 @@ input[type="checkbox"] {
 }
 :root.dark .maplibregl-ctrl-group button + button {
   border-top-color: var(--border);
+}
+/* The links have a colour of their own, black, and so does the button that closes them */
+:root.dark .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+:root.dark .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+/* The open credits stay clear of the legend (MapLegend: 14rem wide and 5rem up on a phone,
+   17rem and 2rem from sm): over it on a narrow map, beside it on a wide one. They are long,
+   so on a low map they scroll. And they are on top, or a legend unfolded on a phone would
+   cover them. The map's column, not the window, decides which. */
+.map-frame {
+  container: map / size;
+}
+.maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) {
+  z-index: 11;
+}
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  --lift: min(8.5rem, 45cqh);
+  box-sizing: border-box;
+  margin-bottom: var(--lift);
+}
+.maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+  max-height: calc(100cqh - var(--lift) - 14px);
+  overflow-y: auto;
+}
+@media (min-width: 640px) {
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    --lift: min(15rem, 45cqh);
+  }
+}
+@container map (min-width: 35rem) {
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    --lift: 10px;
+    max-width: calc(100cqw - 17rem - 30px);
+  }
 }
 :root.dark .maplibregl-ctrl button .maplibregl-ctrl-icon {
   filter: invert(1) hue-rotate(180deg);

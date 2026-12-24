@@ -55,9 +55,9 @@
     "sources": "Tùsan",
     "about": "Mu dheidhinn",
     "loading": "A' luchdachadh nan nàbachdan…",
-    "loadError": "Cha b' urrainn dhuinn na sgòran a luchdachadh ({error}). A bheil an API a' ruith (<code>make api</code>) agus an deach <code>make score tiles</code> a ruith?",
     "language": "Cànan",
-    "theme": "Dreach"
+    "theme": "Dreach",
+    "linkUnread": "Cha b' urrainn dhuinn an ceangal sin a leughadh."
   },
   "Theme": {
     "system": "Fèin-obrachail",
@@ -131,7 +131,8 @@
       "hamlet": "Clachan",
       "suburb": "Sgìre fho-bhailteil",
       "other": "Tuineachadh"
-    }
+    },
+    "eircode": "Gun mhaidseadh. Chan eil còdan Eircode nan dàta fosgailte, agus mar sin cha ghabh an lorg: feuch ainm a' bhaile."
   },
   "BuildInfo": {
     "version": "Tionndadh {version}",
@@ -215,26 +216,40 @@
     "eachNation": "Gach sgìre an aghaidh a nàisein fhèin",
     "eachNationDemo": "Gach sgìre an aghaidh nan sgìrean san dàta taisbeanaidh na nàisean",
     "noData": "Gun dàta",
-    "ownNation": "{nations}: an aghaidh sgìrean {in}"
+    "ownNation": "{nations}: an aghaidh sgìrean {in}",
+    "level": {
+      "lad": "Comhairlean: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson nàbachdan fhaicinn",
+      "msoa": "Nàbachdan: cuibheasachd nan sgìrean beaga annta. Sùm a-steach airson sgìrean beaga fhaicinn",
+      "lsoa": "Sgìrean beaga",
+      "msoaOwn": "Nàbachdan, gach tè le a figear fhèin",
+      "msoaMixed": "Nàbachdan: cuibheasachd nan sgìrean beaga annta, ach {coverageIn} figear gach tè fhèin. Sùm a-steach airson sgìrean beaga fhaicinn"
+    },
+    "noBasemap": "Cha b' urrainnear am mapa cùil a luchdachadh"
   },
   "Map": {
     "hover": "{name}: nas fheàrr na {pct, number}% {of}",
-    "hoverNoName": "nas fheàrr na {pct, number}% {of}",
     "hoverIn": "{name}: nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
-    "hoverInNoName": "nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
     "overall": "Iomlan",
     "withinNation": "{label} (taobh a-staigh an nàisein)",
     "withinUrbanRural": "{label} (an aghaidh sgìrean bailteil/dùthchail coltach)",
     "hoverNation": "{name}: nas fheàrr na {pct, number}% de a nàisean",
-    "hoverNationNoName": "nas fheàrr na {pct, number}% de a nàisean",
     "hoverUrbanRural": "{name}: nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
-    "hoverUrbanRuralNoName": "nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "higher": "{name}: nas àirde na {pct, number}% {of}",
     "higherIn": "{name}: nas àirde na {pct, number}% de na sgìrean {coverageIn}",
     "higherNation": "{name}: nas àirde na {pct, number}% de a nàisean",
     "higherUrbanRural": "{name}: nas àirde na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "layerUnavailable": "Chan urrainnear {layer} a mhapadh; a' sealltainn an sgòr iomlan",
-    "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon"
+    "noWeights": "Chan eil cuideam air tèama sam bith: tog co-dhiù aon",
+    "hoverNoData": "{name}: gun dàta airson {layer}",
+    "hoverNoScore": "{name}: gun sgòr iomlan",
+    "hoverAverage": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% {of}",
+    "hoverAverageIn": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de na sgìrean {coverageIn}",
+    "hoverAverageNation": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de a nàisean",
+    "hoverAverageUrbanRural": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "higherAverage": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% {of}",
+    "higherAverageIn": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de na sgìrean {coverageIn}",
+    "higherAverageNation": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de a nàisean",
+    "higherAverageUrbanRural": "{name}: sa chuibheasachd tha na sgìrean beaga ann nas àirde na {pct, number}% de sgìrean bailteil/dùthchail coltach"
   },
   "Docs": {
     "nav": "Sgrìobhainnean",
@@ -276,6 +291,7 @@
     "overallOf100": "/ 100 iomlan ({preset})",
     "oneSmallArea": "Seo aon sgìre bheag. Tha {name} gu h-iomlan a' faighinn {overall}.",
     "oneSmallAreaOnly": "Seo aon sgìre bheag; chaidh faighneachd mu {name}.",
+    "oneSmallAreaPrice": "Is e {price} am prìs taighe àbhaisteach ann an {name} gu h-iomlan.",
     "rangeTitle": "Raon 5–95% dhen cheudad nuair a thèid cuideam gach cuspair a ghluasad mu chairteal",
     "range": "Le cuideaman beagan eadar-dhealaichte: nas fheàrr na {lo, number}–{hi, number}% {of}",
     "betterThan": "Nas fheàrr na {pct, number}% {of}",
@@ -284,7 +300,7 @@
     "strengths": "Neartan",
     "weakerSpots": "Laigsean",
     "showOnMap": "Seall air a' mhapa",
-    "inShortlist": "Sa gheàrr-liosta",
+    "inShortlist": "Sa gheàrr-liosta: thoir air falbh",
     "addToShortlist": "Cuir ris a' gheàrr-liosta",
     "copyLink": "Dèan lethbhreac den cheangal",
     "linkCopied": "Ceangal air a chopaigeadh",
@@ -294,7 +310,17 @@
     "nationMedian": "meadhanach {nation}",
     "limitedData": "Dàta cuingealaichte: chan eil an nàisean seo a' foillseachadh gu leòr airson a' chuspair seo, agus tha e air fhàgail a-mach às an iomlan",
     "subtitleOwnTier": "{ruc} · {population, number} luchd-còmhnaidh",
-    "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach"
+    "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "smallAreaWith": "Tha meadhan {name} san sgìre bheag seo.",
+    "partOf": "Seo aon sgìre bheag ann an {name}.",
+    "asAWhole": "Tha {name} gu h-iomlan a' faighinn {overall}.",
+    "bandOverall": "{band} gu h-iomlan.",
+    "amongBest": "am measg an fheadhainn as fheàrr: {themes}",
+    "amongLowest": "am measg an fheadhainn as ìsle: {themes}",
+    "comparedAll": "An coimeas ri sgìrean eile, {parts}.",
+    "comparedNation": "An coimeas ri sgìrean eile {nationIn}, {parts}.",
+    "comparedUrbanRural": "An coimeas ri sgìrean bailteil/dùthchail coltach, {parts}.",
+    "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan."
   },
   "Poi": {
     "phases": {
@@ -419,7 +445,8 @@
   "AreaPanel": {
     "empty": "Briog air sgìre air a' mhapa (sùm a-steach airson nàbachdan fhaicinn) no faighnich dhen chuidiche mu àite.",
     "loading": "A' luchdachadh…",
-    "error": "Cha b' urrainn dhuinn an sgìre seo a luchdachadh: {error}"
+    "error": "Cha b' urrainn dhuinn an sgìre seo a luchdachadh: {error}",
+    "emptyFor": "Chan eil cairt aig {name} fhèin: sùm a-steach agus briog air tè de na sgìrean beaga ann air a' mhapa."
   },
   "Shortlist": {
     "empty": "Gun sgìrean air an sàbhaladh fhathast. Cleachd “Cuir ris a' gheàrr-liosta” air sgìre, no iarr air a' chuidiche tè a shàbhaladh.",
@@ -475,5 +502,18 @@
       "4": "Math",
       "5": "Àrd"
     }
+  },
+  "Failure": {
+    "noData": "Cha b' urrainn dhuinn an dàta a luchdachadh, mar sin chan eil mapa ri shealltainn fhathast.",
+    "noScores": "Cha b' urrainn dhuinn na sgòran a luchdachadh, mar sin chan eil dathan air a' mhapa. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
+    "noShapes": "Cha b' urrainn dhuinn cuid de sgìrean a' mhapa a luchdachadh. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
+    "mayPass": "Mura cuidich e feuchainn a-rithist, dèan cinnteach gu bheil an aplacaid fhathast a' ruith: tòisichidh <code>make up</code> i (ann an lethbhreac leasachaidh, <code>make score tiles</code> agus an uair sin <code>make api</code>).",
+    "replaced": "Tha an aplacaid a' ruith ach chan eil i a' lorg an dàta aice tuilleadh: chaidh pasgan an dàta a chur an àite no fhalamhachadh fhad 's a bha i a' ruith. Ruith <code>make down</code>, an uair sin <code>make up</code>.",
+    "retry": "Feuch a-rithist",
+    "retrying": "A' feuchainn a-rithist…",
+    "details": "Dè chaidh ceàrr",
+    "panel": "Cha b' urrainn dhuinn a' phanail seo a shealltainn. Tha am mapa agus na tabaichean eile fhathast ag obair.",
+    "map": "Cha b' urrainn dhuinn am mapa a shealltainn. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
+    "page": "Cha b' urrainn dhuinn an duilleag seo a shealltainn."
   }
 }

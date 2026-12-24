@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
+import { usePanel } from "@/components/PanelContext";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
 import { fetchProfile } from "@/lib/api";
 import type { AreaProfile } from "@/lib/contracts.gen";
@@ -17,7 +18,8 @@ interface Loaded {
 /** The area selected on the map (or by the assistant), fetched for the current preset. */
 export function AreaPanel() {
   const { state } = useLiveability();
-  const { manifest, error } = useData();
+  const { manifest } = useData();
+  const { searched } = usePanel();
   const t = useTranslations("AreaPanel");
   const locale = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -27,8 +29,8 @@ export function AreaPanel() {
   const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}`;
 
   // The weights are the manifest's themes and measures once it is here, and the API refuses
-  // any other; without a manifest the page says what is wrong and the card still opens
-  const ready = manifest !== null || error !== null;
+  // any other
+  const ready = manifest !== null;
   useEffect(() => {
     if (!code || !ready) return;
     let cancelled = false;
@@ -45,8 +47,11 @@ export function AreaPanel() {
   }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey]);
 
   if (!code) {
+    // The search box outlines what it found; once something else is, this is no longer about it
+    const [outlined, ...others] = state.map.highlighted;
+    const chosen = searched && !others.length && searched.code === outlined ? searched.name : null;
     return (
-      <p className="p-4 text-sm text-[var(--text-secondary)]">{t("empty")}</p>
+      <p className="p-4 text-sm text-[var(--text-secondary)]">{chosen ? t("emptyFor", { name: chosen }) : t("empty")}</p>
     );
   }
   // Results for a previous selection are ignored until the new one arrives
@@ -62,7 +67,7 @@ export function AreaPanel() {
     );
   return (
     <div className="p-2">
-      <AreaProfileCard profile={loaded.profile!} />
+      <AreaProfileCard profile={loaded.profile!} searched={searched?.code === code ? searched : null} />
     </div>
   );
 }

@@ -252,8 +252,9 @@ test("searching a postcode opens its profile with benchmarks", async ({
   const bars = page.getByTestId("theme-bars");
   await expect(bars).toBeVisible({ timeout: 30_000 });
   await expect(bars).toContainText(en.Profile.ukMedian.replace("{in}", "").trim());
-  // A postcode names its own small area: nothing larger was asked about (#228)
-  await expect(page.getByTestId("resolved-from")).toHaveCount(0);
+  // A postcode is in its own small area: the card says only which neighbourhood that is in
+  // (#404), and nothing of the postcode
+  await expect(page.getByTestId("resolved-from")).toHaveText(/^This is one small area of [^.]+, which scores \d+ as a whole\.$/);
 });
 
 test("the welcome card's personas set the weights", async ({ page }) => {
@@ -456,7 +457,7 @@ test("a link that names a profile is shown beside your own and never replaces it
   await expect(page.getByTestId("profile-card")).toContainText("Young professional", { timeout: 15_000 });
   const sentence = (await page.getByTestId("profile-card").textContent())!;
   await page.getByTestId("weight-safety").fill("3");
-  await expect(page.getByTestId("weights-reset")).toBeVisible();
+  await expect(page.getByTestId("weights-reset")).toBeEnabled();
   const mine = await savedProfile(page);
   expect(mine.tweaks.theme_weights.safety).toBe(3);
 
@@ -714,7 +715,7 @@ test("a profile and a shortlist saved with something unknown in them still work"
   await expect(page.getByTestId("profile-card")).toContainText("Sun and schools.");
   await expect(page.getByTestId("weight-education")).toHaveValue("2");
   // Nothing was moved, so there is nothing to reset
-  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  await expect(page.getByTestId("weights-reset")).toBeDisabled();
   await page.getByTestId("tab-shortlist").click();
   await page.getByTestId("shortlist").getByRole("button", { name: LSOA }).click();
   await areaAndAssistantWork(page, false);
@@ -737,7 +738,7 @@ test("a profile and a shortlist saved with something unknown in them still work"
   await expect(page.getByTestId("weight-safety")).toHaveValue("3");
   await page.getByTestId("weights-reset").click();
   await expect(page.getByTestId("weight-safety")).toHaveValue("2");
-  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  await expect(page.getByTestId("weights-reset")).toBeDisabled();
   expect(await savedProfile(page)).toEqual(whole);
 });
 
@@ -1155,6 +1156,6 @@ test.describe("on a phone, a reply", () => {
         return reply!.y > panel!.y && reply!.y < panel!.y + panel!.height;
       })
       .toBe(true);
-    await expect(card.getByText(en.Profile.addToShortlist)).not.toBeInViewport();
+    await expect(card.getByText(en.Profile.note)).not.toBeInViewport();
   });
 });

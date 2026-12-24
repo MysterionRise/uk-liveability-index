@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import en from "../messages/en.json";
 import type { Manifest } from "./data";
-import { hoverWording, layerReading, legendBase, legendEnds } from "./layerWording";
+import { hoverWording, layerReading, legendBase, legendEnds, ownNations } from "./layerWording";
+import { levelAt } from "./mapLayers";
 
 // The committed demo's manifest: the whole catalogue, with all five nations in the build
 const manifest = JSON.parse(
@@ -22,7 +23,7 @@ const byNation = mapped.filter((i) => i.benchmark === "nation" && active.filter(
 const t = createTranslator({ locale: "en", messages: en, namespace: "Map" });
 /** The hover over an area of `nation` at percentile `v` of the layer's score. */
 function hover(layer: string, v: number, compare: (typeof BASES)[number], nation = "W"): string {
-  const { key, pct } = hoverWording(layerReading(manifest, layer), v, compare, { ownHeadline: nation === "I", limited: false });
+  const { key, pct } = hoverWording(layerReading(manifest, layer), v, compare, { ownHeadline: nation === "I", limited: false, average: false });
   return t(key, { name: "Here", pct, of: "of Wales", coverageIn: "in Wales" });
 }
 
@@ -40,6 +41,11 @@ describe("a measure ranked within each nation", () => {
         expect(hover(`indicator:${id}`, 5, compare), `${id}, ${compare}`).toMatch(/than \d+% of Wales$/);
       }
     }
+  });
+
+  it("does not lend its reading to the overall, which the map draws for one it cannot (#357)", () => {
+    expect(manifest.indicators.find((i) => i.id === "iod_crime")).toMatchObject({ benchmark: "nation", role: "diagnostic" });
+    expect(layerReading(manifest, "indicator:iod_crime")).toEqual(layerReading(manifest, "overall"));
   });
 
   it("is not what a build-wide measure, a theme or a one-nation measure is", () => {
@@ -88,5 +94,38 @@ describe("a scored measure", () => {
     expect(hover("indicator:crime_violence", 5, "uk")).toBe("Here: better than 5% of Wales");
     expect(hover("overall", 5, "nation")).toBe("Here: better than 5% of its nation");
     expect(hover("overall", 99.8, "urban_rural")).toBe("Here: better than 99% of similar urban/rural areas");
+  });
+});
+
+describe("a council or a neighbourhood", () => {
+  const over = (layer: string, compare: (typeof BASES)[number], limited = false) => {
+    const { key, pct } = hoverWording(layerReading(manifest, layer), 59.66, compare, { ownHeadline: false, limited, average: true });
+    return t(key, { name: "Leeds", pct, of: "of the UK", coverageIn: "in England" });
+  };
+
+  it("is an average of its small areas in every sentence, never a rank of its own (#358)", () => {
+    expect(over("overall", "uk")).toBe("Leeds: its small areas average better than 60% of the UK");
+    expect(over("theme:safety", "uk", true)).toBe("Leeds: its small areas average better than 60% of areas in England");
+    expect(over("overall", "nation")).toBe("Leeds: its small areas average better than 60% of its nation");
+    expect(over("overall", "urban_rural")).toBe("Leeds: its small areas average better than 60% of similar urban/rural areas");
+    expect(over("indicator:students_share", "uk")).toBe("Leeds: its small areas average higher than 60% of the UK");
+    for (const compare of ["nation", "urban_rural"] as const) {
+      expect(over("indicator:play_spaces", compare)).toMatch(/^Leeds: its small areas average (higher|lower) than 60% of /);
+    }
+  });
+});
+
+describe("the tier in view", () => {
+  it("changes at the zooms the map changes its areas at", () => {
+    expect([4, 6.99, 7, 9.49, 9.5, 14].map(levelAt)).toEqual(["lad", "lad", "msoa", "msoa", "lsoa", "lsoa"]);
+  });
+});
+
+describe("the nations ranked among themselves", () => {
+  it("are named only beside another: Ireland alone is the base already (#357)", () => {
+    expect(ownNations(manifest, null)).toEqual(["I"]);
+    expect(ownNations(manifest, ["E", "I"])).toEqual(["I"]);
+    expect(ownNations(manifest, ["I"])).toEqual([]);
+    expect(ownNations(manifest, ["E", "W", "S"])).toEqual([]);
   });
 });

@@ -1,13 +1,14 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { useLiveability } from "@/components/AppData";
+import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
 import { searchPlaces } from "@/lib/api";
 import type { Place } from "@/lib/contracts.gen";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
+import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
@@ -23,6 +24,15 @@ const TYPE_KEYS: Record<string, "city" | "town" | "village" | "hamlet" | "suburb
   "Other Settlement": "other",
 };
 
+// As a rule not much larger than one small area, but the gazetteer gives no size, and Purley
+// is an "Other Settlement" of a whole neighbourhood: what the card says of them has to be
+// true of any size (the point that the gazetteer gives is in the area)
+const SMALL_PLACES = ["Village", "Hamlet", "Other Settlement"];
+// The longest search the API reads (main.py's /search)
+const MAX_QUERY = 200;
+// Between the list and the window's edge, px
+const MARGIN = 16;
+
 function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
@@ -37,7 +47,8 @@ export function SearchBox() {
   const demoCities = useDemoCityList();
   const level = useLevelWords();
   const { update } = useLiveability();
-  const { setTab } = usePanel();
+  const { manifest } = useData();
+  const { setTab, setSearched } = usePanel();
   const [query, setQuery] = useState("");
   // Results remember the query they answer, so Enter never picks a stale one
   const [found, setFound] = useState<{ query: string; places: Place[] }>({
@@ -49,6 +60,13 @@ export function SearchBox() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef("");
+  const boxRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // Only typing asks for the list. The box also searches again when a choice puts the
+  // place's name in it and when the page's language changes, and the list came back over
+  // the map with nothing to close it (#364)
+  const typed = useRef(false);
 
   useEffect(() => {
     const q = query.trim();
@@ -60,13 +78,50 @@ export function SearchBox() {
           if (latest.current !== q) return; // a newer query is on its way
           setFound({ query: q, places });
           setActive(0);
-          setOpen(true);
+          if (typed.current && document.activeElement === inputRef.current) setOpen(true);
           setError(null);
         })
         .catch(() => latest.current === q && setError(t("unavailable")));
     }, 200);
     return () => clearTimeout(timer);
   }, [query, t, locale]);
+
+  // The list is wider than the box. It starts at the box's left edge, or as far to the left
+  // of it as the window's right edge asks: hung from the box's right edge, it began off the
+  // screen where the header has just fitted into one row (762 to 825 px, #364)
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const [box, list] = [boxRef.current, listRef.current];
+      if (!box || !list) return;
+      const room = document.documentElement.clientWidth - MARGIN - list.offsetWidth;
+      list.style.left = `${Math.min(0, room - box.getBoundingClientRect().left)}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
+  // A press on what cannot take the focus leaves it in the box on a touch screen, and a list
+  // that says there are no matches has no choice to escape from: the page closes it
+  useEffect(() => {
+    if (!open) return;
+    const onPress = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      // (or the browser empties a search box too)
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   // "City, Leeds": the settlement type in the interface language, then the council
   function detailOf(place: Place): string {
@@ -91,7 +146,9 @@ export function SearchBox() {
       map: {
         ...s.map,
         bbox: box ?? s.map.bbox,
-        selected: place.lsoa21cd ?? s.map.selected,
+        // A council, a neighbourhood, a region or a nation has no small area of its own:
+        // the card of the last one must not stay beside it (#353)
+        selected: place.lsoa21cd ?? null,
         highlighted: place.lsoa21cd
           ? []
           : place.code
@@ -99,16 +156,32 @@ export function SearchBox() {
             : s.map.highlighted,
       },
     }));
+    // A small area and a postcode are answered by the card itself; for anything else the
+    // Area tab says what was searched for
+    const code = place.lsoa21cd ?? place.code;
+    const itself = place.kind === "lsoa" || place.kind === "postcode";
+    setSearched(
+      code && !itself
+        ? {
+            name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
+            code,
+            within: SMALL_PLACES.includes(place.place_type ?? ""),
+          }
+        : null,
+    );
     if (place.lsoa21cd) setTab("area");
+    typed.current = false;
     setQuery(place.name);
     setOpen(false);
   }
 
   return (
-    <div className="relative w-full max-w-xs" data-testid="search">
+    <div ref={boxRef} className="relative w-full max-w-xs" data-testid="search">
       <input
+        ref={inputRef}
         className="input w-full text-sm"
         type="search"
+        maxLength={MAX_QUERY}
         placeholder={t("placeholder")}
         aria-label={t("placeholder")}
         role="combobox"
@@ -120,6 +193,7 @@ export function SearchBox() {
         }
         value={query}
         onChange={(e) => {
+          typed.current = true;
           setQuery(e.target.value);
           if (e.target.value.trim().length < 2) setOpen(false);
         }}
@@ -131,24 +205,26 @@ export function SearchBox() {
             setActive((a) => Math.min(a + 1, results.length - 1));
           else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
           else if (e.key === "Enter") choose(results[active]);
-          else if (e.key === "Escape") setOpen(false);
           else return;
           e.preventDefault();
         }}
       />
       {open && (
         <ul
+          ref={listRef}
           id="search-results"
           role="listbox"
-          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] sm:left-auto sm:right-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
         >
           {results.length === 0 && (
             <li className="px-3 py-2 text-[var(--text-muted)]">
               {found.query !== query.trim()
                 ? t("searching")
-                : demoCities
-                  ? t("notInDemo", { cities: demoCities })
-                  : t("noMatches", { coverageIn })}
+                : manifest?.geography.active.includes("I") && looksLikeEircode(query)
+                  ? t("eircode")
+                  : demoCities
+                    ? t("notInDemo", { cities: demoCities })
+                    : t("noMatches", { coverageIn })}
             </li>
           )}
           {results.map((p, i) => (
@@ -157,7 +233,10 @@ export function SearchBox() {
               id={`search-${i}`}
               role="option"
               aria-selected={i === active}
-              className={`flex cursor-pointer items-baseline gap-1.5 px-3 py-1.5 ${i === active ? "bg-[var(--hover)]" : ""}`}
+              className={`flex cursor-pointer items-baseline gap-1.5 px-3 py-1.5 ${
+                // The wash alone is 1.1 to 1 beside the others (#373)
+                i === active ? "bg-[var(--hover)] shadow-[inset_3px_0_0_var(--focus)]" : ""
+              }`}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(p);
