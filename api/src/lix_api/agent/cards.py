@@ -9,7 +9,8 @@ neighbourhood (63.0) for 54% of the cities and towns, and "near it" began 3.5 km
 So a code of a card is taken as the words the card was asked by, which lead to the same small
 area and, in a comparison, to the area that was asked for. A profile, an explanation and "near"
 show one small area of a neighbourhood whatever is asked, and the one on the card is the one
-that was read; a comparison, a ranking and the shortlist take an area itself."""
+that was read; a list "around it" is around the card's place, also when a list was around it
+before. A comparison and the shortlist take an area itself."""
 
 import json
 from collections.abc import Sequence

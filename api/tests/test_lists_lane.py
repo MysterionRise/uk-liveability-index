@@ -1325,6 +1325,22 @@ class TestWhatFollowsACard:
         self.call(ctx, "add_to_shortlist", area=self.LARGER)
         assert ctx.deps.state.shortlist[0].code == self.LARGER
 
+    def test_a_second_list_around_the_card_is_around_its_place_too(self, cities):
+        """The best neighbourhoods around it, then the safest: the first list has the card's own
+        in it, and by that code the second ranked it alone."""
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.REF, "radius_km": 3, "limit": 20}),
+        )
+        around = self.call(ctx, "rank_areas", within=self.LARGER, radius_km=3)
+        assert (around.within, around.total > 1) == ("within 3 km of Wester Hailes", True)
+        first, again = (
+            self.call(c, "rank_areas", within=self.LARGER)
+            for c in (self.after(("get_area_profile", {"area": self.REF})), ctx)
+        )
+        assert (again.within, again.total) == (first.within, first.total)
+        assert again.total > 1
+
     def test_the_parts_of_the_neighbourhood_itself_are_ranked_by_its_code(self, card):
         """ "Which part of it is the quietest?" was ranked over 436 small areas around
         Headingley, not over its own five."""

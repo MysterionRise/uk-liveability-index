@@ -388,9 +388,9 @@ def _card(ctx: RunContext[Deps], ref: str, *, lists: bool = False) -> Card | Non
     return None if typed_now(messages, ref) else card_of(messages, ref, lists=lists)
 
 
-def _as_asked(ctx: RunContext[Deps], ref: str, *, lists: bool = False) -> str:
+def _as_asked(ctx: RunContext[Deps], ref: str) -> str:
     """A code taken from a card, as the words the card was asked by."""
-    card = _card(ctx, ref, lists=lists)
+    card = _card(ctx, ref)
     return card.asked if card else ref
 
 
@@ -498,7 +498,7 @@ def rank_areas(
     # "Which part of it is the quietest?" is about the neighbourhood of the card itself; its
     # neighbours are what is ranked around it
     if within and not (level == "lsoa" and radius_km is None):
-        within = _as_asked(ctx, within, lists=True)
+        within = _as_asked(ctx, within)
     result: RankResult = ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level,
         max_median_price=max_median_price, min_theme_scores=min_theme_scores, urban=urban,
