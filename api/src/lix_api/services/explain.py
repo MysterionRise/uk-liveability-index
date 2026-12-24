@@ -9,6 +9,8 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
+    switched_off_note,
 )
 from lix_api.services.search import resolve_area, small_area_label
 from lix_api.store import Store
@@ -103,6 +105,11 @@ def explain_score(
         for s in sorted(used)
         if s in known
     ]
+    off = [
+        t
+        for t in switched_off(store, multipliers, [row["nation"]])
+        if any(c.theme == t for c in contributions)
+    ]
     return Explanation(
         lsoa21cd=code,
         resolved_from=resolved_from(store, named, code, every, locale),
@@ -121,4 +128,5 @@ def explain_score(
         if scores.get("overall_pct") is None
         else scores.get("headline_within") or "all",
         contributions=contributions, caveats=caveats, sources=sources,
+        note=switched_off_note(store, off),
     )  # fmt: skip

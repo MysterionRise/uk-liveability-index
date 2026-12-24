@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import ModelRetry
 from pydantic_ai.ui import StateDeps
+from pydantic_core import to_json
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
@@ -821,6 +822,117 @@ class TestOverallsOnDifferentThemes:
         said = [x for a in read["areas"] for key, x in a.items() if isinstance(x, list)]
         assert len(said) == 6 and not any("Overall" in line for lines in said for line in lines)
         assert "overall_excludes" in assistant.INSTRUCTIONS
+
+
+class TestAThemeWithEveryMeasureAtZero:
+    """#505: it had no column, and a ranking or a comparison ended in an error. It is the theme
+    at 0: out of the overall, with no score, and not a gap in the data."""
+
+    THEMES = ("safety", "environment", "health", "education", "transport", "amenities",
+              "housing", "community", "climate")  # fmt: skip
+
+    def off(self, store, theme):
+        return {i.id: 0 for i in store.scored if i.theme == theme}
+
+    def every_answer(self, store, **weights):
+        return {
+            "msoa": ranking.rank_areas(store, within="Leeds", level="msoa", limit=5, **weights),
+            "lsoa": ranking.rank_areas(store, within="Leeds", level="lsoa", limit=5, **weights),
+            "compare": compare.compare_areas(store, ["Leeds", "Cardiff"], **weights),
+            "profile": areas.area_profile(store, "Leeds", **weights),
+            "explain": explain.explain_score(store, "Leeds", **weights),
+        }
+
+    def test_the_nine_themes_are_the_ones_tried(self, cities):
+        assert set(self.THEMES) == set(cities.themes)
+
+    @pytest.mark.parametrize("theme", THEMES)
+    def test_it_is_answered_as_with_the_theme_at_0(self, cities, theme):
+        def figures(answer):
+            rows = getattr(answer, "results", None) or getattr(answer, "areas", None) or [answer]
+            place = "overall_percentile"
+            return [(getattr(r, "code", None), r.overall, getattr(r, place),
+                     getattr(r, "stability", None)) for r in rows]  # fmt: skip
+
+        by_measure = self.every_answer(cities, indicator_weights=self.off(cities, theme))
+        by_theme = self.every_answer(cities, theme_weights={theme: 0})
+        for name, answer in by_measure.items():
+            assert figures(answer) == figures(by_theme[name]), name
+
+        label = cities.themes[theme].label
+        for name in ("msoa", "lsoa", "compare", "explain"):
+            assert f"{label}: no score" in by_measure[name].note, name
+            assert "No data is missing" in by_measure[name].note
+        assert {a.themes[theme] for a in by_measure["compare"].areas} == {None}
+        profile = by_measure["profile"]
+        assert {t.theme for t in profile.themes if t.score is None} == {theme}
+        assert "theme_off" in profile.flag_codes and "theme_gap" not in profile.flag_codes
+        assert f"Does not count towards the score: {label}." in " ".join(profile.flags)
+        assert not by_measure["compare"].overall_excludes
+
+    def test_nothing_is_said_where_no_theme_is_off(self, cities):
+        """Nor of one that the nation lacks: that is the gap it was."""
+        dublin = areas.area_profile(cities, "Dublin City")
+        assert "theme_gap" in dublin.flag_codes and "theme_off" not in dublin.flag_codes
+        assert explain.explain_score(cities, "Dublin City").note is None
+        both = {**self.off(cities, "education"), **self.off(cities, "housing")}
+        dublin = areas.area_profile(cities, "Dublin City", indicator_weights=both)
+        assert "theme_off" not in dublin.flag_codes
+        # At 0 themselves, in the weights that every answer repeats, they have their score
+        said = self.every_answer(cities, theme_weights={"health": 0})
+        assert all("no score" not in (said[k].note or "") for k in ("msoa", "compare", "explain"))
+
+    def test_it_is_not_among_what_one_nations_overall_leaves_out(self, cities):
+        """Ireland leaves out Schools and Housing against England; with Schools off for both,
+        Housing alone is the difference."""
+        off = self.off(cities, "education")
+        c = compare.compare_areas(cities, ["Leeds", "Dublin City"], indicator_weights=off)
+        assert c.overall_excludes == {"I": ["housing"]}
+        assert "Schools & childcare: no score" in c.note
+
+    def test_a_theme_can_be_off_in_one_nation_alone(self, cities):
+        """Ireland scores Community by one measure, which no other nation has: its overall
+        dropped the theme, and the card said that it left out two themes and not three."""
+        off = {"pobal_deprivation": 0}
+        c = compare.compare_areas(cities, ["Leeds", "Dublin City"], indicator_weights=off)
+        assert c.overall_excludes == {"I": ["education", "housing", "community"]}
+        assert [a.themes["community"] is None for a in c.areas] == [False, True]
+        assert "theme_off" in areas.area_profile(cities, "Dublin", indicator_weights=off).flag_codes
+        leeds = areas.area_profile(cities, "Leeds", indicator_weights=off)
+        assert "theme_off" not in leeds.flag_codes
+
+    @pytest.mark.parametrize(
+        "by", [{"sort_by": "theme:health"}, {"min_theme_scores": {"health": 50}}]
+    )
+    def test_a_list_by_it_is_refused_for_the_weights_and_not_for_the_data(self, cities, by):
+        with pytest.raises(ValueError, match="every scored measure of it is at 0") as refused:
+            ranking.rank_areas(
+                cities, within="Leeds", level="msoa",
+                indicator_weights=self.off(cities, "health"), **by,
+            )  # fmt: skip
+        assert "not scored in" not in str(refused.value)
+
+    def test_the_model_reads_why_there_is_no_score(self, cities):
+        from lix_api.agent.brief import as_read
+
+        said = self.every_answer(cities, indicator_weights=self.off(cities, "health"))
+        for tool, name in (("rank_areas", "msoa"), ("compare_areas", "compare"),
+                           ("explain_score", "explain")):  # fmt: skip
+            read = to_json(as_read(tool, said[name], cities)).decode()
+            assert f"{cities.themes['health'].label}: no score" in read, tool
+        one = explain.explain_score(
+            cities, "Leeds", theme="safety", indicator_weights=self.off(cities, "health")
+        )
+        assert one.note is None
+
+    @pytest.mark.parametrize("locale", ["en", "cy", "gd", "ga"])
+    def test_the_card_says_it_in_the_language_of_the_page(self, cities, locale):
+        off = self.off(cities, "health")
+        profile = areas.area_profile(cities, "Leeds", indicator_weights=off, locale=locale)
+        said = profile.flags[profile.flag_codes.index("theme_off")]
+        health = (cities.manifest["i18n"].get(locale) or {}).get("themes", {}).get("health", {})
+        assert health.get("label", cities.themes["health"].label) in said
+        assert ("Does not count" in said) == (locale == "en")
 
 
 class TestTheIrishThemeGap:

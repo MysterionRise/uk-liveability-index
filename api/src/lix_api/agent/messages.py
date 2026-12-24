@@ -42,6 +42,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "flag_theme_gap": "This nation publishes too little open data for {themes} to be scored: "
         "shown as "
         "limited data and left out of the overall.",
+        "flag_theme_off": "Does not count towards the score: {themes}. Every measure there is at 0 "
+        "in these weights; no data is missing.",
         "usage_limit": "That needed more steps than I'm allowed for one question, so I stopped. "
         "Try asking for one thing at a time.",
         "conversation_limit": "This conversation has grown too long for me to carry on. Reload "
@@ -122,6 +124,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "flag_theme_gap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio "
         "{themes}: "
         "fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm.",
+        "flag_theme_off": "Nid yw'n cyfrif yn y sgôr: {themes}. Mae pob mesur yno ar 0 yn y pwysau "
+        "hyn; nid oes data ar goll.",
         "usage_limit": "Roedd angen mwy o gamau ar hynny nag a ganiateir i mi ar gyfer un "
         "cwestiwn, felly rhoddais y gorau iddi. Ceisiwch ofyn am un peth ar y tro.",
         "conversation_limit": "Mae'r sgwrs hon wedi mynd yn rhy hir i mi barhau. Ail-lwythwch y "
@@ -196,6 +200,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "flag_theme_gap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson "
         "{themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air "
         "fhàgail a-mach às an iomlan.",
+        "flag_theme_off": "Chan eil seo a' cunntadh san sgòr: {themes}. Tha gach tomhas ann aig 0 "
+        "leis na cuideaman seo; chan eil dàta a dhìth.",
         "usage_limit": "Bha feum air barrachd cheumannan na tha ceadaichte dhomh airson aon "
         "cheist, mar sin stad mi. Feuch ri aon rud iarraidh aig an aon àm.",
         "conversation_limit": "Dh'fhàs an còmhradh seo ro fhada airson leantainn air adhart. "
@@ -275,6 +281,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "flag_theme_gap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a "
         "scóráil: "
         "taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán.",
+        "flag_theme_off": "Ní chomhaireann sé seo sa scór: {themes}. Tá gach tomhas ann ag 0 leis "
+        "na hualaí seo; níl aon sonraí ar iarraidh.",
         "usage_limit": "Theastaigh níos mó céimeanna uaidh sin ná mar atá ceadaithe dom d'aon "
         "cheist amháin, mar sin stop mé. Bain triail as rud amháin a iarraidh ag an am.",
         "conversation_limit": "Tá an comhrá seo ró-fhada anois le leanúint ar aghaidh leis. "

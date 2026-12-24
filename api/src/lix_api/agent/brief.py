@@ -93,7 +93,7 @@ def _row(v: IndicatorValue) -> dict:
 
 def _brief(e: Explanation, sources: bool) -> dict:
     brief = BriefExplanation(
-        **e.model_dump(exclude={"contributions", "caveats", "sources"}, exclude_none=True)
+        **e.model_dump(exclude={"contributions", "caveats", "sources", "note"}, exclude_none=True)
         | {"overall": e.overall, "overall_percentile": e.overall_percentile},
         contributions=[
             {
@@ -105,7 +105,7 @@ def _brief(e: Explanation, sources: bool) -> dict:
             }
             for c in e.contributions
         ],
-        note=NOTE,
+        note=f"{e.note}. {NOTE}" if e.note else NOTE,
         **({"source_ids": [s.id for s in e.sources]} if sources else {}),
     )
     return brief.model_dump(mode="json", exclude_unset=True)

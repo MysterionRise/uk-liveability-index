@@ -50,7 +50,7 @@
           "title": "Coverage"
         },
         "flag_codes": {
-          "description": "The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)",
+          "description": "The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)",
           "items": {
             "type": "string"
           },
@@ -509,7 +509,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of overalls that rest on different themes; and of themes the weights switch off",
           "title": "Note"
         },
         "overall_excludes": {
@@ -694,6 +694,19 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which themes the weights switch off, so that they have no score (English)",
+          "title": "Note"
         },
         "overall": {
           "anyOf": [
@@ -1587,7 +1600,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)",
+          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)",
           "title": "Note"
         },
         "overall_excludes": {

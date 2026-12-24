@@ -18,6 +18,8 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
+    switched_off_note,
     weighted_mean,
 )
 from lix_api.services.search import (
@@ -240,10 +242,12 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
-    excludes = overall_excludes(store, themes, [a.code[:1] for a in areas])
+    nations = [a.code[:1] for a in areas]
+    excludes = overall_excludes(store, themes, multipliers, nations)
     notes = [
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
         excludes_note(store, excludes),
+        switched_off_note(store, switched_off(store, multipliers, nations)),
     ]
     # A small area of 1,500 residents beside a neighbourhood of 8,000 (or in Northern Ireland,
     # where the two are one, beside nothing larger)

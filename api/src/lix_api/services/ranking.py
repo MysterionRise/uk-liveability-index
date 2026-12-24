@@ -30,6 +30,8 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
+    switched_off_note,
     weighted_mean_of,
 )
 from lix_api.services.search import (
@@ -364,6 +366,17 @@ def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str)
     )
 
 
+def _refuse_switched_off(measure: str, label: str, off: list[str]) -> None:
+    """A list by a theme that these weights switch off, or limited by it, is refused for that
+    and not as one the nation lacks (#505)."""
+    if measure.removeprefix("theme:") in off:
+        raise ValueError(
+            f"{label} has no score under these weights: every scored measure of it is at 0. "
+            "No data is missing. Rank by one of its measures (indicator:<id>), or give one a "
+            "weight above 0"
+        )
+
+
 def _apply(
     store: Store, df: pl.DataFrame, filters: list[tuple[str, RankFilter]]
 ) -> tuple[pl.DataFrame, list[str]]:
@@ -578,6 +591,10 @@ def rank_areas(
 
     total = df.height
     filters = _filters(store, max_median_price, minimums, urban)
+    off = switched_off(store, multipliers, df["nation"].to_list())
+    _refuse_switched_off(measure.sort_by, measure.label, off)
+    for _, f in filters:
+        _refuse_switched_off(f.measure, f.label, off)
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = df.filter(pl.col(measure.score_column).is_null())
     if any(f.measure == measure.sort_by for _, f in filters):
@@ -632,7 +649,7 @@ def rank_areas(
     # How robust the top results are to the exact weights (lix_core.uncertainty); a list
     # ranked by one measure does not depend on the weights. The worst-first list is the
     # best-first list of the scores' complements.
-    present = [t for t in store.themes if f"theme__{t}" in df.columns and themes.get(t, 0) > 0]
+    present = [t for t in store.themes if t not in off and themes.get(t, 0) > 0]
     if measure.sort_by != "overall":
         shares = np.full(df.height, np.nan)
     elif df.height > limit and present:
@@ -678,10 +695,10 @@ def rank_areas(
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top
-    excludes = overall_excludes(store, themes, among["nation"].to_list())
+    excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None, *left_out, excludes_note(store, excludes),
-        tie.pop("note", None),
+        switched_off_note(store, off), tie.pop("note", None),
     ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,

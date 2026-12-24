@@ -204,7 +204,8 @@ class AreaProfile(BaseModel):
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
     flag_codes: list[str] = Field(
         default_factory=list,
-        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)",
+        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, "
+        "theme_off)",
     )
     centre: Point
     bbox: tuple[float, float, float, float]
@@ -360,8 +361,8 @@ class RankResult(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the councils in `covers`, of the areas a filter found no "
-        "figure for, of overalls that rest on different themes and of a list that leaves tied "
-        "areas off (English)",
+        "figure for, of overalls that rest on different themes, of themes the weights switch "
+        "off and of a list that leaves tied areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 
@@ -422,8 +423,8 @@ class Comparison(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; and of overalls that rest "
-        "on different themes",
+        "figure as its own nation's, never one against the other; of overalls that rest on "
+        "different themes; and of themes the weights switch off",
     )
 
 
@@ -506,6 +507,10 @@ class Explanation(BaseModel):
     contributions: list[Contribution]
     caveats: list[str]
     sources: list[SourceRef]
+    note: str | None = Field(
+        None,
+        description="Which themes the weights switch off, so that they have no score (English)",
+    )
 
 
 class IndicatorBrief(BaseModel):

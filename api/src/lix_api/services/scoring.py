@@ -191,15 +191,47 @@ def weighted_mean(values: pl.Series, weights: pl.Series) -> float | None:
     return rows.select(weighted_mean_of(values.name)).item()
 
 
-def overall_excludes(store: Store, weights: ThemeWeights, nations) -> dict[str, list[str]]:
+def switched_off(store: Store, multipliers: dict[str, float], nations) -> list[str]:
+    """The themes ``nations`` are scored on in which these multipliers put every measure at 0:
+    they have no score and are in no overall, though no data is missing (#505). A theme that a
+    nation lacks anyway is not one of them. Ireland scores Community by one measure, so it can
+    be off there and count elsewhere."""
+
+    def scored_by(mult: dict[str, float]) -> set[str]:
+        return {
+            i.theme
+            for i in store.scored
+            if i.weight * mult.get(i.id, 1.0) > 0
+            for n in set(nations)
+            if n in store.applicable[i.id] and i.theme not in store.theme_gaps.get(n, [])
+        }
+
+    off = scored_by({}) - scored_by(multipliers)
+    return [t for t in store.themes if t in off]
+
+
+def switched_off_note(store: Store, off: list[str]) -> str | None:
+    """``switched_off`` in words, for the reader of a result's note."""
+    if not off:
+        return None
+    return (
+        f"{' and '.join(store.themes[t].label for t in off)}: no score and no part in the "
+        "overall, because these weights put every scored measure of it at 0. No data is missing"
+    )
+
+
+def overall_excludes(
+    store: Store, weights: ThemeWeights, multipliers: dict[str, float], nations
+) -> dict[str, list[str]]:
     """The themes each nation's overall leaves out though they have a weight, or nothing where
     every one of ``nations`` leaves out the same: only then are their overalls like for like.
     Ireland's rests on seven themes of nine; without Housing for Newry too, Dundalk's lead of
-    3.6 points is 1.1 (#410)."""
-    out = {
-        n: [t for t in store.themes if t in store.theme_gaps.get(n, []) and weights.get(t, 0) > 0]
-        for n in sorted(set(nations))
-    }
+    3.6 points is 1.1 (#410). What is switched off in all of them has no weight."""
+    off = switched_off(store, multipliers, nations)
+    out = {}
+    for n in sorted(set(nations)):
+        without = store.theme_gaps.get(n, []) + switched_off(store, multipliers, [n])
+        out[n] = [t for t in store.themes if t in without and t not in off and weights.get(t, 0)]
     if len({tuple(themes) for themes in out.values()}) < 2:
         return {}
     return {n: themes for n, themes in out.items() if themes}
@@ -293,6 +325,15 @@ def scores_for(store: Store, themes: ThemeWeights, multipliers: dict[str, float]
         applicable=store.applicable,
         theme_gaps=store.theme_gaps,
     )
+    # It makes no column for a theme without a weighted measure, and a ranking and a comparison
+    # read every theme's (#505): empty then, as where a nation lacks the theme
+    out = out.with_columns(
+        pl.lit(0.0 if part == "theme_coverage" else None, dtype=pl.Float64).alias(f"{part}__{t}")
+        for t in store.themes
+        if f"theme__{t}" not in out.columns
+        for part in ("theme", "theme_pct", "theme_pct_nation", "theme_pct_ruc_class",
+                     "theme_coverage")
+    )  # fmt: skip
     # A nation whose data is thinner compares its areas among themselves (#147)
     out = headline_within(out, store.features["nation"], store.headline_rules)
     # Float32 halves the cache: scores are read to one decimal, percentiles to a whole number

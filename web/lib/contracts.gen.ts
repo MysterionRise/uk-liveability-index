@@ -18,7 +18,7 @@ export type Lat = number;
 export type Lon = number;
 export type Coverage = number | null;
 /**
- * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)
+ * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)
  */
 export type FlagCodes = string[];
 /**
@@ -199,7 +199,7 @@ export type Measure = string;
 export type Unit1 = string;
 export type Areas = ComparedArea[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of overalls that rest on different themes; and of themes the weights switch off
  */
 export type Note = string | null;
 export type Preset1 = string;
@@ -235,6 +235,10 @@ export type Caveats1 = string[];
 export type Contributions = Contribution[];
 export type Lsoa21Cd1 = string;
 export type Name3 = string;
+/**
+ * Which themes the weights switch off, so that they have no score (English)
+ */
+export type Note1 = string | null;
 export type Overall3 = number | null;
 export type OverallPercentile2 = number | null;
 /**
@@ -340,7 +344,7 @@ export type Name5 = string;
 export type Rationale = string;
 export type Code2 = string;
 export type Name6 = string;
-export type Note1 = string | null;
+export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
  * west, south, east, north
@@ -387,7 +391,7 @@ export type NotCovered = string[];
 /**
  * How to speak of not_covered (English)
  */
-export type Note2 = string | null;
+export type Note3 = string | null;
 export type OriginLabel = string;
 export type Pois1 = Poi[];
 /**
@@ -441,9 +445,9 @@ export type Direction1 = "best" | "worst";
 export type Filters = RankFilter[];
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)
+ * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)
  */
-export type Note3 = string | null;
+export type Note4 = string | null;
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -761,6 +765,7 @@ export interface Explanation {
   contributions: Contributions;
   lsoa21cd: Lsoa21Cd1;
   name: Name3;
+  note?: Note1;
   overall: Overall3;
   overall_percentile: OverallPercentile2;
   percentile_within?: PercentileWithin2;
@@ -892,7 +897,7 @@ export interface ShortlistItem {
   centre?: Point | null;
   code: Code2;
   name: Name6;
-  note?: Note1;
+  note?: Note2;
 }
 /**
  * Overrides on top of the preset's theme weights
@@ -925,7 +930,7 @@ export interface PoiResult {
   category: Category1;
   max_km: MaxKm;
   not_covered?: NotCovered;
-  note?: Note2;
+  note?: Note3;
   origin: Point;
   origin_label: OriginLabel;
   pois: Pois1;
@@ -959,7 +964,7 @@ export interface RankResult {
   direction?: Direction1;
   filters?: Filters;
   level: Level1;
-  note?: Note3;
+  note?: Note4;
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
