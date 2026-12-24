@@ -79,6 +79,10 @@ _JOINED_AT_MOST = 3
 # So many names of a list are looked for by the search, and so many of them in vain. Councils,
 # counties and regions are found in the tables, and those of a city by its name
 _SOUGHT_AT_MOST, _UNKNOWN_AT_MOST = 5, 3
+# "Camdn council" is Camden's. Without the words that anything may have beside it, a name of four
+# letters is no other with one wrong
+_MIN_HELD_LETTERS = 5
+_ISLAND = re.compile(r"\bisl(?:e|es|and|ands)\b")
 # Counties that are gone, though today's counties hold them in parts
 _OLD_COUNTIES = frozenset({"caernarfonshire", "middlesex", "middx"})
 _COUNTY_COUNCIL = re.compile(r"^(?:the )?(.+?)(?: county)? council$", re.IGNORECASE)
@@ -752,13 +756,20 @@ def _nearly(words: str, name: str) -> bool:
     Tine", "Chester-la-Street". The first letter is right, or Galloway is Alloway and Rome is
     Frome. No compass point is a letter from another, so "Kent East" is not nearly Kent West.
     Paris is not nearly South Parish, of which it is a part. A short word is a letter from too
-    many names: "BANES", which is short for a council, was Barnes in London."""
+    many names: "BANES", which is short for a council, was Barnes in London. Nor is an island
+    the name of none: "Aran Islands" were Arun in Sussex, and "Lewis Island" was Lewes."""
     (folded, asked), (its, named) = _read(words), _read(name)
     if folded != its and len(folded) < MIN_NEAR_LETTERS:
         return False
     if folded[:1] == its[:1] and OSA.distance(folded, its, score_cutoff=1) <= 1:
         return True
     if not asked or len(asked) != len(named) or asked[0][0] != named[0][0]:
+        return False
+    if asked == named:
+        return True  # "Isle of Thanet"
+    if len("".join(asked)) < _MIN_HELD_LETTERS:
+        return False
+    if _ISLAND.search(folded) and not _ISLAND.search(its):
         return False
     return all(map(_off, asked, named))
 
@@ -801,10 +812,11 @@ def _has_a_name_in_it(store: Store, words: str) -> bool:
 
 
 def _is_a_name(store: Store, words: str) -> bool:
-    """Whether the words, without "central" and the like, are the whole name of a town, a
-    council or a county. Then no letter is wrong: "Central Waterford" is not Central Watford."""
+    """Whether the words, without "central" and the like, are the whole name of a place, a
+    council or a county. Then no letter is wrong: "Central Waterford" is not Central Watford, and
+    a district of Strond, in Harris, is not Stroud."""
     name = " ".join(_held(words))
-    return name in store.town_names or name in store.council_codes or name in store.county_names
+    return bool(name) and (name in store.whole_names or name in store.county_names)
 
 
 def _missing(words: str, names: list[str | None]) -> list[str]:

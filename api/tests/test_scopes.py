@@ -159,7 +159,7 @@ PLACES = [
     ("Newark-on-Trent", "Town", "Newark and Sherwood"),
     ("Barnes", "Suburban Area", "Richmond upon Thames"), ("Trá Mhór", "Town", "Waterford"),
     ("Clare", "Village", "Cork County"),
-    ("Poole", "Town", "Bournemouth, Christchurch and Poole"),
+    ("Poole", "Town", "Bournemouth, Christchurch and Poole"), ("Strond", "Village", "Highland"),
 ]  # fmt: skip
 
 
@@ -1300,6 +1300,14 @@ class TestWordsThatNothingAnswers:
         [place] = search.search_place(country, "Hyde Park", 1)
         assert scopes.unread(country, "Hyde Park York", place) == ["york"]
 
+    def test_the_name_of_a_place_is_no_other_misspelt(self, country):
+        """Strond is in Harris, and a list that had it was of Stroud in Gloucestershire."""
+        for strond in ("Strond", "Strond district", "Strond Island"):
+            assert scopes.meant_by(country, strond, []) == [], strond
+            with pytest.raises(LookupError, match=f"can't be ranked as one.*not {strond}: rank"):
+                ranked(country, f"{strond} and Leeds")
+        assert ranked(country, "Strood district and Leeds")[0] == "Stroud and Leeds"
+
     def test_a_scottish_shire_is_its_towns(self, country):
         [place] = search.search_place(country, "Portree", 1)
         peebles = place.model_copy(update={"name": "Peebles"})
@@ -1317,6 +1325,14 @@ class TestWordsThatNothingAnswers:
             ("Parish", "Parish South", False),
             ("BANES", "Barnes", False),  # a short one is a letter from too many
             ("Leds", "Leeds", False),
+            # Whatever stands beside it: the islands are off Galway, and Arun is in Sussex
+            ("Aran Islands", "Arun", False),
+            ("Isle of Aran", "Arun", False),
+            ("Lewis Island", "Lewes", False),
+            ("Isle of Thanet", "Thanet", True),
+            ("Isle of Wigth", "Isle of Wight", True),
+            ("Camdn council", "Camden", True),
+            ("Dery city", "Derby", False),
             ("Glasgo", "Glasgow", True),
         ],
     )
