@@ -2561,3 +2561,109 @@ class TestASectorSpeltLikeADistrict:
         saved = ctx.deps.state.shortlist
         assert [(i.code, i.name) for i in saved] == [("LS74", "LS74"), (sector, "LS7 4")]
         assert f"Shortlist: LS74, LS7 4 ({sector})\n" in assistant.current_state(ctx)
+
+
+class TestAnExplanationSaysThatCrimeIsEstimated:
+    """ "Why does Manchester city centre score low on safety?" had "about 84 violent offences per
+    1,000 residents" for an answer in 5 replies of 15, and nothing of an estimate: only each
+    figure's `quality`, and a caveat that begins with something else, said that it is one."""
+
+    # The synthetic pack's one area with estimated crime, and one whose crime is counted
+    ESTIMATED, COUNTED = "E01000004", "E01000001"
+
+    @staticmethod
+    def sentence(name: str) -> str:
+        return f"The crime figures of {name} are estimates, not counts: say so"
+
+    @staticmethod
+    def over_mcp(store, monkeypatch, tool: str, **arguments) -> dict:
+        import asyncio
+
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+
+        async def ask():
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(tool, arguments)).structured_content
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: store)
+        return asyncio.run(ask())
+
+    @staticmethod
+    def withheld(cities, monkeypatch, area: str) -> None:
+        """Scotland's count for ``area`` is withheld, and its figure read off the zones around."""
+        here = pl.col("lsoa21cd") == area
+        monkeypatch.setattr(cities, "features", cities.features.with_columns(
+            pl.when(here).then(pl.lit("imputed")).otherwise("q__recorded_crime")
+            .alias("q__recorded_crime")
+        ))  # fmt: skip
+
+    @pytest.mark.parametrize("theme", ["safety", None])
+    def test_the_last_words_are_that_they_are_estimates(self, store, monkeypatch, theme):
+        from lix_api.agent.brief import as_read
+
+        page = explain.explain_score(store, self.ESTIMATED, theme=theme)
+        now = as_read("explain_score", page, store, earlier=False)
+        later = as_read("explain_score", page.model_dump_json(), store)
+        abroad = self.over_mcp(
+            store, monkeypatch, "explain_score",
+            area=self.ESTIMATED, **({"theme": theme} if theme else {}),
+        )  # fmt: skip
+        for read in (now, later, as_read("explain_score", now, store), abroad):
+            assert list(read)[-1] == "on_crime" and read["on_crime"] == self.sentence(page.name)
+
+    def test_nothing_is_said_of_counts_or_of_a_theme_without_crime(self, store, monkeypatch):
+        from lix_api.agent.brief import as_read
+
+        for area, theme in (
+            (self.COUNTED, "safety"),
+            (self.COUNTED, None),
+            (self.ESTIMATED, "housing"),
+        ):
+            page = explain.explain_score(store, area, theme=theme)
+            asked = {"area": area} | ({"theme": theme} if theme else {})
+            for read in (
+                as_read("explain_score", page, store, earlier=False),
+                as_read("explain_score", page.model_dump_json(), store),
+                self.over_mcp(store, monkeypatch, "explain_score", **asked),
+            ):
+                assert "on_crime" not in read, (area, theme)
+
+    def test_an_estimate_of_something_else_is_not_crime(self, cities):
+        """Wales's flood risk is an estimate as well."""
+        from lix_api.agent.brief import as_read
+
+        page = explain.explain_score(cities, "Cardiff")
+        rows = [v for c in page.contributions for v in c.indicators]
+        assert "imputed" in {v.quality for v in rows}
+        assert "on_crime" not in as_read("explain_score", page, cities, earlier=False)
+
+    def test_a_profile_says_it_once(self, store, cities, monkeypatch):
+        """Greater Manchester's has a flag for it, in the reader's language. The flag is of
+        that police force, and a Scottish area whose count is withheld had none."""
+        from lix_api.agent.brief import as_read
+
+        page = areas.area_profile(store, self.ESTIMATED)
+        for read in (
+            *(as_read("get_area_profile", page, store, base=b) for b in (None, "nation")),
+            self.over_mcp(store, monkeypatch, "get_area_profile", area=self.ESTIMATED),
+        ):
+            assert any("Crime figures here are estimated" in flag for flag in read["flags"])
+            assert not read.get("on_crime")
+
+        zone = areas.area_profile(cities, "Wester Hailes, Edinburgh").lsoa21cd
+        assert "on_crime" not in as_read(
+            "get_area_profile", areas.area_profile(cities, zone), cities
+        )
+        self.withheld(cities, monkeypatch, zone)
+        page = areas.area_profile(cities, zone)
+        assert "imputed" not in page.flag_codes
+        assert "recorded_crime" in {v.id for v in page.key_facts}
+        read = as_read("get_area_profile", page, cities)
+        assert read["on_crime"] == self.sentence(page.lsoa_name)
+        abroad = self.over_mcp(cities, monkeypatch, "get_area_profile", area=zone)
+        assert abroad["on_crime"] == read["on_crime"]
+        why = explain.explain_score(cities, zone, theme="safety")
+        read = as_read("explain_score", why, cities, earlier=False)
+        assert read["on_crime"] == self.sentence(why.name)

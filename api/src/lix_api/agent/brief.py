@@ -393,9 +393,37 @@ def _split_on_crime(
         return None
     split = f"{safer} scores higher on Safety, but {other} has {_and(against)}"
     if guessed:
-        named = [name for name in (safer, other) if name in guessed]
-        split += f". The crime figures of {_and(named)} are estimates, not counts: say so"
+        split += f". {_no_counts([name for name in (safer, other) if name in guessed])}"
     return split
+
+
+def _no_counts(names: list[str]) -> str:
+    return f"The crime figures of {_and(names)} are estimates, not counts: say so"
+
+
+def estimated_crime(content: object) -> str | None:
+    """What to say of the crime in an explanation or a profile where it is estimated: all of
+    Greater Manchester's is, and Scotland's where the count is withheld.
+
+    An explanation had it in each figure's `quality` and in a caveat that begins with something
+    else. Asked why Manchester's centre scores low on safety, Haiku passed on the caveat's first
+    half and left the estimate out in 5 replies of 15; the same words at the end of a comparison
+    were followed. None where the figures are counts or there are none (a theme without crime),
+    and for a profile whose flags say it already: Greater Manchester's do, Scotland's do not."""
+    content = as_object(content)
+    if content is None or "imputed" in (content.get("flag_codes") or []):
+        return None
+    of = [c.get("indicators") for c in content.get("contributions") or [] if isinstance(c, dict)]
+    of += [content.get(key) for key in ("strengths", "weaknesses", "key_facts")]
+    name = content.get("name") or content.get("lsoa_name")
+    if isinstance(name, str) and any(
+        # `recorded_crime` is Scotland's; Wales's flood risk is "imputed" too
+        v.get("quality") == "imputed" and "crime" in str(v.get("id"))
+        for rows in of if isinstance(rows, list)
+        for v in rows if isinstance(v, dict)
+    ):  # fmt: skip
+        return _no_counts([name])
+    return None
 
 
 def _to_buy(prices: dict[str, float], areas: list[str]) -> str | None:
@@ -596,6 +624,8 @@ def _other_form(
         if tool == "explain_score":
             read = brief_explanation(read, one_theme=earlier) or read
         read = on_the_pages_base(read, base) or read
+        if said := estimated_crime(read):
+            read = as_object(read) | {"on_crime": said}  # last, as in a comparison
         coded = with_its_code(read)
         return with_the_town(coded or read, store.town_parts) or coded
     return None

@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field, TypeAdapter
 
-from lix_api.agent.brief import BriefExplanation, brief_explanation
+from lix_api.agent.brief import BriefExplanation, brief_explanation, estimated_crime
 from lix_api.models import (
     AreaProfile,
     Comparison,
@@ -78,8 +78,19 @@ class Codes(CodeToExplain):
     )
 
 
+OnCrime = Annotated[
+    str | None,
+    Field(description="Set where the crime figures are estimates and not counts: what to say of "
+          "them. A profile that has the code `imputed` says it in its `flags`"),
+]  # fmt: skip
+
+
 class ProfileWithCodes(AreaProfile, Codes):
-    pass
+    on_crime: OnCrime = None
+
+
+class BesideAnExplanation(Codes):
+    on_crime: OnCrime = None
 
 
 def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
@@ -103,7 +114,7 @@ def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
     preset: balanced (default), family, young_professional, retiree or commuter.
     """
     profile = areas.area_profile(get_store(), area, preset=preset)
-    return ProfileWithCodes(**dict(profile), **_codes(profile))
+    return ProfileWithCodes(**dict(profile), **_codes(profile), on_crime=estimated_crime(profile))
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -161,7 +172,7 @@ def nearest_pois(
 # Either form is the result itself: a union as the return type would wrap both in
 # {"result": ...}, and move what a client already reads
 EXPLANATION_SCHEMA = {
-    **Codes.model_json_schema(mode="serialization"),
+    **BesideAnExplanation.model_json_schema(mode="serialization"),
     **TypeAdapter(BriefExplanation | Explanation).json_schema(mode="serialization"),
     "required": ["code_to_explain"],
 }
@@ -176,7 +187,12 @@ def explain_score(
     theme in full: its context measures, caveats and sources too."""
     explanation = explain.explain_score(get_store(), area, theme=theme, preset=preset)
     brief = brief_explanation(explanation, one_theme=False, sources=True)
-    return _codes(explanation) | (brief or explanation.model_dump(mode="json"))
+    said = estimated_crime(explanation)
+    return (
+        _codes(explanation)
+        | (brief or explanation.model_dump(mode="json"))
+        | ({"on_crime": said} if said else {})
+    )
 
 
 @mcp.tool(annotations=READ_ONLY)
