@@ -78,7 +78,7 @@
     "chatPlaceholder": "Ask about a neighbourhood…",
     "chatWelcome": "How can I help you today?",
     "chatDisclaimer": "AI can make mistakes. Please verify important information.",
-    "chatUnreachable": "The assistant can't be reached just now. The map, search and profiles still work; try your question again in a moment.",
+    "chatUnreachable": "The assistant can't be reached just now. The map still works; try your question again in a moment.",
     "send": "Send",
     "stop": "Stop",
     "chatRecorded": "Recorded answers: the assistant is replaying recordings of the suggested questions, not asking a model.",
