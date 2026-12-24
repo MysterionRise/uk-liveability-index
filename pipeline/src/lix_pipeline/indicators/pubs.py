@@ -81,8 +81,8 @@ def match_pubs(
     business, since an explicit fhrs:id link is trusted whatever the business type.
     ``spatial_fsa``: the subset eligible for name + distance matching (default ``fsa``).
     Returns ``osm`` with fsa_id, rating, rating_status, rating_date and match ("fhrs_id",
-    "spatial", None). Where several records fit a pub as well, the newest rating stands,
-    then the lowest id.
+    "spatial", None). Where several records fit a pub as well, one of its very name stands
+    before a guest kitchen's, then the newest rating, then the lowest id.
     """
     spatial_fsa = fsa if spatial_fsa is None else spatial_fsa
     # 1. Explicit links from OSM's fhrs:id tag
@@ -116,8 +116,10 @@ def match_pubs(
         for osm_id, name, idx in zip(todo["osm_id"].to_list(), names, near):
             if not name or not idx:
                 continue
-            best = process.extractOne(  # the first of names that fit as well
-                name, {i: cand_norm[i] for i in sorted(idx)}, scorer=fuzz.token_set_ratio,
+            # The first of names that fit as well: "Cavern Restaurant" fits a Cavern in full
+            own_first = sorted(idx, key=lambda i: (cand_norm[i] != name, i))
+            best = process.extractOne(
+                name, {i: cand_norm[i] for i in own_first}, scorer=fuzz.token_set_ratio,
                 score_cutoff=NAME_SIMILARITY,
             )  # fmt: skip
             if best:
