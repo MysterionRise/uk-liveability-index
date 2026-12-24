@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+from pydantic_ai.messages import ModelResponse, TextPart
 
 from evals.evaluators import figures_by_row, grounded_numbers
 from evals.harness import CaseInput, Trace, run_case
@@ -135,7 +136,10 @@ async def play(path: Path = CASSETTES) -> list[Played]:
     get_store()
     names = known_names(data_dir("serve"))
     demo = bool(json.loads((data_dir("serve") / "manifest.json").read_text()).get("demo"))
-    model, recorded = replay_model(path), load_cassettes(path)
+    # Where a recording ends too soon, the app falls back to a stock sentence, which would
+    # pass here for an answer
+    silence = ModelResponse(parts=[TextPart(" ")])
+    model, recorded = replay_model(path, lambda *_: silence), load_cassettes(path)
     out = []
     for item in yaml.safe_load(PROMPTS.read_text())["prompts"]:
         if normalise(item["text"]) not in recorded:
