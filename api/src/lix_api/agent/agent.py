@@ -387,10 +387,12 @@ def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
     saved for, or what the pack calls it. None when the pack has no such area."""
     name, code = item.name, item.code
     if code in store.lsoa_index:
-        if not search.POSTCODE.match(search.normalise_postcode(name)):
+        written = search.normalise_postcode(name)
+        if not (search.POSTCODE.match(written) or search.POSTCODE_SECTOR.match(written)):
             name = _title(store, code, locale)
         return f"{name} ({code})"
-    # A sector goes by its name alone: "LS1 1" is saved as LS11, which is a district too
+    # A list saved before v0.7.4 has the sector LS1 1 as LS11, which is a district too: it
+    # goes by its name alone
     if name == f"{code[:-1]} {code[-1:]}" and code in store.postcode_groups["sector"]:
         return name
     place = search.lookup_code(store, code) or search.lookup_postcode_group(store, code, locale)
@@ -785,7 +787,10 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
         # neighbourhood or a council has no card to open from the list
         place = search.lookup_code(store, card.small_area)
         place.name = _title(store, card.small_area, s.locale)
-    code = place.lsoa21cd if place.kind in ("postcode", "place", "lsoa") else place.code
+    # The page's list takes a code without a space, and a sector's without its own is another
+    # district's: "E1 4", in Mile End, was saved as E14 and compared as Canary Wharf
+    small = ("postcode", "postcode_sector", "place", "lsoa")
+    code = place.lsoa21cd if place.kind in small else place.code
     already = any(i.code == code for i in s.shortlist)
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:

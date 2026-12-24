@@ -329,11 +329,18 @@ def test_the_instructions_name_a_shortlisted_postcode_as_the_page_does(store):
     from lix_api.agent.agent import _state_lines
 
     state = _state()
-    for saved in ("LS6 3HN", "LS6 3", "LS6", "Leeds"):
+    for saved in ("LS6 3HN", "LS7 4", "LS6", "Leeds"):
         _call("add_to_shortlist", state, area=saved)
-    code = next(i.code for i in state.shortlist if i.name == "LS6 3HN")
-    line = f"Shortlist: LS6 3HN ({code}), LS6 3, LS6, Leeds (E08000035)\n"
+    code = {i.name: i.code for i in state.shortlist}
+    line = (
+        f"Shortlist: LS6 3HN ({code['LS6 3HN']}), LS7 4 ({code['LS7 4']}), LS6, "
+        "Leeds (E08000035)\n"
+    )
     assert line in _state_lines(state)
+    # A list saved before v0.7.4 has a sector without its space
+    assert "Shortlist: LS7 4\n" in _state_lines(
+        _state(shortlist=[{"code": "LS74", "name": "LS7 4"}])
+    )
 
 
 def test_a_profile_is_given_with_its_description():

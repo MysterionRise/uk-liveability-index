@@ -2415,7 +2415,7 @@ class TestWhatWasAskedFor:
     @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
     @pytest.mark.parametrize(
         "ref, kind, code, name",
-        [("LS7", "postcode_district", "LS7", "LS7"), ("ls7 4", "postcode_sector", "LS74", "LS7 4")],
+        [("LS7", "postcode_district", "LS7", "LS7"), ("ls7 4", "postcode_sector", "LS7 4", "LS7 4")],
     )
     def test_a_postcode_district_is_named_and_has_no_score(
         self, cities, ask, ref, kind, code, name
@@ -2448,3 +2448,60 @@ class TestWhatWasAskedFor:
             assert read["resolved_from"]["asked_for"] == "Brighton"
             district = as_read(tool, ask(cities, "LS7"), cities, earlier=False)
             assert district["code"] == "LS7" and district["small_area_code"][0] == "E"
+
+
+class TestASectorSpeltLikeADistrict:
+    """The sector E1 4 is in Mile End and the district E14 is Canary Wharf: a profile of the one
+    gave the code of the other to compare, and one sector in fourteen is spelt so."""
+
+    @pytest.fixture
+    def pack(self, cities, monkeypatch):
+        """LS7 4 in Chapel Allerton, and a district LS74 in Edinburgh."""
+        homes = [search.resolve_lsoa(cities, ref) for ref in ("Chapel Allerton, Leeds", "Leith")]
+        table = pl.DataFrame({
+            "postcode": ["LS7 4PL", "LS74 1AA"], "postcode_norm": ["LS74PL", "LS741AA"],
+            "lsoa21cd": homes, "lat": [53.829, 55.97], "lon": [-1.539, -3.17],
+        })  # fmt: skip
+        monkeypatch.setattr(cities, "postcodes", table)
+        monkeypatch.setattr(cities, "postcode_groups", search.postcode_groups(table))
+        assert homes[0] != homes[1]
+        return cities, *homes
+
+    def test_every_code_of_the_sector_is_the_sector(self, pack, monkeypatch):
+        import asyncio
+
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+        from lix_api.agent.brief import as_read
+
+        store, sector, district = pack
+        assert areas.area_profile(store, "LS74").lsoa21cd == district
+        profile = areas.area_profile(store, "LS7 4")
+        assert profile.lsoa21cd == sector
+        [found] = search.search_place(store, "ls7 4")
+        read = as_read("get_area_profile", profile, store)
+        monkeypatch.setattr(mcp_server, "get_store", lambda: store)
+
+        async def over_mcp(tool, **arguments):
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(tool, arguments)).structured_content
+
+        outside = asyncio.run(over_mcp("get_area_profile", area="LS7 4"))["code_to_compare"]
+        for code in (found.code, profile.resolved_from.code, read["code"], outside):
+            [first, _] = compare.compare_areas(store, [code, "Headingley, Leeds"]).areas
+            assert first.code == sector, code
+        [first, _] = asyncio.run(over_mcp("compare_areas", areas=[outside, "LS74"]))["areas"]
+        assert first["code"] == sector
+
+    def test_a_saved_sector_is_not_the_district(self, pack, monkeypatch):
+        """The page compares and removes what is saved by its code alone."""
+        store, sector, district = pack
+        monkeypatch.setattr(assistant, "get_store", lambda: store)
+        add = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        ctx = asked()
+        for area in ("LS74", "LS7 4"):
+            assert add(ctx, area=area).return_value["added"], area
+        saved = ctx.deps.state.shortlist
+        assert [(i.code, i.name) for i in saved] == [("LS74", "LS74"), (sector, "LS7 4")]
+        assert f"Shortlist: LS74, LS7 4 ({sector})\n" in assistant.current_state(ctx)

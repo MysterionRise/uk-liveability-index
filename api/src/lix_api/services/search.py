@@ -130,9 +130,11 @@ def postcode_groups(postcodes: pl.DataFrame) -> dict[str, dict[str, dict]]:
     return out
 
 
-def _group_place(kind: str, code: str, shown: str, row: dict, locale: str | None) -> Place:
+def _group_place(kind: str, name: str, row: dict, locale: str | None) -> Place:
+    """A sector's code has its space, as a postcode's has: "E14" is the district at Canary
+    Wharf, and the sector E1 4 is Mile End. One in eleven sectors is spelt like a district."""
     return Place(
-        kind=f"postcode_{kind}", name=shown, code=code, lsoa21cd=row["lsoa21cd"],
+        kind=f"postcode_{kind}", name=name, code=name, lsoa21cd=row["lsoa21cd"],
         detail=message("postcodes_count", base_locale(locale), n=f"{row['count']:,}"),
         centre=Point(lat=row["lat"], lon=row["lon"]),
         bbox=(row["bbox_w"], row["bbox_s"], row["bbox_e"], row["bbox_n"]),
@@ -155,8 +157,8 @@ def lookup_postcode_group(store: Store, text: str, locale: str | None = None) ->
             row = store.postcode_groups.get("prefix", {}).get(norm)
         if row is None:
             continue
-        shown = f"{norm[:-1]} {norm[-1]}" if kind == "sector" else norm
-        return _group_place(kind, norm, shown, row, locale)
+        name = f"{norm[:-1]} {norm[-1]}" if kind == "sector" else norm
+        return _group_place(kind, name, row, locale)
     return None
 
 

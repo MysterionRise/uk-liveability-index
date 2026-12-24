@@ -811,7 +811,7 @@ class TestSearchRemainder:
         )
         assert district.detail == "1 postcodes" and district.bbox is not None
         (sector,) = search.search_place(store, "LS6 3")
-        assert (sector.kind, sector.name, sector.code) == ("postcode_sector", "LS6 3", "LS63")
+        assert (sector.kind, sector.name, sector.code) == ("postcode_sector", "LS6 3", "LS6 3")
         assert search.search_place(store, "ZZ9") == []  # no such district in the pack
         assert search.resolve_lsoa(store, "LS7") == "E01000003"
 
