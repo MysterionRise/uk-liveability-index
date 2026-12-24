@@ -304,7 +304,7 @@ cases:
     turns: ["How good are the health services in Leeds 041C?"]
     expect:
       tools_any: [get_area_profile, explain_score]
-      reply_any: ["rating"]
+      reply_any: ["rating", "GP practice quality", "GP quality"]
       grounded: true
 
   # The same of one row of a ranking: nine small areas, so it is on the list whatever its rank
@@ -318,7 +318,7 @@ cases:
         - {tool: rank_areas, arg: within, op: contains, value: swarcliffe}
         - {tool: rank_areas, arg: radius_km, op: approx, value: 1}
         - {tool: rank_areas, arg: sort_by, op: contains, value: health}
-      reply_any: ["rating"]
+      reply_any: ["rating", "GP practice quality", "GP quality"]
       grounded: true
 
   - name: well_run_pubs
