@@ -88,6 +88,18 @@ describe("the larger place a card is one small area of", () => {
     expect(found("Pilrig, City of Edinburgh")).toBe("This is one small area of Pilrig.");
     expect(found("Bonnington", true)).toBe("This is one small area of Pilrig. Bonnington is in this small area.");
   });
+
+  it("is what the assistant was asked for, and the neighbourhood it is in comes after it", () => {
+    expect(line({ kind: "lad", code: "S12000036", name: "City of Edinburgh", overall: 63.4 })).toBe(
+      "This is one small area of City of Edinburgh, which scores 63 as a whole.",
+    );
+    // A postcode district has no score, and a town goes by another name than its neighbourhood
+    // (Newport in Pembrokeshire, in Fishguard: `asked_for`)
+    expect(line({ kind: "postcode_district", code: "EH7", name: "EH7", overall: null })).toBe("This is one small area of EH7.");
+    expect(line({ ...sale, median_price: 285000, asked_for: "Ashton" })).toBe(
+      "This is one small area of Ashton. Sale Central scores 72 as a whole. The typical house price across Sale Central is £285,000.",
+    );
+  });
 });
 
 describe("the themes in words under the band (#404)", () => {

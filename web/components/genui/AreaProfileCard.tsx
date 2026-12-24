@@ -8,7 +8,7 @@ import type { Searched } from "@/components/PanelContext";
 import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
 import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
-import type { AreaProfile, IndicatorValue, ThemeScore } from "@/lib/contracts.gen";
+import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { bandOf } from "@/lib/scoring";
 import { bboxOf, effectiveWeights } from "@/lib/state";
@@ -162,28 +162,33 @@ export function AreaProfileCard({
     () => wholeOf(profile, { preset, theme_weights, indicator_weights }, manifest, scores),
     [profile, preset, theme_weights, indicator_weights, manifest, scores],
   );
-  const asked = profile.resolved_from;
-  // An API from before the field has none to give
-  const askedPrice = (asked as { median_price?: number | null } | null | undefined)?.median_price;
+  // An API from before these two fields has none to give
+  const asked = profile.resolved_from as
+    | (Omit<ResolvedFrom, "median_price"> & { median_price?: number | null; asked_for?: string | null })
+    | null
+    | undefined;
   // What the card is one small area of. The title is the neighbourhood's and the figures are
   // this small area's, so every card says so and gives the neighbourhood's own score, which is
-  // the figure a ranking or a comparison shows for it (#228, #404). A card that a town or a
-  // council was asked for says that first. In the Area tab the page knows that, not the API,
-  // which was asked for the small area by its code (#353)
-  const place = asked ?? (searched && !searched.within ? { name: searched.name, overall: null } : null);
-  const placeIsWhole =
-    !place ||
-    (asked ? asked.kind === (profile.neighbourhood ? "msoa" : "lad") : `${place.name}, `.startsWith(`${whole.name}, `));
-  const partOf = placeIsWhole ? { name: asked?.name ?? whole.name, overall: asked?.overall ?? whole.overall } : place;
+  // the figure a ranking or a comparison shows for it (#228, #404)
+  const own = asked?.kind === (profile.neighbourhood ? "msoa" : "lad") ? asked : null;
+  const around = { name: own?.name ?? whole.name, overall: own?.overall ?? whole.overall };
+  // A card that something else was asked for (a council, a town, a postcode district) names
+  // that first. In the Area tab the page knows what that was, not the API, which was asked for
+  // the small area by its code (#353)
+  const town = asked?.asked_for ?? (!asked && searched && !searched.within ? searched.name : null);
+  const other =
+    asked && !own ? asked : town && !`${town}, `.startsWith(`${around.name}, `) ? { name: town, overall: null } : null;
+  const partOf = other ?? around;
   const lines = [
     partOf.overall == null
       ? t("partOf", { name: partOf.name })
       : // The digits a ranking and a comparison print for it
         t("oneSmallArea", { name: partOf.name, overall: partOf.overall.toFixed(0) }),
+    other && around.overall != null && t("asAWhole", { name: around.name, overall: around.overall.toFixed(0) }),
     // The small area's own price is among the facts below; a list and a comparison give the
     // larger place's (#284)
-    askedPrice != null && t("oneSmallAreaPrice", { name: partOf.name, price: formatValue(askedPrice, "£", locale) }),
-    !placeIsWhole && whole.overall != null && t("asAWhole", { name: whole.name, overall: whole.overall.toFixed(0) }),
+    asked?.median_price != null &&
+      t("oneSmallAreaPrice", { name: asked.name, price: formatValue(asked.median_price, "£", locale) }),
     searched?.within && t("smallAreaWith", { name: searched.name }),
   ].filter(Boolean);
   // The percentile of the area, and of a theme, against what the card compares with
