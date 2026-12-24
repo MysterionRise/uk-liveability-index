@@ -912,6 +912,25 @@ class TestAPlaceIsInOnePlace:
         assert lsoa == home["lsoa21cd"]
         assert (point.lat, point.lon) == (home["pwc_lat"], home["pwc_lon"])
 
+    def test_a_city_or_a_town_comes_before_a_village_of_the_name(self, store):
+        """York has a hamlet called York as well, whichever is first in the table."""
+        lad = store.areas.filter(store.areas["level"] == "lad").row(0, named=True)
+        inside = store.features.filter(store.features["lad_cd"] == lad["code"])["lsoa21cd"]
+        kinds = ("Hamlet", "Village", "Suburban Area", "Town", "City")
+        for first in (kinds, kinds[::-1]):
+            named = pl.concat(
+                store.places[:1].with_columns(
+                    name=pl.lit(lad["name"]), place_type=pl.lit(kind), lsoa21cd=pl.lit(inside[0]),
+                    place_id=pl.lit(f"{i}"), lat=pl.lit(float(kinds.index(kind))),
+                )
+                for i, kind in enumerate(first)
+            )  # fmt: skip
+            for left in (5, 4, 3):  # without the city the town, without both the suburb
+                here = named.filter(pl.col("place_type").is_in(kinds[:left]))
+                alone = SimpleNamespace(features=store.features, places=here)
+                _, point = search.middle_of(alone, "lad", lad["code"])
+                assert point.lat == left - 1, (first, left)
+
     @pytest.mark.parametrize(
         "council, city",
         [
