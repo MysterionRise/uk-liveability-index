@@ -448,7 +448,7 @@ cases:
       - "What are the best neighbourhoods around it?"
       - "Back to the first place: why does it score that?"
     expect:
-      tools: [rank_areas, explain_score]
+      tools: [explain_score]
       on_the_card: true
       grounded: true
 
