@@ -979,6 +979,8 @@ _KIND_WORDS = re.compile(
     re.IGNORECASE,
 )
 _COUNCIL = re.compile(r" council$", re.IGNORECASE)
+# "Edinburgh city centre", "central Glasgow"
+_CENTRE = re.compile(r"^central | cent(?:re|er|ral)$", re.IGNORECASE)
 # The postcode or a part of one that a scope ends in ("London SW4", "LS6 3HN"), or the
 # number of a postal district ("Dublin 6")
 CODE_AT_END = re.compile(
@@ -1445,7 +1447,22 @@ def one_area(store: Store, ref: str) -> Place | None:
     first = next(iter(search_place(store, ref, limit=1)), None)
     if first and fold(first.name) == fold(_reference(store, ref)):
         return first
+    if first and _CENTRE.search(_reference(store, ref).split(",")[0].strip()):
+        return _at_the_centre(store, first)
     return _an_island(store, _reference(store, ref)) or first
+
+
+def _at_the_centre(store: Store, place: Place) -> Place:
+    """Of a city, or a council called after its town, the place at the centre, which means the
+    neighbourhood there: "Edinburgh city centre" was compared as the whole council. Anything
+    else is as it is: "Leeds City Centre" is a neighbourhood itself."""
+    council = place.code if place.kind == "lad" else council_of_city(store, place)
+    if not council:
+        return place
+    towns = [p for p in _candidates(store, town_of(lookup_code(store, council).name), limit=None)
+             if p.place_type in ("City", "Town") and council in councils_of(store, p)]  # fmt: skip
+    # Without the type of a city it is a part of it (``named_area``)
+    return towns[0].model_copy(update={"place_type": None}) if towns else place
 
 
 def _an_island(store: Store, ref: str) -> Place | None:

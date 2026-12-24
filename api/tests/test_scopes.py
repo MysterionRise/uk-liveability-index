@@ -709,6 +709,44 @@ class TestAlsoInASearch:
         assert ranked(country, "the Northern Ireland")[1] == within_region("Northern Ireland")
 
     @pytest.mark.parametrize(
+        "words, centre, whole",
+        [
+            ("Edinburgh city centre", "Edinburgh (City of Edinburgh One)", "City of Edinburgh"),
+            ("central Dublin, Ireland", "Dublin City One", "Dublin City"),
+            ("Manchester city centre", "Manchester (Ancoats North & West)", "Manchester"),
+        ],
+    )
+    def test_a_city_centre_is_compared_as_the_neighbourhood_there(
+        self, country, words, centre, whole, monkeypatch
+    ):
+        """Edinburgh city centre was the Old Town in v0.7.3, and then the whole council."""
+        # This pack has no measures
+        columns = ("overall", "overall_pct", *(f"theme__{t}" for t in country.themes))
+        scores = country.features.select(
+            "lsoa21cd",
+            *(pl.lit(50.0).alias(c) for c in columns),
+            pl.lit("all").alias("headline_within"),
+        )
+        monkeypatch.setattr(compare, "scores_for", lambda *_: scores)
+        monkeypatch.setattr(compare, "COMPARE_INDICATORS", [])
+        there, city = compare.compare_areas(country, [words, whole]).areas
+        assert (there.level, there.name) == ("msoa", centre)
+        assert (city.level, city.name) == ("lad", whole)
+        # and its card says so, before the next comparison
+        small, named = search.resolve_area(country, words)
+        assert search.named_area(country, named) == ("msoa", there.code)
+        assert country.features["msoa21cd"][country.lsoa_index[small]] == there.code
+
+    def test_a_neighbourhood_called_city_centre_and_a_council_without_a_town(self, country):
+        assert search.one_area(country, "Leeds city centre").name == "Leeds City Centre"
+        assert search.one_area(country, "Camden town centre").name == "Camden"
+
+    def test_the_centre_is_not_that_of_a_namesake(self, country):
+        """Richmond is a town in North Yorkshire too."""
+        there = search.one_area(country, "Richmond upon Thames town centre")
+        assert (there.name, there.detail) == ("Richmond", "Richmond upon Thames")
+
+    @pytest.mark.parametrize(
         "county, council",
         [("City of Dundee", "Dundee City"), ("Western Isles", "Na h-Eileanan Siar")],
     )
