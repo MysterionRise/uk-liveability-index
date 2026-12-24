@@ -188,7 +188,15 @@ jobs:
           docker buildx imagetools create \
             $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
             $(printf "$IMAGE@sha256:%s " *)
-          docker buildx imagetools inspect "$IMAGE:${{ steps.meta.outputs.version }}"
+          # The registry can take a tag and not show it for some seconds: v0.7.3's final build
+          # stopped here with both images complete (#484)
+          tag="$IMAGE:${{ steps.meta.outputs.version }}"
+          for wait in 0 2 5 10 20 25; do
+            sleep "$wait"
+            if docker buildx imagetools inspect "$tag"; then exit 0; fi
+          done
+          echo "::error::$tag was pushed and still cannot be read a minute later"
+          exit 1
 
   release:
     needs: [images, notes]
