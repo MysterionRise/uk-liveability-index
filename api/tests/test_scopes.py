@@ -548,6 +548,8 @@ class TestWordsThatNothingAnswers:
             ("North East Derbyshire", ["North East Derbyshire"], ["North Derbyshire"]),
             ("East Derbyshire", [], ["North East Derbyshire"]),
             ("East Worcester", ["Worcester East"], ["Worcester Park East"]),  # it is in Sutton
+            # A compass point beside the words is of the same name
+            ("East Bromwich", [], ["West Bromwich East & Kenrick Park"]),
             ("South", [], ["South Ayrshire"]),
         ],
     )

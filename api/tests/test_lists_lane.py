@@ -16,7 +16,7 @@ from pydantic_core import to_json
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import Place
-from lix_api.services import areas, compare, explain, pois, ranking, search
+from lix_api.services import areas, compare, explain, pois, ranking, scoring, search
 from lix_api.services.scoring import figure
 from lix_api.store import to_bng
 from lix_core.paths import get_project_root
@@ -934,6 +934,23 @@ class TestAThemeWithEveryMeasureAtZero:
         # At 0 themselves, in the weights that every answer repeats, they have their score
         said = self.every_answer(cities, theme_weights={"health": 0})
         assert all("no score" not in (said[k].note or "") for k in ("msoa", "compare", "explain"))
+
+    def test_a_nations_own_gap_is_not_switched_off(self, cities, monkeypatch):
+        """Though the pack may have a measure or two of the theme there."""
+        off = self.off(cities, "health")
+        assert scoring.switched_off(cities, off, ["W"]) == ["health"]
+        monkeypatch.setattr(cities, "theme_gaps", {**cities.theme_gaps, "W": ["health"]})
+        assert scoring.switched_off(cities, off, ["W"]) == []
+        assert scoring.switched_off(cities, off, ["W", "E"]) == ["health"]
+
+    def test_its_columns_are_those_of_a_theme_without_data(self, cities):
+        """No score, and a coverage of 0 and not of nothing, as Ireland's Housing has."""
+        _, themes, off = scoring.resolve_weights(cities, None, None, self.off(cities, "health"))
+        scores = scoring.scores_for(cities, themes, off)
+        assert scores["theme__health"].null_count() == scores.height
+        assert set(scores["theme_coverage__health"]) == {0.0}
+        dublin = cities.features["nation"] == "I"
+        assert set(scores.filter(dublin)["theme_coverage__housing"]) == {0.0}
 
     def test_it_is_not_among_what_one_nations_overall_leaves_out(self, cities):
         """Ireland leaves out Schools and Housing against England; with Schools off for both,

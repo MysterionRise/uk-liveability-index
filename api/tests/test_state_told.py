@@ -185,6 +185,22 @@ class TestThisOne:
         assert "Headingley (E0" in line and ", Leeds:" in line
         assert line.endswith(f'The user opened it: "this one" and "here" are {area}')
 
+    def test_the_open_card_is_that_of_the_open_area(self, store, area):
+        """Whichever was shown last."""
+        from pydantic_ai.messages import ModelRequest, ToolReturnPart
+
+        from lix_api.agent.cards import open_card
+
+        cards = [areas.area_profile(store, name) for name in ("Headingley", "Cardiff")]
+        shown = [
+            ModelRequest(parts=[ToolReturnPart("get_area_profile", c.model_dump_json(), str(i))])
+            for i, c in enumerate(cards)
+        ]
+        first, last = (c.lsoa21cd for c in cards)
+        assert first == area != last
+        assert [open_card(shown, code).small_area for code in (first, last)] == [first, last]
+        assert open_card(shown, "E01099999") is None
+
     def test_one_that_a_card_of_the_conversation_opened_is_not_the_users(self, store, area):
         from lix_api.agent.cards import Card
 
