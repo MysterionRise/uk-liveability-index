@@ -851,10 +851,18 @@ class TestWordsThatNothingAnswers:
             ("Belten East", "Bolton East", False),  # two in a short one
             ("Kent East", "Kent West", False),
             ("Parish", "Parish South", False),
+            ("BANES", "Barnes", False),  # a short one is a letter from too many
+            ("Leds", "Leeds", False),
+            ("Glasgo", "Glasgow", True),
         ],
     )
     def test_how_far_a_misspelt_name_may_be(self, words, name, nearly):
         assert scopes._nearly(words, name) is nearly
+
+    def test_a_short_slip_is_asked_about(self, country):
+        """ "BANES" is short for Bath and North East Somerset, and was Barnes in London."""
+        with pytest.raises(LookupError, match="Couldn't find 'BANES'"):
+            ranked(country, "BANES")
 
     def test_the_number_of_a_postal_district_is_said_to_be_missing(self, country):
         for words in ("Dublin 6", "Dublin 6W"):

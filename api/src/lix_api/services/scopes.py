@@ -23,6 +23,7 @@ from lix_api.services.search import (
     COUNTY_WORDS,
     INFORMAL,
     MAX_SCOPES,
+    MIN_NEAR_LETTERS,
     NI_COUNTIES,
     THE,
     _reference,
@@ -481,8 +482,11 @@ def _nearly(words: str, name: str) -> bool:
     """Whether the words are the whole of a name with a letter wrong in it: "Newcastle upon
     Tine", "Chester-la-Street". The first letter is right, or Galloway is Alloway and Rome is
     Frome. No compass point is a letter from another, so "Kent East" is not nearly Kent West.
-    Paris is not nearly South Parish, of which it is a part."""
+    Paris is not nearly South Parish, of which it is a part. A short word is a letter from too
+    many names: "BANES", which is short for a council, was Barnes in London."""
     folded, its = fold(words), fold(name)
+    if folded != its and len(folded) < MIN_NEAR_LETTERS:
+        return False
     if folded[:1] == its[:1] and OSA.distance(folded, its, score_cutoff=1) <= 1:
         return True
     asked, named = _held(words), _held(name)
