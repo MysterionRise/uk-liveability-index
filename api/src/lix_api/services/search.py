@@ -53,6 +53,8 @@ MAX_SPLIT_WORDS = 5
 MAX_SCOPE_WORDS = 8
 # How far outside a council or a county a place may lie and still be written with it
 NEXT_DOOR_KM = 20
+# How far a near-spelling goes behind the names that begin with the words as they stand
+LESS_NEARLY = 10
 # A name shorter than this is no near-spelling of another when it is read out of more words
 MIN_NEAR_LETTERS = 6
 
@@ -397,7 +399,9 @@ def _unfinished(asked: str, names: list[str]) -> list[tuple[str, float, int]]:
     still being typed ("norwi", "hebden bri"): (name, score, index), the names that begin
     with it above those with it further in."""
     if len(asked) < MIN_FUZZY_LETTERS:
-        return []
+        # "Hay" is Hay-on-Wye; the names that only go on from three letters are too many
+        joined = re.compile(rf"{re.escape(asked)} (?:{'|'.join(_JOINING)}) ") if asked else None
+        return [(n, 95.0, i) for i, n in enumerate(names) if joined and joined.match(n)]
     inside = f" {asked}"
     return [
         (name, 95.0 if name.startswith(asked) else 90.0, i)
@@ -533,8 +537,8 @@ def _candidates(
         (store.places, store.place_search_names, store.places["place_type"], "place_id"),
         (store.areas, store.area_search_names, store.areas["level"], "code"),
     )
-    hits, whole, begun = [], False, False
-    for t, (_, names, *_) in enumerate(tables):
+    hits, whole, begun, is_town, spelt_nearly = [], False, False, False, set()
+    for t, (table, names, kinds, _) in enumerate(tables):
         for name, score, idx in process.extract(
             bare, names, scorer=fuzz.WRatio, processor=None, limit=None,
             score_cutoff=MIN_SIMILARITY,
@@ -545,7 +549,18 @@ def _candidates(
                     score = 100.0 if name == folded else min(score, 92.0)
                 hits.append((t, name, score, idx))
                 whole = whole or fits == "all"
-                begun = begun or f"{ARTICLE.sub('', name)} ".startswith(f"{bare} ")
+                if f"{ARTICLE.sub('', name)} ".startswith(f"{bare} "):
+                    begun = True
+                    is_town = is_town or kinds[idx % table.height] in ("City", "Town", "lad")
+                if fits == "part" and not set(_words(name)) <= set(asked):
+                    spelt_nearly.add(len(hits) - 1)
+    if is_town:
+        # The first words of a town's or a council's name are its name before they are another,
+        # misspelt: "Westmorland" is Westmorland and Furness, not Westmoreland, a part of Bath
+        hits = [
+            (t, name, score - LESS_NEARLY * (i in spelt_nearly), idx)
+            for i, (t, name, score, idx) in enumerate(hits)
+        ]
     if not begun or limit:
         # A name still being typed: every one that goes on from the words, or where a name
         # begins with them as they stand only the cities, the towns and the councils

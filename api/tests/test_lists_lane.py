@@ -1613,3 +1613,35 @@ class TestNoTwoRowsAlike:
             found = search.search_place(cities, name, 6)
             rows = [(p.kind, p.name, p.place_type, p.detail) for p in found]
             assert len(set(rows)) == len(rows), rows
+
+
+class TestTheFirstWordsOfAName:
+    """#375: a town is called by the first words of its name, and a suburb spelt nearly so came
+    before it; "Hay" found nothing."""
+
+    @pytest.fixture(scope="class")
+    def towns(self, cities):
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        row = cities.places.filter(pl.col("name") == "Roundhay")
+        added = [
+            row.with_columns(name=pl.lit(name), place_type=pl.lit(kind), place_id=pl.lit(name))
+            for name, kind in (
+                ("Grantown-on-Spey", "Town"), ("Hay-on-Wye", "Town"), ("Haystack Hill", "Town"),
+                ("Leithe Green", "Hamlet"),
+            )
+        ]  # fmt: skip
+        other.places = pl.concat([cities.places, *added], how="vertical_relaxed")
+        return other
+
+    def test_they_come_before_another_name_spelt_nearly_so(self, cities, towns):
+        assert search.search_place(cities, "Grantown")[0].name == "Granton"
+        found = [p.name for p in search.search_place(towns, "Grantown")]
+        assert found.index("Grantown-on-Spey") == 0 and "Granton" in found
+
+    def test_a_short_first_word_is_the_towns_name_only_before_a_joining_word(self, towns):
+        assert [p.name for p in search.search_place(towns, "Hay")] == ["Hay-on-Wye"]
+
+    def test_a_hamlet_that_begins_with_a_misspelt_name_does_not_come_first(self, towns):
+        assert search.search_place(towns, "Leithe")[0].name == "Leith"
