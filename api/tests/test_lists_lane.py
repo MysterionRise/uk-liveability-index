@@ -165,7 +165,7 @@ class TestOneAreaOnePrice:
     at £314,315."""
 
     # Headingley: two small areas, at £260,000 and £340,000, with 1,500 and 1,600 residents
-    HEADINGLEY = figure((260_000 * 1500 + 340_000 * 1600) / 3100)
+    HEADINGLEY = figure(260_000 ** (1500 / 3100) * 340_000 ** (1600 / 3100))
 
     @pytest.mark.parametrize("level", ["msoa", "lad"])
     def test_a_ranking_a_comparison_and_a_profile_give_one_price(self, store, level):
@@ -190,14 +190,16 @@ class TestOneAreaOnePrice:
             assert len(set(prices.values())) == 1, prices
         assert [r.sort_value for r in by_price] == sorted(r.sort_value for r in by_price)
 
-    def test_it_is_the_mean_over_the_residents_as_for_every_other_measure(self, store):
+    def test_it_is_the_geometric_mean_over_the_residents(self, store):
+        """The plain mean had Cambridge at £572,635 against £476,000, the median of its sales."""
         [headingley] = [r for r in ranking.rank_areas(store, level="msoa").results
                         if r.name == "Headingley"]  # fmt: skip
-        assert headingley.median_price == self.HEADINGLEY == 301_290.323
+        assert headingley.median_price == self.HEADINGLEY == 298_610.624
 
     def test_the_cap_holds_the_price_the_list_shows(self, store):
-        """The middle of Headingley's two prices is £300,000; what every card shows is not."""
-        for cap, listed in ((301_000, False), (302_000, True)):
+        """The middle of Headingley's two prices is £300,000 and their mean £301,290; what
+        every card shows is neither."""
+        for cap, listed in ((298_600, False), (298_700, True)):
             r = ranking.rank_areas(store, within="Leeds", level="msoa", max_median_price=cap)
             assert ("Headingley" in {a.name for a in r.results}) is listed, cap
             assert all(a.median_price <= cap for a in r.results)
@@ -219,6 +221,19 @@ class TestOneAreaOnePrice:
                 rows = store.features.filter(pl.col("lad_cd") == code)
                 one = weighted_mean(rows[column], rows["population"])
                 assert figure(mean) == figure(one), (column, code)
+
+    def test_every_other_measure_keeps_the_plain_mean(self):
+        import polars as pl
+
+        from lix_api.services.scoring import weighted_mean
+
+        people = pl.Series([1, 1, 1])
+        values = [100.0, 400.0, None]
+        assert weighted_mean(pl.Series("raw__house_price", values), people) == pytest.approx(200)
+        assert weighted_mean(pl.Series("raw__rent_monthly", values), people) == 250
+        for name in ("raw__house_price", "raw__no2"):
+            nothing = pl.Series(name, [None] * 3, pl.Float64)
+            assert weighted_mean(nothing, people) is None
 
 
 def with_pois(store, category: str, *spots: tuple[int, float, float]):
@@ -479,7 +494,7 @@ class TestEveryRowSaysWhichWayIsBetter:
     def test_the_model_is_given_each_row_in_words(self, cities):
         rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
         assert rows["Typical house price"]["in_words"] == (
-            "Headingley is the cheaper: £258,832 against £316,525 in Chapel Allerton North"
+            "Headingley is the cheaper: £257,942 against £314,917 in Chapel Allerton North"
         )
         assert rows["Distance to nearest GP practice"]["in_words"].startswith(
             "Headingley is the nearer: "

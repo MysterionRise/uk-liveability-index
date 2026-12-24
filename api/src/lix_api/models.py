@@ -220,7 +220,7 @@ class RankedArea(BaseModel):
     median_price: float | None = Field(
         None,
         description="Typical house price: a small area's is the median of its sales, a larger "
-        "area's the population-weighted mean of its small areas', as a comparison gives it",
+        "area's their geometric mean by residents, as a comparison gives it",
     )
     population: int
     centre: Point

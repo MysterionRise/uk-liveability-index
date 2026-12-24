@@ -444,7 +444,7 @@ export type Code4 = string;
 export type Level2 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type LocalAuthority1 = string;
 /**
- * Typical house price: a small area's is the median of its sales, a larger area's the population-weighted mean of its small areas', as a comparison gives it
+ * Typical house price: a small area's is the median of its sales, a larger area's their geometric mean by residents, as a comparison gives it
  */
 export type MedianPrice1 = number | null;
 /**
