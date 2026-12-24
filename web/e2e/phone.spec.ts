@@ -1,5 +1,8 @@
 import { type Page, expect, test } from "@playwright/test";
+import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
+import ga from "../messages/ga.json" with { type: "json" };
+import gd from "../messages/gd.json" with { type: "json" };
 import { gate, replay, say } from "./replay";
 import { send } from "./send";
 
@@ -295,3 +298,99 @@ for (const [width, height] of [[768, 1024], [844, 390], [1400, 900]]) {
     await expect(fold(page)).toBeHidden();
   });
 }
+
+const card = (page: Page) => page.getByTestId("onboarding");
+const shade = (page: Page) => page.getByTestId("onboarding-shade");
+const SKIP: Record<string, string> = { en: en.Onboarding.skip, cy: cy.Onboarding.skip, gd: gd.Onboarding.skip, ga: ga.Onboarding.skip };
+
+for (const [width, height] of [
+  [320, 568],
+  [360, 640],
+  [375, 667],
+  [390, 664],
+  [390, 844],
+  [430, 932],
+  // On its side
+  [667, 375],
+  [844, 390],
+]) {
+  test(`the welcome card is a sheet inside the screen at ${width}×${height}, in every language`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    for (const locale of LOCALES) {
+      await open(page, { locale, welcomed: false });
+      const skip = card(page).getByRole("button", { name: SKIP[locale] });
+      // The page behind it, and the tabs that the card used to cover, look out of use
+      await expect(shade(page), locale).toBeVisible();
+      // As it opens: the whole card, with its title and the way out of it
+      await expect(card(page), locale).toBeInViewport({ ratio: 1 });
+      await expect(card(page).getByRole("heading"), locale).toBeInViewport({ ratio: 1 });
+      await expect(skip, locale).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight), locale).toBeLessThanOrEqual(0);
+      const [first, all] = [card(page).getByTestId(/^persona-/), card(page).locator("button, textarea")];
+      await expect(first, locale).toHaveCount(5);
+      for (const control of await all.all()) {
+        await control.scrollIntoViewIfNeeded();
+        await expect(control, locale).toBeInViewport({ ratio: 0.95 });
+        // Nothing lies on it
+        expect(await control.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }), locale).toBe(true);
+      }
+      await expect(skip, locale).toBeInViewport({ ratio: 1 });
+      // A new visit
+      await page.goto("about:blank");
+    }
+  });
+}
+
+test("a tap beside the welcome card changes nothing, and once it is closed the tabs are free", async ({ page }) => {
+  await open(page, { welcomed: false });
+  await expect(shade(page)).toBeVisible();
+  const [weights, chat] = [page.getByTestId("tab-weights"), box(page)];
+  // Where each of them can be seen beside the sheet, or under it
+  for (const behind of [weights, chat, page.getByTestId("search").locator("input")]) {
+    const { x, y, width, height } = (await behind.boundingBox())!;
+    const on = await page.evaluate(([a, b]) => document.elementFromPoint(a, b)?.closest('[data-testid^="onboarding"]')?.tagName, [x + width / 2, y + height / 2]);
+    expect(on).toBe("DIV");
+  }
+  await page.touchscreen.tap(4, 660);
+  await page.touchscreen.tap(386, 4);
+  await expect(card(page)).toBeVisible();
+  await expect(page.getByTestId("tab-assistant")).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => localStorage.getItem("lix.welcomed"))).toBeNull();
+  await expect(card(page).getByTestId("persona-family")).toBeFocused();
+
+  await card(page).getByRole("button", { name: en.Onboarding.skip }).tap();
+  await expect(card(page)).toHaveCount(0);
+  await expect(shade(page)).toHaveCount(0);
+  await expect(page.getByTestId("search").locator("input")).toBeFocused();
+  for (const tab of ["weights", "area", "shortlist", "assistant"]) {
+    await page.getByTestId(`tab-${tab}`).tap();
+    await expect(page.getByTestId(`tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+  }
+});
+
+test("a city of the demo closes the sheet that lies over the map", async ({ page }) => {
+  await open(page, { welcomed: false });
+  const city = card(page).getByTestId("demo-city-leeds");
+  test.skip(!(await city.count()), "the full build has no cities on its card");
+  await city.tap();
+  await expect(card(page)).toHaveCount(0);
+  await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
+});
+
+test("on a larger page the welcome card lies on the map, however low the window is", async ({ page }) => {
+  for (const height of [800, 520]) {
+    await page.setViewportSize({ width: 1024, height });
+    await open(page, { locale: "gd", welcomed: false });
+    await expect(shade(page)).toBeHidden();
+    const [on, within] = [(await card(page).boundingBox())!, (await map(page).boundingBox())!];
+    expect(on.x + on.width).toBeLessThan(within.x + within.width);
+    expect(on.y + on.height).toBeLessThanOrEqual(height);
+    await page.getByTestId("tab-weights").click();
+    await expect(page.getByTestId("tab-weights")).toHaveAttribute("aria-selected", "true");
+    await expect(card(page)).toBeVisible();
+    await page.goto("about:blank");
+  }
+});
