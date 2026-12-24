@@ -66,7 +66,6 @@ def test_a_medical_or_health_centre_stays_beside_a_dentist_or_a_day_hospital():
         ("Ballinasloe Health Centre & Day Hospital", "clinic"),
         ("Ballineen/Enniskeane Primary Healthcare Centre", "clinic"),
         ("Achill Health Center", "clinic"),
-        ("Rathcormac Clinic", "clinic"),
         # "Laoghaire" has "hair" in it, and is no hairdresser's
         ("HSE Dún Laoghaire Health Centre", "clinic"),
         ("Dun Laoghaire Surgery", "clinic"),
@@ -78,7 +77,8 @@ def test_a_medical_or_health_centre_stays_beside_a_dentist_or_a_day_hospital():
         "Ace Hair Clinic",
     ):
         assert not reads_as_gp(name, "doctors"), name
-    for name in ("Glenview Clinic", "Beaumont Private Clinic"):
+    # Rathcormac's closed in 2020 (echolive.ie/corknews/arid-41659907.html), and is on the map yet
+    for name in ("Glenview Clinic", "Beaumont Private Clinic", "Rathcormac Clinic"):
         assert not reads_as_gp(name, "clinic"), name
 
 

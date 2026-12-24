@@ -46,10 +46,9 @@ DENTIST_OR_HOSPITAL = r"(?i)(dental|dentist|hospital\b)"
 MEDICAL_CENTRE = r"(?i)\b((medical|health ?(care)?) (centre|center)|medical (&|and) dental)\b"
 # GP practices that their name or speciality hides, each looked up in December 2026 in the
 # HSE's list of GPs (www2.hse.ie/services/find-a-gp) or on its own site (#517). The map gives
-# all but the first a second speciality, such as physiotherapy, beside "general". Rathcormac
-# is a branch of the Fermoy practice (goldenpages.ie/fermoy-rathcormac-medical-practice-fermoy)
+# them a second speciality, such as physiotherapy, beside "general"
 GP_BY_NAME = (
-    "Rathcormac Clinic", "The Ashe Street Clinic", "Rathmines Clinic", "Carysfort Clinic",
+    "The Ashe Street Clinic", "Rathmines Clinic", "Carysfort Clinic",
     "Tallow Family and Women’s Clinic", "Kilmoganny Health Centre", "Blackglen Medical Centre",
     "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
     "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",

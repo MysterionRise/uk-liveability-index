@@ -553,7 +553,7 @@ def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
 
 # The fewest GP practices and pharmacies a nation can have: about four fifths of those in
 # the lists of December 2026 (6,158 practices in England, 397 in Wales, 879 in Scotland, 304
-# in Northern Ireland, 862 in Ireland; 10,395, 418, 1,337, 513 and 1,504 pharmacies). They
+# in Northern Ireland, 861 in Ireland; 10,395, 418, 1,337, 513 and 1,504 pharmacies). They
 # open and close a few at a time: a list this much shorter has lost rows
 MIN_LISTED = {
     "GP practices": {"E": 4_900, "W": 320, "S": 700, "N": 240, "I": 690},
