@@ -239,7 +239,8 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   const address = useRef<string | null>(null);
   useEffect(() => {
     const onHash = () => {
-      // The browser's Back from a page of text brings back the view the page has
+      // A heading of a page of text; or Back from one, which brings the view the page has.
+      // The HTML standard has this event there, and browsers have so far left it out
       if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
       const hash = readHash();
       if (!Object.keys(hash).length) {

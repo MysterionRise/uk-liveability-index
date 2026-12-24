@@ -36,6 +36,10 @@ const MIN_ZOOM = 4;
 
 let protocolAdded = false;
 
+// Where the last map was when it went, and the box it had flown to: a page of text takes the
+// map away, and the next one starts from there (#371)
+let left: { center: maplibregl.LngLat; zoom: number; bbox: unknown } | null = null;
+
 // What the map opens with: nothing under the areas until the basemap is here
 const NO_BASEMAP: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [] };
 
@@ -303,6 +307,10 @@ export function LiveabilityMap() {
   }, [dark]);
   const localeRef = useRef(locale);
   const manifestRef = useRef(manifest);
+  const boxRef = useRef(state.map.bbox);
+  useEffect(() => {
+    boxRef.current = state.map.bbox;
+  }, [state.map.bbox]);
   // The build's nations decide the opening view; fit once the manifest is in, unless a
   // shared link or the assistant already set a view
   useEffect(() => {
@@ -324,10 +332,15 @@ export function LiveabilityMap() {
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
       protocolAdded = true;
     }
+    // Unless the assistant or a link has asked for another place in the meantime
+    const back = left && left.bbox === (boxRef.current ?? null) ? left : null;
+    appliedBbox.current = back?.bbox ?? null;
     const map = new maplibregl.Map({
       container: container.current,
       style: NO_BASEMAP,
-      bounds: manifestRef.current ? activeBbox(manifestRef.current) : UK,
+      ...(back
+        ? { center: back.center, zoom: back.zoom }
+        : { bounds: manifestRef.current ? activeBbox(manifestRef.current) : UK }),
       // The council tiles start at zoom 4: below it the map is a blank basemap, which is
       // where fitting the whole build into a phone's map landed
       minZoom: MIN_ZOOM,
@@ -373,6 +386,8 @@ export function LiveabilityMap() {
       setStyleVersion(0);
       // Or it would go on closing the credits of the next map: this one never loads
       attribWatch.disconnect();
+      // On its way it is nowhere yet
+      left = map.isMoving() ? null : { center: map.getCenter(), zoom: map.getZoom(), bbox: appliedBbox.current };
       map.remove();
       mapRef.current = null;
       attribRef.current = null;

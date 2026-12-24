@@ -4,7 +4,7 @@ import { CopilotChat, useConfigureSuggestions } from "@copilotkit/react-core/v2"
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { LINK_ARRIVED, useLiveability } from "@/components/AppData";
+import { useLiveability } from "@/components/AppData";
 import { useLocaleChoice } from "@/components/LocaleProvider";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
@@ -39,25 +39,7 @@ export function SidePanel() {
   }));
   useConfigureSuggestions({ suggestions, available: "before-first-message" }, [suggestions]);
 
-  // Selecting an area (on the map or from a list) opens its profile, unless chatting.
-  // The tab lives in a parent context, so this runs after render, not during it.
   const selected = state.map.selected;
-  // A shared link that names an area opens its profile on arrival
-  const seenSelected = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (selected === seenSelected.current) return;
-    const first = seenSelected.current === undefined;
-    seenSelected.current = selected;
-    if (selected && (first || tab !== "assistant")) setTab("area");
-  }, [selected, tab, setTab]);
-  // A link pasted into the open tab is an arrival too, whatever tab was open
-  useEffect(() => {
-    const onArrival = (e: Event) => {
-      if ((e as CustomEvent<string | null>).detail) setTab("area");
-    };
-    window.addEventListener(LINK_ARRIVED, onArrival);
-    return () => window.removeEventListener(LINK_ARRIVED, onArrival);
-  }, [setTab]);
 
   // The first message swaps CopilotKit's welcome layout for the chat layout, which mounts a
   // new input and leaves the focus on the page (#231). A message sent from the keyboard or

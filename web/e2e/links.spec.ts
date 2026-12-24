@@ -95,6 +95,39 @@ test("the address holds the view again after a page of text, and a copied link i
   await page.context().close();
 });
 
+for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "family", l: "theme:safety" }]] as const) {
+  test(`the map and the tab are as they were left after a page of text, with ${what}`, async ({ page }) => {
+    type Map = { jumpTo: (to: object) => void; isMoving: () => boolean; getCenter: () => { toArray: () => number[] }; getZoom: () => number };
+    const map = <T>(look: (map: Map) => T) => page.evaluate(`(${look})(window.__map)`) as Promise<T>;
+    const place = () => map((m) => [...m.getCenter().toArray(), m.getZoom()].map((n) => +n.toFixed(4)));
+    await page.addInitScript(() => localStorage.setItem("lix.welcomed", "1"));
+    await page.goto(`/${hash(view)}`);
+    await drawn(page);
+    if ("s" in view) await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+    // The flight to the area has begun, and ended
+    if ("s" in view) await expect.poll(() => map((m) => m.getZoom()), { timeout: 20_000 }).toBeGreaterThan(10);
+    await expect.poll(() => map((m) => m.isMoving())).toBe(false);
+    await page.getByTestId("tab-weights").click();
+    await map((m) => m.jumpTo({ center: [-3.2, 55.9], zoom: 8.5 }));
+    const before = await place();
+    for (const back of ["link", "browser"]) {
+      await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+      await expect(page).toHaveURL(/\/methodology$/);
+      await page.evaluate(() => delete (window as unknown as { __map?: unknown }).__map);
+      if (back === "link") await page.getByRole("link", { name: en.Docs.backToMap }).click();
+      else await page.goBack();
+      await drawn(page);
+      await page.waitForFunction(() => "__map" in window);
+      // As the HTML standard has it on the way back, and no browser yet
+      await page.evaluate(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+      // Longer than a flight takes to begin
+      await page.waitForTimeout(1_500);
+      expect(await place(), back).toEqual(before);
+      await expect(page.getByTestId("tab-weights"), back).toHaveAttribute("aria-selected", "true");
+    }
+  });
+}
+
 test("what is no view makes way for the view on show, and the page says so", async ({ browser }) => {
   const page = await visitor(browser, "en-GB");
   await page.goto(`/${hash(VIEW)}`);

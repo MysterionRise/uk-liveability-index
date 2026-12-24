@@ -8,7 +8,6 @@ import { useData, useLiveability } from "@/components/AppData";
 import { LoadFailure } from "@/components/LoadFailure";
 import { LocaleToggle } from "@/components/LocaleProvider";
 import { Onboarding } from "@/components/Onboarding";
-import { PanelProvider } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
 import { SearchBox } from "@/components/SearchBox";
 import { SidePanel } from "@/components/SidePanel";
@@ -29,7 +28,7 @@ export default function Home() {
   // Without the manifest nothing here works: no measure to weigh, no area to name (#367)
   const nothing = error !== null && !manifest;
   return (
-    <PanelProvider>
+    <>
       {/* minmax(0, …) columns: content can't widen the page past a phone screen */}
       <main className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] bg-[var(--page)] text-[var(--text-primary)]">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2">
@@ -94,6 +93,6 @@ export default function Home() {
           </div>
         )}
       </main>
-    </PanelProvider>
+    </>
   );
 }
