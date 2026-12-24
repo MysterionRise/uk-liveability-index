@@ -119,10 +119,17 @@ test("a new conversation is not told the end of an answer to the one before", as
     }
     yield* say(`b${n}`, `This is answer ${n}.`);
   });
+  const stopped: string[] = [];
+  await page.route("**/api/copilotkit/agent/default/stop/**", async (route) => {
+    stopped.push(decodeURIComponent(route.request().url().split("/stop/")[1]));
+    await route.fulfill({ json: { stopped: true } });
+  });
   await open(page);
   await send(box(page), "A long question?");
   await expect(page.getByTestId("chat")).toContainText("It begins");
   await page.getByTestId("new-conversation").click();
+  // Nobody will read the rest of it, and it would go on and cost what it costs
+  await expect.poll(() => stopped).toEqual([runs[0].threadId]);
   later.open();
   await expect(page.getByTestId("copilot-user-message")).toHaveCount(0);
   await ask(page, "Another matter?", runs);
@@ -209,6 +216,36 @@ for (const [when, begun] of [
     expect(decodeURIComponent(page.url())).toContain('"p":"family"');
   });
 }
+
+test("what an answer still says after Stop comes before the word that it was stopped", async ({ page }) => {
+  const stop = gate();
+  const runs = await replay(page, async function* (n) {
+    if (n > 1) return yield* say(`a${n}`, "The nearest one is 300 m away.");
+    const [start, first] = say("a1", "Leeds is");
+    yield start;
+    yield first;
+    await stop.passed;
+    yield { ...first, delta: " in Yorkshire" };
+    yield { type: "RUN_ERROR", message: "This operation was aborted", code: "abort" };
+  });
+  await page.route("**/api/copilotkit/agent/default/stop/**", async (route) => {
+    stop.open();
+    await route.fulfill({ json: { stopped: true } });
+  });
+  await open(page);
+  const chat = page.getByTestId("chat");
+  await send(box(page), "Where is Leeds?");
+  await expect(chat).toContainText("Leeds is");
+  await button(page).click();
+  await expect(chat).toContainText(new RegExp(`Leeds is in Yorkshire.*${en.SidePanel.stopped}`));
+  await ask(page, "Where is the nearest GP?", runs);
+  expect(runs[1].messages.map(({ role, content }) => [role, content])).toEqual([
+    ["user", "Where is Leeds?"],
+    ["assistant", "Leeds is in Yorkshire"],
+    ["assistant", en.SidePanel.stopped],
+    ["user", "Where is the nearest GP?"],
+  ]);
+});
 
 test("a question sent before the stopped one has let go finds its turn closed", async ({ page }) => {
   const stop = gate();

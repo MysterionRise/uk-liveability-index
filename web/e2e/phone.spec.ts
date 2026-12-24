@@ -97,6 +97,8 @@ for (const [width, height, atOnce, large] of [
       const { all, read } = await lines(page);
       expect(all, `lines in ${locale}`).toBeGreaterThan(5);
       expect(read.filter(Boolean).length, `lines in view at once, ${locale}`).toBeGreaterThanOrEqual(atOnce);
+      // CopilotKit's round arrow would lie on two of them
+      await expect(page.getByTestId("copilot-scroll-to-bottom"), locale).toBeHidden();
       expect(await readByScrolling(page), `lines in view by scrolling, ${locale}`).toBe(all);
       // A new visit, without the conversation
       await page.goto("about:blank");
@@ -177,6 +179,8 @@ test("the map comes back with one press, at the place that the answer sent it to
   await page.getByTestId("new-conversation").tap();
   await expect(map(page)).toBeVisible();
   await expect(fold(page)).toHaveCount(0);
+  // The box would bring the keyboard up
+  await expect(page.getByTestId("tab-assistant")).toBeFocused();
 });
 
 for (const [width, height, large] of [
@@ -333,6 +337,17 @@ test("the chat's box is one row on a phone, and grows with the text", async ({ p
   expect(whole.y + whole.height - (foot.y + foot.height)).toBeLessThan(20);
 });
 
+test("the chat's box stays one row on the smallest phone in large text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await largeText(page);
+  for (const locale of LOCALES) {
+    await open(page, { locale });
+    await expect(box(page)).toBeVisible();
+    await expect.poll(async () => (await page.getByTestId("copilot-chat-input").boundingBox())!.height, locale).toBeLessThan(80);
+    await page.goto("about:blank");
+  }
+});
+
 test.describe("in a narrow window, with a mouse", () => {
   test.use({ hasTouch: false });
 
@@ -456,14 +471,17 @@ test("a tap beside the welcome card changes nothing, and once it is closed the t
   }
 });
 
-test("a city of the demo closes the sheet that lies over the map", async ({ page }) => {
-  await open(page, { welcomed: false });
-  const city = card(page).getByTestId("demo-city-leeds");
-  test.skip(!(await city.count()), "the full build has no cities on its card");
-  await city.tap();
-  await expect(card(page)).toHaveCount(0);
-  await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
-});
+for (const [width, height] of [[390, 664], [844, 390]]) {
+  test(`a city of the demo closes the sheet that lies over the map, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, { welcomed: false });
+    const city = card(page).getByTestId("demo-city-leeds");
+    test.skip(!(await city.count()), "the full build has no cities on its card");
+    await city.tap();
+    await expect(card(page)).toHaveCount(0);
+    await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
+  });
+}
 
 test("on a larger page the welcome card lies on the map, however low the window is", async ({ page }) => {
   for (const height of [800, 520]) {
