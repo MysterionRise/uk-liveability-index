@@ -315,8 +315,11 @@
     "partOf": "This is one small area of {name}.",
     "asAWhole": "{name} scores {overall} as a whole.",
     "bandOverall": "{band} overall.",
-    "amongBest": "Among the best for {themes}.",
-    "amongLowest": "Among the lowest for {themes}.",
+    "amongBest": "among the best for {themes}",
+    "amongLowest": "among the lowest for {themes}",
+    "comparedAll": "Compared with other areas, {parts}.",
+    "comparedNation": "Compared with other areas {nationIn}, {parts}.",
+    "comparedUrbanRural": "Compared with similar urban/rural areas, {parts}.",
     "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall."
   },
   "Poi": {

@@ -315,8 +315,11 @@
     "partOf": "Seo ceantar beag amháin in {name}.",
     "asAWhole": "Faigheann {name} ina iomláine {overall}.",
     "bandOverall": "{band} ar an iomlán.",
-    "amongBest": "I measc na gceantar is fearr: {themes}.",
-    "amongLowest": "I measc na gceantar is ísle: {themes}.",
+    "amongBest": "i measc na gceantar is fearr: {themes}",
+    "amongLowest": "i measc na gceantar is ísle: {themes}",
+    "comparedAll": "I gcomparáid le ceantair eile, {parts}.",
+    "comparedNation": "I gcomparáid le ceantair eile {nationIn}, {parts}.",
+    "comparedUrbanRural": "I gcomparáid le ceantair uirbeacha/tuaithe comhchosúla, {parts}.",
     "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán."
   },
   "Poi": {

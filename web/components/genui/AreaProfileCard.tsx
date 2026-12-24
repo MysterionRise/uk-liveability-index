@@ -147,6 +147,7 @@ export function AreaProfileCard({
   // Themes this nation declares it cannot score (shown as limited data)
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
+  const names = (themes: string[]) => join(themes.map(labels.theme));
   const presetName = usePresetLabel();
   // The API's caveats are sentences in the language the page had when it asked. For a card that
   // is older than the page's language there is the catalogue's line; of themes left out that
@@ -204,7 +205,12 @@ export function AreaProfileCard({
     rankOf.theme,
     manifest ? effectiveWeights(manifest, { ...state, ...weightingOf(profile, state) }).themes : {},
   );
-  const names = (themes: string[]) => join(themes.map(labels.theme));
+  // The bars are scores and these are ranks: Environment can be among the lowest at 56 with
+  // Community at 23 and not named, since most areas do well on the one and badly on the other.
+  // So the sentence says what it compares with
+  const compared = [best.length && t("amongBest", { themes: names(best) }), lowest.length && t("amongLowest", { themes: names(lowest) })]
+    .filter(Boolean)
+    .join("; ");
   const saved = state.shortlist.some((i) => i.code === profile.lsoa21cd);
   // Without a separate neighbourhood (a nation whose small areas are their own mid
   // tier) the area itself heads the card beside its council
@@ -280,15 +286,12 @@ export function AreaProfileCard({
           urbanRural={withinUrbanRural}
         />
       </div>
-      {rankOf.overall != null && best.length + lowest.length > 0 && (
+      {rankOf.overall != null && compared && (
         <p className="mt-1 text-xs text-[var(--text-secondary)]" data-testid="extremes">
-          {[
-            t("bandOverall", { band: tb(String(bandOf(rankOf.overall)) as "1") }),
-            best.length > 0 && t("amongBest", { themes: names(best) }),
-            lowest.length > 0 && t("amongLowest", { themes: names(lowest) }),
-          ]
-            .filter(Boolean)
-            .join(" ")}
+          {t("bandOverall", { band: tb(String(bandOf(rankOf.overall)) as "1") })}{" "}
+          {withinNation
+            ? t("comparedNation", { nationIn: tn(`in_${profile.nation as "E" | "W" | "S" | "N" | "I"}`), parts: compared })
+            : t(withinUrbanRural ? "comparedUrbanRural" : "comparedAll", { parts: compared })}
         </p>
       )}
       {/* The demo's percentiles are among its own six cities, the range is the full

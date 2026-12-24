@@ -120,9 +120,11 @@ describe("the themes in words under the band (#404)", () => {
   });
 
   it("name the best and the lowest, on the base the band is on", () => {
-    expect(words(card({ themes }))).toBe("Above average overall. Among the best for Amenities. Among the lowest for Safety.");
+    expect(words(card({ themes }))).toBe("Above average overall. Compared with other areas, among the best for Amenities; among the lowest for Safety.");
     page.compare_within = "urban_rural";
-    expect(words(card({ themes }))).toBe("Bottom fifth overall. Among the best for Safety.");
+    expect(words(card({ themes }))).toBe("Bottom fifth overall. Compared with similar urban/rural areas, among the best for Safety.");
+    page.compare_within = "nation";
+    expect(words(card({ themes: [theme("safety", 50, 3, 50)] }))).toBe("Top fifth overall. Compared with other areas in Scotland, among the lowest for Safety.");
   });
 
   it("are not there when no theme that counts is far out", () => {

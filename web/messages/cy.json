@@ -315,8 +315,11 @@
     "partOf": "Dyma un ardal fach o fewn {name}.",
     "asAWhole": "Mae {name} yn ei gyfanrwydd yn sgorio {overall}.",
     "bandOverall": "{band} ar y cyfan.",
-    "amongBest": "Ymhlith y gorau: {themes}.",
-    "amongLowest": "Ymhlith yr isaf: {themes}.",
+    "amongBest": "ymhlith y gorau: {themes}",
+    "amongLowest": "ymhlith yr isaf: {themes}",
+    "comparedAll": "O gymharu ag ardaloedd eraill, {parts}.",
+    "comparedNation": "O gymharu ag ardaloedd eraill {nationIn}, {parts}.",
+    "comparedUrbanRural": "O gymharu ag ardaloedd trefol/gwledig tebyg, {parts}.",
     "themeGap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio {themes}: fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm."
   },
   "Poi": {

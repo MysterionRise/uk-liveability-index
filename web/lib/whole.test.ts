@@ -43,6 +43,19 @@ describe("the place a small area is a part of", () => {
     expect(wholeOf(profile({ preset: "calm", overall: 75 }), DEFAULT_STATE, manifest, scores).overall).toBe(45);
   });
 
+  // 61.498 leaves the API as 61.5, and a ranking prints 62 of it
+  it("is rounded as the API rounds it, to two decimals, before it is printed", () => {
+    const two = { ...scores, indicators: { crime: Float64Array.of(61, 62), sun: Float64Array.of(61, 62) }, population: Float64Array.of(502, 498) };
+    const place = { ...two, msoa: ["Sale", "Sale"], lad: ["Trafford", "Trafford"], nation: ["E", "E"] } as unknown as ScoreData;
+    expect(wholeOf(profile({ overall: 61 }), DEFAULT_STATE, manifest, place).overall).toBe(61.5);
+  });
+
+  // The API's 70.1 is 70.053 from the page's copy of the data at the most (E01002584)
+  it("is there where the card's figure and the page's differ by their rounding alone", () => {
+    expect(wholeOf(profile({ overall: 70.053 }), DEFAULT_STATE, manifest, scores).overall).toBe(50);
+    expect(wholeOf(profile({ overall: 70.1 }), DEFAULT_STATE, manifest, scores).overall).toBeNull();
+  });
+
   it("is the council where a small area has no neighbourhood over it (#294)", () => {
     // 60 and 30, three to one
     const holywood = profile({ lsoa21cd: "N1", neighbourhood: undefined, local_authority: "Down", nation: "N", overall: 60 });
@@ -77,6 +90,11 @@ describe("a card's weights", () => {
     expect(weightingOf(profile({}), page).theme_weights).toEqual(DEFAULT_STATE.theme_weights);
     expect(weightingOf(profile({ preset: "balanced (adjusted)" }), page)).toBe(page);
   });
+
+  it("are not the page's once the page is on another preset", () => {
+    const page = { ...DEFAULT_STATE, preset: "calm", theme_weights: { safety: 3 } };
+    expect(weightingOf(profile({ preset: "balanced (adjusted)" }), page)).toMatchObject({ preset: "balanced", theme_weights: {} });
+  });
 });
 
 describe("the themes named under the band", () => {
@@ -85,8 +103,9 @@ describe("the themes named under the band", () => {
   const named = (ranks: Record<string, number | null>, weights?: Record<string, number>) =>
     extremes(themes(ranks), (th) => th.percentile, weights ?? Object.fromEntries(Object.keys(ranks).map((t) => [t, 1])));
 
-  it("are the two furthest out each way", () => {
-    expect(named({ a: 91, b: 99, c: 95, d: 8, e: 0, f: 3, g: 50 })).toEqual({ best: ["b", "c"], lowest: ["e", "f"] });
+  // E01000061 had Environment and Community, and not the Safety of its 8th percentile
+  it("are all that far out, the furthest first", () => {
+    expect(named({ a: 91, b: 99, c: 95, d: 8, e: 0, f: 3, g: 50 })).toEqual({ best: ["b", "c", "a"], lowest: ["e", "f", "d"] });
   });
 
   it("are past the tenth, not at it", () => {

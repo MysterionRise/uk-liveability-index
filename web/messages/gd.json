@@ -315,8 +315,11 @@
     "partOf": "Seo aon sgìre bheag ann an {name}.",
     "asAWhole": "Tha {name} gu h-iomlan a' faighinn {overall}.",
     "bandOverall": "{band} gu h-iomlan.",
-    "amongBest": "Am measg an fheadhainn as fheàrr: {themes}.",
-    "amongLowest": "Am measg an fheadhainn as ìsle: {themes}.",
+    "amongBest": "am measg an fheadhainn as fheàrr: {themes}",
+    "amongLowest": "am measg an fheadhainn as ìsle: {themes}",
+    "comparedAll": "An coimeas ri sgìrean eile, {parts}.",
+    "comparedNation": "An coimeas ri sgìrean eile {nationIn}, {parts}.",
+    "comparedUrbanRural": "An coimeas ri sgìrean bailteil/dùthchail coltach, {parts}.",
     "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan."
   },
   "Poi": {

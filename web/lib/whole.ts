@@ -48,20 +48,22 @@ export function wholeOf(
     members.map((i) => scores.nation[i]),
     themeGaps(manifest),
   );
-  // The card's figure has one decimal
-  if (!(Math.abs(overall[members.indexOf(own)] - profile.overall) < 0.051)) return { name, overall: null };
+  // The card's figure has one decimal, and the page's copy of the data is rounded too: the two
+  // are up to 0.053 apart under the same weights
+  if (!(Math.abs(overall[members.indexOf(own)] - profile.overall) < 0.06)) return { name, overall: null };
   const population = Float64Array.from(members, (i) => scores.population[i]);
   const [mean] = aggregate(overall, members.map(() => name), population).values();
-  // To two decimals first, as the API sends it: 61.498 is 61.5 there, and a list prints 62
+  // To two decimals first, as the API sends it: 61.498 is 61.5 there, and a list prints 62.
+  // Rounded once, 675 of 141,977 places under twelve weightings print another digit than the
+  // API's figure does; like this 48, by the page's copy of the data
   return { name, overall: Number(mean.toFixed(2)) };
 }
 
 /** A theme that weighs less than this is not what the reader is looking for. */
 const COUNTS = 0.5;
-const NAMED = 2;
 
-/** The themes to name under a card's band: in the top or the bottom tenth of what the card
- * compares against, the furthest out first, at most two each way. */
+/** The themes to name under a card's band: all in the top or the bottom tenth of what the card
+ * compares against, the furthest out first. */
 export function extremes(
   themes: ThemeScore[],
   rank: (theme: ThemeScore) => number | null | undefined,
@@ -72,7 +74,7 @@ export function extremes(
     .filter((th) => !Number.isNaN(th.rank) && (weights[th.id] ?? 0) >= COUNTS)
     .sort((a, b) => a.rank - b.rank);
   return {
-    best: ranked.filter((th) => th.rank > 90).reverse().slice(0, NAMED).map((th) => th.id),
-    lowest: ranked.filter((th) => th.rank < 10).slice(0, NAMED).map((th) => th.id),
+    best: ranked.filter((th) => th.rank > 90).reverse().map((th) => th.id),
+    lowest: ranked.filter((th) => th.rank < 10).map((th) => th.id),
   };
 }
