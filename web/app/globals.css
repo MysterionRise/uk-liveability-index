@@ -270,6 +270,19 @@ input[type="checkbox"] {
     overflow: hidden;
     white-space: nowrap;
   }
+  /* A question's copy button shows under a mouse, and never on a touch screen, where its row was
+     an empty one between the question and the answer. At the question's side there is always
+     room: its bubble takes 80% of the width */
+  [data-testid="copilot-user-message"] {
+    position: relative;
+    padding-bottom: 0.5rem;
+  }
+  [data-testid="copilot-user-message"] > [data-testid="copilot-user-toolbar"] {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 0;
+    width: auto;
+  }
   /* It lay on two of the four lines that a small phone shows, and a finger does what it does */
   [data-testid="copilot-scroll-to-bottom"] {
     display: none;

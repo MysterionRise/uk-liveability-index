@@ -5,6 +5,7 @@ import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
 import { gate, replay, say } from "./replay";
 import { send } from "./send";
+import { largeText } from "./text";
 
 /**
  * The page on a phone, where the map and the conversation share one column (v0.7.4). Every
@@ -66,20 +67,24 @@ async function readByScrolling(page: Page) {
 
 const ANSWER = "Leeds is in Yorkshire, and it has many parks. ".repeat(12);
 
-for (const [width, height, atOnce] of [
+for (const [width, height, atOnce, large] of [
   [360, 640, 3],
   [375, 667, 3],
   [390, 664, 3],
   [412, 732, 3],
   [390, 844, 3],
-  [320, 568, 0],
+  [320, 568, 3],
   // On its side
   [667, 375, 0],
-]) {
-  test(`an answer can be read at ${width}×${height}, in every language`, async ({ page }) => {
+  // The languages with the longest words, in larger letters
+  [360, 640, 3, true],
+  [320, 568, 0, true],
+] as [number, number, number, boolean?][]) {
+  test(`an answer can be read at ${width}×${height}, ${large ? "in large text" : "in every language"}`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height });
-    for (const locale of LOCALES) {
+    if (large) await largeText(page);
+    for (const locale of large ? ["cy", "gd"] : LOCALES) {
       await open(page, { locale });
       const runs = await replay(page, (n) => say(`${locale}${n}`, ANSWER));
       await send(box(page), "Is Leeds a good place to live with children?");
@@ -118,9 +123,14 @@ test("the map comes back with one press, at the place that the answer sent it to
     yield toLeeds(state);
   });
   await expect(fold(page)).toHaveCount(0);
+  const title = page.getByRole("heading", { level: 1, name: en.Header.title });
+  const titleHeight = async () => (await title.boundingBox())!.height;
+  expect(await titleHeight()).toBeGreaterThan(15);
   await send(box(page), "Where is Leeds?");
   await expect(page.getByTestId("copilot-assistant-message")).toBeVisible({ timeout: 15_000 });
   await expect(map(page)).toBeHidden();
+  // The title gives its row to the answer, and is still there for a screen reader
+  expect(await titleHeight()).toBeLessThan(2);
   // Nor can its buttons be reached with the Tab key, or by a screen reader
   await expect(page.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
   const show = page.getByRole("button", { name: en.SidePanel.showMap, expanded: false });
@@ -136,6 +146,7 @@ test("the map comes back with one press, at the place that the answer sent it to
   await expect(status).toHaveText("");
   const hide = page.getByRole("button", { name: en.SidePanel.hideMap, expanded: true });
   await expect(hide).toBeFocused();
+  expect(await titleHeight()).toBeGreaterThan(15);
   await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
   // The same map: it has not been made again
   expect(await page.evaluate(() => (window as any).__first === (window as any).__map)).toBe(true);
@@ -268,6 +279,28 @@ test("the chat's box is one row on a phone, and grows with the text", async ({ p
   const foot = (await page.getByTestId("copilot-send-button").boundingBox())!;
   const whole = (await pill.boundingBox())!;
   expect(whole.y + whole.height - (foot.y + foot.height)).toBeLessThan(20);
+});
+
+test.describe("in a narrow window, with a mouse", () => {
+  test.use({ hasTouch: false });
+
+  test("a question's copy button is at its side, and takes no room from the answer", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await open(page);
+    await replay(page, (n) => say(`a${n}`, ANSWER));
+    await send(box(page), "Is Leeds a good place to live with children, or is York a better one?");
+    const [question, answer] = [page.getByTestId("copilot-user-message"), page.getByTestId("copilot-assistant-message")];
+    await expect(answer).toContainText("Yorkshire", { timeout: 15_000 });
+    const copy = question.getByTestId("copilot-user-copy-button");
+    await expect(copy).toBeHidden();
+    await question.hover();
+    await expect(copy).toBeVisible();
+    await copy.click({ trial: true });
+    const [button, bubble] = [(await copy.boundingBox())!, (await question.locator("> div").first().boundingBox())!];
+    expect(button.x).toBeGreaterThanOrEqual(0);
+    expect(button.x + button.width).toBeLessThanOrEqual(bubble.x);
+    expect((await answer.boundingBox())!.y - bubble.y - bubble.height).toBeLessThan(12);
+  });
 });
 
 test.describe("with a keyboard on the screen", () => {

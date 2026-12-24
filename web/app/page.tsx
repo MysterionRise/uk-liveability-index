@@ -34,7 +34,7 @@ export default function Home() {
       {/* minmax(0, …) columns: content can't widen the page past a phone screen */}
       <main className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] bg-[var(--page)] text-[var(--text-primary)]">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2">
-          <h1 className="text-base font-semibold">{t("title")}</h1>
+          <h1 className={`text-base font-semibold ${folded.title}`}>{t("title")}</h1>
           {manifest && (
             <span className="hidden text-xs text-[var(--text-secondary)] lg:inline">
               {manifest.demo ? t("demoBlurb", { count }) : t("blurb", { count, coverageIn })}
@@ -42,7 +42,7 @@ export default function Home() {
           )}
           {manifest?.demo && (
             <span
-              className="rounded border border-[var(--border)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]"
+              className={`rounded border border-[var(--border)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)] ${folded.title}`}
               data-testid="demo-badge"
               title={t("demoBadgeTitle")}
             >

@@ -72,13 +72,19 @@ export function MapFoldProvider({ children }: { children: React.ReactNode }) {
   return <FoldCtx.Provider value={value}>{children}</FoldCtx.Provider>;
 }
 
-/** The classes of the page's two parts, and of the map's, while the map is folded. The map
- * keeps its height and its place, out of sight and out of the way: it need not load again,
- * and where the assistant sends it, it flies as if it were on show. */
-export function useFoldedMap(): { parts: string; map: string } {
+/** The classes of the page's two parts, of the map's and of the title's, while the map is
+ * folded. The map keeps its height and its place, out of sight and out of the way: it need not
+ * load again, and where the assistant sends it, it flies as if it were on show. The title goes
+ * with it, for a screen reader alone: in Gaelic, or in a wide or large font, it takes three rows
+ * of a small phone, and an answer had two lines left. */
+export function useFoldedMap(): { parts: string; map: string; title: string } {
   return useMapFold().folded
-    ? { parts: "max-md:grid-rows-1", map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[45dvh]" }
-    : { parts: "", map: "" };
+    ? {
+        parts: "max-md:grid-rows-1",
+        map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[45dvh]",
+        title: "max-md:sr-only",
+      }
+    : { parts: "", map: "", title: "" };
 }
 
 /** Brings the map back, and says when an answer has moved it out of the visitor's sight. */

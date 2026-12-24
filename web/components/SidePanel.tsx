@@ -118,8 +118,9 @@ export function SidePanel() {
       data-testid="side-panel"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2">
+        {/* No box of its own, or the analyst switch had a row to itself under two rows of tabs */}
         <div
-          className="flex flex-wrap items-center gap-1"
+          className="contents"
           role="tablist"
           aria-label={t("panels")}
           onKeyDown={(e) => {
