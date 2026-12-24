@@ -343,6 +343,7 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 | British Transport Police records crime on the railway | Excluded | — |
 | Few house sales | The LSOA median is blended with its MSOA's median, weighted as if the MSOA were 5 extra sales | `low_n` (fewer than 5 sales) |
 | GP practices reporting under 1 FTE qualified GP | Left out of the patients-per-GP average; LSOAs with under half their patients at usable practices have no value | `missing` |
+| OpenStreetMap, Ireland's only open list of GP practices, has none in whole towns (Portlaoise, Macroom) | Where the nearest mapped practice is more than 3 km farther than the nearest Irish pharmacy, no distance is given: 11% of Ireland's areas, against 1 to 4% of a nation's where the list is official. Their health score rests on the pharmacy, dentist and emergency department distances | `missing` |
 | Schools never inspected | Count as average (0.6 on the quality scale) | — |
 | Nurseries never inspected | Count as average (0.6), as do school nursery classes, which share their school's grade | — |
 | Childminders' addresses are withheld by Ofsted | Only nurseries and pre-schools on non-domestic premises are located | — |
@@ -507,8 +508,9 @@ feed for bus frequency (scored as the connectivity substitute, since Ireland has
 connectivity metric) and the rail and Luas stops; ComReg's gigabit coverage by Electoral
 Division (the Small Area layer carries premise counts only); Met Éireann's 1991–2020
 1 km grids for the summer maximum and winter minimum temperatures and the annual rainfall,
-which stands in for wet days (no rain-day or sunshine grid is published); GP surgeries,
-dentists and pharmacies, parks, play spaces and allotments from OpenStreetMap (the HSE
+which stands in for wet days (no rain-day or sunshine grid is published); GP surgeries
+(without the out-of-hours services, which open when a practice is closed), dentists and
+pharmacies, parks, play spaces and allotments from OpenStreetMap (the HSE
 publishes no current lists); charging sites from OpenStreetMap, ESB's network and Open Charge Map; the
 National Inventory of Architectural Heritage at regional rating or above, standing in for
 the councils' Records of Protected Structures, which have no national open file; and a
