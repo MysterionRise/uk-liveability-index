@@ -209,7 +209,7 @@ describe("a caveat on themes left out", () => {
     };
     const html = card({ nation: "I", flag_codes: ["theme_gap"], flags: ["(in the language before)"] }, undefined, [locale, messages]);
     const caveats = html.match(/<ul class="mt-2 list-disc[^>]*>(.*?)<\/ul>/s)?.[1] ?? "";
-    const plain = caveats.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replaceAll("&#x27;", "'");
-    expect(plain.split(":")[0]).toBe(sentence);
+    // As the page writes it, whole and up to its colon
+    expect(caveats).toContain(`>${renderToStaticMarkup(createElement("i", null, sentence)).slice(3, -4)}:`);
   });
 });
