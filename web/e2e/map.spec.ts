@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
+import { gate, replay } from "./replay";
 import { send } from "./send";
 
 /**
@@ -100,12 +101,29 @@ test("the hover names the area under a still pointer after a click, a new layer,
   await page.getByTestId("compare-within").selectOption("urban_rural");
   await expect(hover).toHaveText(/similar urban\/rural areas$/);
 
-  // On its way to another city the map says nothing of the area it left
-  await page.evaluate((center) => {
-    (window as any).__map.easeTo({ center, zoom: 12, duration: 3000 });
-  }, EDINBURGH);
-  await expect(hover).toBeHidden({ timeout: 2_000 });
-  await page.waitForFunction(() => !(window as any).__map.isMoving());
+  // On its way to another city the map says nothing of the area it left, nor of those it
+  // passes: at no frame, once the page has drawn the start of the flight
+  const flight = await page.evaluate(
+    (center) =>
+      new Promise<{ frames: number; named: number }>((done) => {
+        const map = (window as any).__map;
+        const seen = { frames: 0, named: 0 };
+        map.easeTo({ center, zoom: 12, duration: 3000 });
+        const start = performance.now();
+        const look = () => {
+          if (!map.isMoving()) return done(seen);
+          if (performance.now() - start > 500) {
+            seen.frames++;
+            if (document.querySelector('[data-testid="map-hover"]')) seen.named++;
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      }),
+    EDINBURGH,
+  );
+  expect(flight.frames).toBeGreaterThan(2);
+  expect(flight.named).toBe(0);
   await settled(page);
   await expect(hover).toHaveText(new RegExp(`^${literal((await nameAt(page, at))!)} · Safety: `));
 
@@ -207,6 +225,12 @@ test("a council chosen in the search box leaves no other area's card open", asyn
   expect(outlined).toContain("S12000036");
   expect(outlined).not.toMatch(/E01\d{6}/);
 
+  // Once the assistant has marked something else, the line is not about the council any more
+  await reply(page, { highlighted: ["E02002373"], selected: null });
+  await expect.poll(() => page.evaluate(() => JSON.stringify((window as any).__map.getFilter("msoa-highlight")))).toContain("E02002373");
+  await page.getByTestId("tab-area").click();
+  await expect(panel).toHaveText(en.AreaPanel.empty);
+
   // A small area chosen next has its card, with nothing of the council in it
   await choose(page, "EH3 9SR", en.Search.kinds.postcode);
   await expect(panel.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
@@ -245,6 +269,21 @@ test("the search box says why an Eircode finds nothing, and stops at what the AP
   await input.fill("");
   await input.pressSequentially("ab ".repeat(70), { delay: 0 });
   expect((await input.inputValue()).length).toBe(200);
+});
+
+test("a build without Ireland says nothing of Eircodes", async ({ page }) => {
+  await page.route("**/data/manifest.json*", async (route) => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    manifest.geography.active = manifest.geography.active.filter((nation: string) => nation !== "I");
+    await route.fulfill({ response, json: manifest });
+  });
+  await open(page);
+  await page.getByTestId("search").locator("input").fill("D02 X285");
+  const list = page.getByRole("listbox");
+  // "No matches", in the words of the build or of the demo
+  await expect(list).toContainText(/No matches|demo/i, { timeout: 15_000 });
+  await expect(list).not.toContainText("Eircode");
 });
 
 test("the legend and the hover name the nations that have a figure on the layer", async ({ page }) => {
@@ -507,6 +546,28 @@ test("a place asked for again takes the map back to it, and an answer about some
   await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(leeds, 2);
 });
 
+test("an answer that goes on after its map leaves the map where the reader has moved it", async ({ page }) => {
+  // The first tool shows Leeds, and every later one of the same answer sends that view again
+  const later = gate();
+  await replay(page, async function* (_n, { state }) {
+    const shown = { ...state, map: { ...state.map, bbox: LEEDS_BOX } };
+    yield { type: "STATE_SNAPSHOT", snapshot: shown };
+    await later.passed;
+    yield { type: "STATE_SNAPSHOT", snapshot: { ...shown, preset: "family" } };
+  });
+  await open(page);
+  const opening = await lng(page);
+  await send(page.getByTestId("chat").locator("textarea").first(), "Where in Leeds?");
+  await expect.poll(() => lng(page), { timeout: 10_000 }).not.toBeCloseTo(opening, 1);
+  await settled(page);
+  await dragAway(page);
+  const elsewhere = await lng(page);
+  later.open();
+  await expect.poll(() => decodeURIComponent(page.url())).toContain('"p":"family"');
+  await page.waitForTimeout(1_200);
+  expect(await lng(page)).toBeCloseTo(elsewhere, 5);
+});
+
 test("a demo city's button takes the map back to the city it was last taken to", async ({ page }) => {
   await open(page, "/", { welcome: true });
   test.skip(!(await page.getByTestId("demo-badge").isVisible()), "the cities are the demo's");
@@ -590,6 +651,30 @@ for (const [width, height] of [[1280, 800], [800, 900], [390, 844]]) {
     }
   });
 }
+
+test("the map's credits are on top of a legend that is unfolded on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const credits = page.locator(".maplibregl-ctrl-attrib");
+  const words = credits.locator(".maplibregl-ctrl-attrib-inner");
+  await page.getByTestId("legend-toggle").click();
+  await expect(page.getByTestId("legend-body")).toBeVisible();
+  await expect(async () => {
+    if (!(await words.isVisible())) await credits.locator(".maplibregl-ctrl-attrib-button").click();
+    await page.waitForTimeout(300);
+    expect(await words.isVisible()).toBe(true);
+  }).toPass({ timeout: 15_000 });
+  const [box, legend] = await Promise.all([words, page.getByTestId("legend")].map(async (l) => (await l.boundingBox())!));
+  const [left, right] = [Math.max(box.x, legend.x), Math.min(box.x + box.width, legend.x + legend.width)];
+  const [top, bottom] = [Math.max(box.y, legend.y), Math.min(box.y + box.height, legend.y + legend.height)];
+  // They do share a part of the map; what is seen and pressed there is the credits
+  expect(Math.min(right - left, bottom - top)).toBeGreaterThan(20);
+  const over = await page.evaluate(
+    ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest(".maplibregl-ctrl-attrib")),
+    [(left + right) / 2, (top + bottom) / 2],
+  );
+  expect(over).toBe(true);
+});
 
 test("the map takes its colours from a scores file that first came cut short", async ({ page }) => {
   // Chromium's cache in a private window gave ranges of the file back empty, with the status
