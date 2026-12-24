@@ -53,18 +53,35 @@ NHS_ENGLAND_URGENT = """
 """.split()
 # Of them, the one that sees children only, by the NHS's list for Cheshire and Merseyside
 SMITHDOWN = "RW43E"
-# Units that people can walk into and that the return has no line for, each on the page of its
-# trust, its health board or its provider (24 December 2026)
-WALK_IN_ELSEWHERE = {
+# Units that see people on the same day, whether they walk in or are booked by phone, and that
+# the return has no line for, each on the page of its trust, its board or its provider
+# (24 December 2026)
+NAMED_ELSEWHERE = {
+    "Alfred Bean Hospital, Driffield",
+    "Axminster Medical Practice",
+    "Barry Hospital",
     "Blandford Hospital",
+    "Broad Lane Walk-in Centre, Sheffield",
     "Cardigan Integrated Care Centre",
+    "Castle Gardens Surgery, Torrington",
+    "Combe Coastal Practice, Ilfracombe",
     "Edenbridge Memorial Health Centre",
+    "Fryatt Hospital, Harwich",
+    "Holsworthy Medical Centre",
+    "Isles of Scilly Hospital, St Mary's",
+    "Lynton Health Centre",
     "Miriam Medical Centre, Birkenhead",
+    "Okehampton Medical Centre",
+    "Park Surgery, Littlehampton",
     "Rossendale Minor Injuries Unit",
     "Rutland Memorial Hospital, Oakham",
+    "Sid Valley Practice, Sidmouth",
     "Stennack Surgery, St Ives",
+    "Tenbury Community Hospital",
+    "Thurrock Community Hospital, Grays",
     "Victoria Central Walk-in Centre, Wallasey",
     "Winchcombe Medical Centre",
+    "Withernsea Hospital",
 }
 # nidirect's list, 24 December 2026: "Minor Injury Units / Urgent Care services" and the
 # emergency departments, of which the children's hospital is one
@@ -189,7 +206,7 @@ def test_a_walk_in_unit_that_no_return_counts_is_on_the_list(sites):
     names = {
         n: {r["name"] for r in sites if r["nation"] == n and r["type"] == "other"} for n in "EWN"
     }
-    assert WALK_IN_ELSEWHERE - (names["E"] | names["W"]) == set()
+    assert NAMED_ELSEWHERE - (names["E"] | names["W"]) == set()
     assert names["N"] == NIDIRECT_UNITS
 
 
@@ -253,7 +270,7 @@ def test_a_compiled_site_is_open_and_not_an_office(monkeypatch):
         ["Trust", "Shut Centre", "RXX03", "**", "**", "20", "0"],
         ["Trust", "Kept By Hand", "RXX04", "**", "**", "20", "0"],
         ["Trust", "Quiet Ward", "RXX05", "**", "**", "*", "0"],
-        ["Mastercall", "Mastercall HQ", "NCE01", "**", "**", "20", "0"],
+        ["Greenwich Health", "Greenwich Health", "DCX01", "**", "**", "20", "0"],
     ]
     frame = pl.DataFrame(sheet, schema=[str(i) for i in range(7)], orient="row")
     monkeypatch.setattr(ae_sites.pl, "read_excel", lambda *a, **k: frame)
@@ -274,7 +291,7 @@ def test_a_compiled_site_is_open_and_not_an_office(monkeypatch):
         ("Urgent Treatment Centre, Redcar", "other", "TS10 4NW"),
     ]
     assert re.match(RETURN, rows[1]["source"])[1] == "RXX02"
-    assert [re.search(r"\((\w{5})\)", site)[1] for site in left] == ["RXX03", "NCE01"]
+    assert [re.search(r"\((\w{5})\)", site)[1] for site in left] == ["RXX03", "DCX01"]
 
     frame = frame.filter(pl.col("0") != "Status: Finalised")
     with pytest.raises(ValueError, match="provisional"):

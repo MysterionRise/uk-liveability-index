@@ -530,12 +530,12 @@ indicators:
     bad: 40000
     log1p: true
     weight: 0.75
-    caveats: England's and Wales's departments come from the official A&E attendance returns, Scotland's from Public Health Scotland's list. Departments for children only are not counted. A few of those counted see adults only (Chorley and Southport among them), or close or are led by nurses at night (Cheltenham, Chorley, Stafford and Weston-super-Mare). The nearest one may be across a border. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Some see adults only (Chorley, Southport and Navan among them), or close or are led by nurses at night (Cheltenham, Chorley, Stafford, Weston-super-Mare). Ambulances take the critically ill past Navan. Those for children only don't count. With none within 50km the figure is 50km, the search cap.
 
   - id: hospital_distance
     theme: health
     label: Distance to nearest urgent care
-    description: Average straight-line distance from homes to the nearest emergency department, urgent treatment centre, walk-in centre or minor injury unit. Many close at night or at weekends and some ask you to ring first, so check before you set out.
+    description: Average straight-line distance from homes to the nearest emergency department, urgent treatment centre, walk-in centre or minor injury unit. Many close at night or at weekends, and some see only people who ring or book first, so check before you set out.
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
@@ -543,7 +543,7 @@ indicators:
     builder: common:nearest
     params: {slug: ae_sites, column: type, values: [type1, other], beyond_cap: 50000}
     role: context
-    caveats: A unit that closes at night counts like any other. Some see injuries only, or no young children; those for children only are not counted. A few small ones at GP practices may be missing. With nothing within 50km the figure is 50km, the search cap, not a measured distance.
+    caveats: A unit that closes at night counts like any other. Some see injuries only, some don't treat children, and those for children only don't count. Out-of-hours GP services are left out, and a small or new unit may be missing. With nothing within 50km the figure is 50km, the search cap.
 
   - id: gp_distance
     theme: health

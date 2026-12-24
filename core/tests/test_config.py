@@ -187,6 +187,18 @@ def test_a_preset_said_to_weigh_all_themes_alike_names_the_one_it_does_not():
         assert stems[lang] in labels["presets"]["balanced"]["description"], lang
 
 
+def test_the_hospital_distances_say_who_is_not_seen_there():
+    """Barry's unit sees only people who ring 111 first, and ambulances pass Navan (#491). An
+    assistant reads the first 300 characters of a caveat, which cut off the 50km cap."""
+    ring = {"en": "ring or book", "cy": "ffonio", "gd": "dh'fhònas", "ga": "ghlaonn"}
+    for lang, _, text in _texts("description", "hospital_distance"):
+        assert ring[lang] in text, lang
+    for lang, _, text in _texts("caveats", "hospital_ae_distance"):
+        assert ("Uaimh" if lang == "ga" else "Navan") in text, lang
+    for lang, i, text in _texts("caveats", "hospital_ae_distance", "hospital_distance"):
+        assert len(text) <= 300 and "50km" in text, (lang, i)
+
+
 def test_no_text_a_reader_sees_holds_a_flags_code():
     """The caveat of secondary schools said "flagged broadcast_lad" on its card (#298)."""
     from lix_core.quality import QUALITY_LEVELS

@@ -4,9 +4,12 @@
 
 The list is kept by hand. Each row has a ``type``: ``type1`` (a consultant-led emergency
 department), ``children`` (one that sees children only: no distance counts it, as it turns
-an adult away), ``other`` (a minor injury unit or urgent treatment centre) or ``none`` (a
-site that is none of these, kept with its reason so that it isn't taken for a hospital
-missing from the list). England's and Wales's types come from the official returns, NHS
+an adult away), ``other`` (a unit that the health service runs as an urgent treatment
+centre, walk-in centre or minor injury unit and that sees people on the same day, whether
+they walk in or are booked through 111 or its own line) or ``none`` (a site that is none of
+these, kept with its reason so that it isn't taken for a hospital missing from the list).
+GP hubs and out-of-hours services with booked slots only, private units and closed ones have
+no row, or a ``none``. England's and Wales's types come from the official returns, NHS
 England's A&E attendances by site and StatsWales' attendances by hospital: OpenStreetMap's
 ``emergency=yes`` misses departments and tags private hospitals and minor injury units, so
 it gives positions only (#342). ``postcode`` is the NHS directory's, or the trust's own: the
@@ -52,15 +55,12 @@ NHSE_URL = (
 NHSE_SOURCE = "NHS England A&E attendances by site"
 DIRECTORY = "https://directory.spineservices.nhs.uk/ORD/2-0-0/organisations/{}?_format=json"
 COMPILED = "urgent care only; position: its postcode"
-# Codes of the return that no row is compiled for: what an official page says of them
-# stands against the return or its directory address (checked 24 December 2026)
+# Codes of the return that no row is compiled for: a head office, or a centre that is shut or
+# sees out-of-hours GP patients, by an official page (checked 24 December 2026)
 NOT_COMPILED = {
-    "NCE01": "Mastercall: the code is its head office's in Stockport",
     "DCX01": "Greenwich Health: the code is its office's at Eltham, not the hospital's",
     "8J094": "Badger, Birmingham: the code is the out-of-hours GP service's head office",
     "NX101": "The Practice (Amersham): a closed code, at an office",
-    "RYJ03": "Hammersmith: sees booked patients only (Imperial College Healthcare)",
-    "RWX86": "West Berkshire, Thatcham: by appointment only (Berkshire Healthcare)",
     "ANH28": "City Hospital, Birmingham: on neither the trust's list nor the NHS's for the "
     "Black Country, and its emergency department closed in November 2024",
 }
