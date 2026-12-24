@@ -276,26 +276,33 @@ class TestPatientsPerGp:
 def test_an_irish_gp_distance_is_blank_where_the_map_misses_the_practice():
     """Portlaoise read 12 km from a GP: OpenStreetMap has its pharmacies and none of its
     practices. The same distances stand in England, whose practices are an official list."""
-    areas = ["E01000001", "I01000001", "I01000002", "I01000003"]
+    areas = ["E01000001", "I01000001", "I01000002", "I01000003", "I01000004"]
     homes = pl.DataFrame({
         "postcode": areas,
         "lsoa21cd": areas,
-        "east1m": [500_000, 100_000, 200_000, 300_000],
-        "north1m": [200_000] * 4,
+        "east1m": [500_000, 100_000, 200_000, 300_000, 400_000],
+        "north1m": [200_000] * 5,
     })  # fmt: skip
 
     def points(east: list[float], **columns) -> pl.DataFrame:
-        return pl.DataFrame({"x": east, "y": [200_000.0] * 4, "lsoa21cd": areas, **columns})
+        return pl.DataFrame({"x": east, "y": [200_000.0] * 5, "lsoa21cd": areas, **columns})
 
-    # 12 km in both nations with a pharmacy at 1 km; then 3.9 km, and 12 km with none nearer
+    # 12 km in both nations with a pharmacy at 1 km; then 2.9 and 3.1 km farther than the
+    # pharmacy, either side of the limit; and 12 km with no pharmacy much nearer
     practices = points(
-        [512_000.0, 112_000.0, 203_900.0, 312_000.0],
-        source=["NHS England ODS"] + ["OpenStreetMap"] * 3,
+        [512_000.0, 112_000.0, 203_900.0, 304_100.0, 412_000.0],
+        source=["NHS England ODS"] + ["OpenStreetMap"] * 4,
     )
-    pharmacies = points([501_000.0, 101_000.0, 201_000.0, 310_000.0])
+    pharmacies = points([501_000.0, 101_000.0, 201_000.0, 301_000.0, 410_000.0])
     ctx = FakeContext(origins=homes, ods_gp=practices, pharmacies=pharmacies)
     out = nearest_gp(ctx).sort("lsoa21cd")
-    assert out["value"].to_list() == [12_000.0, None, 3_900.0, 12_000.0]
+    assert out["value"].to_list() == [12_000.0, None, 3_900.0, None, 12_000.0]
+    # A Northern Irish pharmacy 1 km over the border says nothing about the map in Ireland
+    abroad = pl.DataFrame({"x": [401_000.0], "y": [200_000.0], "lsoa21cd": ["N20000001"]})
+    border = FakeContext(
+        origins=homes, ods_gp=practices, pharmacies=pl.concat([pharmacies, abroad])
+    )
+    assert nearest_gp(border).sort("lsoa21cd")["value"].to_list() == out["value"].to_list()
     # Without a practice from the map there is nothing to compare
     official = FakeContext(origins=homes, ods_gp=practices.head(1))
     assert nearest_gp(official)["value"].null_count() == 0

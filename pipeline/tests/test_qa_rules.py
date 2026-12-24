@@ -152,6 +152,37 @@ def test_a_sliver_of_a_council_in_a_second_county_fails():
     ]
 
 
+def test_the_report_allows_irelands_blank_gp_distances_and_no_more(tmp_path, monkeypatch):
+    """The build report holds each scored indicator to the coverage of its nations: 85% for
+    Ireland's GP distance (#344), the usual 99% without it."""
+    from types import SimpleNamespace
+
+    from lix_pipeline.qa import report
+
+    gp = SimpleNamespace(id="gp_distance", role="scored", theme="health")
+    catalogue = SimpleNamespace(indicators=[gp], themes={}, scored=lambda: [gp])
+    monkeypatch.setattr(report, "load_indicators", lambda: catalogue)
+    monkeypatch.setattr(report, "data_dir", lambda name: tmp_path)
+    (tmp_path / "manifest.json").write_text("{}")
+
+    def problems(nation: str, blank: int) -> list[str]:
+        values = [None] * blank + [float(v) for v in range(100 - blank)]
+        pl.DataFrame({
+            "lsoa21cd": [f"{nation}{i:08}" for i in range(100)],
+            "nation": [nation] * 100,
+            "raw__gp_distance": values,
+            "n__gp_distance": values,
+            "q__gp_distance": ["missing"] * blank + ["ok"] * (100 - blank),
+            **dict.fromkeys(["lsoa21nm", "msoa_name", "rgn_nm", "ruc21nm"], "a"),
+            **dict.fromkeys(["overall", "overall_pct"], 50.0),
+        }).write_parquet(tmp_path / "lsoa_features.parquet")  # fmt: skip
+        return report.build_report()[1]
+
+    assert problems("I", 11) == []
+    assert problems("I", 20) == ["gp_distance covers only 80.0% of LSOAs in I"]
+    assert problems("E", 11) == ["gp_distance covers only 89.0% of LSOAs in E"]
+
+
 def test_a_nation_that_lost_its_practices_or_pharmacies_is_named():
     """With every Irish practice gone, each area read the distance to one in Northern
     Ireland, and the build passed (#517)."""

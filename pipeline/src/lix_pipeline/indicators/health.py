@@ -3,11 +3,10 @@
 import polars as pl
 
 from lix_core.codes import nation_of
-from lix_pipeline.indicators.common import nearest
 
 # OpenStreetMap, Ireland's only list, has no practice in whole towns (Portlaoise, Macroom)
 # whose pharmacies it has. A practice this much farther than the nearest pharmacy is one the
-# map misses, not a drive the residents make: it is so in 12% of Irish areas, and in 1 to 4%
+# map misses, not a drive the residents make: it is so in 11% of Irish areas, and in 1 to 4%
 # of a nation's where the practices are an official list
 UNMAPPED_GP_M = 3_000.0
 
@@ -21,7 +20,8 @@ def nearest_gp(ctx) -> pl.DataFrame:
     """Mean distance from homes to the nearest GP practice.
 
     Null in a nation whose practices come from OpenStreetMap where that is more than
-    ``UNMAPPED_GP_M`` farther than the nearest pharmacy.
+    ``UNMAPPED_GP_M`` farther than the nearest pharmacy of the same nation: one across the
+    border says nothing about what the map holds on this side.
     """
     practices = ctx.staged("ods_gp")
     access = ctx.access(practices, radius_m=1)
@@ -30,7 +30,10 @@ def nearest_gp(ctx) -> pl.DataFrame:
     nations = mapped.select(nation_of("lsoa21cd")).to_series().unique().to_list()
     if not nations:
         return out
-    pharmacy = nearest(ctx, "pharmacies").select("lsoa21cd", pl.col("value").alias("pharmacy"))
+    pharmacies = ctx.staged("pharmacies").filter(nation_of("lsoa21cd").is_in(nations))
+    pharmacy = ctx.access(pharmacies, radius_m=1).select(
+        "lsoa21cd", pl.col("nearest_m").alias("pharmacy")
+    )
     unmapped = nation_of("lsoa21cd").is_in(nations) & (
         pl.col("value") - pl.col("pharmacy") > UNMAPPED_GP_M
     )

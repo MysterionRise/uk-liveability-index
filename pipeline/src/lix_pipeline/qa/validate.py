@@ -150,7 +150,7 @@ MIN_SCORED_COVERAGE = 0.99
 # ...except where the gaps are understood: GP ratings need at least half an LSOA's
 # patients at a rated practice (new and unrated practices leave about 1% short)
 COVERAGE_EXCEPTIONS = {"gp_quality": 0.98}
-# ...and in one nation: Ireland's GP distance is left blank in the 12% of its areas where
+# ...and in one nation: Ireland's GP distance is left blank in the 11% of its areas where
 # OpenStreetMap misses the practice (indicators.health.UNMAPPED_GP_M)
 NATION_COVERAGE_EXCEPTIONS = {("gp_distance", "I"): 0.85}
 MISSING_U16 = 65535
