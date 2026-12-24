@@ -539,10 +539,15 @@ export function LiveabilityMap() {
   // Looked up when the map is at rest: it takes the map some 20 ms
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || !scores) return;
+    if (!map || !ready || !scores || !values) return;
     const look = () => {
       if (levelAt(map.getZoom()) !== "msoa") return;
-      const codes = map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f) => String(f.id));
+      // Those in grey have no figure of either kind: no data on the layer, or an area at the
+      // edge of the demo, which has shapes for more areas than it has scores
+      const codes = map
+        .queryRenderedFeatures({ layers: ["msoa-fill"] })
+        .map((f) => String(f.id))
+        .filter((code) => values.msoa.has(code));
       const theirs = codes.filter((code) => scores.index.has(code));
       setOwn(!theirs.length ? "none" : theirs.length === codes.length ? "all" : (theirs[0][0] as Nation));
     };
@@ -551,7 +556,7 @@ export function LiveabilityMap() {
     return () => {
       map.off("idle", look);
     };
-  }, [ready, styleVersion, scores]);
+  }, [ready, styleVersion, scores, values]);
 
   // Click to select; hover to see which area it is, and its value
   useEffect(() => {

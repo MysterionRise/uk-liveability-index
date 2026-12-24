@@ -191,6 +191,11 @@ test("a council's and a neighbourhood's hover is an average, and the legend name
   await expect(hover).toHaveText(/^[^:]+: better than \d+% of /);
   await look(page, [-6.5, 54.8], 9.3);
   await expect(legend.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoaOwn);
+  // On a layer that Northern Ireland has no data for, its areas have no figure at all
+  await page.getByTestId("tab-weights").click();
+  await page.getByTestId("layer-select").selectOption("theme:education");
+  await expect(legend.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoa);
+  await page.getByTestId("layer-select").selectOption("overall");
   await look(page, [-6.2, 53.9], 7.6);
   await expect(legend.getByTestId("legend-tier")).toHaveText(mixed);
   await look(page, LEEDS, 8);
