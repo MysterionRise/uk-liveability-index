@@ -231,7 +231,10 @@ export function SearchBox() {
               id={`search-${i}`}
               role="option"
               aria-selected={i === active}
-              className={`flex cursor-pointer items-baseline gap-1.5 px-3 py-1.5 ${i === active ? "bg-[var(--hover)]" : ""}`}
+              className={`flex cursor-pointer items-baseline gap-1.5 px-3 py-1.5 ${
+                // The wash alone is 1.1 to 1 beside the others (#373)
+                i === active ? "bg-[var(--hover)] shadow-[inset_3px_0_0_var(--focus)]" : ""
+              }`}
               onMouseDown={(e) => {
                 e.preventDefault();
                 choose(p);

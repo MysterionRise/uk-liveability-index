@@ -216,6 +216,29 @@ input[type="checkbox"] {
   text-decoration: underline;
 }
 
+/* The page's ring, drawn inside: MapLibre cuts off what is outside its map, and the canvas
+   fills it, so the ring of a focused map was nowhere to be seen. Its buttons had a blue glow
+   of their own (#373) */
+.maplibregl-canvas:focus-visible {
+  outline-offset: -2px;
+}
+.maplibregl-ctrl.maplibregl-ctrl :is(button, .maplibregl-ctrl-attrib-button):focus:focus {
+  box-shadow: none;
+}
+.maplibregl-ctrl.maplibregl-ctrl :is(button, .maplibregl-ctrl-attrib-button):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* The chat box is a pill, and the ring was a rectangle around the text in it */
+[data-testid="copilot-chat-input"]:has(textarea:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+[data-testid="copilot-chat-input"] textarea:focus-visible {
+  outline: none;
+}
+
 /* MapLibre's zoom buttons and attribution take the chrome's dark tokens */
 :root.dark .maplibregl-ctrl-group,
 :root.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {

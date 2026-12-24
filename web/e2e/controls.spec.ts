@@ -210,3 +210,69 @@ test("a saved area's star takes it out again", async ({ page }) => {
   await expect(page.getByTestId("tab-shortlist")).toHaveText(en.SidePanel.tabs.shortlist);
   await expect(card.getByRole("button", { name: en.Profile.addToShortlist })).toBeFocused();
 });
+
+/** How many pixels of the focus colour are in a picture of this part of the page. */
+async function focusPixels(page: Page, part: Locator) {
+  const png = (await page.screenshot({ clip: (await part.boundingBox())! })).toString("base64");
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--focus").trim();
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt((ctx.fillStyle as string).slice(i, i + 2), 16));
+    ctx.drawImage(bitmap, 0, 0);
+    const { data: px } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    let count = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - r) < 4 && Math.abs(px[i + 1] - g) < 4 && Math.abs(px[i + 2] - b) < 4) count++;
+    }
+    return count;
+  }, png);
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the focus can be seen on the map, its buttons, the search list and the chat box, in ${colorScheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await open(page);
+    const map = page.getByTestId("map");
+    const { width, height } = (await map.boundingBox())!;
+    await page.getByTestId("tab-assistant").focus();
+    const before = await focusPixels(page, map);
+
+    // From the search box on, as a keyboard comes to it
+    await searchBox(page).focus();
+    const canvas = page.locator(".maplibregl-canvas");
+    for (let i = 0; i < 12 && !(await canvas.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(canvas).toBeFocused();
+    // Two pixels along each side, less what the legend and the buttons cover. There were none:
+    // the ring was outside the map, which cuts off what is outside it (#373)
+    expect.soft((await focusPixels(page, map)) - before).toBeGreaterThan(2 * (width + height));
+
+    const ring = (el: Locator) =>
+      el.evaluate((node) => {
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = "var(--focus)";
+        const focusColour = getComputedStyle(probe).color;
+        probe.remove();
+        const s = getComputedStyle(node);
+        return { ring: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2 && s.outlineColor === focusColour, glow: s.boxShadow.includes("0, 150, 255") };
+      });
+    await page.keyboard.press("Tab");
+    await expect(page.locator(".maplibregl-ctrl-zoom-in")).toBeFocused();
+    expect.soft(await ring(page.locator(".maplibregl-ctrl-zoom-in"))).toEqual({ ring: true, glow: false });
+
+    // The option that Enter takes is marked by more than a wash
+    await search(page, "Leeds");
+    const options = page.getByRole("option");
+    expect(await options.count()).toBeGreaterThan(1);
+    expect.soft(await focusPixels(page, options.nth(0))).toBeGreaterThan(40);
+    expect.soft(await focusPixels(page, options.nth(1))).toBe(0);
+    await searchBox(page).press("Escape");
+
+    // The chat's ring follows its pill, not the text in it
+    const box = page.getByTestId("chat").locator("textarea").first();
+    await box.focus();
+    expect.soft((await ring(box)).ring).toBe(false);
+    expect.soft((await ring(page.getByTestId("copilot-chat-input"))).ring).toBe(true);
+  });
+}
