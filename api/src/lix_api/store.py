@@ -94,7 +94,7 @@ def schema_problem(found, needed: int) -> str:
     )
 
 
-@dataclass
+@dataclass(eq=False)  # one is only itself, so that what is worked out for it can be kept
 class Store:
     serve_dir: Path = field(default_factory=lambda: data_dir("serve"))
     score_cache: dict = field(default_factory=dict, repr=False)
@@ -255,6 +255,19 @@ class Store:
 
         lads = self.areas.filter(pl.col("level") == "lad").select("code", *self.area_name_columns)
         return {fold(name): row[0] for row in lads.iter_rows() for name in row[1:] if name}
+
+    @cached_property
+    def city_councils(self) -> dict[str, str]:
+        """The folded name of each city that has a council to itself, under a longer name →
+        the council's code: Edinburgh's is City of Edinburgh."""
+        from lix_api.services.search import town_of
+        from lix_api.services.text import fold
+
+        cities = self.places.filter(pl.col("place_type") == "City")["name"]
+        cities = {fold(name) for name in cities}
+        lads = self.areas.filter(pl.col("level") == "lad").select("name", "code")
+        named = {fold(town_of(name)): code for name, code in lads.iter_rows()}
+        return {name: code for name, code in named.items() if name in cities}
 
     @cached_property
     def joined_names(self) -> re.Pattern:
@@ -526,6 +539,15 @@ class Store:
         out: list[str] = []
         for column in self.area_name_columns:
             out += [fold(n) if n else "" for n in self.areas[column].to_list()]
+        return out
+
+    @cached_property
+    def areas_called(self) -> dict[str, list[int]]:
+        """Folded area name → where ``area_search_names`` has it."""
+        out: dict[str, list[int]] = {}
+        for i, name in enumerate(self.area_search_names):
+            if name:
+                out.setdefault(name, []).append(i)
         return out
 
     @cached_property

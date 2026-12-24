@@ -1234,6 +1234,7 @@ class TestCountyScope:
             region_names={fold(r): r for r in self.REGIONS},
             region_councils={fold(r): set(v) for r, v in self.REGIONS.items()},
             scope_aliases={"england": ("E",)},
+            whole_names=set(exact),
         )
 
     def test_a_countys_own_name_is_the_county(self, names):

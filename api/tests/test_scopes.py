@@ -4,6 +4,7 @@ said so.
 
 On a small country of real councils, two neighbourhoods each unless their names matter."""
 
+import contextlib
 import json
 import random
 import warnings
@@ -718,6 +719,71 @@ class TestTheWordThatJoins:
         assert search.bare_county(country, "Tyne & Wear") == "Tyne and Wear"
 
 
+class TestAListOfAnyLength:
+    """A name is looked for once, and a list is refused by the first names that are none: what
+    it costs to read doesn't grow with its length."""
+
+    @pytest.fixture
+    def work(self, monkeypatch) -> dict[str, int]:
+        done = {"search": 0, "look up": 0, "scope": 0}
+
+        def count(module, name: str, what: str) -> None:
+            real = getattr(module, name)
+
+            def counted(*args, **kwargs):
+                done[what] += 1
+                return real(*args, **kwargs)
+
+            monkeypatch.setattr(module, name, counted)
+
+        count(search.process, "extract", "search")  # twice a search: the places, then the areas
+        count(scopes, "lookup_code", "look up")
+        count(scopes, "scope_councils", "scope")
+        search._scanned.cache_clear()
+        return done
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            # Nothing to look for at all
+            ",", "/", ", , , ,", "/ " * 100, ", &" * 60, " , and" * 30, "() " * 60,
+            # Words that are no names, and names again and again
+            "a, " * 60, "st agus " * 25, "LS6; " * 40, "in neu or " * 20, "north and/or " * 15,
+            "Leeds, " * 28, "Perth and Kinross and/or " * 8, "Lincolnshire, East Midlands, " * 6,
+            "Headingley" + ", Leeds" * 27,
+            # Every one another
+            " and ".join(f"Nowhere{x}" for x in "abcdefghijklmno"),
+            ", ".join(f"in {x}{y}" for x in "abcdef" for y in "xyz"),
+            " and ".join(f"{x}x (y{x})" for x in "abcdefghijklmno"),
+            "/".join("abcdefghijklmnopqrstuvwxyz" * 3),
+        ],
+    )  # fmt: skip
+    def test_is_read_with_a_few_searches(self, country, work, words):
+        with contextlib.suppress(LookupError):
+            ranked(country, words[:200])
+        assert work["search"] <= 2 * 9 and work["look up"] <= 9 and work["scope"] <= 25, work
+
+    def test_councils_are_found_without_one(self, country, work):
+        councils = "Leeds, Bradford, York, Medway, Swale, Hackney, Islington, Camden, Edinburgh"
+        label, _, note = ranked(country, f"{councils} and Cumbria")
+        assert label == f"{councils} and Cumbria" and note is None
+        assert work["search"] == 0
+
+    def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
+        with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):
+            ranked(country, "Ambridge, Borchester, Ambridge and Leeds")
+        names = " and ".join(f"Nowhere{x}" for x in "abcdefg")
+        with pytest.raises(LookupError, match="not Nowherea, Nowhereb and Nowherec: rank"):
+            ranked(country, names)
+
+    def test_too_many_that_go_by_another_name_are_refused(self, country):
+        short = ["Hull", "Leeds city", "York city", "Bradford city", "Swale borough"]
+        label, *_ = ranked(country, " and ".join(short))
+        assert label == "Kingston upon Hull, Leeds, York, Bradford and Swale"
+        with pytest.raises(LookupError, match="has too many names to look for at once: rank"):
+            ranked(country, " and ".join([*short, "Medway borough"]))
+
+
 def spellings(names: list[str], outers: list[str | None], around_all: str | None) -> set[str]:
     """One list of names, written as people do: with every joint, with what each of them is in
     after it, and with what the last or all of them are in at the end."""
@@ -860,7 +926,8 @@ class TestTheWholeNameFirst:
         twice = pl.concat([country.areas, country.areas.filter(pl.col("name") == "Royston North")])
         assert scopes.printed(country, "Royston North").name == "Royston North"
         monkeypatch.setattr(country, "areas", twice)
-        monkeypatch.setattr(country, "area_search_names", [fold(n) for n in twice["name"]])
+        rows = (twice["name"] == "Royston North").arg_true().to_list()
+        monkeypatch.setattr(country, "areas_called", {"royston north": rows})
         codes = iter(["E02000001", "E02000002"])
         found = scopes.lookup_code
         monkeypatch.setattr(

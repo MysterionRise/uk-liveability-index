@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 import numpy as np
@@ -294,7 +295,7 @@ def lookup_area_name(store: Store, text: str, locale: str | None = None) -> Plac
     if "," not in text or not folded:
         return None
     n_areas = store.areas.height
-    hits = [i % n_areas for i, name in enumerate(store.area_search_names) if name == folded]
+    hits = [i % n_areas for i in store.areas_called.get(folded, ())]
     if not hits:
         less = _WITHOUT_CITY.sub("", folded)
         codes = [c for n, c in store.council_codes.items() if _WITHOUT_CITY.sub("", n) == less]
@@ -535,6 +536,12 @@ _LETTERED = re.compile(r" [a-z]$")
 def _candidates(
     store: Store, query: str, limit: int | None = 40, locale: str | None = None
 ) -> list[Place]:
+    """See ``_scanned``, which is done once for the names that one text has again and again."""
+    return list(_scanned(store, query, limit, locale))
+
+
+@lru_cache(maxsize=16)
+def _scanned(store: Store, query: str, limit: int | None, locale: str | None) -> list[Place]:
     """Fuzzy matches for free text over places and areas (nations excepted), best first:
     up to ``limit`` places and half as many areas (None: all, for a scope to choose
     from), taken from every name that fits; one row per code, the best-scoring form of its
@@ -828,9 +835,10 @@ def county_scope(store: Store, words: str) -> WideScope | None:
             return None
         values = [name for part in each for name in part.values]
         return scope({n: store.county_councils[fold(n)] for n in values}, "county")
-    top = _search(store, words, 1, None)
-    if top and folded in (fold(top[0].name), fold(top[0].name_en or "")):
-        return None
+    if folded in store.whole_names:
+        top = _search(store, words, 1, None)
+        if top and folded in (fold(top[0].name), fold(top[0].name_en or "")):
+            return None
     return scope(found, column)
 
 
