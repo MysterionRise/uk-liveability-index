@@ -414,6 +414,26 @@ def _header(path: Path) -> set[str]:
         return {c.strip().strip('"') for c in f.readline().split(",")}
 
 
+MISSING_STOP_TIMES = 0.01
+
+
+def _refuse_missing_stop_times(con, feed: str, day: date) -> None:
+    """Stop at a feed whose trips lack their stop times. BODS's file for Great Britain of
+    24 December 2026 had none for 909,462 of its 2,773,397 trips, spread evenly, and
+    England's departures fell by a fifth without a word: ``gtfs_reference_day`` counts
+    trips, and the trips were there."""
+    trips, missing = con.execute("""
+    SELECT count(*), count(*) FILTER (WHERE trip_id NOT IN (SELECT trip_id FROM calls))
+    FROM (SELECT DISTINCT trip_id FROM trips)
+    """).fetchone()
+    if missing > MISSING_STOP_TIMES * trips:
+        raise ValueError(
+            f"{feed}: {missing:,} of the {trips:,} trips that run on {day:%d %B %Y} "
+            f"({missing / trips:.0%}) have no stop times, so the file is incomplete and its "
+            f"departures would be too few. Keep the feed's last edition, or fetch a later one."
+        )
+
+
 def _gtfs_departures(root) -> pl.DataFrame:
     import duckdb
 
@@ -438,23 +458,32 @@ def _gtfs_departures(root) -> pl.DataFrame:
         routes = f"LEFT JOIN read_csv('{root / 'routes.txt'}', all_varchar=true) r USING (route_id)"
     else:
         line, agency, routes = "t.route_id", "''", ""
-    sql = f"""
-    WITH active AS ({_active_services(root, day)}),
-    trips AS (
-        SELECT t.trip_id, {agency} AS agency, {line} AS line, {direction} AS direction
-        FROM read_csv('{root / "trips.txt"}', all_varchar=true) t {routes}
-        WHERE t.service_id IN (SELECT service_id FROM active)
-    )
-    SELECT st.stop_id,
-           count(DISTINCT (trips.agency, trips.line, trips.direction, st.departure_time))
-               AS departures
+    con.execute(f"""
+    CREATE TEMP TABLE trips AS
+    WITH active AS ({_active_services(root, day)})
+    SELECT t.trip_id, {agency} AS agency, {line} AS line, {direction} AS direction
+    FROM read_csv('{root / "trips.txt"}', all_varchar=true) t {routes}
+    WHERE t.service_id IN (SELECT service_id FROM active)
+    """)
+    # Every stop time of the day's trips, not only the daytime ones a passenger can board:
+    # the file is read once (England's is 6 GB) for the count and for the check on it
+    con.execute(f"""
+    CREATE TEMP TABLE calls AS
+    SELECT trip_id, st.stop_id, st.departure_time,
+           coalesce(st.departure_time >= '{DAYTIME[0]}' AND st.departure_time < '{DAYTIME[1]}'
+                    AND coalesce(st.pickup_type, '0') != '1', false) AS counts
     FROM read_csv('{root / "stop_times.txt"}', all_varchar=true) st
     JOIN trips USING (trip_id)
-    WHERE st.departure_time >= '{DAYTIME[0]}' AND st.departure_time < '{DAYTIME[1]}'
-      AND coalesce(st.pickup_type, '0') != '1'
-    GROUP BY st.stop_id
-    """
-    counts = con.execute(sql).pl()
+    """)
+    _refuse_missing_stop_times(con, root.name, day)
+    counts = con.execute("""
+    SELECT calls.stop_id,
+           count(DISTINCT (trips.agency, trips.line, trips.direction, calls.departure_time))
+               AS departures
+    FROM calls JOIN trips USING (trip_id)
+    WHERE calls.counts
+    GROUP BY calls.stop_id
+    """).pl()
     stops = pl.read_csv(root / "stops.txt", infer_schema=False).select(
         "stop_id",
         pl.col("stop_name").alias("name"),
