@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { type Manifest, loadScores } from "./data";
+
+const serve = (name: string) => readFileSync(path.join(import.meta.dirname, "../../fixtures/demo/serve", name));
+const manifest = JSON.parse(serve("manifest.json").toString()) as Manifest;
+const file = new Uint8Array(serve("scores.parquet"));
+
+/** Scored measures without a single value in a build whose nations have them. */
+const bare = (data: Awaited<ReturnType<typeof loadScores>>) =>
+  manifest.scored_indicators.filter((id) => data.indicators[id].every((v) => Number.isNaN(v)));
+
+/** Stands in for the server of the pack; `cut` is what becomes of the body of try n. */
+function server(cut: (whole: Uint8Array, n: number, range: string | null) => Uint8Array | Error) {
+  const asked: { range: string | null; cache?: RequestCache }[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
+    const range = new Headers(init?.headers).get("range");
+    asked.push({ range, cache: init?.cache });
+    const [from, to] = range ? range.replace("bytes=", "").split("-").map(Number) : [0, file.length - 1];
+    const body = cut(file.slice(from, to + 1), asked.length, range);
+    if (body instanceof Error) throw body;
+    return new Response(body as BodyInit, { status: range ? 206 : 200 });
+  });
+  return asked;
+}
+
+describe("the scores file", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const load = async () => {
+    const result = loadScores(manifest).then(
+      (data) => ({ data, error: null }),
+      (error: Error) => ({ data: null, error }),
+    );
+    await vi.runAllTimersAsync();
+    return result;
+  };
+
+  it("is asked for whole: a range of it can come back empty from the browser's cache (#500)", async () => {
+    // What Chromium's cache does with ranges it has seen: the right status and no body
+    const asked = server((part, _n, range) => (range && !range.startsWith(`bytes=${file.length - 524288}`) ? part.slice(0, 0) : part));
+    const { data, error } = await load();
+    expect(error).toBeNull();
+    expect(bare(data!)).toEqual([]);
+    expect(data!.n).toBe(manifest.lsoa_count);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is asked for again, past the cache, when it comes cut short or not at all", async () => {
+    const asked = server((whole, n) => (n === 1 ? whole.slice(0, whole.length / 2) : n === 2 ? new Error("Failed to fetch") : whole));
+    const { data, error } = await load();
+    expect(error).toBeNull();
+    expect(bare(data!)).toEqual([]);
+    expect(asked.map((a) => a.cache)).toEqual([undefined, "reload", "reload"]);
+  });
+
+  it("is given up after some tries, with what was wrong", async () => {
+    const asked = server((whole) => whole.slice(0, 1000));
+    const { error } = await load();
+    expect(error?.message).toBe(`scores.parquet: 1000 of ${file.length} bytes`);
+    expect(asked).toHaveLength(4);
+  });
+});

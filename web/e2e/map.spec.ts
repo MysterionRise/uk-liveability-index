@@ -573,3 +573,20 @@ for (const [width, height] of [[1280, 800], [800, 900], [390, 844]]) {
     }
   });
 }
+
+test("the map takes its colours from a scores file that first came cut short", async ({ page }) => {
+  // Chromium's cache in a private window gave ranges of the file back empty, with the status
+  // and the length of whole ones, and the map had measures with no data or no colours (#500)
+  let whole = 0;
+  await page.route("**/data/scores.parquet*", async (route) => {
+    const reply = await route.fetch();
+    const body = await reply.body();
+    const ranged = "range" in route.request().headers();
+    if (!ranged) whole++;
+    const cut = ranged ? Buffer.alloc(0) : whole === 1 ? body.subarray(0, body.length / 2) : body;
+    await route.fulfill({ status: reply.status(), headers: { "access-control-allow-origin": "*" }, body: cut });
+  });
+  await open(page);
+  expect(await valueOf(page, LSOA)).toBeGreaterThan(0);
+  expect(whole).toBe(2);
+});

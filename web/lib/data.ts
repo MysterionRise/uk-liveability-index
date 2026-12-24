@@ -3,7 +3,7 @@
  * presets, sources) and scores.parquet (per-LSOA indicator scores as uint16 × 100 with
  * a uint8 quality code each).
  */
-import { asyncBufferFromUrl, parquetReadObjects } from "hyparquet";
+import { type ColumnData, parquetRead } from "hyparquet";
 
 import { DATA_URL } from "./config";
 import type { Period } from "./period";
@@ -199,63 +199,84 @@ export async function loadManifest(): Promise<Manifest> {
   return manifest;
 }
 
-export async function loadScores(manifest: Manifest): Promise<ScoreData> {
-  // Parquet is read in byte ranges; a cached range from a previous build would be
-  // garbage in this one, so each build's file gets its own URL
-  const version = manifest.files?.["scores.parquet"]?.sha256?.slice(0, 16);
-  const url = `${DATA_URL}/scores.parquet${version ? `?v=${version}` : ""}`;
-  // A cold load has come back with whole columns empty (byte-range reads under
-  // load); a column every active nation lacks is the sign, and one re-read settles it
-  const expected = new Set(manifest.geography?.active ?? []);
+/** Pauses before another try at the scores file (ms). */
+const PAUSES = [1_000, 3_000, 9_000];
+
+/**
+ * The scores file, whole. It used to be read in seven ranges at a time, a few bytes apart,
+ * and Chromium's cache in a private window gave some of them back empty on every visit but
+ * the first, with the status and the length of a full reply (#500). The parquet reader takes
+ * an empty range for columns without rows, so the map had measures with no data, or nothing.
+ * Every column is needed anyway, and one reply has a length that the manifest knows.
+ */
+async function fetchScores(url: string, bytes: number | undefined, signal?: AbortSignal): Promise<ArrayBuffer> {
   for (let attempt = 0; ; attempt++) {
-    const data = await readScores(manifest, url);
-    const empty = manifest.scored_indicators.filter((id) => {
-      const info = manifest.indicators.find((i) => i.id === id);
-      const built = (info?.coverage ?? []).some((n) => expected.has(n));
-      return built && data.indicators[id].every((v) => Number.isNaN(v));
-    });
-    if (!empty.length) return data;
-    if (attempt >= 1) throw new Error(`scores.parquet read back empty columns: ${empty.slice(0, 5).join(", ")}`);
-    console.warn(`scores.parquet: ${empty.length} columns read back empty; reading again`);
+    try {
+      // After a first copy that was no good, not from the cache it may have come from
+      const res = await fetch(url, { signal, cache: attempt ? "reload" : undefined });
+      if (!res.ok) throw new Error(`scores.parquet: HTTP ${res.status}`);
+      const file = await res.arrayBuffer();
+      if (bytes && file.byteLength !== bytes) throw new Error(`scores.parquet: ${file.byteLength} of ${bytes} bytes`);
+      return file;
+    } catch (e) {
+      if (signal?.aborted || attempt >= PAUSES.length) throw e;
+      console.warn(`${e}; asking again`);
+      await new Promise((r) => setTimeout(r, PAUSES[attempt]));
+    }
   }
 }
 
-async function readScores(manifest: Manifest, url: string): Promise<ScoreData> {
-  // The manifest knows the file's size, so hyparquet need not ask with a HEAD (#188)
-  const byteLength = manifest.files?.["scores.parquet"]?.bytes;
-  const file = await asyncBufferFromUrl(byteLength ? { url, byteLength } : { url });
-  const rows = (await parquetReadObjects({ file })) as Record<
-    string,
-    unknown
-  >[];
-  const n = rows.length;
+/** The file's columns by name. (As rows, of 241 columns each, they take five times as long to
+ * read, a second for the whole of the UK and Ireland, and the page wants columns.) */
+async function readColumns(file: ArrayBuffer): Promise<Record<string, ArrayLike<unknown>>> {
+  const chunks: Record<string, ColumnData[]> = {};
+  await parquetRead({ file, onChunk: (chunk) => void (chunks[chunk.columnName] ??= []).push(chunk) });
+  return Object.fromEntries(
+    Object.entries(chunks).map(([name, parts]) => [
+      name,
+      parts.length === 1
+        ? parts[0].columnData
+        : parts.sort((a, b) => a.rowStart - b.rowStart).flatMap((p) => Array.from(p.columnData as ArrayLike<unknown>)),
+    ]),
+  );
+}
+
+export async function loadScores(manifest: Manifest, signal?: AbortSignal): Promise<ScoreData> {
+  // Each build's file has its own URL, so a copy kept from another build is never taken
+  const { sha256, bytes } = manifest.files?.["scores.parquet"] ?? {};
+  const url = `${DATA_URL}/scores.parquet${sha256 ? `?v=${sha256.slice(0, 16)}` : ""}`;
+  const file = await fetchScores(url, bytes, signal);
+  const columns = await readColumns(file);
+  const text = (name: string) => Array.from(columns[name]) as string[];
+  const codes = text("lsoa21cd");
+  const n = codes.length;
   const indicators: Record<string, Float64Array> = {};
   const quality: Record<string, Uint8Array> = {};
   const missing = Math.max(0, manifest.quality_levels.indexOf("missing"));
   // Context indicators ride along when the pack carries them (older packs do not)
-  const context = (manifest.context_indicators ?? []).filter((id) => n === 0 || id in rows[0]);
+  const context = (manifest.context_indicators ?? []).filter((id) => id in columns);
   for (const id of [...manifest.scored_indicators, ...context]) {
+    const [scores, levels] = [columns[id], columns[`q__${id}`]];
     const col = new Float64Array(n);
     const q = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
-      const v = rows[i][id] as number;
+      const v = scores?.[i] as number;
       col[i] = v === MISSING_U16 || v == null ? NaN : v / 100;
-      const code = rows[i][`q__${id}`];
+      const code = levels?.[i];
       q[i] = code == null ? missing : Number(code);
     }
     indicators[id] = col;
     quality[id] = q;
   }
-  const codes = rows.map((r) => r.lsoa21cd as string);
   return {
     n,
     codes,
-    msoa: rows.map((r) => r.msoa21cd as string),
-    lad: rows.map((r) => r.lad_cd as string),
-    nation: rows.map((r) => r.nation as string),
-    rucClass: rows.map((r) => r.ruc_class as string),
-    urban: rows.map((r) => Boolean(r.urban)),
-    population: Float64Array.from(rows, (r) => Number(r.population)),
+    msoa: text("msoa21cd"),
+    lad: text("lad_cd"),
+    nation: text("nation"),
+    rucClass: text("ruc_class"),
+    urban: Array.from(columns.urban, Boolean),
+    population: Float64Array.from(columns.population, Number),
     indicators,
     quality,
     index: new Map(codes.map((c, i) => [c, i])),

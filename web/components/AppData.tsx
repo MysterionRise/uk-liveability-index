@@ -68,22 +68,21 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const docsOnly = !MAP_ROUTE.test(pathname ?? "/");
   useEffect(() => {
-    let cancelled = false;
+    const stop = new AbortController();
+    const { signal } = stop;
     (async () => {
       try {
         const manifest = await loadManifest();
-        if (cancelled) return;
+        if (signal.aborted) return;
         setValue((v) => ({ ...v, manifest, error: null }));
         if (docsOnly) return;
-        const scores = await loadScores(manifest);
-        if (!cancelled) setValue({ manifest, scores, error: null });
+        const scores = await loadScores(manifest, signal);
+        if (!signal.aborted) setValue({ manifest, scores, error: null });
       } catch (e) {
-        if (!cancelled) setValue((v) => ({ ...v, error: String(e) }));
+        if (!signal.aborted) setValue((v) => ({ ...v, error: String(e) }));
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => stop.abort();
   }, [docsOnly]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
