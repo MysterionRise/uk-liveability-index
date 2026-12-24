@@ -57,6 +57,16 @@ from lix_core.config import NATION_NAMES
 
 Deps = StateDeps[LiveabilityState]
 
+
+@dataclasses.dataclass
+class Question(StateDeps[LiveabilityState]):
+    """A question from the page, and how far the run had been measured when it last asked the
+    model: None before the first request. A reader who leaves then has a request under way
+    that nothing may have measured (``main.run_agent``)."""
+
+    measured: int | None = None
+
+
 INSTRUCTIONS = """\
 You help people find and understand neighbourhoods with the UK Liveability Index, which
 covers the countries named under Coverage below: open data scored for every small area
@@ -162,6 +172,8 @@ def as_the_model_reads_it(
     town says so. The parts are copied, never changed: the browser's copy of a
     tool result is written from the part the tool returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
+    if isinstance(deps := getattr(ctx, "deps", None), Question):
+        deps.measured = ctx.usage.input_tokens
 
     def in_brief(part, earlier: bool):
         if not isinstance(part, ToolReturnPart):

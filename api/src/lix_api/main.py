@@ -10,7 +10,8 @@ docker compose the proxy (docker/Caddyfile) does that instead.
 import json
 import os
 import time
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
+from contextlib import aclosing, asynccontextmanager
 from importlib.metadata import version
 from typing import Annotated, Literal
 
@@ -18,13 +19,14 @@ from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 from pydantic_ai.ui import StateDeps
+from pydantic_ai.usage import RunUsage
 
-from lix_api.agent.agent import agent
+from lix_api.agent.agent import Question, agent
 from lix_api.agent.errors import FriendlyAGUIAdapter
 from lix_api.agent.limits import (
     MAX_USER_MESSAGE_CHARS,
@@ -34,7 +36,8 @@ from lix_api.agent.limits import (
     reply_model,
     user_turns,
 )
-from lix_api.agent.runlog import log_run, per_question, usage_limits
+from lix_api.agent.models import model_name
+from lix_api.agent.runlog import log_run, log_unfinished, per_question, usage_limits
 from lix_api.agent.state import LiveabilityState
 from lix_api.mcp_server import mcp
 from lix_api.models import (
@@ -440,16 +443,43 @@ async def run_agent(request: Request) -> Response:
             request, agent=agent, deps=StateDeps(LiveabilityState()), model=reply_model(refusal)
         )
 
+    usage = RunUsage()  # the run adds each answered request to it, also when it is cut off
+    finished = False
+
     def done(result) -> None:
+        nonlocal finished
+        finished = True
         limits.spend_run(log_run(result, started))
 
-    return await FriendlyAGUIAdapter.dispatch_request(
+    async def counted(stream: AsyncIterator) -> AsyncIterator:
+        """The reply; a run that was stopped by a limit, failed or was left by the reader has
+        no result, and counts by what it used."""
+        left = True
+        try:
+            async with aclosing(stream):
+                async for chunk in stream:
+                    yield chunk
+            left = False
+        finally:
+            if not finished:
+                # The request under way: some providers give its input as they begin to answer
+                unmeasured = left and deps.measured == usage.input_tokens
+                pending = limits.request_tokens(chars) if unmeasured else 0
+                limits.spend_run(log_unfinished(usage, started, [who], in_flight=pending))
+
+    who = getattr(agent.model, "model_name", None) or model_name()
+    deps = Question(LiveabilityState())
+    response = await FriendlyAGUIAdapter.dispatch_request(
         request,
         agent=agent,
-        deps=StateDeps(LiveabilityState()),
+        deps=deps,
         usage_limits=usage_limits(),
+        usage=usage,
         on_complete=done,
     )
+    if isinstance(response, StreamingResponse):  # and not the answer to a malformed request
+        response.body_iterator = counted(response.body_iterator)
+    return response
 
 
 app.mount("/mcp", mcp_app)

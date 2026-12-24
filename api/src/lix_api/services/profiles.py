@@ -16,6 +16,7 @@ it is always a preset plus overrides, which ``services.scoring.resolve_weights``
 composes.
 """
 
+import asyncio
 import re
 import time
 from dataclasses import dataclass, field
@@ -24,12 +25,12 @@ from functools import lru_cache
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models import Model
 from pydantic_ai.output import ToolOutput
-from pydantic_ai.usage import UsageLimits
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from lix_api.agent import models as agent_models
 from lix_api.agent.limits import limits
 from lix_api.agent.messages import LANGUAGE_NAMES, MESSAGES, message
-from lix_api.agent.runlog import log_run
+from lix_api.agent.runlog import log_run, log_unfinished
 from lix_api.models import EngineReason, ProfileDraft, ProfileEngine, WeightProfile
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
@@ -1124,19 +1125,27 @@ async def profile_run(
     if engine == "rules":
         return profile_by_rules(store, description, locale, reason), None
     started = time.monotonic()
+    usage = RunUsage()
+    who = [name] if (name := getattr(model, "model_name", None)) else []
     try:
         result = await profile_agent().run(
             description,
             deps=ProfileDeps(store, locale),
             model=model,
+            usage=usage,
             # The catalogue prompt is about 4,000 tokens a request; one retry allowed
             usage_limits=UsageLimits(
                 request_limit=2, total_tokens_limit=2 * (5_000 + PROFILE_MAX_TOKENS)
             ),
         )
         profile = _from_draft(store, result.output, locale, "model", description=description)
+    except asyncio.CancelledError:  # the reader left the chat that asked for the profile
+        pending = 0 if usage.input_tokens else limits.request_tokens(len(description))
+        limits.spend_run(log_unfinished(usage, started, who, kind="profile", in_flight=pending))
+        raise
     except Exception as e:  # noqa: BLE001 - any model trouble falls back to the rules
         logger.warning(f"profile model failed ({type(e).__name__}: {e}); using the rules")
+        limits.spend_run(log_unfinished(usage, started, who, kind="profile"))
         return profile_by_rules(store, description, locale, "model_error"), None
     limits.spend_run(log_run(result, started, kind="profile"))
     return profile, result

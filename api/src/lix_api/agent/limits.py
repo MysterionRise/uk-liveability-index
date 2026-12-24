@@ -156,13 +156,17 @@ class Limits:
         tokens = (input_chars / CHARS_PER_TOKEN + PREFIX_TOKENS) * REQUESTS_PER_RUN
         return min(tokens, token_limit()) * price
 
+    def request_tokens(self, input_chars: int) -> int:
+        """The input of one request on a conversation of ``input_chars`` characters."""
+        return round(input_chars / CHARS_PER_TOKEN + PREFIX_TOKENS)
+
     def spend(self, cost: float | None) -> None:
         if cost:
             self._roll()
             self.spent += cost
 
     def spend_run(self, record: dict | None) -> None:
-        """Count a finished run (a ``runlog`` record) against the day."""
+        """Count a run (a ``runlog`` record), finished or not, against the day."""
         if record:
             self.spend(self._cost(record))
 
