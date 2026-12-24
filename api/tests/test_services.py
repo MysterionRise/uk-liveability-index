@@ -1224,7 +1224,7 @@ class TestCountyScope:
             kind = exact.get(fold(words))
             return [Place(kind=kind, name=words.title())] if kind else []
 
-        monkeypatch.setattr(search, "search_place", found)
+        monkeypatch.setattr(search, "_search", found)
         councils = {c for members in self.COUNTIES.values() for c in members}
         return SimpleNamespace(
             county_names={fold(c): c for c in self.COUNTIES},

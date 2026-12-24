@@ -22,6 +22,7 @@ from lix_api.services.scoring import (
 )
 from lix_api.services.search import (
     distinct_name,
+    named_area,
     refuse_shared,
     resolve_lsoa,
     search_place,
@@ -128,23 +129,21 @@ def compare_areas(
         place = (search_place(store, ref, limit=1) or [None])[0]
         if place:
             refuse_shared(store, ref, place)
-        if place and place.kind in ("msoa", "lad"):
+        level, code = (named_area(store, place) if place else None) or ("lsoa", None)
+        if level == "lad" or (place and place.kind == "msoa"):
             column, name_col = {"msoa": ("msoa21cd", "msoa_name"), "lad": ("lad_cd", "lad_nm")}[
-                place.kind
+                level
             ]
-            rows = scored.filter(pl.col(column) == place.code)
-            level, code = place.kind, place.code
+            rows = scored.filter(pl.col(column) == code)
             first = rows.row(0, named=True)
             label = localised(first, name_col, locale) or place.name
             label = distinct_name(
-                store, place.kind, label, first.get("lad_nm"), code, first.get(name_col)
+                store, level, label, first.get("lad_nm"), code, first.get(name_col)
             )
-        elif place and place.kind == "place" and place.lsoa21cd:
+        elif level == "msoa":
             # A named suburb or village means its neighbourhood, not one LSOA of it
-            home = scored.filter(pl.col("lsoa21cd") == place.lsoa21cd).row(0, named=True)
-            code, level = home["msoa21cd"], "msoa"
             rows = scored.filter(pl.col("msoa21cd") == code)
-            neighbourhood = localised(home, "msoa_name", locale)
+            neighbourhood = localised(rows.row(0, named=True), "msoa_name", locale)
             same = neighbourhood.lower().startswith(place.name.lower())
             label = neighbourhood if same else f"{place.name} ({neighbourhood})"
         else:
@@ -160,7 +159,6 @@ def compare_areas(
                 code,
                 None if own_tier else localised(r, "msoa_name", locale),
             )
-            level = "lsoa"
         # The same area under another reference: a neighbourhood of Northern Ireland is a
         # small area as well, by the one code
         if code in seen:

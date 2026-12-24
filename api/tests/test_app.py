@@ -1120,7 +1120,7 @@ def test_a_query_decoded_wrongly_on_its_way_here_is_read_as_typed(client):
         assert client.get("/api/v1/search", params={"q": mangled}).json() == typed, mangled
     assert client.get("/api/v1/search", params={"q": "Ynys MÃ´n, Wales"}).json() == typed
     # The village is still there for the query that means it
-    assert client.get("/api/v1/search", params={"q": "Ynys"}).json()[0]["detail"] == "Gwynedd"
+    assert client.get("/api/v1/search", params={"q": "Ynys"}).json()[0]["name"] == "Ynys"
     assert client.get("/api/v1/areas/Ynys MÃ´n").json()["lsoa21cd"] == "W01001881"
     near = client.get("/api/v1/pois", params={"category": "gp", "near": "Ynys MÃ´n"}).json()
     assert near["origin"] == {"lat": 53.27, "lon": -4.33}

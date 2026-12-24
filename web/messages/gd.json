@@ -119,6 +119,7 @@
     "kinds": {
       "postcode": "Còd-puist",
       "place": "Àite",
+      "county": "Siorrachd",
       "region": "Roinn",
       "nation": "Nàisean",
       "postcode_district": "Sgìre còd-puist",

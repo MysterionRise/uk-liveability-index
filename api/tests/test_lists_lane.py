@@ -2,6 +2,7 @@
 are and what the map beside it shows (v0.7.4)."""
 
 import json
+import re
 import sys
 from types import SimpleNamespace
 
@@ -13,6 +14,7 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
+from lix_api.models import Place
 from lix_api.services import areas, compare, explain, pois, ranking, search
 from lix_api.services.scoring import figure
 from lix_api.store import to_bng
@@ -1467,3 +1469,147 @@ class TestWhatFollowsACard:
         assert told(by="", shortlist=[self.SMALL]).value
         assert not told(by="", shortlist=[self.LARGER]).value
         assert not told(by="").value  # nothing followed
+
+
+class TestACityIsItsCouncil:
+    """#376: Edinburgh was ten kilometres around its centre in a ranking, with East Lothian in
+    it, and one neighbourhood in a comparison, where Cardiff was the council."""
+
+    @pytest.mark.parametrize("asked", ["Edinburgh", "Edinburgh, Scotland", "City of Edinburgh"])
+    def test_a_ranking_within_it_is_within_its_council(self, cities, asked):
+        inside, label, *_ = ranking._within(cities, asked, None)
+        assert label == "City of Edinburgh"
+        assert set(cities.features.filter(inside)["lad_nm"]) == {"City of Edinburgh"}
+
+    def test_a_radius_is_still_measured_from_its_centre(self, cities):
+        assert ranking._within(cities, "Edinburgh", 3)[1] == "within 3 km of Edinburgh"
+
+    def test_two_cities_are_compared_as_two_councils(self, cities):
+        found = compare.compare_areas(cities, ["Cardiff", "Edinburgh", "Dublin"]).areas
+        assert [(a.level, a.name) for a in found] == [
+            ("lad", "Cardiff"), ("lad", "City of Edinburgh"), ("lad", "Dublin City"),
+        ]  # fmt: skip
+        ranked = ranking.rank_areas(cities, level="lad").results
+        assert {a.code: a.overall for a in found}.items() <= {
+            r.code: r.overall for r in ranked
+        }.items()
+
+    def test_its_profile_names_the_council(self, cities):
+        named = areas.area_profile(cities, "Edinburgh").resolved_from
+        assert (named.kind, named.name) == ("lad", "City of Edinburgh")
+
+    @pytest.mark.parametrize(
+        "name, kind, whole",
+        [("Edinburgh", "City", True), ("Bath", "City", False), ("Edinburgh", "Town", False)],
+    )
+    def test_a_city_in_a_wider_council_and_a_town_are_not(self, cities, name, kind, whole):
+        """Bath and North East Somerset, County Durham: a circle is right for their cities."""
+        centre = search.search_place(cities, "Edinburgh")[0].lsoa21cd
+        place = Place(kind="place", name=name, place_type=kind, lsoa21cd=centre)
+        assert bool(search.council_of_city(cities, place)) is whole
+
+
+class TestACountyIsAResult:
+    """#376: "Essex" had no matches, "Kent" was a hamlet in the New Forest, and a profile of
+    Kent was one of Ringwood."""
+
+    @pytest.mark.parametrize("asked", ["West Yorkshire", "west yorkshire, UK", "W Yorks"])
+    def test_the_search_shows_it_with_its_box(self, cities, asked):
+        [first] = search.search_place(cities, asked, limit=1)
+        assert (first.kind, first.name, first.code) == ("county", "West Yorkshire", None)
+        assert first.bbox == ranking._within(cities, "West Yorkshire", None)[2]
+
+    def test_it_comes_before_a_hamlet_and_after_a_city_of_its_name(self, cities):
+        from lix_api.store import Store
+
+        def found(name: str, kind: str) -> list[str]:
+            other = Store(serve_dir=cities.serve_dir)
+            row = cities.places.filter(pl.col("name") == "Headingley")
+            named = row.with_columns(name=pl.lit(name), place_type=pl.lit(kind))
+            other.places = pl.concat([cities.places, named], how="vertical_relaxed")
+            return [p.kind for p in search.search_place(other, name)][:2]
+
+        assert found("East Sussex", "Hamlet") == ["county", "place"]
+        assert found("East Sussex", "City") == ["place", "county"]
+
+    def test_a_council_or_a_city_that_is_all_of_it_is_not_joined_by_it(self, cities):
+        for name in ("City of Edinburgh", "Dublin"):  # here Dublin City is all of the county
+            assert "county" not in [p.kind for p in search.search_place(cities, name)]
+
+    @pytest.mark.parametrize("asked", ["West Yorkshire", "East Sussex"])
+    def test_it_is_no_one_area_and_no_point(self, cities, asked):
+        for resolve in (search.resolve_area, search.resolve_point):
+            with pytest.raises(LookupError, match=f"{asked} is a county, not an area.*within it"):
+                resolve(cities, asked)
+
+    def test_the_card_of_a_county_is_not_found(self, store):
+        from lix_api.main import app
+
+        with TestClient(app) as client:
+            found = client.get("/api/v1/areas/East Sussex")
+        assert found.status_code == 404 and "is a county" in found.json()["detail"]
+
+    def test_the_assistant_cannot_save_one(self, cities, monkeypatch):
+        monkeypatch.setattr(assistant, "get_store", lambda: cities)
+        with pytest.raises(ModelRetry, match="West Yorkshire is a county"):
+            assistant.add_to_shortlist(asked(), "West Yorkshire")
+
+
+class TestOneListSpellsACouncilOneWay:
+    """#376: the gazetteer has "The City of Brighton and Hove", the areas "Brighton and Hove",
+    and a scope was matched by its text: no place was found with its council's name."""
+
+    def test_every_place_is_found_with_its_councils_name(self, cities):
+        wrong = [
+            name
+            for (_, council), name in zip(cities.place_councils, cities.places["name"], strict=True)
+            if council == "Brighton and Hove"
+            and name not in [p.name for p in search.search_place(cities, f"{name}, {council}")]
+        ]
+        assert cities.places["local_authority"].str.contains("City of Brighton").sum() > 30
+        assert not wrong
+
+    def test_the_line_beside_a_place_is_the_areas_name(self, cities):
+        councils = set(cities.features["lad_nm"])
+        assert {name for _, name in cities.place_councils} <= councils
+        for name in ("Kemptown", "Hove"):
+            details = {p.detail for p in search.search_place(cities, name) if p.kind != "lad"}
+            assert details and details <= councils
+
+    def test_a_place_on_a_border_is_found_in_either_council(self, cities):
+        [name] = cities.places.filter(pl.col("local_authority").str.contains("Antrim"))["name"]
+        other = cities.features.with_columns(
+            lad_cd=pl.when(pl.col("lsoa21cd") == cities.features["lsoa21cd"][0])
+            .then(pl.lit("N09000001")).otherwise("lad_cd"),
+            lad_nm=pl.when(pl.col("lsoa21cd") == cities.features["lsoa21cd"][0])
+            .then(pl.lit("Antrim and Newtownabbey")).otherwise("lad_nm"),
+        )  # fmt: skip
+        from lix_api.store import Store
+
+        store = Store(serve_dir=cities.serve_dir)
+        row = cities.areas.filter(pl.col("name") == "Belfast")
+        more = row.with_columns(code=pl.lit("N09000001"), name=pl.lit("Antrim and Newtownabbey"))
+        store.__dict__["features"] = other
+        store.__dict__["areas"] = pl.concat([cities.areas, more], how="vertical_relaxed")
+        for council in ("Antrim and Newtownabbey", "Belfast"):
+            assert name in [p.name for p in search.search_place(store, f"{name}, {council}")]
+
+
+class TestNoTwoRowsAlike:
+    """#376: "Lower Ormeau | Belfast" twice, one place that the map has at two points."""
+
+    @pytest.mark.parametrize("name", ["Lower Ormeau", "Titanic Quarter"])
+    def test_one_place_drawn_twice_is_one_row(self, cities, name):
+        assert cities.places.filter(pl.col("name") == name).height == 2
+        assert [p.name for p in search.search_place(cities, name)].count(name) == 1
+
+    def test_two_places_of_one_name_and_council_say_where_they_are(self, cities):
+        rows = [p for p in search.search_place(cities, "Beechwood") if p.name == "Beechwood"]
+        assert len(rows) == 2 and len({p.detail for p in rows}) == 2
+        assert all(re.fullmatch(r"Leeds \(.+\)", p.detail) for p in rows)
+
+    def test_no_name_in_the_gazetteer_lists_two(self, cities):
+        for name in cities.places["name"].unique():
+            found = search.search_place(cities, name, 6)
+            rows = [(p.kind, p.name, p.place_type, p.detail) for p in found]
+            assert len(set(rows)) == len(rows), rows

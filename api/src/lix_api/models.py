@@ -29,6 +29,7 @@ PlaceKind = Literal[
     "lsoa",
     "msoa",
     "lad",
+    "county",
     "region",
     "nation",
 ]
@@ -117,8 +118,8 @@ class IndicatorValue(BaseModel):
 class ResolvedFrom(BaseModel):
     """The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
     a named town or suburb's point falls in) when a profile or explanation shows one small
-    area of it. It is that neighbourhood or council, by its own name: asked about a city,
-    it is the one neighbourhood at the city's centre, not the city."""
+    area of it. It is that neighbourhood or council, by its own name: asked about a city that
+    has no council to itself, it is the one neighbourhood at the city's centre, not the city."""
 
     kind: Literal["msoa", "lad"]
     code: str

@@ -348,7 +348,16 @@ export type Code3 = string | null;
  */
 export type Detail1 = string | null;
 export type Kind2 =
-  "postcode" | "postcode_district" | "postcode_sector" | "place" | "lsoa" | "msoa" | "lad" | "region" | "nation";
+  | "postcode"
+  | "postcode_district"
+  | "postcode_sector"
+  | "place"
+  | "lsoa"
+  | "msoa"
+  | "lad"
+  | "county"
+  | "region"
+  | "nation";
 export type Lsoa21Cd2 = string | null;
 /**
  * The form that matched (Welsh or Gaelic when the query was)
@@ -597,8 +606,8 @@ export interface IndicatorValue {
 /**
  * The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
  * a named town or suburb's point falls in) when a profile or explanation shows one small
- * area of it. It is that neighbourhood or council, by its own name: asked about a city,
- * it is the one neighbourhood at the city's centre, not the city.
+ * area of it. It is that neighbourhood or council, by its own name: asked about a city that
+ * has no council to itself, it is the one neighbourhood at the city's centre, not the city.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "ResolvedFrom".

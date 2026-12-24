@@ -95,7 +95,7 @@ How to work:
   residents) is the small area's: give the percentile with the small area's `overall`,
   never with `resolved_from`'s score, and don't say the profile covers the neighbourhood.
   Neither score is a whole town's or city's unless `resolved_from.kind` is "lad" (a
-  council): asked about a city by name, it is the one neighbourhood at the city's centre.
+  council): else, asked about a city by name, it is the one neighbourhood at its centre.
 - When the user describes priorities ("we have two kids", "I commute to Manchester"),
   call set_weights before ranking so the sliders and map reflect them. When they
   describe themselves rather than name a preset or a slider ("young professional, one
@@ -474,9 +474,9 @@ def rank_areas(
 
     Args:
         within: a local authority, county, region, neighbourhood or place. A county
-            ("Devon", "Kent", "Yorkshire") covers every council in it, and the result's
-            `within` names what was used; with a place, areas within radius_km of it
-            (default 10 km)
+            ("Devon", "Kent", "Yorkshire") covers every council in it, a city that has a
+            council to itself ("Glasgow") is that council, and the result's `within` names
+            what was used; with any other place, areas within radius_km of it (default 10 km)
         radius_km: search radius around a place
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"
@@ -741,6 +741,8 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     place = (search.search_place(store, card.asked if card else area, limit=1) or [None])[0]
     if place is None:
         raise search.not_found(store, area)
+    if place.kind == "county":
+        raise LookupError(f"{place.name} is a county, and a shortlist is of areas: name one in it")
     search.refuse_shared(store, area, place)
     if card and place.kind != "place":
         # The small area that the card is of, as the card's own button saves it: a

@@ -420,6 +420,30 @@ class Store:
         return out
 
     @cached_property
+    def place_councils(self) -> list[tuple[str, str]]:
+        """The (code, name) of the council each row of ``places`` stands in, by its small area:
+        the gazetteer spells seventeen of them another way ("City of Southampton", where the
+        areas have "Southampton"), and one list of results had both."""
+        columns = ("lsoa21cd", "lad_cd", "lad_nm")
+        council = {a: (code, name) for a, code, name in self.features.select(columns).iter_rows()}
+        rows = self.places.select("lsoa21cd", "local_authority").iter_rows()
+        return [council.get(area) or ("", name) for area, name in rows]
+
+    @cached_property
+    def other_councils(self) -> dict[str, str]:
+        """A place's id → the council that the gazetteer has for it, where its point falls in
+        the next one's small area: a village on a border is looked for in either."""
+        from lix_api.services.text import fold
+
+        rows = self.places.select("place_id", "local_authority").iter_rows()
+        out = {}
+        for (place, name), (code, _) in zip(rows, self.place_councils, strict=True):
+            said = self.council_codes.get(fold(name or ""))
+            if said and said != code:
+                out[place] = said
+        return out
+
+    @cached_property
     def place_name_columns(self) -> list[str]:
         """The places' name columns the search reads: English, then each language's form."""
         return [c for c in NAME_COLUMNS if c in self.places.columns]

@@ -383,7 +383,7 @@ class TestWholeWords:
         assert "Solihull" not in [p.name for p in search.search_place(places, "Hull")]
 
     def test_a_name_that_only_contains_the_letters_is_not_listed(self, places):
-        assert [p.name for p in search.search_place(places, "Kent")] == ["Kent"]
+        assert {p.name for p in search.search_place(places, "Kent")} == {"Kent"}
 
     @pytest.mark.parametrize(
         "words",

@@ -34,7 +34,9 @@ from lix_api.services.scoring import (
 from lix_api.services.search import (
     WideScope,
     bare_scope,
+    council_of_city,
     county_scope,
+    lookup_code,
     not_found,
     refuse_shared,
     search_place,
@@ -130,6 +132,9 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
         suburb = (unlabelled(store, within, limit=1) or [place])[0]
         if (suburb.kind, fold(suburb.name)) == ("place", fold(place.name)):
             place = suburb
+    if radius_km is None and (council := council_of_city(store, place)):
+        # Ten kilometres around Edinburgh took in East Lothian and Midlothian
+        place = lookup_code(store, council)
     if place.kind in ("lad", "region", "nation", "msoa") and radius_km is None:
         column = {"lad": "lad_cd", "region": "rgn_cd", "nation": "ctry_cd", "msoa": "msoa21cd"}[
             place.kind

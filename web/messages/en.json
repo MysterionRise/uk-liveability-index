@@ -119,6 +119,7 @@
     "kinds": {
       "postcode": "Postcode",
       "place": "Place",
+      "county": "County",
       "region": "Region",
       "nation": "Nation",
       "postcode_district": "Postcode district",
