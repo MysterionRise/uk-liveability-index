@@ -20,13 +20,17 @@ from lix_api.agent.state import LiveabilityState
 from lix_api.services import compare, ranking, scopes, search
 from lix_api.services.text import fold
 from lix_api.store import Store, to_bng
+from lix_core.paths import get_project_root
 
+DEMO = get_project_root() / "fixtures/demo/serve"
 # council, code, county, region, neighbourhoods
 COUNCILS = [
     ("Leeds", "E08000035", "West Yorkshire", "Yorkshire and The Humber",
      ["Leeds City Centre", "Headingley"]),
     ("Bradford", "E08000032", "West Yorkshire", "Yorkshire and The Humber", []),
     ("York", "E06000014", "North Yorkshire", "Yorkshire and The Humber", []),
+    ("North Yorkshire", "E06000065", "North Yorkshire", "Yorkshire and The Humber",
+     ["Sherburn in Elmet & South Milford"]),
     ("Kingston upon Hull, City of", "E06000010", "East Riding of Yorkshire",
      "Yorkshire and The Humber", []),
     ("Maidstone", "E07000110", "Kent", "South East", ["Ash & Wingham", "St Paul's East"]),
@@ -86,6 +90,18 @@ COUNCILS = [
     ("Stockton-on-Tees", "E06000004", "County Durham", "North East", []),
     ("King's Lynn and West Norfolk", "E07000146", "Norfolk", "East of England", []),
     ("Bournemouth, Christchurch and Poole", "E06000058", "Dorset", "South West", []),
+    ("Shropshire", "E06000051", "Shropshire", "West Midlands", []),
+    ("Telford and Wrekin", "E06000020", "Shropshire", "West Midlands", ["Telford"]),
+    ("Herefordshire, County of", "E06000019", "Herefordshire", "West Midlands", []),
+    ("North Hertfordshire", "E07000099", "Hertfordshire", "East of England",
+     ["Royston South, West & East", "Royston North", "Royston, Leeds, Ash & Mourne"]),
+    ("East Riding of Yorkshire", "E06000011", "East Riding of Yorkshire",
+     "Yorkshire and The Humber", []),
+    ("City of London", "E09000001", "Greater London", "London", []),
+    ("Barking and Dagenham", "E09000002", "Greater London", "London", []),
+    ("Wrexham", "W06000006", "Clwyd", "Wales", ["Town North, University & Rhos-ddu"]),
+    ("Newark and Sherwood", "E07000175", "Nottinghamshire", "East Midlands", []),
+    ("Isles of Scilly", "E06000053", "Cornwall", "South West", []),
     ("Mid Ulster", "N09000009", None, "Northern Ireland", ["Mid Tyrone A"]),
     ("Newry, Mourne and Down", "N09000010", None, "Northern Ireland", []),
     ("Armagh City, Banbridge and Craigavon", "N09000002", None, "Northern Ireland", []),
@@ -101,7 +117,7 @@ COUNCILS = [
     ("Kerry", "I06000012", "Kerry", "Ireland", []),
     ("Limerick", "I06000017", "Limerick", "Ireland", []),
     ("Tipperary", "I06000025", "Tipperary", "Ireland", []),
-    ("Waterford", "I06000026", "Waterford", "Ireland", []),
+    ("Waterford", "I06000026", "Waterford", "Ireland", ["Tramore A", "Tramore B"]),
 ]  # fmt: skip
 # The names that the scopes were taken for, and those that people join and shorten
 PLACES = [
@@ -124,6 +140,10 @@ PLACES = [
     ("Denton", "Village", "York"), ("Eastleigh", "Town", "Test Valley"),
     ("West Park", "Suburban Area", "Leeds"), ("Osney", "Suburban Area", "Oxford"),
     ("Richmond", "Town", "York"), ("Richmond", "Town", "Richmond upon Thames"),
+    ("Brighton", "Other Settlement", "Brighton and Hove"),
+    ("Dagenham", "Other Settlement", "Barking and Dagenham"),
+    ("Newark-on-Trent", "Town", "Newark and Sherwood"),
+    ("Barnes", "Suburban Area", "Richmond upon Thames"), ("Trá Mhór", "Town", "Waterford"),
 ]  # fmt: skip
 
 
@@ -165,11 +185,13 @@ def country(serve_dir, tmp_path_factory) -> Store:
         )
     ]  # fmt: skip
     called = {"Cardiff": "Caerdydd", "Na h-Eileanan Siar": "Na h-Eileanan an Iar",
-              "Coll, Mull and Tiree": "Cola, Muile agus Tiriodh"}  # fmt: skip
+              "Coll, Mull and Tiree": "Cola, Muile agus Tiriodh",
+              "Tramore A": "An Trá Mhór A", "Tramore B": "An Trá Mhór B"}  # fmt: skip
     other = pl.col("name").replace_strict(called, default=None)
     pl.concat(levels, how="diagonal_relaxed").with_columns(
         name_cy=pl.when(pl.col("nation") == "W").then(other),
         name_gd=pl.when(pl.col("nation") == "S").then(other),
+        name_ga=pl.when(pl.col("nation") == "I").then(other),
     ).write_parquet(path / "areas.parquet")
     home = {r["lad_nm"]: r for r in reversed(rows)}
     pl.DataFrame([
@@ -347,6 +369,106 @@ class TestSeveralAreas:
     def test_two_areas_are_no_place_to_measure_from(self, country):
         with pytest.raises(ValueError, match="Leeds and Bradford is not one place to measure 5"):
             ranked(country, "Leeds and Bradford", 5)
+
+
+def is_itself(store: Store, name: str) -> bool:
+    """Whether a ranking within a name is of what has it: the area or the place of the name, or
+    one that is better known by it, in short ("Barton") or without its article."""
+    label, _, _ = ranked(store, name)
+    if fold(name) in (fold(label), fold(label.removeprefix("within 10 km of "))):
+        return True
+    [first] = search.search_place(store, name, 1)
+    names = {fold(n) for n in scopes._own_names(store, first)}
+    bare = search.ARTICLE.sub("", fold(name))
+    return bool({fold(name), bare} & names) and fold(first.name) in fold(label)
+
+
+class TestTheWholeNameFirst:
+    """Six neighbourhoods were refused by the name that the page prints for them: it was cut at
+    its first comma, or taken for a part of a town."""
+
+    @pytest.mark.parametrize(
+        "name", ["Royston South, West & East", "Town North, University & Rhos-ddu"]
+    )
+    def test_a_neighbourhood_with_a_part_and_a_comma(self, country, name):
+        [council] = country.areas.filter(pl.col("name") == name)["lad_nm"]
+        for words in (name, name.lower(), name.replace("&", "and"), f"{name}, {council}"):
+            assert ranked(country, words) == (name, {council}, None)
+        assert ranked(country, name, 5)[::2] == (f"within 5 km of {name}", None)
+
+    @pytest.mark.parametrize(
+        "name, around",
+        [
+            ("Royston South, West & East", "Hertfordshire"),
+            ("Town North, University & Rhos-ddu", "Wales"),
+            ("Bournemouth, Christchurch and Poole", "Dorset"),  # was 10 km around Bournemouth
+            ("Newry, Mourne and Down", "Northern Ireland"),
+            ("Telford and Wrekin", "Shropshire"),
+        ],
+    )
+    def test_with_what_it_is_in(self, country, name, around):
+        for after in (f", {around}", f", {around}, UK", f" in {around}", f" ({around})"):
+            assert ranked(country, name + after)[::2] == (name, None), after
+
+    def test_it_stays_in_the_language_it_was_asked_in(self, country):
+        name = "Cola, Muile agus Tiriodh"
+        for words in (name, f"{name}, Argyll and Bute", f"{name}, Scotland"):
+            assert ranked(country, words) == (name, {"Argyll and Bute"}, None)
+
+    def test_however_it_is_spaced_or_was_decoded(self, country):
+        for words in ("Royston  South ,  West & East , England", "Cola, Muile agus Tiriodh "):
+            assert scopes.printed(country, words), words
+        assert scopes.printed(country, "An TrÃ¡ MhÃ³r A").name == "An Trá Mhór A"
+
+    def test_an_in_may_be_its_own(self, country):
+        name = "Sherburn in Elmet & South Milford"
+        for words in (name, f"{name}, North Yorkshire", f"{name} in Yorkshire"):
+            assert ranked(country, words)[::2] == (name, None), words
+        assert scopes._with_a_comma(country, "Sherburn in Elmet, York") == "Sherburn in Elmet, York"
+        assert scopes._with_a_comma(country, "York in Yorkshire") == "York, Yorkshire"
+
+    def test_not_with_what_it_is_not_in(self, country):
+        for words in ("Town North, University & Rhos-ddu, Scotland", "Royston North, Leeds"):
+            assert scopes.printed(country, words) is None
+
+    def test_the_commas_of_its_name_are_no_address(self, country, monkeypatch):
+        """ "… is beside Leeds and not in it"."""
+        monkeypatch.setattr(search, "NEXT_DOOR_KM", 9999)
+        name = "Royston, Leeds, Ash & Mourne"
+        for words in (name, f"{name}, North Hertfordshire"):
+            assert ranked(country, words) == (name, {"North Hertfordshire"}, None)
+
+    def test_other_names_are_the_searchs(self, country):
+        """ "North Yorkshire" is the county, which is wider than its council; "Headingley, Leeds"
+        is the suburb and what is around it."""
+        for words in ("North Yorkshire", "Headingley", "Headingley, Leeds"):
+            assert scopes.printed(country, words) is None
+        assert ranked(country, "North Yorkshire")[1] == {"York", "North Yorkshire"}
+
+    @pytest.mark.parametrize("pack", ["country", "demo"])
+    def test_every_name_that_a_pack_prints_is_ranked_as_itself(self, country, pack):
+        store = country if pack == "country" else Store(serve_dir=DEMO)
+        names = {
+            name
+            for row in store.areas.iter_rows(named=True)
+            for column, name in row.items()
+            if column.startswith("name") and name
+        } | set(store.county_names.values())  # fmt: skip
+        assert len(names) > 100
+        assert [name for name in sorted(names) if not is_itself(store, name)] == []
+
+    def test_two_of_one_name_are_told_apart_by_the_search(self, country, monkeypatch):
+        twice = pl.concat([country.areas, country.areas.filter(pl.col("name") == "Royston North")])
+        assert scopes.printed(country, "Royston North").name == "Royston North"
+        monkeypatch.setattr(country, "areas", twice)
+        monkeypatch.setattr(country, "area_search_names", [fold(n) for n in twice["name"]])
+        codes = iter(["E02000001", "E02000002"])
+        found = scopes.lookup_code
+        monkeypatch.setattr(
+            scopes, "lookup_code",
+            lambda *a: found(*a).model_copy(update={"code": next(codes)}),
+        )  # fmt: skip
+        assert scopes.printed(country, "Royston North") is None
 
 
 class TestAnAreaWithoutABorder:
@@ -692,7 +814,8 @@ class TestAlsoInASearch:
                       "Cola, Muile agus Tiriodh"):  # fmt: skip
             [first, *_] = search.search_place(country, words)
             assert (first.kind, first.name) == ("msoa", "Coll, Mull and Tiree"), words
-            assert ranked(country, words)[::2] == (first.name, None), words
+            shown = words.removesuffix(", Argyll and Bute")  # in the language it was asked in
+            assert ranked(country, words)[::2] == (shown, None), words
         osney = "Osney, Jericho & Port Meadow"
         assert ranked(country, f"{osney}, Oxford")[0] == osney
         assert search.one_area(country, f"{osney}, Oxford").name == osney

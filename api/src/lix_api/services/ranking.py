@@ -116,17 +116,19 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     the pack has that form."""
     if not within:
         return pl.lit(True), None, None, None, None, None, None
-    asked, within = within, bare_scope(store, within)
-    if wide := county_scope(store, within):
-        # Every small area of the county (or counties) the words name, not the one
-        # district that search puts first
-        inside = pl.col(wide.column).is_in(list(wide.values))
-        area = scopes.Area(wide.label, inside, wide.councils)
-    else:
-        area = scopes.without_a_border(store, within, lang)
-    if not area:
-        scopes.refuse_ni_county(store, asked, within)
-        area = scopes.several(store, asked, within, lang)
+    asked, itself, area = within, scopes.printed(store, within), None
+    if not itself:
+        within = bare_scope(store, within)
+        if wide := county_scope(store, within):
+            # Every small area of the county (or counties) the words name, not the one
+            # district that search puts first
+            inside = pl.col(wide.column).is_in(list(wide.values))
+            area = scopes.Area(wide.label, inside, wide.councils)
+        else:
+            area = scopes.without_a_border(store, within, lang)
+        if not area:
+            scopes.refuse_ni_county(store, asked, within)
+            area = scopes.several(store, asked, within, lang)
     if area and radius_km is not None:
         # A circle needs a middle: "Kent" was measured from a hamlet in the New Forest
         towns = [p for p in search_place(store, within) if p.place_type in ("City", "Town")]
@@ -137,25 +139,27 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
             )
     elif area:
         return _whole(store, area, lang)
-    if city := scopes.postal_district(store, within):
+    if not itself and (city := scopes.postal_district(store, within)):
         *found, _ = _within(store, city, radius_km, lang)
         return *found, f"{asked} is not in the data: this is {found[1]}"
-    own = scopes.island(store, asked, within)
+    own = itself or scopes.island(store, asked, within)
     places = [own] if own else search_place(store, within)
     if radius_km is None and fold(within) in store.region_councils:
         # A region's own name is the region, not the city that shares it: "London" is its
         # 33 boroughs, not ten kilometres around Charing Cross
         places = [p for p in places if p.kind == "region"] or places
     place = places[0] if places else None
-    if place:
-        refuse_shared(store, asked, place)
-    scopes.refuse_part(store, asked, within, place)
-    left = scopes.unread(store, within, place) if place else []
-    if not place or not scopes.only_about_it(left):
-        if meant := scopes.meant_by(store, within, places):
-            place, left = meant[0], scopes.unread(store, within, meant[0])
-    if not place or not scopes.only_about_it(left):
-        raise scopes.not_understood(store, asked, left, place)
+    left: list[str] = []
+    if not itself:
+        if place:
+            refuse_shared(store, asked, place)
+        scopes.refuse_part(store, asked, within, place)
+        left = scopes.unread(store, within, place) if place else []
+        if not place or not scopes.only_about_it(left):
+            if meant := scopes.meant_by(store, within, places):
+                place, left = meant[0], scopes.unread(store, within, meant[0])
+        if not place or not scopes.only_about_it(left):
+            raise scopes.not_understood(store, asked, left, place)
     if place.kind == "msoa":
         # "Crookes, Sheffield" is how a list prints the neighbourhood; to rank within, it is
         # the suburb and what is around it, where the search has the suburb first without the
@@ -182,7 +186,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 row = store.areas.filter(pl.col("code") == place.code)
                 if row.height and row[f"name_{lang}"][0]:
                     label = row[f"name_{lang}"][0]
-        note = scopes.note(store, asked, within, left, place, label)
+        note = None if itself else scopes.note(store, asked, within, left, place, label)
         return pl.col(column) == place.code, label, place.bbox, label, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
@@ -194,7 +198,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     ).sqrt()
     bbox = (centre.lon - dlon, centre.lat - dlat, centre.lon + dlon, centre.lat + dlat)
     label = f"within {km:g} km of {place.name}"
-    note = scopes.note(store, asked, within, left, place, label)
+    note = None if itself else scopes.note(store, asked, within, left, place, label)
     return dist_km <= km, label, bbox, place.name, km, None, note
 
 

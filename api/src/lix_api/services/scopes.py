@@ -22,8 +22,10 @@ from lix_api.services.search import (
     COMPASS,
     COUNTY_WORDS,
     INFORMAL,
+    MAX_SCOPES,
     NI_COUNTIES,
     THE,
+    _reference,
     bare_scope,
     called_so,
     council_of_city,
@@ -44,6 +46,8 @@ from lix_api.store import NAME_COLUMNS, Store
 
 _JOINED = re.compile(r" (?:and|or|&|\+) ", re.IGNORECASE)
 _BETWEEN = re.compile(rf"({_JOINED.pattern}|\s*,\s*)", re.IGNORECASE)
+# Where they are, said without a comma: "Leeds and Bradford in Yorkshire", "(Yorkshire)"
+_AT_THE_END = re.compile(r"\s+in\s+((?:(?!\sin\s)[^,()])+)$|\s*\(([^()]+)\)$", re.IGNORECASE)
 # What can stand before or after an area's name and draws no border that the pack has
 PARTS = COMPASS | {"mid", "inner", "outer", "upper", "lower"}
 # Words about an area that are no part of a name: nothing is missed without them
@@ -147,6 +151,67 @@ def _title(words: str) -> str:
     """ "isle of purbeck" → "Isle of Purbeck"."""
     small = r"\b(?:The|Of|And)\b"
     return re.sub(small, lambda found: found[0].lower(), words.title())
+
+
+def printed(store: Store, words: str) -> Place | None:
+    """The council, the region or the neighbourhood that is called exactly this, for a name that
+    would be split at its "and" or its comma, or taken for a part ("Town North, University &
+    Rhos-ddu"); also with what it is in after it ("Newry, Mourne and Down, Northern Ireland").
+    Any other is found by its name as it is. None for a name that two share: the search tells
+    them apart, or says that it can't."""
+    parts = _with_a_comma(store, _reference(store, words)).split(",")
+    for end in range(len(parts), max(len(parts) - 1 - MAX_SCOPES, 0), -1):
+        if place := _called(store, ",".join(parts[:end])):
+            its = councils_of(store, place)
+            inside = all(its <= _councils_in(store, around) for around in parts[end:])
+            return place if inside else None
+    return None
+
+
+def _with_a_comma(store: Store, words: str) -> str:
+    """ "Leeds and Bradford in Yorkshire" and "(Yorkshire)" as "Leeds and Bradford, Yorkshire".
+    "Sherburn in Elmet and Leeds" is not in any Elmet and Leeds."""
+    if found := _AT_THE_END.search(words):
+        around = found[1] or found[2]
+        if _councils_in(store, around):
+            return f"{words[: found.start()]}, {around}"
+    return words
+
+
+def _councils_in(store: Store, around: str) -> set[str]:
+    """The councils of what may stand after a name: "Kent", "the South East of England"."""
+    return scope_councils(store, bare_scope(store, around))
+
+
+def _called(store: Store, words: str) -> Place | None:
+    """``printed`` for the words as they are, with nothing after the name."""
+    folded = fold(words)
+    if not _comes_apart(words) or folded in store.county_names or folded in INFORMAL:
+        return None  # those are wider than a neighbourhood of the name
+    n, found = store.areas.height, []
+    for written in dict.fromkeys((words, re.sub(r"(?i) and ", " & ", words))):
+        folded = fold(written)
+        rows = {i % n for i, name in enumerate(store.area_search_names) if name == folded}
+        found = found or [lookup_code(store, store.areas["code"][row]) for row in rows]
+    for kind in ("region", "lad", "msoa"):
+        if named := [place for place in found if place and place.kind == kind]:
+            return _as_written(store, words, named[0]) if len(named) == 1 else None
+    return None
+
+
+def _as_written(store: Store, words: str, place: Place) -> Place:
+    """A result under the one of its names that was asked for: "Gorllewin Wrecsam"."""
+    for name in _own_names(store, place):
+        if fold(name) == fold(words) != fold(place.name) and name != place.code:
+            return place.model_copy(update={"name": name, "name_en": place.name_en or place.name})
+    return place
+
+
+def _comes_apart(name: str) -> bool:
+    """Whether a name has an "and", a comma or a compass point in it, or a letter at its end:
+    "An Trá Mhór A" was the town of Trá Mhór, for "a" is an "and" too."""
+    *_, last = words = fold(name).split() or [""]
+    return bool(_BETWEEN.search(name) or PARTS & set(words) or len(last) == 1)
 
 
 def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
