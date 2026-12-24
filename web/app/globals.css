@@ -24,11 +24,15 @@ body {
   color: var(--text-primary);
   background: var(--surface-1);
 }
-.btn:hover:not(:disabled) {
+.btn:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--hover);
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   color: var(--text-muted);
+}
+[aria-disabled="true"] {
+  cursor: default;
 }
 /* A choice that stays on show: the demo city the welcome card sent the map to (on a
    phone the map is under the card, so the button is the only sign of it) */

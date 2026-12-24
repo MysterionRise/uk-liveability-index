@@ -70,6 +70,21 @@ export function SidePanel() {
     setUnreachable(false);
     if (!refocus && window.matchMedia("(pointer: fine)").matches) setRefocus(true);
   };
+  // One button of CopilotKit's sends and stops, and goes out of use when a run ends with
+  // nothing in the box. Whoever had just pressed it from the keyboard was left on nothing
+  // (#372): the box takes the focus, in the same turn, before the browser drops it
+  const chat = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!chat.current) return;
+    const watch = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        if (target !== document.activeElement || !(target as HTMLButtonElement).disabled) continue;
+        if (window.matchMedia("(pointer: fine)").matches) chat.current?.querySelector("textarea")?.focus();
+      }
+    });
+    watch.observe(chat.current, { subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => watch.disconnect();
+  }, []);
   // Without a working model key (or in the offline demo) the replies are recordings of
   // the suggested questions, and the panel says so (#239)
   const [recorded, setRecorded] = useState(false);
@@ -151,6 +166,7 @@ export function SidePanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
+          ref={chat}
           className={tab === "assistant" ? "flex h-full flex-col" : "hidden"}
           data-testid="chat"
           id="panel-assistant"

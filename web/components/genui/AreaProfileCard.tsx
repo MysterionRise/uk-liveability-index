@@ -236,17 +236,16 @@ export function AreaProfileCard({
             <Icon of="pin" />
             <span className="sr-only">{t("showOnMap")}</span>
           </button>
+          {/* It takes the area out again too, so it never goes out of use under the focus */}
           <button
             className={ICON_BUTTON}
             title={saved ? t("inShortlist") : t("addToShortlist")}
-            disabled={saved}
             onClick={() =>
               update((s) => ({
                 ...s,
-                shortlist: [
-                  ...s.shortlist,
-                  { code: profile.lsoa21cd, name: title, centre: profile.centre },
-                ],
+                shortlist: s.shortlist.some((i) => i.code === profile.lsoa21cd)
+                  ? s.shortlist.filter((i) => i.code !== profile.lsoa21cd)
+                  : [...s.shortlist, { code: profile.lsoa21cd, name: title, centre: profile.centre }],
               }))
             }
           >

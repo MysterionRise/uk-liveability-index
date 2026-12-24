@@ -457,7 +457,7 @@ test("a link that names a profile is shown beside your own and never replaces it
   await expect(page.getByTestId("profile-card")).toContainText("Young professional", { timeout: 15_000 });
   const sentence = (await page.getByTestId("profile-card").textContent())!;
   await page.getByTestId("weight-safety").fill("3");
-  await expect(page.getByTestId("weights-reset")).toBeVisible();
+  await expect(page.getByTestId("weights-reset")).toBeEnabled();
   const mine = await savedProfile(page);
   expect(mine.tweaks.theme_weights.safety).toBe(3);
 
@@ -715,7 +715,7 @@ test("a profile and a shortlist saved with something unknown in them still work"
   await expect(page.getByTestId("profile-card")).toContainText("Sun and schools.");
   await expect(page.getByTestId("weight-education")).toHaveValue("2");
   // Nothing was moved, so there is nothing to reset
-  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  await expect(page.getByTestId("weights-reset")).toBeDisabled();
   await page.getByTestId("tab-shortlist").click();
   await page.getByTestId("shortlist").getByRole("button", { name: LSOA }).click();
   await areaAndAssistantWork(page, false);
@@ -738,7 +738,7 @@ test("a profile and a shortlist saved with something unknown in them still work"
   await expect(page.getByTestId("weight-safety")).toHaveValue("3");
   await page.getByTestId("weights-reset").click();
   await expect(page.getByTestId("weight-safety")).toHaveValue("2");
-  await expect(page.getByTestId("weights-reset")).toHaveCount(0);
+  await expect(page.getByTestId("weights-reset")).toBeDisabled();
   expect(await savedProfile(page)).toEqual(whole);
 });
 

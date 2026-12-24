@@ -1,6 +1,6 @@
 /** Small shared pieces: cards, score bars in their theme's colour, bands and number formatting. */
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { bandVar } from "@/lib/colors";
 import { useCoverageOf } from "@/lib/copy";
@@ -36,6 +36,28 @@ export function Card({ title, subtitle, actions, children, testId }: {
       {subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
       <div className={title ? "mt-2" : ""}>{children}</div>
     </section>
+  );
+}
+
+/** A button that can be out of use and keep the focus. With `disabled` the browser takes the
+ * focus from the button that was just pressed and gives it to nothing: the next Tab started
+ * from the top of the page, or left it (#372). A control never takes itself from under the
+ * focus: this one stays, says that it is out of use, and ignores the press. One that has to
+ * go with what it acts on hands the focus to its neighbour first (ShortlistPanel). */
+export function Button({ inactive, busy, onClick, className = "btn", ...rest }: ComponentProps<"button"> & {
+  inactive?: boolean;
+  /** Its work is under way */
+  busy?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-disabled={inactive || busy || undefined}
+      aria-busy={busy || undefined}
+      onClick={inactive || busy ? undefined : onClick}
+      {...rest}
+    />
   );
 }
 

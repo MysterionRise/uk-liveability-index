@@ -1,11 +1,16 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
+import { send } from "./send";
 
 /**
  * The page's controls at every width and from the keyboard (v0.7.4). Every case holds on the
  * demo dataset, which CI runs on, and on a full build.
  */
+
+// Leeds 034A, in both
+const LSOA = "E01011350";
+const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
 
 async function open(page: Page, path = "/") {
   await page.goto(path);
@@ -87,4 +92,121 @@ test("a change of language leaves the search list closed", async ({ page }) => {
   // The results are in the new language for who comes back to the box
   await searchBox(page).focus();
   await expect(page.getByRole("option").filter({ hasText: cy.Search.kinds.place }).first()).toBeVisible();
+});
+
+/** What has the focus: nothing (the page itself), or a control and the panel it is in. */
+const focus = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return "nothing";
+    return el.closest('[data-testid="side-panel"]') ? "a control of the panel" : "another control";
+  });
+
+const saved = [
+  { code: LSOA, name: "Chapel Allerton North, Leeds", centre: { lat: 53.83, lon: -1.54 } },
+  { code: "E01011349", name: "The other one, Leeds", centre: { lat: 53.83, lon: -1.54 } },
+];
+
+// Pressed from the keyboard, each of these went out of use or away, and took the focus with
+// it: the next Tab began at the top of the page or left it (#372)
+const CONTROLS: Record<string, { view?: object; tab: string; button: (page: Page) => Locator; done: (page: Page) => Promise<void> }> = {
+  "Add to shortlist": {
+    view: { s: LSOA },
+    tab: "area",
+    button: (page) => page.getByTestId("area-profile").getByRole("button", { name: en.Profile.addToShortlist }),
+    done: (page) => expect(page.getByTestId("tab-shortlist")).toContainText("3"),
+  },
+  "Remove, with an area after it": {
+    tab: "shortlist",
+    button: (page) => page.getByRole("button", { name: en.Shortlist.remove }).first(),
+    done: (page) => expect(page.getByTestId("shortlist").locator("li")).toHaveCount(1),
+  },
+  "Remove, on the last row": {
+    tab: "shortlist",
+    button: (page) => page.getByRole("button", { name: en.Shortlist.remove }).last(),
+    done: (page) => expect(page.getByTestId("shortlist").locator("li")).toHaveCount(1),
+  },
+  Reset: {
+    view: { p: "balanced", w: { safety: 3 } },
+    tab: "weights",
+    button: (page) => page.getByTestId("weights-reset"),
+    done: (page) => expect(page.getByTestId("weight-safety")).toHaveValue("1"),
+  },
+  "Build my profile": {
+    tab: "weights",
+    button: (page) => page.getByTestId("profile-build"),
+    done: (page) => expect(page.getByTestId("profile-card")).toBeVisible({ timeout: 30_000 }),
+  },
+  "Run query": {
+    view: { m: "analyst" },
+    tab: "analyst",
+    button: (page) => page.getByTestId("analyst").getByRole("button", { name: en.Analyst.run }),
+    done: (page) => expect(page.getByTestId("sql-result")).toBeVisible({ timeout: 30_000 }),
+  },
+};
+
+for (const [name, control] of Object.entries(CONTROLS)) {
+  test(`the focus stays in the panel after ${name}`, async ({ page }) => {
+    await page.addInitScript(([areas]) => {
+      if (!localStorage.getItem("lix.shortlist")) localStorage.setItem("lix.shortlist", JSON.stringify(areas));
+    }, [name === "Add to shortlist" ? [saved[1], { ...saved[1], code: "E01011351" }] : saved]);
+    await open(page, control.view ? hash(control.view) : "/");
+    if (control.tab === "analyst") await page.getByTestId("analyst-toggle").check();
+    await page.getByTestId(`tab-${control.tab}`).click();
+    if (name === "Build my profile") {
+      await page.getByTestId("profile-box").getByTestId("profile-input").fill("We have two small children and no car");
+    }
+    const button = control.button(page);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await control.done(page);
+    // The browser drops the focus of a button that went out of use a frame later
+    await page.waitForTimeout(200);
+    expect(await focus(page)).toBe("a control of the panel");
+  });
+}
+
+test("the focus is on the tab when the last saved area is removed", async ({ page }) => {
+  await page.addInitScript(([areas]) => localStorage.setItem("lix.shortlist", JSON.stringify(areas)), [saved.slice(0, 1)]);
+  await open(page);
+  await page.getByTestId("tab-shortlist").click();
+  await page.getByRole("button", { name: en.Shortlist.remove }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("shortlist")).toHaveCount(0);
+  await expect(page.getByTestId("tab-shortlist")).toBeFocused();
+});
+
+test("the focus is in the chat box when a reply ends under the Stop button", async ({ page }) => {
+  await open(page);
+  const box = page.getByTestId("chat").locator("textarea").first();
+  // (The first message brings a new box, which takes the focus by itself)
+  await send(box, "Use family weights please");
+  await expect(page.getByText(en.Registry.weightsSet)).toBeVisible({ timeout: 30_000 });
+  // The reply waits until the button that stops it has the focus
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/copilotkit/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.url().endsWith("/run")) await held;
+    await route.continue();
+  });
+  await send(box, "Compare Leeds and Edinburgh");
+  const button = page.getByTestId("copilot-send-button");
+  await expect(button).toHaveAttribute("aria-label", en.SidePanel.stop);
+  await button.focus();
+  await expect(button).toBeFocused();
+  release();
+  await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 30_000 });
+  await expect(button).toBeDisabled({ timeout: 30_000 });
+  await expect(box).toBeFocused();
+});
+
+test("a saved area's star takes it out again", async ({ page }) => {
+  await open(page, hash({ s: LSOA }));
+  const card = page.getByTestId("area-profile");
+  await card.getByRole("button", { name: en.Profile.addToShortlist }).click();
+  await expect(page.getByTestId("tab-shortlist")).toContainText("1");
+  await card.getByRole("button", { name: en.Profile.inShortlist }).click();
+  await expect(page.getByTestId("tab-shortlist")).toHaveText(en.SidePanel.tabs.shortlist);
+  await expect(card.getByRole("button", { name: en.Profile.addToShortlist })).toBeFocused();
 });
