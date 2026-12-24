@@ -323,6 +323,13 @@ input[type="checkbox"] {
     bottom: 0.5rem;
   }
 }
+/* In a wide or large font the two are higher than the map, and the message goes first. In rem,
+   so that a larger text counts as a smaller phone */
+@container map (width < 22rem) and (height < 17rem) {
+  [data-testid="load-failure"] ~ [data-testid="map"] [data-testid="legend"] {
+    display: none;
+  }
+}
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
   --lift: min(8.5rem, 45cqh);
   box-sizing: border-box;

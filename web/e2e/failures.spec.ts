@@ -5,6 +5,7 @@ import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
 import { replay, say, toolCall } from "./replay";
 import { send } from "./send";
+import { largeText } from "./text";
 
 /**
  * One failed request does not end the visit (v0.7.4). Every case holds on the demo dataset,
@@ -369,25 +370,40 @@ test("on a phone the message about shapes stays until it is pressed, and leaves 
   await expect(failure).toHaveCount(0, { timeout: 15_000 });
 });
 
-test("on the smallest phone the legend is clear of the message and its button", async ({ page }) => {
-  await welcomed(page);
-  await page.setViewportSize({ width: 320, height: 568 });
-  await refuse(page, tiles("lad"));
-  await refuse(page, tiles("msoa"));
-  // A link that can't be read takes a row of the map's part as well
-  for (const path of ["/", "/#%7Bnot-a-view"]) {
-    await page.goto("about:blank");
-    await open(page, path);
+for (const large of [false, true]) {
+  test(`on a small phone the legend is clear of the message and its button${large ? ", in large text" : ""}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await welcomed(page);
+    if (large) await largeText(page);
     const failure = page.getByTestId("load-failure");
-    await expect(failure).toBeVisible({ timeout: 40_000 });
-    for (const [language, { Failure }] of Object.entries({ cy, ga, gd, en })) {
-      await page.getByTestId("locale-toggle").selectOption(language);
-      await expect(failure).toContainText(Failure.noShapes);
-      expect(await overlap(failure, page.getByTestId("legend")), `${language} ${path}`).toBe(false);
-      await failure.getByRole("button").click({ trial: true, timeout: 3_000 });
+    const legend = page.getByTestId("legend");
+    for (const [width, height] of [[360, 640], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      await refuse(page, tiles("lad"));
+      await refuse(page, tiles("msoa"));
+      // A link that can't be read takes a row of the map's part as well
+      for (const path of ["/", "/#%7Bnot-a-view"]) {
+        await page.goto("about:blank");
+        await page.goto(path);
+        await expect(failure).toBeVisible({ timeout: 40_000 });
+        for (const [language, { Failure }] of Object.entries({ cy, ga, gd, en })) {
+          const where = `${language} ${width}×${height} ${path}`;
+          await page.getByTestId("locale-toggle").selectOption(language);
+          await expect(failure).toContainText(Failure.noShapes);
+          // Where the map is too low for both, the message has it
+          if (width === 360 && !large) await expect(legend, where).toBeVisible();
+          if (await legend.isVisible()) expect(await overlap(failure, legend), where).toBe(false);
+          await failure.getByRole("button").click({ trial: true, timeout: 3_000 });
+        }
+      }
+      await page.unroute(tiles("lad"));
+      await page.unroute(tiles("msoa"));
+      await failure.getByRole("button", { name: en.Failure.retry }).click();
+      await expect(failure).toHaveCount(0, { timeout: 15_000 });
+      await expect(legend).toBeVisible();
     }
-  }
-});
+  });
+}
 
 test("the message leaves by itself, and whoever was on its button is in the search box", async ({ page }) => {
   await welcomed(page);
