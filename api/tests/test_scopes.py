@@ -7,6 +7,7 @@ On a small country of real councils, two neighbourhoods each unless their names 
 import contextlib
 import json
 import random
+import re
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
@@ -114,6 +115,7 @@ COUNCILS = [
     ("Newry, Mourne and Down", "N09000010", None, "Northern Ireland", []),
     ("Armagh City, Banbridge and Craigavon", "N09000002", None, "Northern Ireland", []),
     ("Antrim and Newtownabbey", "N09000001", None, "Northern Ireland", []),
+    ("Mid and East Antrim", "N09000008", None, "Northern Ireland", []),
     ("Dublin City", "I06000007", "Dublin", "Ireland", []),
     ("Fingal", "I06000009", "Dublin", "Ireland", ["Airport", "Swords"]),
     ("Cavan", "I06000002", "Cavan", "Ireland", []),
@@ -157,6 +159,7 @@ PLACES = [
     ("Newark-on-Trent", "Town", "Newark and Sherwood"),
     ("Barnes", "Suburban Area", "Richmond upon Thames"), ("Trá Mhór", "Town", "Waterford"),
     ("Clare", "Village", "Cork County"),
+    ("Poole", "Town", "Bournemouth, Christchurch and Poole"),
 ]  # fmt: skip
 
 
@@ -200,6 +203,7 @@ def country(serve_dir, tmp_path_factory) -> Store:
     called = {"Cardiff": "Caerdydd", "Na h-Eileanan Siar": "Na h-Eileanan an Iar",
               "Coll, Mull and Tiree": "Cola, Muile agus Tiriodh",
               "North Ayrshire": "Siorrachd Àir a Tuath",
+              "Argyll and Bute": "Earra-Ghàidheal is Bòd",
               "Tramore A": "An Trá Mhór A", "Tramore B": "An Trá Mhór B"}  # fmt: skip
     other = pl.col("name").replace_strict(called, default=None)
     pl.concat(levels, how="diagonal_relaxed").with_columns(
@@ -395,6 +399,16 @@ class TestSeveralAreas:
         with pytest.raises(LookupError, match="Couldn't find 'Hull' in 'South East'"):
             ranked(country, "Hull, South East")
 
+    def test_but_a_town_around_london_is_written_with_it(self, country, monkeypatch):
+        """ "Watford, London" was Watford, with a note, until lists were read."""
+        monkeypatch.setattr(search, "NEXT_DOOR_KM", 30)
+        beside, note = "North Lincolnshire", "is beside London and not in it: this is"
+        assert ranked(country, f"{beside}, London") == (
+            beside, {beside}, f"{beside} {note} {beside}"
+        )  # fmt: skip
+        with pytest.raises(LookupError, match="Couldn't find 'Leeds' in 'London': leave"):
+            ranked(country, "Leeds, London")
+
     def test_a_place_and_its_address_are_one(self, country, monkeypatch):
         monkeypatch.setattr(search, "NEXT_DOOR_KM", 30)
         for words, label in (
@@ -437,15 +451,14 @@ class TestSeveralAreas:
         "words, neither",
         [
             ("Headingley and Hyde Park", "Headingley and Hyde Park"),
-            ("Bath and Leeds", "Bath"),
             # Only the beginning of North Tyneside, and the end of Orkney Islands
             ("North Tyne and Leeds", "North Tyne"),
             ("Highland and Islands", "Islands"),
             ("Medway and the South", "the South"),  # it is in the South East
             # North Ayrshire is in the county of Ayrshire and Arran, and so was South Ayrshire
             ("Irvine and Arran", "Irvine and Arran"),
-            ("Lincoln and Newark", "Newark"),  # a town, as Bath is
             ("Down and Leeds", "Down"),  # Newry, Mourne and Down is not the county
+            ("Mid and Leeds", "Mid"),
             ("Headingley and Leeds, England", "Headingley"),
             ("Leeds and Headingley, England", "Headingley"),
         ],
@@ -459,7 +472,7 @@ class TestSeveralAreas:
     def test_a_name_is_no_council_for_a_word_that_many_have(self, country, monkeypatch):
         """ "Argyll and the Isles" had the Isles of Scilly in it."""
         assert scopes._by_one_name(country, "the East Riding", "en")
-        for words in ("the Isles", "Isle", "City", "Bute", "Newark"):
+        for words in ("the Isles", "Isle", "City", "East", "Down"):
             assert scopes._by_one_name(country, words, "en") is None
         # The Vale of Glamorgan and that of White Horse
         two = pl.concat([country.areas.filter(pl.col("name") == "Barking and Dagenham")] * 2)
@@ -717,6 +730,75 @@ class TestTheWordThatJoins:
         for words in ("Hackney & Leeds (UK)", "Medway; Hackney & Leeds", "Medway/Herts & Leeds"):
             assert search.bare_county(country, words) == words
         assert search.bare_county(country, "Tyne & Wear") == "Tyne and Wear"
+
+
+class TestACouncilOfSeveralNames:
+    """ "Windsor, Maidenhead and Slough" was refused: "only councils can be joined, not Windsor
+    and Maidenhead"."""
+
+    JOINED = [council for council, *_ in COUNCILS if " and " in council]
+
+    @pytest.mark.parametrize("council", JOINED)
+    def test_is_found_in_a_list_by_all_of_its_names(self, country, council):
+        names = re.split(r", | and ", council.replace(" City", ""))
+        commas, backwards = ", ".join(names), ", ".join(names[::-1])
+        for words in (
+            f"{commas} and Leeds", f"Leeds, {commas}", f"Leeds and {' & '.join(names)}",
+            f"{commas}, Leeds and York", f"{backwards} and Leeds", f"{'/'.join(names)}/Leeds",
+        ):  # fmt: skip
+            label, councils, note = ranked(country, words)
+            assert councils - {"York"} == {council, "Leeds"}, words
+            assert council in label and note is None, words
+
+    @pytest.mark.parametrize("council", JOINED)
+    def test_and_by_each_of_them(self, country, council):
+        for name in re.split(r", | and ", council):
+            if fold(name) not in search.NI_COUNTIES and name != "Mid":
+                # The county that ends with "Kinross" has more in it
+                assert ranked(country, f"{name} and Leeds")[1] >= {council, "Leeds"}, name
+
+    @pytest.mark.parametrize(
+        "words, label, note",
+        [
+            ("Bath and Leeds", "Bath and North East Somerset and Leeds",
+             "Bath is read as the council it is in"),
+            ("Lincoln and Newark", "Lincoln and Newark and Sherwood",
+             "Newark is read as the council it is in"),
+            ("Bute and Leeds", "Argyll and Bute and Leeds",
+             "Bute is read as the council it is in"),
+            ("Newark, Leeds and Bute", "Newark and Sherwood, Leeds and Argyll and Bute",
+             "Newark and Bute are read as the councils they are in"),
+            ("Bournemouth, Poole and Leeds", "Bournemouth, Christchurch and Poole and Leeds",
+             "Bournemouth and Poole are read as the council they are in"),
+        ],
+    )  # fmt: skip
+    def test_a_town_is_less_than_its_council(self, country, words, label, note):
+        got, _, said = ranked(country, words)
+        assert got == label and said.startswith(note) and said.endswith(f": this is {label}")
+
+    def test_each_council_is_named_once(self, country):
+        """Some of it, then another, then the rest."""
+        label, councils, note = ranked(country, "Bath, Leeds and North East Somerset")
+        assert label == "Bath and North East Somerset and Leeds"
+        assert note.endswith(f"in: this is {label}")
+        assert councils == {"Bath and North East Somerset", "Leeds"}
+
+    def test_and_by_all_of_them_alone(self, country):
+        for words in ("Kinross and Perth", "Kinross & Perth, Scotland", "Perth & Kinross"):
+            assert ranked(country, words)[::2] == ("Perth and Kinross", None), words
+        assert ranked(country, "Earra-Ghàidheal agus Bòd")[0] == "Argyll and Bute"
+        assert ranked(country, "Newry, Mourne, Down")[0] == "Newry, Mourne and Down"
+        # A place and what it is in, as any two with a comma may be
+        assert ranked(country, "Poole, Bournemouth")[0] == "within 10 km of Poole"
+        assert ranked(country, "Brighton, Hove")[0] == "within 10 km of Brighton"
+        # North Ayrshire, and the beginning of a list of it and South Ayrshire
+        north, more = "Siorrachd Àir a Tuath", "Siorrachd Àir a Tuath agus Siorrachd Àir"
+        assert scopes._names_joined(north) != scopes._names_joined(more)
+
+    def test_a_county_of_several_names(self, country):
+        label, councils, note = ranked(country, "Tyne, Wear and Leeds")
+        assert (label, note) == ("Tyne and Wear and Leeds", None) and len(councils) == 6
+        assert ranked(country, "Yorkshire, the Humber and Wales")[0].startswith("Yorkshire and The")
 
 
 class TestAListOfAnyLength:
