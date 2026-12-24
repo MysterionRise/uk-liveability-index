@@ -1,6 +1,7 @@
 """Northern Ireland's source readers: capital value bands, DE enrolments, LPS ward
 summaries, PSNI districts, TransXChange departures and DAERA contours."""
 
+from collections import Counter
 from datetime import date
 
 import geopandas as gpd
@@ -205,12 +206,149 @@ def test_txc_departures_count_boardable_daytime_stops(tmp_path):
     assert len(tt.stops) == 3 and len(tt.journeys) == 3
     # 06:58 journey: A before 07:00 (not counted), B at 07:03 (counted); 08:00 journey:
     # A and B counted; the Sunday journey never; C is set-down only
-    assert tt.departures() == {"A": 1, "B": 2}
+    assert Counter(stop for stop, *_ in tt.departures(date(2026, 10, 6))) == {"A": 1, "B": 2}
     df = txc_departures(tmp_path).sort("stop_id")
     assert df["stop_id"].to_list() == ["A", "B"]
     assert df["departures"].to_list() == [1, 2]
     assert df["reference_day"][0] == date(2026, 10, 6)  # a Tuesday two weeks in
     assert df.filter(pl.col("stop_id") == "B")["name"][0] == "Second"
+
+
+def _profile(days="<DaysOfWeek><MondayToFriday/></DaysOfWeek>", added=(), removed=()):
+    def ranges(kind, pairs):
+        dates = "".join(
+            f"<DateRange><StartDate>{a}</StartDate><EndDate>{b}</EndDate></DateRange>"
+            for a, b in pairs
+        )
+        return f"<{kind}>{dates}</{kind}>" if pairs else ""
+
+    special = ranges("DaysOfNonOperation", removed) + ranges("DaysOfOperation", added)
+    return (
+        f"<OperatingProfile><RegularDayType>{days}</RegularDayType>"
+        f"<SpecialDaysOperation>{special}</SpecialDaysOperation></OperatingProfile>"
+    )
+
+
+def _txc(folder, name, services):
+    """A document with the stops and the section of ``TXC``. ``services`` is a list of dicts:
+    code, start, end, journeys (a time, or a time and a profile), and if wanted line,
+    operator and direction."""
+    head = TXC[: TXC.index("<Services>")]
+    listed = journeys = ""
+    for svc in services:
+        code = svc["code"]
+        listed += f"""<Service><ServiceCode>{code}</ServiceCode>
+<Lines><Line id="L{code}"><LineName>{svc.get("line", "1")}</LineName></Line></Lines>
+<OperatingPeriod><StartDate>{svc["start"]}</StartDate><EndDate>{svc["end"]}</EndDate>
+</OperatingPeriod>{_profile()}
+<RegisteredOperatorRef>{svc.get("operator", "OP")}</RegisteredOperatorRef>
+<StandardService><JourneyPattern id="JP{code}">
+<Direction>{svc.get("direction", "outbound")}</Direction>
+<JourneyPatternSectionRefs>S1</JourneyPatternSectionRefs>
+</JourneyPattern></StandardService></Service>"""
+        for j in svc["journeys"]:
+            time, profile = j if isinstance(j, tuple) else (j, "")
+            journeys += f"""<VehicleJourney>{profile}<ServiceRef>{code}</ServiceRef>
+<LineRef>L{code}</LineRef><JourneyPatternRef>JP{code}</JourneyPatternRef>
+<DepartureTime>{time}</DepartureTime></VehicleJourney>"""
+    (folder / name).write_text(
+        f"{head}<Services>{listed}</Services>"
+        f"<VehicleJourneys>{journeys}</VehicleJourneys></TransXChange>"
+    )
+
+
+def _leaving_a(folder):
+    df = txc_departures(folder)
+    return dict(df.select("stop_id", "departures").rows()).get("A", 0), df["reference_day"][0]
+
+
+def test_txc_counts_only_the_timetables_in_force_on_the_day(tmp_path):
+    """#527: a file holds one timetable after another, and Belfast's buses were counted on
+    all of them, nearly twice."""
+    _txc(tmp_path, "metro.xml", [
+        dict(code="old", start="2026-09-10", end="2026-09-20", journeys=["08:01:00"]),
+        dict(code="now", start="2026-09-21", end="2027-06-30", journeys=["08:02:00", "09:02:00"]),
+        dict(code="eve", start="2026-12-24", end="2026-12-24", journeys=["08:03:00"]),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path) == (2, date(2026, 9, 29))
+    # Both ends of a period are days of it
+    _txc(tmp_path, "metro.xml", [
+        dict(code="first", start="2026-09-10", end="2026-09-28", journeys=["08:01:00"]),
+        dict(code="ends", start="2026-09-10", end="2026-09-29", journeys=["08:02:00"]),
+        dict(code="starts", start="2026-09-29", end="2027-06-30", journeys=["08:03:00"]),
+        dict(code="next", start="2026-09-30", end="2027-06-30", journeys=["08:04:00"]),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path) == (2, date(2026, 9, 29))
+
+
+def test_txc_counts_every_document_of_a_folder_on_one_day(tmp_path):
+    """Ulsterbus and Goldline come as two documents. The second starts later, and alone would
+    be counted on 15 December."""
+    _txc(tmp_path, "ulsterbus.xml", [
+        dict(code="u", start="2026-11-12", end="2027-06-30", journeys=["08:01:00"]),
+    ])  # fmt: skip
+    _txc(tmp_path, "goldline.xml", [
+        dict(code="g", start="2026-11-30", end="2026-12-06", journeys=["08:02:00"]),
+        dict(code="later", start="2026-12-07", end="2027-06-30", journeys=["08:03:00"]),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path) == (2, date(2026, 12, 1))
+
+
+HOLIDAYS = "<HolidaysOnly/>"
+SUNDAY = "<DaysOfWeek><Sunday/></DaysOfWeek>"
+
+
+@pytest.mark.parametrize(
+    ("profile", "runs"),
+    [
+        (_profile(removed=[("2026-09-28", "2026-10-02")]), False),  # not this week
+        (_profile(removed=[("2026-09-29", "2026-09-29")]), False),
+        (_profile(removed=[("2026-09-21", "2026-09-28"), ("2026-09-30", "2027-06-30")]), True),
+        (_profile(removed=[("2027-03-17", "2027-03-17")]), True),
+        (_profile(HOLIDAYS), False),
+        (_profile(HOLIDAYS, added=[("2026-09-29", "2026-09-29")]), True),
+        (_profile(SUNDAY), False),
+        (_profile(SUNDAY, added=[("2026-09-29", "2026-09-29")]), True),
+        (_profile("<DaysOfWeek><NotTuesday/></DaysOfWeek>"), False),
+        # No weekdays of its own: the service's, less the days it takes away itself
+        (_profile("", removed=[("2026-09-29", "2026-09-29")]), False),
+        (_profile("", removed=[("2026-09-30", "2026-09-30")]), True),
+    ],
+)
+def test_txc_reads_the_days_a_journey_adds_and_takes_away(tmp_path, profile, runs):
+    """School terms, a one-day replacement: Translink writes them as days without service."""
+    always = [f"{h:02d}:00:00" for h in range(8, 18)]
+    _txc(tmp_path, "metro.xml", [
+        dict(code="s", start="2026-09-10", end="2027-06-30",
+             journeys=[*always, ("08:30:00", profile)]),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path) == (len(always) + runs, date(2026, 9, 29))
+
+
+def test_txc_counts_a_line_leaving_at_a_time_once(tmp_path):
+    """Translink's file of 12 November 2026 holds the Glider's timetable twice, as two
+    services that are both in force."""
+    period = dict(start="2026-09-10", end="2027-06-30", journeys=["08:00:00"])
+    _txc(tmp_path, "metro.xml", [
+        dict(code="G1-8", line="G1", **period), dict(code="G1-13", line="G1", **period),
+    ])  # fmt: skip
+    _txc(tmp_path, "again.xml", [dict(code="G1-14", line="G1", **period)])
+    assert _leaving_a(tmp_path)[0] == 1
+    _txc(tmp_path, "others.xml", [
+        dict(code="G2", line="G2", **period),
+        dict(code="G1-in", line="G1", direction="inbound", **period),
+        dict(code="G1-op", line="G1", operator="OTHER", **period),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path)[0] == 4
+
+
+def test_txc_passes_over_a_tuesday_with_far_fewer_journeys(tmp_path):
+    day_off = _profile(removed=[("2026-09-29", "2026-09-29")])
+    _txc(tmp_path, "metro.xml", [
+        dict(code="s", start="2026-09-10", end="2027-06-30",
+             journeys=["08:00:00", ("09:00:00", day_off), ("10:00:00", day_off)]),
+    ])  # fmt: skip
+    assert _leaving_a(tmp_path) == (3, date(2026, 9, 22))
 
 
 def test_contour_bands_take_the_floor_of_the_loudest_polygon():

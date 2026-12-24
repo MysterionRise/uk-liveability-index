@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 
 from ag_ui.core import (
     BaseEvent,
+    Message,
     RunAgentInput,
     RunFinishedEvent,
     TextMessageContentEvent,
@@ -101,16 +102,52 @@ def _whole(body: bytes) -> bytes:
         return body  # not JSON at all: the reader says so
 
 
+# What the page adds to a question's id for the words that close its turn when the visitor
+# stops it (closeTurn in web/lib/conversation.ts). An id reads the same in every language, and
+# an answer that happens to say "Stopped." has another
+_CLOSED = "-closed"
+# The model's copy alone says what follows from that. Of the page's words it understood that no
+# answer is owed, but it went on to set the weights the stopped question had asked for
+_WITHDRAWN = (
+    "[The visitor stopped this request before it was done. It is withdrawn: call no tool and "
+    "change no weights for it, and don't mention it, unless they ask for it again.]"
+)
+_PARTLY_DONE = (
+    "[The visitor stopped this request before it was done. What its tools had already done "
+    "stays as it is. The rest is withdrawn: call no tool and change no weights for it, and "
+    "don't mention it, unless they ask for it again.]"
+)
+
+
+def _with_stops_explained(messages: list[Message]) -> list[Message]:
+    """The conversation with a note to the model after each question that was stopped."""
+    told: list[Message] = []
+    asked: dict[str, int] = {}  # where each question stands
+    for m in messages:
+        if m.role == "user":
+            asked[m.id] = len(told)
+        elif m.role == "assistant" and m.id.endswith(_CLOSED):
+            at = asked.get(m.id.removesuffix(_CLOSED))
+            if at is not None:
+                # The page keeps the results that came before the stop, and no other calls
+                done = any(x.role == "tool" for x in told[at:])
+                note = _PARTLY_DONE if done else _WITHDRAWN
+                m = m.model_copy(update={"content": f"{m.content or ''} {note}".strip()})
+        told.append(m)
+    return told
+
+
 class FriendlyAGUIAdapter(AGUIAdapter):
     @classmethod
     def build_run_input(cls, body: bytes) -> RunAgentInput:
         run_input = super().build_run_input(_whole(body))
         # The library's own records of a run are no part of the conversation the page sends
-        run_input.messages = [
+        messages = [
             m
             for m in run_input.messages
             if not (m.role == "activity" and m.activity_type.startswith("pydantic_ai_"))
         ]
+        run_input.messages = _with_stops_explained(messages)
         return run_input
 
     def build_event_stream(self) -> FriendlyEventStream:

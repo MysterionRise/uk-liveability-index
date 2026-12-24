@@ -72,12 +72,17 @@ export function ShortlistPanel() {
             </button>
             <button
               className="text-xs text-[var(--text-muted)] underline"
-              onClick={() =>
+              onClick={(e) => {
+                // This button goes with its row, so the focus goes to the area that takes
+                // its place, or to the tab when that was the last one (#372)
+                const row = e.currentTarget.closest("li");
+                const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector("button");
+                (next ?? document.getElementById("tab-shortlist"))?.focus();
                 update((s) => ({
                   ...s,
                   shortlist: s.shortlist.filter((i) => i.code !== item.code),
-                }))
-              }
+                }));
+              }}
             >
               {t("remove")}
             </button>

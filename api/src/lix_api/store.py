@@ -94,7 +94,7 @@ def schema_problem(found, needed: int) -> str:
     )
 
 
-@dataclass
+@dataclass(eq=False)  # one is only itself, so that what is worked out for it can be kept
 class Store:
     serve_dir: Path = field(default_factory=lambda: data_dir("serve"))
     score_cache: dict = field(default_factory=dict, repr=False)
@@ -217,6 +217,21 @@ class Store:
         return {fold(county): county for county, _, _ in self._county_pairs}
 
     @cached_property
+    def county_council(self) -> dict[str, str]:
+        """Folded county name → the code of the council that is all of it and nothing more:
+        Orkney is Orkney Islands, and the City of Glasgow is Glasgow City."""
+        from lix_api.services.text import fold
+
+        if "county" not in self.features.columns:  # a pack from before the column
+            return {}
+        small_areas = self.features.select("county", "lad_cd").drop_nulls()
+        in_council = small_areas.group_by("lad_cd").len("whole")
+        only = small_areas.group_by("county").agg(pl.len(), pl.col("lad_cd").unique())
+        only = only.filter(pl.col("lad_cd").list.len() == 1).explode("lad_cd")
+        whole = only.join(in_council, on="lad_cd").filter(pl.col("len") == pl.col("whole"))
+        return {fold(c): code for c, code in whole.select("county", "lad_cd").iter_rows()}
+
+    @cached_property
     def county_nations(self) -> dict[str, set[str]]:
         """Folded county name → the nations it lies in."""
         from lix_api.services.text import fold
@@ -240,6 +255,31 @@ class Store:
 
         lads = self.areas.filter(pl.col("level") == "lad").select("code", *self.area_name_columns)
         return {fold(name): row[0] for row in lads.iter_rows() for name in row[1:] if name}
+
+    @cached_property
+    def city_councils(self) -> dict[str, str]:
+        """The folded name of each city that has a council to itself, under a longer name →
+        the council's code: Edinburgh's is City of Edinburgh."""
+        from lix_api.services.search import town_of
+        from lix_api.services.text import fold
+
+        cities = self.places.filter(pl.col("place_type") == "City")["name"]
+        cities = {fold(name) for name in cities}
+        lads = self.areas.filter(pl.col("level") == "lad").select("name", "code")
+        named = {fold(town_of(name)): code for name, code in lads.iter_rows()}
+        return {name: code for name, code in named.items() if name in cities}
+
+    @cached_property
+    def joined_names(self) -> re.Pattern:
+        """The councils, counties and regions with an "and" in their names, as they are written
+        with "&", and Armagh City without its "City". Not every "&": three thousand
+        neighbourhoods have one of their own, and the search is measured by their letters."""
+        names = {*self.council_codes, *self.county_names, *self.region_councils}
+        forms = []
+        for name in sorted((n for n in names if " and " in n), key=len, reverse=True):
+            parts = [r"\W+".join(part.split()) for part in name.split(" and ")]
+            forms.append(r"\s*&\s*".join(parts).replace(r"\W+city", r"(?:\W+city)?"))
+        return re.compile(rf"\b(?:{'|'.join(forms) or '(?!)'})\b", re.IGNORECASE)
 
     @cached_property
     def whole_names(self) -> frozenset[str]:
@@ -420,6 +460,30 @@ class Store:
         return out
 
     @cached_property
+    def place_councils(self) -> list[tuple[str, str]]:
+        """The (code, name) of the council each row of ``places`` stands in, by its small area:
+        the gazetteer spells seventeen of them another way ("City of Southampton", where the
+        areas have "Southampton"), and one list of results had both."""
+        columns = ("lsoa21cd", "lad_cd", "lad_nm")
+        council = {a: (code, name) for a, code, name in self.features.select(columns).iter_rows()}
+        rows = self.places.select("lsoa21cd", "local_authority").iter_rows()
+        return [council.get(area) or ("", name) for area, name in rows]
+
+    @cached_property
+    def other_councils(self) -> dict[str, str]:
+        """A place's id → the council that the gazetteer has for it, where its point falls in
+        the next one's small area: a village on a border is looked for in either."""
+        from lix_api.services.text import fold
+
+        rows = self.places.select("place_id", "local_authority").iter_rows()
+        out = {}
+        for (place, name), (code, _) in zip(rows, self.place_councils, strict=True):
+            said = self.council_codes.get(fold(name or ""))
+            if said and said != code:
+                out[place] = said
+        return out
+
+    @cached_property
     def place_name_columns(self) -> list[str]:
         """The places' name columns the search reads: English, then each language's form."""
         return [c for c in NAME_COLUMNS if c in self.places.columns]
@@ -475,6 +539,15 @@ class Store:
         out: list[str] = []
         for column in self.area_name_columns:
             out += [fold(n) if n else "" for n in self.areas[column].to_list()]
+        return out
+
+    @cached_property
+    def areas_called(self) -> dict[str, list[int]]:
+        """Folded area name → where ``area_search_names`` has it."""
+        out: dict[str, list[int]] = {}
+        for i, name in enumerate(self.area_search_names):
+            if name:
+                out.setdefault(name, []).append(i)
         return out
 
     @cached_property

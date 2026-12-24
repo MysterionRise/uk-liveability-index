@@ -11,9 +11,11 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
     weighted_mean,
 )
-from lix_api.services.search import distinct_name, named_area, resolve_area
+from lix_api.services.search import _by_code, distinct_name, landmark, named_area, resolve_area
+from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.scoring import band_of
 
@@ -122,25 +124,32 @@ def key_facts(store: Store, row: dict) -> list[IndicatorValue]:
 
 
 # The flags an area can carry, worded in agent.messages (four languages)
-FLAG_CODES = ("imputed", "low_n", "broadcast_lad", "not_available", "theme_gap")
+FLAG_CODES = ("imputed", "low_n", "broadcast_lad", "not_available", "theme_gap", "theme_off")
 
 
-def flag_texts(store: Store, codes: set[str], nation: str, locale: str | None) -> list[str]:
-    """The flags' texts in the interface language; the theme-gap one names the themes."""
+def flag_texts(
+    store: Store, codes: set[str], nation: str, locale: str | None, off: list[str] | None = None
+) -> list[str]:
+    """The flags' texts in the interface language. Two name themes: those the nation lacks,
+    and those the weights switch off (``off``)."""
     from lix_api.agent.messages import message
 
     lang = base_locale(locale)
     labels = ((store.manifest.get("i18n") or {}).get(lang) or {}).get("themes") or {}
-    gaps = [
-        (labels.get(t) or {}).get("label") or store.themes[t].label
-        for t in store.theme_gaps.get(nation, [])
-        if t in store.themes
-    ]
+
+    def named(themes: list[str]) -> str:
+        return ", ".join(
+            (labels.get(t) or {}).get("label") or store.themes[t].label
+            for t in themes
+            if t in store.themes
+        )
+
+    gaps = named(store.theme_gaps.get(nation, [])) or "a theme"
     out = []
     for code in FLAG_CODES:
         if code not in codes:
             continue
-        themes = ", ".join(gaps) if gaps else "a theme"
+        themes = named(off or []) if code == "theme_off" else gaps
         out.append(message(f"flag_{code}", lang, themes=themes))
     return out
 
@@ -150,6 +159,75 @@ def nation_name_in(store: Store, nation: str, locale: str | None) -> str:
     lang = base_locale(locale)
     names = (store.geography["nations"].get(nation) or {}).get("names") or {}
     return names.get(lang) or store.nation_names.get(nation, nation)
+
+
+def told_apart(store: Store, places: list[Place]) -> list[Place]:
+    """Search results, with what each area lies around where its council has two of the name:
+    Waterford has two neighbourhoods called Kilmeadan, and the search box had only their codes to
+    choose by (#375). A reader who names such a neighbourhood to the assistant is asked with the
+    same words (``refuse_shared``)."""
+
+    def around(p: Place) -> str | None:
+        if p.kind not in ("lsoa", "msoa") or not (found := _by_code(store, p.code or "")):
+            return None
+        row = store.features.row(found[1], named=True)
+        name = row["lsoa21nm" if p.kind == "lsoa" else "msoa_name"]
+        shared = (p.kind, fold(name), row["lad_nm"]) in store.repeated_areas
+        return landmark(store, p.kind, row) if shared else None
+
+    # Copies: the results are the search's own, kept for the next one who asks
+    return [p.model_copy(update={"around": place}) if (place := around(p)) else p for p in places]
+
+
+# The least share of a larger area's residents that a measure has to be missing for to be named.
+# With the few of a city's small areas that have no GP rating, its health is scored as it was
+MIN_LEFT_OUT = 0.1
+
+
+def _shares_without(store: Store, multipliers: dict[str, float]) -> dict[str, pl.Expr]:
+    """For each scored measure with a weight: the share of the residents of some small areas
+    whose nation has the measure and who have no figure for it."""
+    found = {}
+    people = pl.col("population")
+    for spec in store.scored:
+        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
+            continue
+        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
+            store.applicable[spec.id]
+        )
+        found[spec.id] = people.filter(without).sum() / people.sum()
+    return found
+
+
+def _by_theme(store: Store, shares: dict[str, float]) -> dict[str, dict[str, float]]:
+    out: dict[str, dict[str, float]] = {}
+    for spec in store.scored:
+        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
+            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
+    return out
+
+
+def left_out(
+    store: Store, rows: pl.DataFrame, multipliers: dict[str, float]
+) -> dict[str, dict[str, float]]:
+    """Theme → the scored measures that its score is without in an area, given as the ``rows``
+    of its small areas, each with the share of the residents it is missing for.
+
+    A theme's score is the mean of the measures there are. OpenStreetMap has no GP practice in
+    Portlaoise, and its health was 100 with nothing beside it to say what of (#524). Only a
+    measure that the area's nation has is left out in this sense: what a whole nation lacks is
+    in none of its scores, and the flags say it (``not_available``, ``theme_gap``)."""
+    return _by_theme(store, rows.select(**_shares_without(store, multipliers)).row(0, named=True))
+
+
+def left_out_of_each(
+    store: Store, column: str, codes: list[str], multipliers: dict[str, float]
+) -> dict[str, dict[str, dict[str, float]]]:
+    """`left_out` of each of many areas, by its code in ``column``, in one pass over the small
+    areas: a list has up to a hundred."""
+    rows = store.features.filter(pl.col(column).is_in(codes))
+    shares = rows.group_by(column).agg(**_shares_without(store, multipliers))
+    return {row[column]: _by_theme(store, row) for row in shares.iter_rows(named=True)}
 
 
 def _round(v: float | None, digits: int = 1) -> float | None:
@@ -193,9 +271,16 @@ def resolved_from(
 ) -> ResolvedFrom | None:
     """The larger area ``named`` by the reference a profile or explanation of the small
     area ``code`` answers, with its own overall under the same weighting (``every``: the
-    scores of every small area). None when the reference named the small area itself,
-    or a nation's small area is its own neighbourhood (Northern Ireland)."""
+    scores of every small area). A postcode district has no score of its own, and its name
+    alone is given. So it is of a town in Northern Ireland, where a small area is its own
+    neighbourhood: Holywood has several, and the card of one did not say that it is one (#294).
+    A village there is often smaller than its area, and nothing is said of it. None when the
+    reference named the small area itself."""
+    if named and named.kind in ("postcode_district", "postcode_sector"):
+        return ResolvedFrom(kind=named.kind, code=named.code, name=named.name)
     area = named_area(store, named) if named else None
+    if area == ("msoa", code) and named.kind == "place" and named.place_type in ("City", "Town"):
+        return ResolvedFrom(kind="place", code=code, name=named.name)
     if area is None or area == ("msoa", code):
         return None
     level, area_code = area
@@ -207,11 +292,16 @@ def resolved_from(
         return None
     # The area's own name, whatever it was asked by: the score is the neighbourhood's, and
     # "Edinburgh as a whole scores 63" was said of the one its centre point falls in
-    name = localised(members.row(0, named=True), name_col, locale)
+    first = members.row(0, named=True)
+    name = localised(first, name_col, locale) or named.name
+    # A town's name was then nowhere in the answer: Newport's was all about Fishguard (#353)
+    own_name = {fold(n) for n in (name, first[name_col]) if n}
+    other = named.kind == "place" and level == "msoa" and fold(named.name) not in own_name
     return ResolvedFrom(
         kind=level,
         code=area_code,
-        name=name or named.name,
+        name=name,
+        asked_for=named.name if other else None,
         overall=area_score(
             store,
             area_code,
@@ -237,6 +327,8 @@ def area_profile(
     local = every.filter(store.features["lad_cd"] == row["lad_cd"])
     nation = every.filter(store.features["nation"] == row["nation"])
 
+    gaps = left_out(store, store.features[store.lsoa_index[code]], multipliers)
+
     def median(df: pl.DataFrame, col: str) -> float | None:
         return _round(df[col].median()) if col in df.columns else None
 
@@ -249,6 +341,7 @@ def area_profile(
             percentile_nation=_pct(scores.get(f"theme_pct_nation__{t}")),
             percentile_urban_rural=_pct(scores.get(f"theme_pct_ruc_class__{t}")),
             percentile_all=_pct(scores.get(f"theme_pct_all__{t}", scores.get(f"theme_pct__{t}"))),
+            left_out=list(gaps.get(t, [])) if scores.get(f"theme__{t}") is not None else [],
             country_median=median(every, f"theme__{t}"),
             nation_median=median(nation, f"theme__{t}"),
             local_median=median(local, f"theme__{t}"),
@@ -260,6 +353,7 @@ def area_profile(
     unavailable = [
         v for v in scored if v.quality == "not_available" and v.id not in _covered(store, scored)
     ]
+    off = switched_off(store, multipliers, [row["nation"]])
     # Each caveat is tied to the indicator it is about: council tax is council-wide
     # everywhere by nature and needs no caveat, Welsh school quality does
     flag_codes = sorted(
@@ -282,8 +376,9 @@ def area_profile(
             )
             else set()
         )
+        | ({"theme_off"} if off else set())
     )
-    flags = flag_texts(store, flag_codes, row["nation"], locale)
+    flags = flag_texts(store, flag_codes, row["nation"], locale, off)
     pct = scores.get("overall_pct")
     # Precomputed per preset at build time; custom weights have no range
     preset_id = None if (theme_weights or indicator_weights) else name

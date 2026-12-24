@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { useLiveability } from "@/components/AppData";
+import { Button } from "@/components/ui";
 import { ApiError, generateProfile } from "@/lib/api";
 import { profileState, saveProfile, savedFromProfile } from "@/lib/profileStore";
 
@@ -54,9 +55,9 @@ export function ProfileBox({ compact = false, onDone }: { compact?: boolean; onD
           }
         }}
       />
-      <button className="btn mt-1 text-xs" disabled={!ready} data-testid="profile-build" onClick={() => void build()}>
+      <Button className="btn mt-1 text-xs" inactive={!ready} busy={busy} data-testid="profile-build" onClick={() => void build()}>
         {busy ? t("building") : t("buildProfile")}
-      </button>
+      </Button>
       {error && (
         <p className="mt-1 text-xs text-[var(--critical)]" role="alert" data-testid="profile-error">
           ⚠ {error}

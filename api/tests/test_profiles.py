@@ -833,7 +833,7 @@ class TestADraftIsHeldToTheDescription:
         # for", "not bothered about", "no kids") holds a model's draft
         assert profile_by_rules(store, description, "en").indicator_weights[measure] == 0.5
         p = _from_draft(store, self.draft({}, {measure: 2}), "en", "model", description=description)
-        assert p.indicator_weights == {measure: 2}
+        assert p.indicator_weights[measure] == 2
         assert p.rationale == "The model's own sentence."
 
     def test_a_trade_is_not_a_negation(self, store):

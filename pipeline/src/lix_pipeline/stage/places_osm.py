@@ -247,7 +247,7 @@ def osm_places(nation: str) -> pl.DataFrame:
     if not pbfs:
         raise FileNotFoundError(f"No OpenStreetMap extract fetched for nation {nation}")
     frames = [places_from_pbf(p) for p in pbfs]
-    df = pl.concat(frames).unique("osm_id", keep="first")
+    df = pl.concat(frames).unique("osm_id", keep="first", maintain_order=True)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     country = load_nations().nations[nation].name

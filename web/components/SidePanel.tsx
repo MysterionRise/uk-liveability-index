@@ -4,14 +4,17 @@ import { CopilotChat, useConfigureSuggestions } from "@copilotkit/react-core/v2"
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { LINK_ARRIVED, useLiveability } from "@/components/AppData";
+import { useLiveability } from "@/components/AppData";
+import { Answering, EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
 import { useLocaleChoice } from "@/components/LocaleProvider";
+import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
+import { PartBoundary } from "@/components/PartFailure";
 import { AnalystPanel } from "@/components/panels/AnalystPanel";
 import { AreaPanel } from "@/components/panels/AreaPanel";
 import { ShortlistPanel } from "@/components/panels/ShortlistPanel";
 import { WeightPanel } from "@/components/panels/WeightPanel";
-import { assistantIsRecorded } from "@/lib/api";
+import { assistantStatus } from "@/lib/api";
 import { useCoverageName } from "@/lib/copy";
 
 const SUGGESTION_KEYS = ["family", "pubs", "compare", "explain"] as const;
@@ -19,6 +22,7 @@ const SUGGESTION_KEYS = ["family", "pubs", "compare", "explain"] as const;
 // CopilotKit's "+" menu lists attachments and tools; the app registers neither, so the
 // button only ever rendered disabled (#231). A component slot that renders nothing drops it.
 const NoAddMenu = () => null;
+const NoBox = () => null;
 
 export function SidePanel() {
   const t = useTranslations("SidePanel");
@@ -38,25 +42,7 @@ export function SidePanel() {
   }));
   useConfigureSuggestions({ suggestions, available: "before-first-message" }, [suggestions]);
 
-  // Selecting an area (on the map or from a list) opens its profile, unless chatting.
-  // The tab lives in a parent context, so this runs after render, not during it.
   const selected = state.map.selected;
-  // A shared link that names an area opens its profile on arrival
-  const seenSelected = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (selected === seenSelected.current) return;
-    const first = seenSelected.current === undefined;
-    seenSelected.current = selected;
-    if (selected && (first || tab !== "assistant")) setTab("area");
-  }, [selected, tab, setTab]);
-  // A link pasted into the open tab is an arrival too, whatever tab was open
-  useEffect(() => {
-    const onArrival = (e: Event) => {
-      if ((e as CustomEvent<string | null>).detail) setTab("area");
-    };
-    window.addEventListener(LINK_ARRIVED, onArrival);
-    return () => window.removeEventListener(LINK_ARRIVED, onArrival);
-  }, [setTab]);
 
   // The first message swaps CopilotKit's welcome layout for the chat layout, which mounts a
   // new input and leaves the focus on the page (#231). A message sent from the keyboard or
@@ -70,16 +56,53 @@ export function SidePanel() {
     setUnreachable(false);
     if (!refocus && window.matchMedia("(pointer: fine)").matches) setRefocus(true);
   };
+  // One button of CopilotKit's sends and stops, and goes out of use when a run ends with
+  // nothing in the box. Whoever had just pressed it from the keyboard was left on nothing
+  // (#372): the box takes the focus, in the same turn, before the browser drops it
+  const chat = useRef<HTMLDivElement>(null);
+  useNewestInView(chat, tab === "assistant", useMapFold().foldedFor);
+  useEffect(() => {
+    if (!chat.current) return;
+    const watch = new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        if (target !== document.activeElement || !(target as HTMLButtonElement).disabled) continue;
+        if (window.matchMedia("(pointer: fine)").matches) chat.current?.querySelector("textarea")?.focus();
+      }
+    });
+    watch.observe(chat.current, { subtree: true, attributes: true, attributeFilter: ["disabled"] });
+    return () => watch.disconnect();
+  }, []);
   // Without a working model key (or in the offline demo) the replies are recordings of
   // the suggested questions, and the panel says so (#239)
-  const [recorded, setRecorded] = useState(false);
+  const [{ recorded, turns }, setStatus] = useState<Awaited<ReturnType<typeof assistantStatus>>>({ recorded: false, turns: null });
   useEffect(() => {
     let live = true;
-    assistantIsRecorded().then((is) => live && setRecorded(is));
+    assistantStatus().then((is) => live && setStatus(is));
     return () => {
       live = false;
     };
   }, []);
+
+  // Only a reload began a conversation again, and the API ends one at `turns` questions (#368)
+  const conversation = useConversation(t("stopped"));
+  const full = turns !== null && conversation.questions >= turns && !conversation.running;
+  const startAgain = () => {
+    conversation.startAgain();
+    askRefocus();
+    // On a touch screen the box would bring the keyboard up, and the button goes away
+    if (!window.matchMedia("(pointer: fine)").matches) document.getElementById("tab-assistant")?.focus();
+  };
+  // On a phone the box that keeps the focus keeps the keyboard up, over the answer (#512)
+  useEffect(() => {
+    if (!conversation.questions || !window.matchMedia("(width < 48rem) and (pointer: coarse)").matches) return;
+    const input = chat.current?.querySelector("textarea");
+    if (input && input === document.activeElement) input.blur();
+  }, [conversation.questions]);
+  // The box had the focus when the last answer began, and is gone when it ends
+  const again = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (full && document.activeElement === document.body) again.current?.focus({ preventScroll: true });
+  }, [full]);
 
   const tabs: [Tab, string][] = [
     ["assistant", t("tabs.assistant")],
@@ -91,12 +114,13 @@ export function SidePanel() {
 
   return (
     <aside
-      className="flex h-full min-h-0 flex-col border-l border-[var(--border)] bg-[var(--surface-1)]"
+      className="flex h-full min-h-28 flex-col border-l border-[var(--border)] bg-[var(--surface-1)] md:min-h-0"
       data-testid="side-panel"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2">
+        {/* No box of its own, or the analyst switch had a row to itself under two rows of tabs */}
         <div
-          className="flex flex-wrap items-center gap-1"
+          className="contents"
           role="tablist"
           aria-label={t("panels")}
           onKeyDown={(e) => {
@@ -148,9 +172,10 @@ export function SidePanel() {
           <span className={state.mode === "analyst" ? "sr-only" : ""}>{t("tabs.analyst")}</span>
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-7 grow basis-7 overflow-y-auto">
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
+          ref={chat}
           className={tab === "assistant" ? "flex h-full flex-col" : "hidden"}
           data-testid="chat"
           id="panel-assistant"
@@ -172,13 +197,27 @@ export function SidePanel() {
             if (e.target instanceof Element && e.target.closest('[data-testid="copilot-send-button"]')) askRefocus();
           }}
         >
-          {unreachable && (
+          {conversation.questions > 0 && (
+            <div className={`flex flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 text-xs ${full ? "md:hidden" : ""}`}>
+              <MapFoldButton />
+              {!full && (
+                <button
+                  data-testid="new-conversation"
+                  onClick={startAgain}
+                  className="ml-auto py-1 text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                >
+                  {t("newConversation")}
+                </button>
+              )}
+            </div>
+          )}
+          {(unreachable || conversation.unanswered) && (
             <p
               role="status"
               data-testid="chat-unreachable"
               className="border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--text-secondary)]"
             >
-              {t("chatUnreachable")}
+              {t(unreachable ? "chatUnreachable" : "chatNoAnswer")}
             </p>
           )}
           {recorded && (
@@ -190,47 +229,73 @@ export function SidePanel() {
               {t("chatRecorded")}
             </p>
           )}
-          <CopilotChat
-            className="min-h-0 flex-1"
-            // A reply opens at its start: the question is pinned to the top of the panel
-            // and the answer grows below it. Following the bottom, as the default does,
-            // left only the tail of a tall card on show, most of all on a phone (#231)
-            autoScroll="pin-to-send"
-            onError={(event) => {
-              // A stopped run (a second Enter, leaving the page) is not a failure
-              const error = "error" in event ? event.error : undefined;
-              if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
-                return;
-              }
-              setUnreachable(true);
-            }}
-            labels={{
-              assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
-              userMessageToolbarCopyMessageLabel: t("copyMessage"),
-              chatInputPlaceholder: t("chatPlaceholder"),
-              welcomeMessageText: t("chatWelcome"),
-              chatDisclaimerText: t("chatDisclaimer"),
-              // One button, two jobs: it sends, and while a reply is on its way it stops.
-              // Named through the labels, CopilotKit switches the name with the job; an
-              // aria-label on the slot said "Send" on the Stop button too (#236)
-              chatInputToolbarSendButtonLabel: t("send"),
-              chatInputToolbarStopButtonLabel: t("stop"),
-            }}
-            // The box stops at the longest message the assistant reads
-            // (MAX_USER_MESSAGE_CHARS, #214)
-            input={{
-              autoFocus: refocus,
-              textArea: { maxLength: 4000 },
-              addMenuButton: NoAddMenu,
-            }}
-          />
+          <PartBoundary key={conversation.number} what="panel" neighbour="#tab-assistant">
+            <Answering value={conversation.answering}>
+              <CopilotChat
+                className="min-h-0 flex-1"
+                // A reply opens at its start: the question is pinned to the top of the panel
+                // and the answer grows below it. Following the bottom, as the default does,
+                // left only the tail of a tall card on show, most of all on a phone (#231)
+                autoScroll="pin-to-send"
+                messageView={{ children: EveryMessage }}
+                onStop={conversation.running ? conversation.stop : undefined}
+                onError={(event) => {
+                  // A stopped run (a second Enter, leaving the page) is not a failure
+                  const error = "error" in event ? event.error : undefined;
+                  if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
+                    return;
+                  }
+                  setUnreachable(true);
+                }}
+                labels={{
+                  assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
+                  userMessageToolbarCopyMessageLabel: t("copyMessage"),
+                  chatInputPlaceholder: t("chatPlaceholder"),
+                  welcomeMessageText: t("chatWelcome"),
+                  chatDisclaimerText: t("chatDisclaimer"),
+                  // One button, two jobs: it sends, and while a reply is on its way it stops.
+                  // Named through the labels, CopilotKit switches the name with the job; an
+                  // aria-label on the slot said "Send" on the Stop button too (#236)
+                  chatInputToolbarSendButtonLabel: t("send"),
+                  chatInputToolbarStopButtonLabel: t("stop"),
+                }}
+                // The box stops at the longest message the assistant reads
+                // (MAX_USER_MESSAGE_CHARS, #214)
+                input={
+                  full
+                    ? NoBox
+                    : {
+                        autoFocus: refocus,
+                        textArea: { maxLength: 4000 },
+                        addMenuButton: NoAddMenu,
+                      }
+                }
+              />
+            </Answering>
+          </PartBoundary>
+          {full && (
+            <div className="border-t border-[var(--border)] px-4 py-3 text-sm" data-testid="chat-full">
+              <p className="mb-2 text-[var(--text-secondary)]">{t("chatFull", { turns })}</p>
+              <button
+                ref={again}
+                data-testid="new-conversation"
+                onClick={startAgain}
+                className="btn"
+              >
+                {t("newConversation")}
+              </button>
+            </div>
+          )}
         </div>
         {tab !== "assistant" && (
           <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-            {tab === "weights" && <WeightPanel />}
-            {tab === "area" && <AreaPanel />}
-            {tab === "shortlist" && <ShortlistPanel />}
-            {tab === "analyst" && <AnalystPanel />}
+            {/* A card that failed is not in the way of the next area's (#383) */}
+            <PartBoundary key={tab === "area" ? `area ${selected}` : tab} what="panel" neighbour={`#tab-${tab}`}>
+              {tab === "weights" && <WeightPanel />}
+              {tab === "area" && <AreaPanel />}
+              {tab === "shortlist" && <ShortlistPanel />}
+              {tab === "analyst" && <AnalystPanel />}
+            </PartBoundary>
           </div>
         )}
       </div>

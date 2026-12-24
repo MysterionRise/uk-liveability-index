@@ -170,6 +170,10 @@ def test_the_gp_distance_says_where_irelands_practices_come_from():
     for field in ("description", "caveats"):
         for lang, _, text in _texts(field, "gp_distance"):
             assert "OpenStreetMap" in text, (lang, field)
+    # ...and why some areas have none
+    pharmacy = {"en": "pharmacy", "cy": "fferyllfa", "gd": "cungadair", "ga": "chógaslann"}
+    for lang, _, text in _texts("caveats", "gp_distance"):
+        assert pharmacy[lang] in text and "3km" in text, lang
 
 
 def test_a_preset_said_to_weigh_all_themes_alike_names_the_one_it_does_not():

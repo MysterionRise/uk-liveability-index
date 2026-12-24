@@ -8,7 +8,7 @@ import polars as pl
 
 from lix_core.config import load_indicators
 from lix_core.paths import data_dir
-from lix_pipeline.qa.validate import COVERAGE_EXCEPTIONS, MIN_SCORED_COVERAGE
+from lix_pipeline.qa.validate import minimum_coverage
 
 MAX_CORRELATION = 0.8
 # A nation holding more than this share of either 1% tail of the build-wide percentile
@@ -107,8 +107,9 @@ def build_report() -> tuple[str, list[str]]:
             # England-only indicators): nothing to measure
             continue
         coverage = raw.filter(built).is_not_null().mean() * 100
-        nations = ", ".join(sorted(set(features.filter(built)["nation"].to_list())))
-        minimum = COVERAGE_EXCEPTIONS.get(ind.id, MIN_SCORED_COVERAGE) * 100
+        built_in = sorted(set(features.filter(built)["nation"].to_list()))
+        nations = ", ".join(built_in)
+        minimum = minimum_coverage(ind.id, built_in) * 100
         if ind.role == "scored" and coverage < minimum:
             problems.append(f"{ind.id} covers only {coverage:.1f}% of LSOAs in {nations}")
         rows.append({

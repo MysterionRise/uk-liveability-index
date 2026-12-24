@@ -3,7 +3,7 @@
  * presets, sources) and scores.parquet (per-LSOA indicator scores as uint16 × 100 with
  * a uint8 quality code each).
  */
-import { asyncBufferFromUrl, parquetReadObjects } from "hyparquet";
+import { type ColumnData, parquetRead } from "hyparquet";
 
 import { DATA_URL } from "./config";
 import type { Period } from "./period";
@@ -168,6 +168,20 @@ export interface ScoreData {
   index: Map<string, number>;
 }
 
+/** Why the data is not here, by what there is to do about it. */
+export class LoadError extends Error {
+  constructor(
+    message: string,
+    /** The pack is of another layout, and the message says what to run · the app does not see
+     * the data folder any more · the scores are whole and not the ones that the manifest is
+     * about · they have the right length and cannot be read · anything else, which may pass */
+    public readonly reason: "schema" | "replaced" | "mixed" | "damaged" | "other" = "other",
+  ) {
+    super(message);
+    this.name = "LoadError";
+  }
+}
+
 /**
  * Throws a message that says what to do when the data pack is from another layout: the
  * remedy depends on which is newer, since `make data-download` follows the checkout's
@@ -177,89 +191,179 @@ export function assertSchema(manifest: { schema_version?: number }): void {
   const found = manifest.schema_version ?? 1;
   if (found === SCHEMA_VERSION) return;
   if (found > SCHEMA_VERSION) {
-    throw new Error(
+    throw new LoadError(
       `Data pack schema v${found} is newer than this app reads (v${SCHEMA_VERSION}): ` +
         `update the app to the newest release (README.md, Upgrading), or take a pack of ` +
         `schema v${SCHEMA_VERSION} ` +
         `(make data-download DATA_TAG=<a data release of schema ${SCHEMA_VERSION}>)`,
+      "schema",
     );
   }
-  throw new Error(
+  throw new LoadError(
     `Data pack schema v${found} is older than this app reads (v${SCHEMA_VERSION}): ` +
       "make down, make data-download, make up",
+    "schema",
   );
 }
 
-export async function loadManifest(): Promise<Manifest> {
-  // Always fresh: it says which build the other files belong to
-  const res = await fetch(`${DATA_URL}/manifest.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`manifest.json: HTTP ${res.status}`);
-  const manifest = (await res.json()) as Manifest;
-  assertSchema(manifest);
-  return manifest;
-}
+/** Pauses before another try (ms). */
+export const PAUSES = [1_000, 2_000, 4_000, 8_000];
 
-export async function loadScores(manifest: Manifest): Promise<ScoreData> {
-  // Parquet is read in byte ranges; a cached range from a previous build would be
-  // garbage in this one, so each build's file gets its own URL
-  const version = manifest.files?.["scores.parquet"]?.sha256?.slice(0, 16);
-  const url = `${DATA_URL}/scores.parquet${version ? `?v=${version}` : ""}`;
-  // A cold load has come back with whole columns empty (byte-range reads under
-  // load); a column every active nation lacks is the sign, and one re-read settles it
-  const expected = new Set(manifest.geography?.active ?? []);
+/** Whether another try would bring the same: a pack of another layout, a file of another build,
+ * or a damaged one that did not come from the browser's cache, as the first may have. */
+const isFinal = (e: unknown, attempt: number) =>
+  e instanceof LoadError && (e.reason === "schema" || e.reason === "mixed" || (e.reason === "damaged" && attempt > 0));
+
+/** Does the work, and does it again after each pause while it fails. */
+export async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
-    const data = await readScores(manifest, url);
-    const empty = manifest.scored_indicators.filter((id) => {
-      const info = manifest.indicators.find((i) => i.id === id);
-      const built = (info?.coverage ?? []).some((n) => expected.has(n));
-      return built && data.indicators[id].every((v) => Number.isNaN(v));
-    });
-    if (!empty.length) return data;
-    if (attempt >= 1) throw new Error(`scores.parquet read back empty columns: ${empty.slice(0, 5).join(", ")}`);
-    console.warn(`scores.parquet: ${empty.length} columns read back empty; reading again`);
+    try {
+      return await work(attempt);
+    } catch (e) {
+      if (signal?.aborted || attempt >= pauses.length || isFinal(e, attempt)) throw e;
+      console.warn(`${e}; asking again`);
+      await new Promise((r) => setTimeout(r, pauses[attempt]));
+      if (signal?.aborted) throw e;
+    }
   }
 }
 
-async function readScores(manifest: Manifest, url: string): Promise<ScoreData> {
-  // The manifest knows the file's size, so hyparquet need not ask with a HEAD (#188)
-  const byteLength = manifest.files?.["scores.parquet"]?.bytes;
-  const file = await asyncBufferFromUrl(byteLength ? { url, byteLength } : { url });
-  const rows = (await parquetReadObjects({ file })) as Record<
-    string,
-    unknown
-  >[];
-  const n = rows.length;
+/** The manifest, asked for up to three times: nothing on the page works without it, and one
+ * refused request ended the visit (#367). */
+export function loadManifest(signal?: AbortSignal): Promise<Manifest> {
+  return persist(
+    async () => {
+      // Always fresh: it says which build the other files belong to
+      const res = await fetch(`${DATA_URL}/manifest.json`, { cache: "no-store", signal });
+      // The API answers and has no pack to serve: a folder that was swapped under a running
+      // container is still the old one, emptied, inside it
+      if (res.status === 404) throw new LoadError("manifest.json: HTTP 404", "replaced");
+      if (!res.ok) throw new LoadError(`manifest.json: HTTP ${res.status}`);
+      const manifest = (await res.json()) as Manifest;
+      // Some other JSON was called a pack of schema v1, with that one's remedy
+      if (typeof manifest?.generated_at !== "string") throw new LoadError("manifest.json: not a manifest");
+      assertSchema(manifest);
+      return manifest;
+    },
+    PAUSES.slice(0, 2),
+    signal,
+  );
+}
+
+/** Whether a parquet file has both its ends: one that was cut short has lost the second. */
+function isWhole(file: ArrayBuffer): boolean {
+  const mark = (at: number) => String.fromCharCode(...new Uint8Array(file, at, 4));
+  return file.byteLength > 8 && mark(0) === "PAR1" && mark(file.byteLength - 4) === "PAR1";
+}
+
+/**
+ * The scores file, whole. It used to be read in seven ranges at a time, a few bytes apart,
+ * and Chromium's cache in a private window gave some of them back empty on every visit but
+ * the first, with the status and the length of a full reply (#500). The parquet reader takes
+ * an empty range for columns without rows, so the map had measures with no data, or nothing.
+ * Every column is needed anyway, and one reply has a length that the manifest knows.
+ */
+function fetchScores<T>(url: string, bytes: number | undefined, read: (file: ArrayBuffer) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  return persist(
+    async (attempt) => {
+      // After a first copy that was no good, not from the cache it may have come from. A
+      // damaged one of the right length stayed there: "Try again" and a reload both found it
+      const res = await fetch(url, { signal, cache: attempt ? "reload" : undefined });
+      if (!res.ok) throw new LoadError(`scores.parquet: HTTP ${res.status}`);
+      const file = await res.arrayBuffer();
+      if (!isWhole(file)) throw new LoadError(`scores.parquet: ${file.byteLength} of ${bytes ?? "?"} bytes`);
+      // Another download would bring the same 12 MB
+      if (bytes && file.byteLength !== bytes) {
+        throw new LoadError(`scores.parquet: ${file.byteLength} bytes, and the manifest is about one of ${bytes}`, "mixed");
+      }
+      try {
+        return await read(file);
+      } catch (e) {
+        throw new LoadError(`scores.parquet can't be read: ${(e as Error)?.message ?? e}`, "damaged");
+      }
+    },
+    PAUSES,
+    signal,
+  );
+}
+
+/** The file's columns by name. (As rows, of 241 columns each, they take five times as long to
+ * read, a second for the whole of the UK and Ireland, and the page wants columns.) */
+async function readColumns(file: ArrayBuffer): Promise<Record<string, ArrayLike<unknown>>> {
+  const chunks: Record<string, ColumnData[]> = {};
+  await parquetRead({ file, onChunk: (chunk) => void (chunks[chunk.columnName] ??= []).push(chunk) });
+  return Object.fromEntries(
+    Object.entries(chunks).map(([name, parts]) => [
+      name,
+      parts.length === 1
+        ? parts[0].columnData
+        : parts.sort((a, b) => a.rowStart - b.rowStart).flatMap((p) => Array.from(p.columnData as ArrayLike<unknown>)),
+    ]),
+  );
+}
+
+export async function loadScores(manifest: Manifest, signal?: AbortSignal): Promise<ScoreData> {
+  // Each build's file has its own URL, so a copy kept from another build is never taken
+  const { sha256, bytes } = manifest.files?.["scores.parquet"] ?? {};
+  const url = `${DATA_URL}/scores.parquet${sha256 ? `?v=${sha256.slice(0, 16)}` : ""}`;
+  return fetchScores(url, bytes, (file) => readScores(file, manifest), signal);
+}
+
+async function readScores(file: ArrayBuffer, manifest: Manifest): Promise<ScoreData> {
+  const columns = await readColumns(file);
+  const text = (name: string) => Array.from(columns[name]) as string[];
+  const codes = text("lsoa21cd");
+  const n = codes.length;
   const indicators: Record<string, Float64Array> = {};
   const quality: Record<string, Uint8Array> = {};
   const missing = Math.max(0, manifest.quality_levels.indexOf("missing"));
   // Context indicators ride along when the pack carries them (older packs do not)
-  const context = (manifest.context_indicators ?? []).filter((id) => n === 0 || id in rows[0]);
+  const context = (manifest.context_indicators ?? []).filter((id) => id in columns);
   for (const id of [...manifest.scored_indicators, ...context]) {
+    const [scores, levels] = [columns[id], columns[`q__${id}`]];
     const col = new Float64Array(n);
     const q = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
-      const v = rows[i][id] as number;
+      const v = scores?.[i] as number;
       col[i] = v === MISSING_U16 || v == null ? NaN : v / 100;
-      const code = rows[i][`q__${id}`];
+      const code = levels?.[i];
       q[i] = code == null ? missing : Number(code);
     }
     indicators[id] = col;
     quality[id] = q;
   }
-  const codes = rows.map((r) => r.lsoa21cd as string);
   return {
     n,
     codes,
-    msoa: rows.map((r) => r.msoa21cd as string),
-    lad: rows.map((r) => r.lad_cd as string),
-    nation: rows.map((r) => r.nation as string),
-    rucClass: rows.map((r) => r.ruc_class as string),
-    urban: rows.map((r) => Boolean(r.urban)),
-    population: Float64Array.from(rows, (r) => Number(r.population)),
+    msoa: text("msoa21cd"),
+    lad: text("lad_cd"),
+    nation: text("nation"),
+    rucClass: text("ruc_class"),
+    urban: Array.from(columns.urban, Boolean),
+    population: Float64Array.from(columns.population, Number),
     indicators,
     quality,
     index: new Map(codes.map((c, i) => [c, i])),
   };
+}
+
+/** The scores, with the manifest that they belong to: the one given, or a newer one when the
+ * pack was replaced after that one was read. */
+export async function loadBuild(manifest: Manifest, signal?: AbortSignal): Promise<{ manifest: Manifest; scores: ScoreData }> {
+  try {
+    return { manifest, scores: await loadScores(manifest, signal) };
+  } catch (e) {
+    if (!(e instanceof LoadError) || e.reason !== "mixed") throw e;
+    const newer = await loadManifest(signal);
+    if (sameScores(newer, manifest)) throw e;
+    return { manifest: newer, scores: await loadScores(newer, signal) };
+  }
+}
+
+/** Whether two manifests are about the same scores, by the file's checksum. */
+export function sameScores(a: Manifest | null, b: Manifest | null): boolean {
+  const sum = a?.files?.["scores.parquet"]?.sha256;
+  return Boolean(sum) && sum === b?.files?.["scores.parquet"]?.sha256;
 }
 
 /**
@@ -319,20 +423,19 @@ export function coverageShape(
 }
 
 /**
- * The nations an indicator layer is built for when they are fewer than the build's
- * (domestic rates exist only in Northern Ireland), so the legend and hover can say which
- * areas the percentile compares against; null for the overall, a theme or an indicator
- * every active nation has.
+ * The build's nations (`active`) with a value somewhere on a layer, when they are fewer than
+ * all of them: domestic rates exist only in Northern Ireland, and neither it nor Ireland has
+ * the schools theme. The legend and the hover name these as what a percentile compares
+ * against (#136). Read from the values and not from the layer's id, so that it holds for a
+ * theme and for the overall under any weights (#357). Null when every nation has one, and
+ * when none has.
  */
-export function coverageNations(
-  manifest: Manifest | null | undefined,
-  layer: string | undefined,
-): string[] | null {
-  if (!manifest || !layer?.startsWith("indicator:")) return null;
-  const info = manifest.indicators.find((i) => i.id === layer.slice(10));
-  const active = manifest.geography?.active ?? [];
-  if (!info?.coverage?.length || !active.length) return null;
-  const covered = active.filter((n) => info.coverage.includes(n));
+export function nationsWithValues(values: Float64Array, nation: string[], active: string[]): string[] | null {
+  const found = new Set<string>();
+  for (let i = 0; i < values.length && found.size < active.length; i++) {
+    if (!Number.isNaN(values[i])) found.add(nation[i]);
+  }
+  const covered = active.filter((n) => found.has(n));
   return covered.length && covered.length < active.length ? covered : null;
 }
 

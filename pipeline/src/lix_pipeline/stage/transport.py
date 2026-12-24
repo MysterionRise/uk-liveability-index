@@ -300,7 +300,7 @@ def stage_bods_gtfs() -> pl.LazyFrame:
 
     Trips running on a reference Tuesday (calendar plus calendar_dates exceptions), with
     departures between 07:00 and 19:00 where passengers can board. Feeds overlap at
-    borders; a stop in several feeds keeps its busiest count.
+    borders; a stop in several feeds keeps its busiest count, the first feed's of a tie.
     """
     feeds = gtfs_feeds()
     txc = txc_feeds()
@@ -311,7 +311,7 @@ def stage_bods_gtfs() -> pl.LazyFrame:
     feeds = feeds + txc
     df = (
         pl.concat(frames)
-        .sort("departures", descending=True)
+        .sort("departures", descending=True, maintain_order=True)
         .unique("stop_id", keep="first")
         .sort("stop_id")
     )
@@ -414,6 +414,26 @@ def _header(path: Path) -> set[str]:
         return {c.strip().strip('"') for c in f.readline().split(",")}
 
 
+MISSING_STOP_TIMES = 0.01
+
+
+def _refuse_missing_stop_times(con, feed: str, day: date) -> None:
+    """Stop at a feed whose trips lack their stop times. BODS's file for Great Britain of
+    24 December 2026 had none for 909,462 of its 2,773,397 trips, spread evenly, and
+    England's departures fell by a fifth without a word: ``gtfs_reference_day`` counts
+    trips, and the trips were there."""
+    trips, missing = con.execute("""
+    SELECT count(*), count(*) FILTER (WHERE trip_id NOT IN (SELECT trip_id FROM calls))
+    FROM (SELECT DISTINCT trip_id FROM trips)
+    """).fetchone()
+    if missing > MISSING_STOP_TIMES * trips:
+        raise ValueError(
+            f"{feed}: {missing:,} of the {trips:,} trips that run on {day:%d %B %Y} "
+            f"({missing / trips:.0%}) have no stop times, so the file is incomplete and its "
+            f"departures would be too few. Keep the feed's last edition, or fetch a later one."
+        )
+
+
 def _gtfs_departures(root) -> pl.DataFrame:
     import duckdb
 
@@ -438,23 +458,32 @@ def _gtfs_departures(root) -> pl.DataFrame:
         routes = f"LEFT JOIN read_csv('{root / 'routes.txt'}', all_varchar=true) r USING (route_id)"
     else:
         line, agency, routes = "t.route_id", "''", ""
-    sql = f"""
-    WITH active AS ({_active_services(root, day)}),
-    trips AS (
-        SELECT t.trip_id, {agency} AS agency, {line} AS line, {direction} AS direction
-        FROM read_csv('{root / "trips.txt"}', all_varchar=true) t {routes}
-        WHERE t.service_id IN (SELECT service_id FROM active)
-    )
-    SELECT st.stop_id,
-           count(DISTINCT (trips.agency, trips.line, trips.direction, st.departure_time))
-               AS departures
+    con.execute(f"""
+    CREATE TEMP TABLE trips AS
+    WITH active AS ({_active_services(root, day)})
+    SELECT t.trip_id, {agency} AS agency, {line} AS line, {direction} AS direction
+    FROM read_csv('{root / "trips.txt"}', all_varchar=true) t {routes}
+    WHERE t.service_id IN (SELECT service_id FROM active)
+    """)
+    # Every stop time of the day's trips, not only the daytime ones a passenger can board:
+    # the file is read once (England's is 6 GB) for the count and for the check on it
+    con.execute(f"""
+    CREATE TEMP TABLE calls AS
+    SELECT trip_id, st.stop_id, st.departure_time,
+           coalesce(st.departure_time >= '{DAYTIME[0]}' AND st.departure_time < '{DAYTIME[1]}'
+                    AND coalesce(st.pickup_type, '0') != '1', false) AS counts
     FROM read_csv('{root / "stop_times.txt"}', all_varchar=true) st
     JOIN trips USING (trip_id)
-    WHERE st.departure_time >= '{DAYTIME[0]}' AND st.departure_time < '{DAYTIME[1]}'
-      AND coalesce(st.pickup_type, '0') != '1'
-    GROUP BY st.stop_id
-    """
-    counts = con.execute(sql).pl()
+    """)
+    _refuse_missing_stop_times(con, root.name, day)
+    counts = con.execute("""
+    SELECT calls.stop_id,
+           count(DISTINCT (trips.agency, trips.line, trips.direction, calls.departure_time))
+               AS departures
+    FROM calls JOIN trips USING (trip_id)
+    WHERE calls.counts
+    GROUP BY calls.stop_id
+    """).pl()
     stops = pl.read_csv(root / "stops.txt", infer_schema=False).select(
         "stop_id",
         pl.col("stop_name").alias("name"),
@@ -481,23 +510,20 @@ def _orr_sheet(reader, sheet: str, first_col: str) -> pl.DataFrame:
     return df.rename({c: " ".join(c.split()) for c in df.columns})
 
 
-def stage_orr_stations() -> pl.LazyFrame:
-    """Mainline stations with a year's passenger entries and exits (ORR Table 1410), placed
-    by the grid reference in ORR's station attributes (Table 6329); joined on the national
-    location code. ``entries_exits_m`` is in millions, the weight the rail service
-    indicator uses."""
-    import fastexcel
-
-    usage = pl.read_csv(
-        data_dir("raw") / "orr_station_usage" / "orr_station_usage.csv",
-        skip_rows=3,
-        infer_schema_length=0,
-        encoding="utf8-lossy",
-    )
+def _orr_usage(path) -> pl.DataFrame:
+    """ORR's usage table: ``station``, ``nlc`` and ``entries_exits``. The headings are looked
+    for, because the edition of December 2026 came without the three lines of title and notes
+    that stood above them until then."""
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        above = next((i for i, line in enumerate(f) if line.startswith("Station name,")), None)
+    if above is None:
+        raise ValueError(f"{path}: no line of headings that begins with 'Station name'")
+    # Lines, not rows: a title may hold a line break inside its quotes
+    usage = pl.read_csv(path, skip_lines=above, infer_schema_length=0, encoding="utf8-lossy")
     usage = usage.rename({c: " ".join(c.split()) for c in usage.columns})
     total = next(c for c in usage.columns if c.startswith("Entries and exits: All"))
     nlc = next(c for c in usage.columns if c.startswith("National Location Code"))
-    usage = usage.select(
+    return usage.select(
         pl.col("Station name").alias("station"),
         pl.col(nlc).str.strip_chars().alias("nlc"),
         pl.col(total)
@@ -505,6 +531,16 @@ def stage_orr_stations() -> pl.LazyFrame:
         .cast(pl.Float64, strict=False)
         .alias("entries_exits"),
     ).filter(pl.col("nlc").is_not_null() & pl.col("entries_exits").is_not_null())
+
+
+def stage_orr_stations() -> pl.LazyFrame:
+    """Mainline stations with a year's passenger entries and exits (ORR Table 1410), placed
+    by the grid reference in ORR's station attributes (Table 6329); joined on the national
+    location code. ``entries_exits_m`` is in millions, the weight the rail service
+    indicator uses."""
+    import fastexcel
+
+    usage = _orr_usage(data_dir("raw") / "orr_station_usage" / "orr_station_usage.csv")
     reader = fastexcel.read_excel(
         data_dir("raw") / "orr_station_attributes" / "orr_station_attributes.ods"
     )

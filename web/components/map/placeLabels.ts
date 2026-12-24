@@ -53,7 +53,8 @@ function ink(mode: Mode, tone: Tone): string {
  */
 export function hideBasemapPlaces(map: maplibregl.Map, locale: string): void {
   const name = nameField(locale) as never;
-  for (const layer of map.getStyle().layers ?? []) {
+  // (No style before the first one is here)
+  for (const layer of map.getStyle()?.layers ?? []) {
     if (layer.type !== "symbol" || layer.id.startsWith(LABEL_PREFIX)) continue;
     const sourceLayer = (layer as { "source-layer"?: string })["source-layer"];
     if (sourceLayer === "place") {
@@ -111,8 +112,11 @@ export function placeLabels(map: maplibregl.Map, mode: Mode, locale: string): vo
   }
 }
 
-/** Switches every label to the interface language. */
+/** Switches every label to the interface language: ours, and the ones the basemap keeps, which
+ * stayed in the language of the last style load (#374). A style on its way in takes the
+ * language when it is here. */
 export function setLabelLanguage(map: maplibregl.Map, locale: string): void {
+  hideBasemapPlaces(map, locale);
   for (const tier of TIERS) {
     const id = LABEL_PREFIX + tier.id;
     if (map.getLayer(id)) map.setLayoutProperty(id, "text-field", nameField(locale) as never);

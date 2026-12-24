@@ -29,6 +29,7 @@ PlaceKind = Literal[
     "lsoa",
     "msoa",
     "lad",
+    "county",
     "region",
     "nation",
 ]
@@ -51,6 +52,11 @@ class Place(BaseModel):
     place_type: str | None = Field(
         None,
         description="A place's settlement type as the gazetteer words it (City, Town, Village…)",
+    )
+    around: str | None = Field(
+        None,
+        description="From /search, for a neighbourhood or a small area whose council has another "
+        "of its name: the named place nearest to it (English)",
     )
     code: str | None = None
     lsoa21cd: str | None = None
@@ -79,6 +85,11 @@ class ThemeScore(BaseModel):
         None,
         description="Better than this % of every neighbourhood in the build, whatever the "
         "nation's headline rule (equals `percentile` unless the nation compares within itself)",
+    )
+    left_out: list[str] = Field(
+        default_factory=list,
+        description="The scored measures of the theme that the score is without: the area has no "
+        "figure for them, though its nation has the measure. The score is the mean of the others",
     )
     country_median: float | None = Field(None, description="Median score across the build")
     nation_median: float | None = Field(None, description="Median score across the nation")
@@ -115,18 +126,28 @@ class IndicatorValue(BaseModel):
 
 
 class ResolvedFrom(BaseModel):
-    """The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
-    a named town or suburb's point falls in) when a profile or explanation shows one small
-    area of it. It is that neighbourhood or council, by its own name: asked about a city,
-    it is the one neighbourhood at the city's centre, not the city."""
+    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
+    named town or suburb's point falls in, or a postcode district or sector) when a profile or
+    explanation shows one small area of it. It goes by its own name: asked about a city that
+    has no council to itself, it is the one neighbourhood at the city's centre, not the city,
+    and `asked_for` is the city."""
 
-    kind: Literal["msoa", "lad"]
-    code: str
+    kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
+    code: str = Field(
+        description="The area's code; a `place` (a town in Northern Ireland, whose small areas "
+        "are its neighbourhoods) has none, and this is the small area's"
+    )
     name: str = Field(description="The area's own name, in the locale asked for")
+    asked_for: str | None = Field(
+        None,
+        description="The city, town, suburb or village that was asked for, where this area goes "
+        "by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+    )
     overall: float | None = Field(
         None,
         description="Its own overall score under the same weighting: the population-weighted "
-        "mean of its small areas, the figure compare_areas and rank_areas give for it",
+        "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
+        "postcode district or sector and a `place` have none",
     )
     median_price: float | None = Field(
         None,
@@ -196,7 +217,8 @@ class AreaProfile(BaseModel):
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
     flag_codes: list[str] = Field(
         default_factory=list,
-        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)",
+        description="The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, "
+        "theme_off)",
     )
     centre: Point
     bbox: tuple[float, float, float, float]
@@ -232,6 +254,11 @@ class RankedArea(BaseModel):
         None,
         description="Share of plausible weightings (each theme weight nudged by about a "
         "quarter) under which this area stays in these top results, 0–1",
+    )
+    left_out: dict[str, float] = Field(
+        default_factory=dict,
+        description="Ranked by the overall or by a theme: the scored measures that this score is "
+        "without, as in ComparedArea. A small area has 1 for each",
     )
 
 
@@ -352,8 +379,8 @@ class RankResult(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the councils in `covers`, of the areas a filter found no "
-        "figure for, of overalls that rest on different themes and of a list that leaves tied "
-        "areas off (English)",
+        "figure for, of overalls that rest on different themes, of themes the weights switch "
+        "off and of a list that leaves tied areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
 
@@ -371,6 +398,12 @@ class ComparedArea(BaseModel):
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
     themes: dict[str, float | None]
+    left_out: dict[str, float] = Field(
+        default_factory=dict,
+        description="The scored measures that the theme scores are without, though the area's "
+        "nation has them (indicator id → the share of its residents, 0–1, whose small area has "
+        "no figure); under a tenth is not said",
+    )
     indicators: dict[str, float | None] = Field(
         description="Raw indicator values, to the digits a profile and a ranking give"
     )
@@ -408,14 +441,19 @@ class Comparison(BaseModel):
         "a figure in both, that the nations measure from different sources (indicator id → "
         "why, in English)",
     )
+    estimated: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Indicator id → the codes of the areas whose figure is an estimate from "
+        "another source and no count (Greater Manchester's crime)",
+    )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict, description=OVERALL_EXCLUDES
     )
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; and of overalls that rest "
-        "on different themes",
+        "figure as its own nation's, never one against the other; of estimated figures; of "
+        "overalls that rest on different themes; and of themes the weights switch off",
     )
 
 
@@ -453,6 +491,9 @@ class Contribution(BaseModel):
     weight_share: float = Field(description="Share of the overall weight, 0–1")
     score: float | None
     contribution: float | None = Field(None, description="weight_share × score")
+    left_out: list[str] = Field(
+        default_factory=list, description="As in ThemeScore: the measures the score is without"
+    )
     indicators: list[IndicatorValue]
 
 
@@ -498,6 +539,10 @@ class Explanation(BaseModel):
     contributions: list[Contribution]
     caveats: list[str]
     sources: list[SourceRef]
+    note: str | None = Field(
+        None,
+        description="Which themes the weights switch off, so that they have no score (English)",
+    )
 
 
 class IndicatorBrief(BaseModel):

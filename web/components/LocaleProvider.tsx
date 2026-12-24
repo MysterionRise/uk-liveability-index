@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The interface language, kept like the theme: a stored choice, else the browser's
- * language, applied to <html lang> and handed to next-intl. `app/layout.tsx` runs the
+ * The interface language, kept like the theme: a link's, else a stored choice, else the
+ * browser's language, applied to <html lang> and handed to next-intl. `app/layout.tsx` runs the
  * same detection inline before the first paint.
  */
 import { NextIntlClientProvider } from "next-intl";
@@ -18,6 +18,7 @@ import {
   availableLocales,
   catalogueMeta,
   detectLocale,
+  isLocale,
   type Locale,
 } from "@/lib/i18n";
 import { hashLocale } from "@/lib/urlState";
@@ -25,20 +26,23 @@ import { hashLocale } from "@/lib/urlState";
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
-// The language the page is in once a link's language was applied or the person chose
-// one: the page keeps rewriting the hash with the current language, so reading the hash
-// on every render would pin the first choice (a second switch did nothing before)
-let chosen: Locale | null = null;
+/** The language a shared link was made in: the page opens in it, for this visit only (the
+ * browser's own choice is not overwritten). */
+function linkLocale(): Locale | null {
+  if (typeof window === "undefined") return null;
+  const g = hashLocale(window.location.hash);
+  return isLocale(g) && MESSAGES[g] ? g : null;
+}
+
+// The language the page is in once a link brought one or the person chose one. Read as this
+// file loads, before the first effect: the page writes its own state over the address then,
+// and no link's language had ever been applied, because it was looked for after that (#371)
+let chosen: Locale | null = linkLocale();
 
 function readLocale(): Locale {
   if (chosen) return chosen;
   try {
-    // A shared link opens in the language it was made in (for this page only: the
-    // browser's own choice is not overwritten)
-    const fromLink = hashLocale(window.location.hash);
-    const locale = detectLocale(fromLink ?? localStorage.getItem(LOCALE_KEY), navigator.languages ?? [navigator.language]);
-    if (fromLink) chosen = locale;
-    return locale;
+    return detectLocale(localStorage.getItem(LOCALE_KEY), navigator.languages ?? [navigator.language]);
   } catch {
     return DEFAULT_LOCALE;
   }

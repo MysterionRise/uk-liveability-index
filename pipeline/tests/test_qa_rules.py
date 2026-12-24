@@ -152,6 +152,70 @@ def test_a_sliver_of_a_council_in_a_second_county_fails():
     ]
 
 
+def test_the_report_allows_irelands_blank_gp_distances_and_no_more(tmp_path, monkeypatch):
+    """The build report holds each scored indicator to the coverage of its nations: 85% for
+    Ireland's GP distance (#344), the usual 99% without it."""
+    from types import SimpleNamespace
+
+    from lix_pipeline.qa import report
+
+    gp = SimpleNamespace(id="gp_distance", role="scored", theme="health")
+    catalogue = SimpleNamespace(indicators=[gp], themes={}, scored=lambda: [gp])
+    monkeypatch.setattr(report, "load_indicators", lambda: catalogue)
+    monkeypatch.setattr(report, "data_dir", lambda name: tmp_path)
+    (tmp_path / "manifest.json").write_text("{}")
+
+    def problems(nation: str, blank: int) -> list[str]:
+        values = [None] * blank + [float(v) for v in range(100 - blank)]
+        pl.DataFrame({
+            "lsoa21cd": [f"{nation}{i:08}" for i in range(100)],
+            "nation": [nation] * 100,
+            "raw__gp_distance": values,
+            "n__gp_distance": values,
+            "q__gp_distance": ["missing"] * blank + ["ok"] * (100 - blank),
+            **dict.fromkeys(["lsoa21nm", "msoa_name", "rgn_nm", "ruc21nm"], "a"),
+            **dict.fromkeys(["overall", "overall_pct"], 50.0),
+        }).write_parquet(tmp_path / "lsoa_features.parquet")  # fmt: skip
+        return report.build_report()[1]
+
+    assert problems("I", 11) == []
+    assert problems("I", 20) == ["gp_distance covers only 80.0% of LSOAs in I"]
+    assert problems("E", 11) == ["gp_distance covers only 89.0% of LSOAs in E"]
+
+
+def test_a_nation_that_lost_its_practices_or_pharmacies_is_named():
+    """With every Irish practice gone, each area read the distance to one in Northern
+    Ireland, and the build passed (#517)."""
+    from lix_pipeline.qa.validate import MIN_LISTED, short_list_problems
+
+    def listed(what: str, **missing: int) -> pl.DataFrame:
+        codes = [
+            f"{nation}01000001"
+            for nation, fewest in MIN_LISTED[what].items()
+            for _ in range(fewest - missing.get(nation, 0))
+        ]
+        return pl.DataFrame({"lsoa21cd": codes, "x": [1.0] * len(codes)})
+
+    whole = {what: listed(what) for what in MIN_LISTED}
+    assert short_list_problems(whole, "EWSNI") == []
+    gone = MIN_LISTED["GP practices"]["I"]
+    lost = {
+        "GP practices": listed("GP practices", I=gone, S=1),
+        "pharmacies": listed("pharmacies", E=1),
+    }
+    problems = [
+        "Scotland has 699 GP practices on its list, fewer than 700: has the source lost some?",
+        "Ireland has 0 GP practices on its list, fewer than 690: has the source lost some?",
+        "England has 8,299 pharmacies on its list, fewer than 8,300: has the source lost some?",
+    ]
+    assert short_list_problems(lost, "EWSNI") == problems
+    # A build without Ireland has no Irish list to be short
+    assert short_list_problems(lost, "EWSN") == [p for p in problems if "Ireland" not in p]
+    # A row without a place is nowhere near anybody
+    nowhere = {"pharmacies": listed("pharmacies").with_columns(pl.lit(None, pl.Float64).alias("x"))}
+    assert len(short_list_problems(nowhere, "EWSNI")) == 5
+
+
 def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypatch):
     """A rule that nothing calls finds nothing."""
     from lix_pipeline.qa import validate
@@ -161,6 +225,8 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         "indicators/long": ["indicator_id", "lsoa21cd", "value", "quality"],
         "staged/geo_lsoa": ["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
         "staged/ae_sites": ["name", "source", "postcode"],
+        "staged/ods_gp": ["lsoa21cd", "x"],
+        "staged/pharmacies": ["lsoa21cd", "x"],
     }
     for table, columns in tables.items():
         (tmp_path / table).parent.mkdir(exist_ok=True)
@@ -169,7 +235,7 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         )
     rules = {
         "flag_problems", "unmeasured_crime_problems", "ae_reach_problems",
-        "ae_position_problems", "county_sliver_problems",
+        "ae_position_problems", "short_list_problems", "county_sliver_problems",
     }  # fmt: skip
     monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
     monkeypatch.setattr(validate, "_ae_own_places", lambda sites: None)

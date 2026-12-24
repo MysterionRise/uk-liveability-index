@@ -1,8 +1,8 @@
 {
   "schema_version": 6,
-  "generated_at": "2026-11-13T21:14:38+00:00",
+  "generated_at": "2026-12-24T14:40:33+00:00",
   "data_release": null,
-  "data_to": "2026-11-13",
+  "data_to": "2026-12-24",
   "geography": {
     "build": {
       "working_crs": 27700,
@@ -401,7 +401,7 @@
       "presets": {
         "balanced": {
           "label": "Cytbwys",
-          "description": "Mae pob thema'n cyfrif yn gyfartal."
+          "description": "Mae pob thema'n cyfrif yn gyfartal; mae'r hinsawdd yn cyfrif hanner."
         },
         "family": {
           "label": "Teulu \u00e2 phlant",
@@ -472,7 +472,7 @@
         "recorded_crime": {
           "label": "Troseddau a gofnodwyd (SIMD)",
           "description": "Troseddau a gofnodwyd fesul 1,000 o drigolion y flwyddyn ym Mynegai Amddifadedd Lluosog yr Alban 2020, wedi'u trosglwyddo i barthau data 2022.",
-          "caveats": "Nid yw Heddlu'r Alban yn cyhoeddi data agored ar lefel stryd, felly mae cyfradd SIMD yn sefyll yn lle'r pedwar dangosydd troseddu; mae'n cwmpasu'r holl droseddau a gofnodwyd (trais, troseddau rhywiol, byrgleriaeth, fandaliaeth, cyffuriau ac ymosodiad cyffredin) ac mae'n h\u0177n na'r cyfnod police.uk a ddefnyddir mewn mannau eraill."
+          "caveats": "Nid yw Heddlu'r Alban yn cyhoeddi data agored ar lefel stryd, felly mae cyfradd SIMD yn sefyll yn lle'r pedwar dangosydd troseddu; mae'n cwmpasu'r holl droseddau a gofnodwyd (trais, troseddau rhywiol, byrgleriaeth, fandaliaeth, cyffuriau ac ymosodiad cyffredin) ac mae'n h\u0177n na'r cyfnod police.uk a ddefnyddir mewn mannau eraill. Nid yw SIMD yn cyhoeddi cyfradd tua 7% o'r parthau am fod y niferoedd yn fach; caiff ffigur sy'n dibynnu'n bennaf ar barth o'r fath ei amcangyfrif o'i reng droseddu, ac mae'r parthau \u00e2'r lleiaf o droseddu yn rhannu un rheng, ac felly un ffigur."
         },
         "access_deprivation": {
           "label": "Mynediad at wasanaethau (SIMD, NIMDM)",
@@ -496,7 +496,7 @@
         },
         "night_noise": {
           "label": "Cartrefi mewn s\u0175n yn y nos",
-          "description": "Cyfran y cartrefi lle mae s\u0175n wedi'i fapio yn cyfartalu 50 dB Lnight neu fwy rhwng 23:00 a 07:00, y lefel y mae'r Gyfarwyddeb S\u0175n Amgylcheddol yn cyfrif pobl fel rhai agored iddi yn y nos.",
+          "description": "Cyfran y cartrefi lle mae s\u0175n wedi'i fapio yn cyfartalu 50 dB Lnight neu fwy rhwng 23:00 a 07:00, y lefel y mae'r Gyfarwyddeb S\u0175n Amgylcheddol yn cyfrif pobl fel rhai agored iddi yn y nos (ffyrdd, rheilffyrdd ac awyrennau yn Lloegr; ffyrdd, rheilffyrdd a diwydiant yng Nghymru; pob ffynhonnell a fapiwyd yn yr Alban, Gogledd Iwerddon ac Iwerddon).",
           "caveats": "Y fersiwn nos o'r mapiau dydd, a gymerir ym mhob cartref o'r un gridiau a chyfuchlinau 10m (haenau ffyrdd, rheilffyrdd a meysydd awyr Lloegr ar gyfer 2021, haenau ffyrdd, rheilffyrdd a diwydiant Cymru 2022, map cyfunol 2021 yr Alban, cyfuchlinau 2017 Gogledd Iwerddon, cyfuchlinau rownd 4 Iwerddon); y ffynhonnell uchaf ei s\u0175n a fapiwyd sy'n cyfrif. Y trothwy 50 dB Lnight yw trothwy adrodd nos y Gyfarwyddeb, felly mae ffordd lai nas mapiwyd yn ymddangos yr un mor dawel yma ag y mae yn ystod y dydd."
         },
         "rail_service": {
@@ -507,12 +507,12 @@
         "hospital_ae_distance": {
           "label": "Pellter i'r adran achosion brys agosaf",
           "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r adran achosion brys agosaf dan arweiniad ymgynghorydd.",
-          "caveats": "Daw adrannau'r Alban o restr Iechyd Cyhoeddus yr Alban; daw rhai Lloegr a Chymru o ysbytai OpenStreetMap sydd wedi'u tagio ag adran achosion brys, a all gynnwys rhai unedau m\u00e2n anafiadau. Mae cartrefi sydd heb ddim o fewn 50km iddynt yn dangos 50km, y terfyn chwilio, nid pellter a fesurwyd."
+          "caveats": "Mae rhai'n gweld oedolion yn unig (fel Chorley, Southport a Navan), neu'n cau neu dan arweiniad nyrsys dros nos (Cheltenham, Chorley, Stafford, Weston-super-Mare). Aiff ambiwlansys \u00e2'r difrifol wael heibio i Navan. Nid yw rhai i blant yn unig yn cyfrif. Heb yr un o fewn 50km, y ffigur yw 50km."
         },
         "hospital_distance": {
           "label": "Pellter i ofal brys agosaf",
-          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r adran achosion brys neu'r uned m\u00e2n anafiadau agosaf.",
-          "caveats": "Mae cartrefi sydd heb ddim o fewn 50km iddynt yn dangos 50km, y terfyn chwilio, nid pellter a fesurwyd."
+          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r adran achosion brys, y ganolfan triniaeth frys, y ganolfan galw heibio neu'r uned m\u00e2n anafiadau agosaf. Mae llawer yn cau gyda'r nos neu ar benwythnosau, a rhai'n gweld dim ond pobl sy'n ffonio neu'n trefnu'n gyntaf, felly holwch cyn cychwyn.",
+          "caveats": "Mae uned sy'n cau gyda'r nos yn cyfrif. Mae rhai'n trin anafiadau yn unig, ac nid yw rhai'n trin plant; nid yw rhai i blant yn unig yn cyfrif. Ni chynhwysir meddygon teulu y tu allan i oriau, a gall uned fach neu newydd fod ar goll. Heb ddim o fewn 50km, y ffigur yw 50km, y terfyn chwilio."
         },
         "leisure_facilities": {
           "label": "Cyfleusterau chwaraeon (Active Places)",
@@ -520,24 +520,28 @@
         },
         "crime_violence": {
           "label": "Troseddau treisgar a rhywiol",
-          "description": "Troseddau treisgar a rhywiol a gofnodwyd fesul 1,000 o drigolion y flwyddyn (cyfartaledd 36 mis).",
-          "caveats": "Mae'r cyfraddau'n defnyddio trigolion fel yr enwadur, felly mae canol trefi ag ychydig o drigolion a llawer o ymwelwyr yn sgorio'n wael. Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; caiff ei ardal ei amcangyfrif o barth troseddu IoD 2025."
+          "description": "Troseddau treisgar a rhywiol a gofnodwyd fesul 1,000 o drigolion y flwyddyn (cyfartaledd 36 mis o police.uk a'r PSNI; yn Iwerddon cyfrifon gorsafoedd y Garda am y flwyddyn ddiweddaraf, wedi'u gwasgaru dros is-ardal yr orsaf yn 2011).",
+          "caveats": "Mae'r cyfraddau'n defnyddio trigolion fel yr enwadur, felly mae canol trefi ag ychydig o drigolion a llawer o ymwelwyr yn sgorio'n wael. Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; mae ei ardaloedd yn dangos cyfradd nodweddiadol ardaloedd \u00e2'r un sg\u00f4r troseddu yn IoD 2025, na all ddangos eithafion canol dinas. Mae police.uk yn gosod pob trosedd ar un o set sefydlog o bwyntiau map; mae ardal nad yw'n cael yr un yn dangos cyfradd yr ardal ehangach, nid sero. Yn Iwerddon mae pob ardal fach yn cymryd cyfradd ei his-ardal Garda."
         },
         "crime_burglary": {
           "label": "Byrgleriaeth",
-          "description": "Byrgleriaethau a gofnodwyd fesul 1,000 o drigolion y flwyddyn."
+          "description": "Byrgleriaethau a gofnodwyd fesul 1,000 o drigolion y flwyddyn.",
+          "caveats": "Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; mae ei ardaloedd yn dangos cyfradd nodweddiadol ardaloedd \u00e2'r un sg\u00f4r troseddu yn IoD 2025, na all ddangos eithafion canol dinas. Mae police.uk yn gosod pob trosedd ar un o set sefydlog o bwyntiau map; mae ardal nad yw'n cael yr un yn dangos cyfradd yr ardal ehangach, nid sero. Yn Iwerddon mae pob ardal fach yn cymryd cyfradd ei his-ardal Garda."
         },
         "crime_asb": {
           "label": "Ymddygiad gwrthgymdeithasol",
-          "description": "Digwyddiadau ymddygiad gwrthgymdeithasol a adroddwyd fesul 1,000 o drigolion y flwyddyn."
+          "description": "Digwyddiadau ymddygiad gwrthgymdeithasol a adroddwyd fesul 1,000 o drigolion y flwyddyn.",
+          "caveats": "Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; mae ei ardaloedd yn dangos cyfradd nodweddiadol ardaloedd \u00e2'r un sg\u00f4r troseddu yn IoD 2025, na all ddangos eithafion canol dinas. Mae police.uk yn gosod pob trosedd ar un o set sefydlog o bwyntiau map; mae ardal nad yw'n cael yr un yn dangos cyfradd yr ardal ehangach, nid sero. Yn Iwerddon mae pob ardal fach yn cymryd cyfradd ei his-ardal Garda."
         },
         "crime_theft": {
           "label": "Lladrad, dwyn a throseddau cerbydau",
-          "description": "Lladrad, dwyn oddi ar y person, troseddau cerbydau a dwyn beiciau fesul 1,000 o drigolion y flwyddyn."
+          "description": "Lladrad, dwyn oddi ar y person, troseddau cerbydau a dwyn beiciau fesul 1,000 o drigolion y flwyddyn.",
+          "caveats": "Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; mae ei ardaloedd yn dangos cyfradd nodweddiadol ardaloedd \u00e2'r un sg\u00f4r troseddu yn IoD 2025, na all ddangos eithafion canol dinas. Mae police.uk yn gosod pob trosedd ar un o set sefydlog o bwyntiau map; mae ardal nad yw'n cael yr un yn dangos cyfradd yr ardal ehangach, nid sero. Yn Iwerddon mae pob ardal fach yn cymryd cyfradd ei his-ardal Garda."
         },
         "crime_damage_disorder": {
           "label": "Difrod troseddol a threfn gyhoeddus",
-          "description": "Difrod troseddol, llosgi bwriadol a throseddau trefn gyhoeddus fesul 1,000 o drigolion y flwyddyn."
+          "description": "Difrod troseddol, llosgi bwriadol a throseddau trefn gyhoeddus fesul 1,000 o drigolion y flwyddyn.",
+          "caveats": "Nid yw Heddlu Manceinion Fwyaf yn cyhoeddi data; mae ei ardaloedd yn dangos cyfradd nodweddiadol ardaloedd \u00e2'r un sg\u00f4r troseddu yn IoD 2025, na all ddangos eithafion canol dinas. Mae police.uk yn gosod pob trosedd ar un o set sefydlog o bwyntiau map; mae ardal nad yw'n cael yr un yn dangos cyfradd yr ardal ehangach, nid sero."
         },
         "road_danger": {
           "label": "Gwrthdrawiadau ffordd difrifol gerllaw",
@@ -570,12 +574,12 @@
         "flood_risk": {
           "label": "Cartrefi mewn perygl o lifogydd",
           "description": "Cyfran y cartrefi sydd mewn perygl uchel neu ganolig o lifogydd o afonydd, y m\u00f4r neu dd\u0175r wyneb (siawns o 1% y flwyddyn o leiaf).",
-          "caveats": "Caiff pob cartref ei raddio yn \u00f4l yr uchaf o'r asesiadau afonydd a'r m\u00f4r a d\u0175r wyneb, sy'n ystyried amddiffynfeydd rhag llifogydd; nid yw llifogydd d\u0175r daear a charthffosydd wedi'u cynnwys. Cyfeiriadau yw'r cyfrifon yn Lloegr, felly mae siopau ar stryd fawr sy'n dueddol o ddioddef llifogydd yn cyfrif hefyd. Yng Nghymru, mae Cyfoeth Naturiol Cymru yn cyhoeddi ardaloedd risg yn hytrach na chyfrifon, felly amcangyfrifir nifer y cartrefi sydd mewn perygl o gyfran pwyntiau eiddo ardal sydd o fewn yr ardaloedd uchel a chanolig. Darllenir mapiau SEPA yr Alban yn yr un modd, gyda'r band canolig ar 1 mewn 200 y flwyddyn (yn llacach na 1 mewn 100 Asiantaeth yr Amgylchedd)."
+          "caveats": "Yn Lloegr mae rhai cartrefi a fflatiau mwy newydd ar goll o'r ffeil, felly gall y gyfran wirioneddol fod yn uwch, a gall y ffigur ar gyfer afonydd a'r m\u00f4r yn unig, sy'n dod o ffeil arall, fod yn uwch na hi. Caiff pob cartref ei raddio yn \u00f4l yr uchaf o'r asesiadau afonydd a'r m\u00f4r a d\u0175r wyneb, sy'n ystyried amddiffynfeydd rhag llifogydd; nid yw llifogydd d\u0175r daear a charthffosydd wedi'u cynnwys. Cyfeiriadau yw'r cyfrifon yn Lloegr, felly mae siopau ar stryd fawr sy'n dueddol o ddioddef llifogydd yn cyfrif hefyd. Yng Nghymru, mae Cyfoeth Naturiol Cymru yn cyhoeddi ardaloedd risg yn hytrach na chyfrifon, felly amcangyfrifir nifer y cartrefi sydd mewn perygl o gyfran pwyntiau eiddo ardal sydd o fewn yr ardaloedd uchel a chanolig. Darllenir mapiau SEPA yr Alban yn yr un modd, gyda'r band canolig ar 1 mewn 200 y flwyddyn (yn llacach na 1 mewn 100 Asiantaeth yr Amgylchedd)."
         },
         "flood_rivers_sea": {
           "label": "Cartrefi mewn perygl o afonydd neu'r m\u00f4r",
           "description": "Cyfran y cartrefi sydd mewn perygl uchel neu ganolig o lifogydd o afonydd neu'r m\u00f4r yn unig (siawns o 1% y flwyddyn o leiaf).",
-          "caveats": "Y rhan o'r perygl llifogydd sy'n dod o afonydd a'r m\u00f4r; d\u0175r wyneb yw'r gweddill. Cymerir amddiffynfeydd rhag llifogydd i ystyriaeth."
+          "caveats": "Cymerir amddiffynfeydd rhag llifogydd i ystyriaeth. Yn Lloegr daw'r gyfran hon o ffeil arall na'r un ar gyfer pob ffynhonnell, lle mae rhai cartrefi a fflatiau mwy newydd ar goll; mae hon yn cyfrif rhai lleiniau mewn parciau gwyliau ac ystafelloedd mewn neuaddau preswyl fel cartrefi. Felly gall fod yn uwch na'r gyfran ar gyfer pob ffynhonnell, a gall y naill neu'r llall fod yn nes ati."
         },
         "road_rail_noise": {
           "label": "Cartrefi mewn s\u0175n ffyrdd neu reilffyrdd",
@@ -643,7 +647,8 @@
         },
         "gp_distance": {
           "label": "Pellter i'r practis meddyg teulu agosaf",
-          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r practis meddyg teulu agosaf."
+          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r practis meddyg teulu agosaf (rhestrau swyddogol yn y DU, OpenStreetMap yn Iwerddon).",
+          "caveats": "Daw practisau meddygon teulu Iwerddon o OpenStreetMap, lle mae rhai ar goll, weithiau rhai tref gyfan. Lle mae'r practis agosaf ar y map fwy na 3km ymhellach na'r fferyllfa agosaf, ni roddir pellter; mewn mannau eraill gall y practis agosaf fod yn nes na'r ffigur o hyd."
         },
         "patients_per_gp": {
           "label": "Cleifion fesul meddyg teulu",
@@ -661,12 +666,12 @@
         },
         "pharmacy_distance": {
           "label": "Pellter i'r fferyllfa agosaf",
-          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r fferyllfa gymunedol GIG agosaf.",
+          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r fferyllfa gymunedol agosaf (rhestrau'r GIG yn Lloegr, yr Alban a Gogledd Iwerddon, OpenStreetMap yng Nghymru ac Iwerddon).",
           "caveats": "Nid yw practisau meddyg teulu gwledig sy'n dosbarthu meddyginiaethau eu hunain yn cael eu cyfrif. Daw fferyllfeydd Cymru o OpenStreetMap, gan nad yw rhestr Partneriaeth Cydwasanaethau GIG Cymru yn ddarllenadwy gan beiriant."
         },
         "dentist_distance": {
-          "label": "Pellter i'r deintydd GIG agosaf",
-          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r practis deintyddol agosaf sydd \u00e2 chontract GIG.",
+          "label": "Pellter i'r deintydd agosaf",
+          "description": "Pellter cyfartalog mewn llinell syth o gartrefi i'r practis deintyddol agosaf (gyda chontract GIG yn y DU; OpenStreetMap yn Iwerddon).",
           "caveats": "Ni chyhoeddir fel data agored a yw practis yn derbyn cleifion newydd y GIG."
         },
         "primary_school_quality": {
@@ -677,7 +682,7 @@
         "secondary_school_quality": {
           "label": "Ysgolion uwchradd da gerllaw",
           "description": "Ansawdd y tair ysgol uwchradd wladol agosaf (Ofsted a chanlyniadau), gyda'r rhai agosach yn cyfrif mwy.",
-          "caveats": "Mae ansawdd yn cyfuno Ofsted (60%) a Chyrhaeddiad 8 fel canradd (40%); ni chyhoeddir Cynnydd 8 ar gyfer 2024/25. Yng Nghymru, lle na chyhoeddir canlyniadau na graddau arolygu fesul ysgol, mae sg\u00f4r pwyntiau Capped 9 yr awdurdod lleol yn sefyll yn lle pob ysgol ynddo (wedi'i nodi \u00e2 broadcast_lad). Yn yr Alban, ansawdd yw sg\u00f4r tariff cyfartalog gadawyr pob ysgol fel canradd o fewn yr Alban; ni chyhoeddir graddau arolygu fel data agored."
+          "caveats": "Mae ansawdd yn cyfuno Ofsted (60%) a Chyrhaeddiad 8 fel canradd (40%); ni chyhoeddir Cynnydd 8 ar gyfer 2024/25. Yng Nghymru, lle na chyhoeddir canlyniadau na graddau arolygu fesul ysgol, mae sg\u00f4r pwyntiau Capped 9 yr awdurdod lleol yn sefyll yn lle pob ysgol ynddo (wedi'i ddangos fel ffigur cyngor cyfan). Yn yr Alban, ansawdd yw sg\u00f4r tariff cyfartalog gadawyr pob ysgol fel canradd o fewn yr Alban; ni chyhoeddir graddau arolygu fel data agored."
         },
         "school_choice": {
           "label": "Dewis o ysgolion da",
@@ -741,7 +746,8 @@
         },
         "gigabit_broadband": {
           "label": "Band eang gigabit",
-          "description": "Cyfran y cartrefi sy'n gallu cael band eang galluog gigabit (ffeibr llawn neu gebl)."
+          "description": "Cyfran y cartrefi sy'n gallu cael band eang galluog gigabit (ffeibr llawn neu gebl).",
+          "caveats": "Yn Iwerddon mae ComReg yn cyhoeddi'r gyfran fesul Rhaniad Etholiadol (tua 1,500 o bobl), ac mae Ardal Fach yn cymryd cyfran ei rhaniad."
         },
         "slow_broadband": {
           "label": "Cartrefi heb fand eang addas",
@@ -803,7 +809,7 @@
         "house_price": {
           "label": "Pris t\u0177 arferol",
           "description": "Pris gwerthu canolrifol dros y 12 mis diwethaf, wedi'i sefydlogi tuag at yr ardal o gwmpas lle mae'r gwerthiannau'n brin.",
-          "caveats": "Mae prisiau is yn sgorio fel rhai mwy fforddiadwy; mae'r raddfa'n adlewyrchu pris, nid gwerth. Yn yr Alban mae Cofrestri'r Alban yn cyhoeddi canolrifau blynyddol fesul parth data 2011 (y flwyddyn galendr ddiweddaraf, tua dwy flynedd y tu \u00f4l i ffeil Cofrestrfa Tir EF), wedi'u hatal o dan bum gwerthiant; c\u00e2nt eu trosglwyddo i barthau 2022 drwy'r tabl trawsgyfeirio cod post, ac mae parth heb bris yn cymryd pris ei barth canolradd."
+          "caveats": "Mae prisiau is yn sgorio fel rhai mwy fforddiadwy; mae'r raddfa'n adlewyrchu pris, nid gwerth. Yn yr Alban mae Cofrestri'r Alban yn cyhoeddi canolrifau blynyddol fesul parth data 2011 (y flwyddyn galendr ddiweddaraf, tua dwy flynedd y tu \u00f4l i ffeil Cofrestrfa Tir EF), wedi'u hatal o dan bum gwerthiant; c\u00e2nt eu trosglwyddo i barthau 2022 drwy'r tabl trawsgyfeirio cod post, ac mae parth heb bris, neu sydd \u00e2 phris ar gyfer llai na hanner ei drigolion, yn cymryd pris ei barth canolradd (cyfartaledd prisiau ei barthau); lle nad oes gan yr un ohonynt bris, mae'n dangos ei bris ei hun dros y pum mlynedd diwethaf neu, heb hwnnw, y canolrif a gyhoeddwyd ar gyfer parth canolradd 2011 yn ei gyfanrwydd. Yng Ngogledd Iwerddon cyhoeddir prisiau fesul ward etholiadol: mae parth yn cymryd canolrif ei ward (neu, lle'r oedd rhy ychydig o werthiannau yn y flwyddyn ddiweddaraf i gyhoeddi un, cyfartaledd y rhai a gyhoeddwyd yn y pum mlynedd diwethaf), neu ffigur ei gyngor wedi'i bwysoli yn \u00f4l gwerthiannau lle nad oes gan y ward yr un canolrif yn y pum mlynedd."
         },
         "housing_condition": {
           "label": "Cyflwr tai",
@@ -897,7 +903,7 @@
         },
         "imd": {
           "label": "Mynegai Amddifadedd Lluosog",
-          "description": "Sg\u00f4r amddifadedd cyffredinol; heb ei sgorio am fod ei barthau'n gorgyffwrdd \u00e2 dangosyddion eraill."
+          "description": "Sg\u00f4r amddifadedd cyffredinol; heb ei sgorio am fod ei barthau'n gorgyffwrdd \u00e2 dangosyddion eraill. Yn Iwerddon mynegai HP Pobal ydyw, gyda'i arwydd wedi'i wrthdroi, fel bod uwch yn golygu mwy difreintiedig yno hefyd."
         },
         "population_density": {
           "label": "Dwysedd poblogaeth",
@@ -1176,7 +1182,7 @@
       "presets": {
         "balanced": {
           "label": "Cothrom",
-          "description": "Comhaireann gach t\u00e9ama go cothrom."
+          "description": "Comhaireann gach t\u00e9ama go cothrom; comhaireann an aer\u00e1id leath."
         },
         "family": {
           "label": "Teaghlach le leana\u00ed",
@@ -1318,24 +1324,28 @@
       "indicators": {
         "crime_violence": {
           "label": "Cionta for\u00e9igneacha agus gn\u00e9asacha",
-          "description": "For\u00e9igean agus cionta gn\u00e9asacha a taifeadadh in aghaidh 1,000 c\u00f3naitheoir sa bhliain (me\u00e1n 36 m\u00ed).",
-          "caveats": "\u00das\u00e1ideann na r\u00e1ta\u00ed c\u00f3naitheoir\u00ed mar ainmneoir, mar sin faigheann l\u00e1r bailte nach bhfuil m\u00f3r\u00e1n c\u00f3naitheoir\u00ed iontu ach a mb\u00edonn go leor cuairteoir\u00ed ann droch-sc\u00f3r. N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; d\u00e9antar meastach\u00e1n ar a gceantar \u00f3 fhearann coireachta IoD 2025."
+          "description": "For\u00e9igean agus cionta gn\u00e9asacha a taifeadadh in aghaidh 1,000 c\u00f3naitheoir sa bhliain (me\u00e1n 36 m\u00ed \u00f3 police.uk agus \u00f3n PSNI; in \u00c9irinn l\u00edon na gcionta ag st\u00e1isi\u00fain an Gharda sa bhliain is d\u00e9ana\u00ed, scaipthe ar fho-cheantar an st\u00e1isi\u00fain in 2011).",
+          "caveats": "\u00das\u00e1ideann na r\u00e1ta\u00ed c\u00f3naitheoir\u00ed mar ainmneoir, mar sin faigheann l\u00e1r bailte nach bhfuil m\u00f3r\u00e1n c\u00f3naitheoir\u00ed iontu ach a mb\u00edonn go leor cuairteoir\u00ed ann droch-sc\u00f3r. N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; taispe\u00e1nann a cheantair an gn\u00e1thr\u00e1ta i gceantair a bhfuil an sc\u00f3r coireachta c\u00e9anna acu in IoD 2025, r\u00e1ta nach f\u00e9idir leis buaicphoint\u00ed l\u00e1r cathrach a l\u00e9iri\u00fa. Cuireann police.uk gach coir ag ceann de thacar seasta point\u00ed l\u00e9arsc\u00e1ile; taispe\u00e1nann ceantar nach bhfaigheann aon cheann acu r\u00e1ta an cheantair n\u00edos leithne, n\u00ed nialas. In \u00c9irinn glacann gach ceantar beag r\u00e1ta a fho-cheantair Garda."
         },
         "crime_burglary": {
           "label": "Buirgl\u00e9ireacht",
-          "description": "Buirgl\u00e9ireachta\u00ed a taifeadadh in aghaidh 1,000 c\u00f3naitheoir sa bhliain."
+          "description": "Buirgl\u00e9ireachta\u00ed a taifeadadh in aghaidh 1,000 c\u00f3naitheoir sa bhliain.",
+          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; taispe\u00e1nann a cheantair an gn\u00e1thr\u00e1ta i gceantair a bhfuil an sc\u00f3r coireachta c\u00e9anna acu in IoD 2025, r\u00e1ta nach f\u00e9idir leis buaicphoint\u00ed l\u00e1r cathrach a l\u00e9iri\u00fa. Cuireann police.uk gach coir ag ceann de thacar seasta point\u00ed l\u00e9arsc\u00e1ile; taispe\u00e1nann ceantar nach bhfaigheann aon cheann acu r\u00e1ta an cheantair n\u00edos leithne, n\u00ed nialas. In \u00c9irinn glacann gach ceantar beag r\u00e1ta a fho-cheantair Garda."
         },
         "crime_asb": {
           "label": "Iompar frithsh\u00f3isialta",
-          "description": "Eachtra\u00ed iompair fhrithsh\u00f3isialta a tuairisc\u00edodh in aghaidh 1,000 c\u00f3naitheoir sa bhliain."
+          "description": "Eachtra\u00ed iompair fhrithsh\u00f3isialta a tuairisc\u00edodh in aghaidh 1,000 c\u00f3naitheoir sa bhliain.",
+          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; taispe\u00e1nann a cheantair an gn\u00e1thr\u00e1ta i gceantair a bhfuil an sc\u00f3r coireachta c\u00e9anna acu in IoD 2025, r\u00e1ta nach f\u00e9idir leis buaicphoint\u00ed l\u00e1r cathrach a l\u00e9iri\u00fa. Cuireann police.uk gach coir ag ceann de thacar seasta point\u00ed l\u00e9arsc\u00e1ile; taispe\u00e1nann ceantar nach bhfaigheann aon cheann acu r\u00e1ta an cheantair n\u00edos leithne, n\u00ed nialas. In \u00c9irinn glacann gach ceantar beag r\u00e1ta a fho-cheantair Garda."
         },
         "crime_theft": {
           "label": "Rob\u00e1il, gada\u00edocht agus coireacht feithicl\u00ed",
-          "description": "Rob\u00e1il, gada\u00edocht \u00f3n duine, coireacht feithicl\u00ed agus gada\u00edocht rothar in aghaidh 1,000 c\u00f3naitheoir sa bhliain."
+          "description": "Rob\u00e1il, gada\u00edocht \u00f3n duine, coireacht feithicl\u00ed agus gada\u00edocht rothar in aghaidh 1,000 c\u00f3naitheoir sa bhliain.",
+          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; taispe\u00e1nann a cheantair an gn\u00e1thr\u00e1ta i gceantair a bhfuil an sc\u00f3r coireachta c\u00e9anna acu in IoD 2025, r\u00e1ta nach f\u00e9idir leis buaicphoint\u00ed l\u00e1r cathrach a l\u00e9iri\u00fa. Cuireann police.uk gach coir ag ceann de thacar seasta point\u00ed l\u00e9arsc\u00e1ile; taispe\u00e1nann ceantar nach bhfaigheann aon cheann acu r\u00e1ta an cheantair n\u00edos leithne, n\u00ed nialas. In \u00c9irinn glacann gach ceantar beag r\u00e1ta a fho-cheantair Garda."
         },
         "crime_damage_disorder": {
           "label": "Dam\u00e1iste coiri\u00fail agus ord poibl\u00ed",
-          "description": "Dam\u00e1iste coiri\u00fail, coirloscadh agus cionta oird phoibl\u00ed in aghaidh 1,000 c\u00f3naitheoir sa bhliain."
+          "description": "Dam\u00e1iste coiri\u00fail, coirloscadh agus cionta oird phoibl\u00ed in aghaidh 1,000 c\u00f3naitheoir sa bhliain.",
+          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed Greater Manchester aon sonra\u00ed; taispe\u00e1nann a cheantair an gn\u00e1thr\u00e1ta i gceantair a bhfuil an sc\u00f3r coireachta c\u00e9anna acu in IoD 2025, r\u00e1ta nach f\u00e9idir leis buaicphoint\u00ed l\u00e1r cathrach a l\u00e9iri\u00fa. Cuireann police.uk gach coir ag ceann de thacar seasta point\u00ed l\u00e9arsc\u00e1ile; taispe\u00e1nann ceantar nach bhfaigheann aon cheann acu r\u00e1ta an cheantair n\u00edos leithne, n\u00ed nialas."
         },
         "road_danger": {
           "label": "Imbhuailt\u00ed b\u00f3thair tromch\u00faiseacha in aice l\u00e1imhe",
@@ -1349,7 +1359,7 @@
         "recorded_crime": {
           "label": "Coireacht a taifeadadh (SIMD)",
           "description": "Coireanna a taifeadadh in aghaidh 1,000 c\u00f3naitheoir sa bhliain in Inn\u00e9acs Ild\u00edothachta na hAlban 2020, tugtha chuig criosanna sonra\u00ed 2022.",
-          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed na hAlban aon sonra\u00ed oscailte ar leibh\u00e9al sr\u00e1ide, mar sin seasann r\u00e1ta SIMD in ionad na gceithre th\u00e1scaire coireachta; cl\u00fada\u00edonn s\u00e9 an choireacht ar fad a taifeadadh (for\u00e9igean, cionta gn\u00e9asacha, briseadh isteach i dtithe, loitim\u00e9ireacht, druga\u00ed agus ionsa\u00ed coiteann) agus t\u00e1 s\u00e9 n\u00edos sine n\u00e1 an fhuinneog sonra\u00ed police.uk a \u00fas\u00e1idtear in \u00e1iteanna eile."
+          "caveats": "N\u00ed fhoils\u00edonn P\u00f3il\u00edn\u00ed na hAlban aon sonra\u00ed oscailte ar leibh\u00e9al sr\u00e1ide, mar sin seasann r\u00e1ta SIMD in ionad na gceithre th\u00e1scaire coireachta; cl\u00fada\u00edonn s\u00e9 an choireacht ar fad a taifeadadh (for\u00e9igean, cionta gn\u00e9asacha, briseadh isteach i dtithe, loitim\u00e9ireacht, druga\u00ed agus ionsa\u00ed coiteann) agus t\u00e1 s\u00e9 n\u00edos sine n\u00e1 an fhuinneog sonra\u00ed police.uk a \u00fas\u00e1idtear in \u00e1iteanna eile. N\u00ed fhoils\u00edonn an SIMD r\u00e1ta thart ar 7% de na criosanna mar gheall ar l\u00edon beag coireanna; d\u00e9antar figi\u00far at\u00e1 bunaithe den chuid is m\u00f3 ar chrios den s\u00f3rt sin a mheas \u00f3na rang coireachta, agus t\u00e1 an rang c\u00e9anna, agus mar sin an figi\u00far c\u00e9anna, ag na criosanna is l\u00fa coireacht."
         },
         "no2": {
           "label": "D\u00e9-ocsa\u00edd n\u00edtrigine (NO\u2082)",
@@ -1373,12 +1383,12 @@
         "flood_risk": {
           "label": "Tithe i mbaol tuilte",
           "description": "Sciar de thithe i mbaol ard n\u00f3 me\u00e1nach tuilte \u00f3 aibhneacha, \u00f3n bhfarraige n\u00f3 \u00f3 uisce dromchla (seans 1% sa bhliain ar a laghad).",
-          "caveats": "R\u00e1t\u00e1iltear gach teach de r\u00e9ir an mheas\u00fanaithe is airde de na meas\u00fanuithe aibhneacha-agus-farraige agus uisce dromchla, a bhfuil cosaint\u00ed tuilte curtha san \u00e1ireamh iontu; n\u00ed \u00e1ir\u00edtear tuilte screamhuisce n\u00e1 s\u00e9arachais. Seolta\u00ed at\u00e1 i gcomhaireamh Shasana, mar sin \u00e1ir\u00edtear siopa\u00ed ar phr\u00edomhshr\u00e1id a mb\u00edonn baol tuilte uirthi freisin. Sa Bhreatain Bheag, foils\u00edonn NRW limist\u00e9ir riosca seachas comhaireamh, mar sin meastar na tithe at\u00e1 i mbaol \u00f3 shciar point\u00ed maoine an cheantair at\u00e1 laistigh de na limist\u00e9ir arda agus mhe\u00e1nacha. L\u00e9itear mapa\u00ed SEPA na hAlban ar an modh c\u00e9anna, agus an banda me\u00e1nach ag 1 as 200 sa bhliain (n\u00edos scaoilte n\u00e1 1 as 100 an EA)."
+          "caveats": "I Sasana t\u00e1 roinnt tithe agus \u00e1ras\u00e1n n\u00edos nua\u00ed ar iarraidh \u00f3n gcomhad, mar sin d'fh\u00e9adfadh an sciar ceart a bheith n\u00edos airde, agus d'fh\u00e9adfadh an figi\u00far d'aibhneacha agus don fharraige amh\u00e1in, a thagann \u00f3 chomhad eile, a bheith os a chionn. R\u00e1t\u00e1iltear gach teach de r\u00e9ir an mheas\u00fanaithe is airde de na meas\u00fanuithe aibhneacha-agus-farraige agus uisce dromchla, a bhfuil cosaint\u00ed tuilte curtha san \u00e1ireamh iontu; n\u00ed \u00e1ir\u00edtear tuilte screamhuisce n\u00e1 s\u00e9arachais. Seolta\u00ed at\u00e1 i gcomhaireamh Shasana, mar sin \u00e1ir\u00edtear siopa\u00ed ar phr\u00edomhshr\u00e1id a mb\u00edonn baol tuilte uirthi freisin. Sa Bhreatain Bheag, foils\u00edonn NRW limist\u00e9ir riosca seachas comhaireamh, mar sin meastar na tithe at\u00e1 i mbaol \u00f3 shciar point\u00ed maoine an cheantair at\u00e1 laistigh de na limist\u00e9ir arda agus mhe\u00e1nacha. L\u00e9itear mapa\u00ed SEPA na hAlban ar an modh c\u00e9anna, agus an banda me\u00e1nach ag 1 as 200 sa bhliain (n\u00edos scaoilte n\u00e1 1 as 100 an EA)."
         },
         "flood_rivers_sea": {
           "label": "Tithe i mbaol \u00f3 aibhneacha n\u00f3 \u00f3n bhfarraige",
           "description": "Sciar de thithe i mbaol ard n\u00f3 me\u00e1nach tuilte \u00f3 aibhneacha n\u00f3 \u00f3n bhfarraige amh\u00e1in (seans 1% sa bhliain ar a laghad).",
-          "caveats": "An chuid den bhaol tuilte a thagann \u00f3 aibhneacha agus \u00f3n bhfarraige; is \u00e9 uisce dromchla an chuid eile. Cuirtear cosaint\u00ed tuilte san \u00e1ireamh."
+          "caveats": "Cuirtear cosaint\u00ed tuilte san \u00e1ireamh. I Sasana tagann an sciar seo \u00f3 chomhad eile seachas an ceann do gach foinse, a bhfuil roinnt tithe agus \u00e1ras\u00e1n n\u00edos nua\u00ed ar iarraidh uaidh; \u00e1ir\u00edonn an ceann seo roinnt l\u00e1ithre\u00e1n i bp\u00e1irceanna saoire agus seomra\u00ed in \u00e1rais ch\u00f3naithe mar thithe. Mar sin d'fh\u00e9adfadh s\u00e9 a bheith os cionn an sciar do gach foinse, agus d'fh\u00e9adfadh ceachtar acu a bheith n\u00edos c\u00f3ngara\u00ed don fh\u00edrinne."
         },
         "noise_exposure": {
           "label": "Tithe i dtorann iompair n\u00f3 tionscla\u00edoch",
@@ -1397,7 +1407,7 @@
         },
         "night_noise": {
           "label": "Tithe i dtorann o\u00edche",
-          "description": "Sciar de thithe ina bhfuil torann map\u00e1ilte 50 dB Lnight n\u00f3 n\u00edos m\u00f3 ar an me\u00e1n idir 23:00 agus 07:00, an leibh\u00e9al ag a n-\u00e1ir\u00edonn an Treoir um Thorann Comhshaoil daoine a bheith nochta d\u00f3 san o\u00edche.",
+          "description": "Sciar de thithe ina bhfuil torann map\u00e1ilte 50 dB Lnight n\u00f3 n\u00edos m\u00f3 ar an me\u00e1n idir 23:00 agus 07:00, an leibh\u00e9al ag a n-\u00e1ir\u00edonn an Treoir um Thorann Comhshaoil daoine a bheith nochta d\u00f3 san o\u00edche (b\u00f3ithre, iarnr\u00f3id agus aer\u00e1rtha\u00ed i Sasana; b\u00f3ithre, iarnr\u00f3id agus tionscla\u00edocht sa Bhreatain Bheag; gach foinse mhap\u00e1ilte in Albain, i dTuaisceart \u00c9ireann agus in \u00c9irinn).",
           "caveats": "Leagan o\u00edche de mhapa\u00ed an lae, l\u00e9ite ag gach teach \u00f3 na greill\u00ed 10m agus na comhrianta c\u00e9anna (sraitheanna b\u00f3thair, iarnr\u00f3id agus aerfoirt Shasana do 2021, sraitheanna b\u00f3thair, iarnr\u00f3id agus tionscail na Breataine Bige 2022, l\u00e9arsc\u00e1il chomhdhl\u00faite 2021 na hAlban, comhrianta 2017 Thuaiscirt \u00c9ireann, comhrianta babhta 4 na h\u00c9ireann); comhairtear an fhoinse mhap\u00e1ilte is toranna\u00ed. Is \u00e9 50 dB Lnight tairseach tuairiscithe o\u00edche na Treorach, mar sin l\u00e9itear mionbh\u00f3thar neamhmhap\u00e1ilte mar bh\u00f3thar ci\u00fain anseo, d\u00edreach mar a l\u00e9itear \u00e9 i rith an lae."
         },
         "road_rail_noise": {
@@ -1467,16 +1477,17 @@
         "hospital_ae_distance": {
           "label": "Fad chuig an rann\u00f3g \u00e9igeand\u00e1la is gaire",
           "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an rann\u00f3g \u00e9igeand\u00e1la is gaire faoi sti\u00fair comhairleora.",
-          "caveats": "Tagann rann\u00f3ga na hAlban \u00f3 liosta Public Health Scotland; tagann rann\u00f3ga Shasana agus na Breataine Bige \u00f3 ospid\u00e9il OpenStreetMap a bhfuil rann\u00f3g \u00e9igeand\u00e1la clibe\u00e1ilte orthu, agus d'fh\u00e9adfadh roinnt aonad mionghortuithe a bheith ina measc. Is \u00e9 50km an luach at\u00e1 ag tithe gan aon rud laistigh de 50km d\u00edobh, uasteorainn an chuardaigh, n\u00ed fad tomhaiste."
+          "caveats": "N\u00ed fheiceann cuid ach daoine f\u00e1sta (m.sh. Chorley, Southport, an Uaimh), n\u00f3 b\u00edonn siad d\u00fanta n\u00f3 faoi sti\u00fair altra\u00ed san o\u00edche (Cheltenham, Chorley, Stafford, Weston-super-Mare). T\u00e9ann othair an-tinn thar an Uaimh in otharcharr. N\u00ed \u00e1ir\u00edtear cinn do leana\u00ed amh\u00e1in. Gan aon rud faoi 50km, is \u00e9 50km \u00e9."
         },
         "hospital_distance": {
           "label": "Fad chuig an gc\u00faram \u00e9igeand\u00e1la is gaire",
-          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an rann\u00f3g \u00e9igeand\u00e1la n\u00f3 an t-aonad mionghortuithe is gaire.",
-          "caveats": "Is \u00e9 50km an luach at\u00e1 ag tithe gan aon rud laistigh de 50km d\u00edobh, uasteorainn an chuardaigh, n\u00ed fad tomhaiste."
+          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an rann\u00f3g \u00e9igeand\u00e1la, an t-ionad c\u00f3ire\u00e1la pr\u00e1inne, an t-ionad si\u00fail isteach n\u00f3 an t-aonad mionghortuithe is gaire. D\u00fanann go leor isto\u00edche n\u00f3 ag an deireadh seachtaine, agus n\u00ed fheiceann cuid ach daoine a ghlaonn n\u00f3 a chuireann in \u00e1irithe, mar sin fiafraigh ar dt\u00fas.",
+          "caveats": "\u00c1ir\u00edtear aonad a dh\u00fanann isto\u00edche. N\u00ed fheiceann cuid acu ach gortuithe, agus n\u00ed ch\u00f3ire\u00e1lann cuid acu leana\u00ed; n\u00ed \u00e1ir\u00edtear cinn do leana\u00ed amh\u00e1in. N\u00edl seirbh\u00eds\u00ed docht\u00fara lasmuigh d'uaireanta ann, agus d'fh\u00e9adfadh aonad beag n\u00f3 nua a bheith ar iarraidh. Gan aon rud laistigh de 50km, is \u00e9 50km an figi\u00far."
         },
         "gp_distance": {
           "label": "Fad chuig an gcleachtas docht\u00fara teaghlaigh is gaire",
-          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gcleachtas docht\u00fara teaghlaigh is gaire."
+          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gcleachtas docht\u00fara teaghlaigh is gaire (liosta\u00ed oifigi\u00fala sa RA, OpenStreetMap in \u00c9irinn).",
+          "caveats": "Tagann cleachtais docht\u00fair\u00ed teaghlaigh na h\u00c9ireann \u00f3 OpenStreetMap, a bhfuil cuid ar iarraidh uaidh, baile ioml\u00e1n uaireanta. \u00c1it a bhfuil an cleachtas map\u00e1ilte is gaire n\u00edos m\u00f3 n\u00e1 3km n\u00edos faide n\u00e1 an ch\u00f3gaslann is gaire, n\u00ed thugtar fad; in \u00e1iteanna eile d'fh\u00e9adfadh ceann a bheith n\u00edos c\u00f3ngara\u00ed."
         },
         "patients_per_gp": {
           "label": "Othair in aghaidh an docht\u00fara teaghlaigh",
@@ -1494,12 +1505,12 @@
         },
         "pharmacy_distance": {
           "label": "Fad chuig an gc\u00f3gaslann is gaire",
-          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gc\u00f3gaslann phobail NHS is gaire.",
+          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gc\u00f3gaslann phobail is gaire (liosta\u00ed an NHS i Sasana, in Albain agus i dTuaisceart \u00c9ireann, OpenStreetMap sa Bhreatain Bheag agus in \u00c9irinn).",
           "caveats": "N\u00ed \u00e1ir\u00edtear cleachtais docht\u00fair\u00ed teaghlaigh tuaithe a dh\u00e1ileann c\u00f3gais iad f\u00e9in. Tagann c\u00f3gaslanna na Breataine Bige \u00f3 OpenStreetMap, mar n\u00edl liosta NWSSP inl\u00e9ite ag meais\u00edn."
         },
         "dentist_distance": {
-          "label": "Fad chuig an bhfiacl\u00f3ir NHS is gaire",
-          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gcleachtas fiacl\u00f3ireachta is gaire a bhfuil conradh NHS aige.",
+          "label": "Fad chuig an bhfiacl\u00f3ir is gaire",
+          "description": "Me\u00e1nfhad d\u00edreach \u00f3 thithe chuig an gcleachtas fiacl\u00f3ireachta is gaire (a bhfuil conradh NHS aige sa RA; OpenStreetMap in \u00c9irinn).",
           "caveats": "N\u00ed fhoils\u00edtear mar shonra\u00ed oscailte cib\u00e9 an nglacann cleachtas le hothair nua NHS."
         },
         "primary_school_quality": {
@@ -1510,7 +1521,7 @@
         "secondary_school_quality": {
           "label": "Me\u00e1nscoileanna maithe in aice l\u00e1imhe",
           "description": "C\u00e1il\u00edocht na dtr\u00ed mhe\u00e1nscoil st\u00e1it is gaire (cigireachta\u00ed agus tortha\u00ed), agus na cinn is gaire ag comhaireamh n\u00edos m\u00f3.",
-          "caveats": "Is cumasc d'Ofsted (60%) agus de Ghn\u00f3thacht\u00e1il 8 mar ch\u00e9atad\u00e1nach (40%) an ch\u00e1il\u00edocht; n\u00ed fhoils\u00edtear Dul Chun Cinn 8 do 2024/25. Sa Bhreatain Bheag, \u00e1it nach bhfoils\u00edtear tortha\u00ed in aghaidh na scoile n\u00e1 gr\u00e1id chigireachta, seasann sc\u00f3r point\u00ed Capped 9 na comhairle in ionad gach scoile ina ceantar (marc\u00e1ilte mar broadcast_lad). In Albain is \u00e9 c\u00e1il\u00edocht gach scoile me\u00e1nsc\u00f3r taraife na ndalta\u00ed a fh\u00e1gann an scoil mar ch\u00e9atad\u00e1nach laistigh d'Albain; n\u00ed fhoils\u00edtear aon ghr\u00e1id chigireachta mar shonra\u00ed oscailte."
+          "caveats": "Is cumasc d'Ofsted (60%) agus de Ghn\u00f3thacht\u00e1il 8 mar ch\u00e9atad\u00e1nach (40%) an ch\u00e1il\u00edocht; n\u00ed fhoils\u00edtear Dul Chun Cinn 8 do 2024/25. Sa Bhreatain Bheag, \u00e1it nach bhfoils\u00edtear tortha\u00ed in aghaidh na scoile n\u00e1 gr\u00e1id chigireachta, seasann sc\u00f3r point\u00ed Capped 9 na comhairle in ionad gach scoile ina ceantar (taispe\u00e1ntar \u00e9 mar fhigi\u00far ar fud na comhairle). In Albain is \u00e9 c\u00e1il\u00edocht gach scoile me\u00e1nsc\u00f3r taraife na ndalta\u00ed a fh\u00e1gann an scoil mar ch\u00e9atad\u00e1nach laistigh d'Albain; n\u00ed fhoils\u00edtear aon ghr\u00e1id chigireachta mar shonra\u00ed oscailte."
         },
         "school_choice": {
           "label": "Rogha scoileanna maithe",
@@ -1584,7 +1595,8 @@
         },
         "gigabit_broadband": {
           "label": "Leathanbhanda gigibheart",
-          "description": "Sciar de thithe ar f\u00e9idir leo leathanbhanda ar chumas gigibhirt a fh\u00e1il (sn\u00e1ith\u00edn ioml\u00e1n n\u00f3 c\u00e1bla)."
+          "description": "Sciar de thithe ar f\u00e9idir leo leathanbhanda ar chumas gigibhirt a fh\u00e1il (sn\u00e1ith\u00edn ioml\u00e1n n\u00f3 c\u00e1bla).",
+          "caveats": "In \u00c9irinn foils\u00edonn ComReg an sciar de r\u00e9ir toghroinne (thart ar 1,500 duine), agus glacann Ceantar Beag sciar a thoghroinne."
         },
         "slow_broadband": {
           "label": "Tithe gan leathanbhanda cuibheasach",
@@ -1650,7 +1662,7 @@
         "house_price": {
           "label": "Praghas t\u00ed tipici\u00fail",
           "description": "Praghas d\u00edola me\u00e1nach thar an 12 mh\u00ed seo caite, cobhsaithe i dtreo an cheantair m\u00e1guaird nuair is beag d\u00edolach\u00e1n at\u00e1 ann.",
-          "caveats": "Faigheann praghsanna n\u00edos \u00edsle sc\u00f3r n\u00edos inacmhainne; l\u00e9ir\u00edonn an sc\u00e1la praghas, n\u00ed luach. In Albain foils\u00edonn Registers of Scotland me\u00e1nacha bliant\u00fala do gach crios sonra\u00ed 2011 (an bhliain f\u00e9ilire is d\u00e9ana\u00ed, thart ar dh\u00e1 bhliain taobh thiar de chomhad an Land Registry), ceilte nuair a bh\u00edonn n\u00edos l\u00fa n\u00e1 c\u00faig dh\u00edolach\u00e1n ann; aistr\u00edtear iad chuig criosanna 2022 tr\u00edd an t\u00e1bla comhfhreagrais c\u00f3d poist, agus glacann crios gan phraghas praghas a chrios idirmhe\u00e1naigh."
+          "caveats": "Faigheann praghsanna n\u00edos \u00edsle sc\u00f3r n\u00edos inacmhainne; l\u00e9ir\u00edonn an sc\u00e1la praghas, n\u00ed luach. In Albain foils\u00edonn Registers of Scotland me\u00e1nacha bliant\u00fala do gach crios sonra\u00ed 2011 (an bhliain f\u00e9ilire is d\u00e9ana\u00ed, thart ar dh\u00e1 bhliain taobh thiar de chomhad an Land Registry), ceilte nuair a bh\u00edonn n\u00edos l\u00fa n\u00e1 c\u00faig dh\u00edolach\u00e1n ann; aistr\u00edtear iad chuig criosanna 2022 tr\u00edd an t\u00e1bla comhfhreagrais c\u00f3d poist, agus crios gan phraghas, n\u00f3 nach bhfuil praghas aige ach do n\u00edos l\u00fa n\u00e1 leath a ch\u00f3naitheoir\u00ed, glacann s\u00e9 praghas a chrios idirmhe\u00e1naigh (me\u00e1n phraghsanna a chriosanna); nuair nach bhfuil praghas ag aon cheann acu, taispe\u00e1nann s\u00e9 a phraghas f\u00e9in thar na c\u00faig bliana is d\u00e9ana\u00ed n\u00f3, gan \u00e9 sin, an me\u00e1nphraghas a foils\u00edodh don chrios idirmhe\u00e1nach 2011 ina ioml\u00e1ine. I dTuaisceart \u00c9ireann foils\u00edtear praghsanna de r\u00e9ir toghroinne: glacann crios me\u00e1nphraghas a thoghroinne (n\u00f3, nuair a bh\u00ed r\u00f3-bheag d\u00edolach\u00e1n sa bhliain is d\u00e9ana\u00ed chun ceann a fhoilsi\u00fa, me\u00e1n na gceann a foils\u00edodh sna c\u00faig bliana is d\u00e9ana\u00ed), n\u00f3 figi\u00far a chomhairle, ualaithe de r\u00e9ir d\u00edolach\u00e1n, nuair nach bhfuil me\u00e1nphraghas ag an toghroinn in aon cheann den ch\u00faig bliana."
         },
         "housing_condition": {
           "label": "Bail na tith\u00edochta",
@@ -1754,7 +1766,7 @@
         },
         "imd": {
           "label": "Inn\u00e9acs Ild\u00edothachta",
-          "description": "Sc\u00f3r d\u00edothachta ioml\u00e1n; gan sc\u00f3r mar forlu\u00edonn a fhearainn ar th\u00e1scair\u00ed eile."
+          "description": "Sc\u00f3r d\u00edothachta ioml\u00e1n; gan sc\u00f3r mar forlu\u00edonn a fhearainn ar th\u00e1scair\u00ed eile. In \u00c9irinn is \u00e9 inn\u00e9acs HP Pobal \u00e9, agus a sh\u00edn aisiompaithe, ionas go gcialla\u00edonn uimhir n\u00edos airde n\u00edos m\u00f3 d\u00edothachta ansin freisin."
         },
         "population_density": {
           "label": "Dl\u00fas daonra",
@@ -1951,7 +1963,7 @@
       "presets": {
         "balanced": {
           "label": "Cothromaichte",
-          "description": "Tha gach cuspair a' cunntadh gu co-ionann."
+          "description": "Tha gach cuspair a' cunntadh gu co-ionann; tha a' ghn\u00e0th-sh\u00ecde a' cunntadh leth."
         },
         "family": {
           "label": "Teaghlach le clann",
@@ -2093,24 +2105,28 @@
       "indicators": {
         "crime_violence": {
           "label": "Eucoirean f\u00f2irneart agus gn\u00e8itheasach",
-          "description": "F\u00f2irneart agus eucoirean gn\u00e8itheasach a chaidh a chl\u00e0radh gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna (cuibheas 36 m\u00ecosan).",
-          "caveats": "Tha na h-\u00ecrean air an obrachadh a-mach a r\u00e8ir luchd-c\u00f2mhnaidh, agus mar sin bidh meadhanan nam bailtean aig a bheil gl\u00e8 bheag de luchd-c\u00f2mhnaidh agus t\u00f2rr luchd-tadhail a' faighinn droch sg\u00f2r. Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; tha an sg\u00ecre aige air a tuairmseadh \u00e0 raon eucoir IoD 2025."
+          "description": "F\u00f2irneart agus eucoirean gn\u00e8itheasach a chaidh a chl\u00e0radh gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna (cuibheas 36 m\u00ecosan bho police.uk agus am PSNI; ann an \u00c8irinn cunntasan st\u00e8iseanan a' Gharda airson na bliadhna as \u00f9ire, air an sgaoileadh thairis air fo-sg\u00ecre an st\u00e8isein ann an 2011).",
+          "caveats": "Tha na h-\u00ecrean air an obrachadh a-mach a r\u00e8ir luchd-c\u00f2mhnaidh, agus mar sin bidh meadhanan nam bailtean aig a bheil gl\u00e8 bheag de luchd-c\u00f2mhnaidh agus t\u00f2rr luchd-tadhail a' faighinn droch sg\u00f2r. Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; seallaidh na sg\u00ecrean aige an \u00ecre \u00e0bhaisteach aig sg\u00ecrean leis an aon sg\u00f2r eucoir ann an IoD 2025, nach urrainn an fheadhainn as \u00e0irde ann am meadhan baile mh\u00f2ir a shealltainn. Bidh police.uk a' cur gach eucoir aig aon de sheata st\u00e8idhichte de phuingean-mapa; seallaidh sg\u00ecre nach fhaigh gin dhiubh \u00ecre na sg\u00ecre nas fharsainge, chan e neoni. Ann an \u00c8irinn gabhaidh gach sg\u00ecre bheag \u00ecre na fo-sg\u00ecre Garda aice."
         },
         "crime_burglary": {
           "label": "Bristeadh a-steach",
-          "description": "Bristidhean a-steach a chaidh a chl\u00e0radh gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna."
+          "description": "Bristidhean a-steach a chaidh a chl\u00e0radh gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna.",
+          "caveats": "Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; seallaidh na sg\u00ecrean aige an \u00ecre \u00e0bhaisteach aig sg\u00ecrean leis an aon sg\u00f2r eucoir ann an IoD 2025, nach urrainn an fheadhainn as \u00e0irde ann am meadhan baile mh\u00f2ir a shealltainn. Bidh police.uk a' cur gach eucoir aig aon de sheata st\u00e8idhichte de phuingean-mapa; seallaidh sg\u00ecre nach fhaigh gin dhiubh \u00ecre na sg\u00ecre nas fharsainge, chan e neoni. Ann an \u00c8irinn gabhaidh gach sg\u00ecre bheag \u00ecre na fo-sg\u00ecre Garda aice."
         },
         "crime_asb": {
           "label": "Gi\u00f9lan m\u00ec-sh\u00f2isealta",
-          "description": "Tachartasan gi\u00f9lain mh\u00ec-sh\u00f2isealta a chaidh aithris gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna."
+          "description": "Tachartasan gi\u00f9lain mh\u00ec-sh\u00f2isealta a chaidh aithris gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna.",
+          "caveats": "Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; seallaidh na sg\u00ecrean aige an \u00ecre \u00e0bhaisteach aig sg\u00ecrean leis an aon sg\u00f2r eucoir ann an IoD 2025, nach urrainn an fheadhainn as \u00e0irde ann am meadhan baile mh\u00f2ir a shealltainn. Bidh police.uk a' cur gach eucoir aig aon de sheata st\u00e8idhichte de phuingean-mapa; seallaidh sg\u00ecre nach fhaigh gin dhiubh \u00ecre na sg\u00ecre nas fharsainge, chan e neoni. Ann an \u00c8irinn gabhaidh gach sg\u00ecre bheag \u00ecre na fo-sg\u00ecre Garda aice."
         },
         "crime_theft": {
           "label": "Robaireachd, m\u00e8irle agus eucoir charbadan",
-          "description": "Robaireachd, m\u00e8irle bhon neach, eucoir charbadan agus m\u00e8irle bhaidhsagalan gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna."
+          "description": "Robaireachd, m\u00e8irle bhon neach, eucoir charbadan agus m\u00e8irle bhaidhsagalan gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna.",
+          "caveats": "Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; seallaidh na sg\u00ecrean aige an \u00ecre \u00e0bhaisteach aig sg\u00ecrean leis an aon sg\u00f2r eucoir ann an IoD 2025, nach urrainn an fheadhainn as \u00e0irde ann am meadhan baile mh\u00f2ir a shealltainn. Bidh police.uk a' cur gach eucoir aig aon de sheata st\u00e8idhichte de phuingean-mapa; seallaidh sg\u00ecre nach fhaigh gin dhiubh \u00ecre na sg\u00ecre nas fharsainge, chan e neoni. Ann an \u00c8irinn gabhaidh gach sg\u00ecre bheag \u00ecre na fo-sg\u00ecre Garda aice."
         },
         "crime_damage_disorder": {
           "label": "Milleadh eucorach agus \u00f2rdugh poblach",
-          "description": "Milleadh eucorach, losgadh-dh\u00ecol agus eucoirean \u00f2rduigh phoblaich gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna."
+          "description": "Milleadh eucorach, losgadh-dh\u00ecol agus eucoirean \u00f2rduigh phoblaich gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna.",
+          "caveats": "Chan eil Poileas Greater Manchester a' foillseachadh d\u00e0ta sam bith; seallaidh na sg\u00ecrean aige an \u00ecre \u00e0bhaisteach aig sg\u00ecrean leis an aon sg\u00f2r eucoir ann an IoD 2025, nach urrainn an fheadhainn as \u00e0irde ann am meadhan baile mh\u00f2ir a shealltainn. Bidh police.uk a' cur gach eucoir aig aon de sheata st\u00e8idhichte de phuingean-mapa; seallaidh sg\u00ecre nach fhaigh gin dhiubh \u00ecre na sg\u00ecre nas fharsainge, chan e neoni."
         },
         "road_danger": {
           "label": "Tubaistean rathaid trom faisg air l\u00e0imh",
@@ -2124,7 +2140,7 @@
         "recorded_crime": {
           "label": "Eucoir a chaidh a chl\u00e0radh (SIMD)",
           "description": "Eucoirean a chaidh a chl\u00e0radh gach 1,000 luchd-c\u00f2mhnaidh sa bhliadhna ann an Cl\u00e0r-amais Ioma-bhochdainn na h-Alba 2020, air an toirt gu s\u00f2naichean d\u00e0ta 2022.",
-          "caveats": "Chan eil Poileas na h-Alba a' foillseachadh d\u00e0ta fosgailte aig \u00ecre sr\u00e0ide, agus mar sin tha \u00ecre SIMD a' seasamh an \u00e0ite nan ceithir taisbeanairean eucoir; tha i a' c\u00f2mhdach a h-uile eucoir a chaidh a chl\u00e0radh (f\u00f2irneart, eucoirean gn\u00e8itheasach, bristeadh a-steach, milleadh, drogaichean agus ionnsaigh chumanta) agus tha i nas sine na an uinneag-\u00f9ine police.uk a thathar a' cleachdadh an \u00e0iteigin eile."
+          "caveats": "Chan eil Poileas na h-Alba a' foillseachadh d\u00e0ta fosgailte aig \u00ecre sr\u00e0ide, agus mar sin tha \u00ecre SIMD a' seasamh an \u00e0ite nan ceithir taisbeanairean eucoir; tha i a' c\u00f2mhdach a h-uile eucoir a chaidh a chl\u00e0radh (f\u00f2irneart, eucoirean gn\u00e8itheasach, bristeadh a-steach, milleadh, drogaichean agus ionnsaigh chumanta) agus tha i nas sine na an uinneag-\u00f9ine police.uk a thathar a' cleachdadh an \u00e0iteigin eile. Cha bhi an SIMD a' foillseachadh na h-\u00ecre airson mu 7% de sh\u00f2naichean air sg\u00e0th \u00e0ireamhan beaga; tha figear a tha st\u00e8idhichte sa mh\u00f2r-chuid air s\u00f2n mar sin air a thuairmseadh bhon rang eucoir aige, agus tha an aon rang, agus mar sin an aon fhigear, aig na s\u00f2naichean leis an eucoir as lugha."
         },
         "no2": {
           "label": "D\u00e0-ogsaid naitridean (NO\u2082)",
@@ -2148,12 +2164,12 @@
         "flood_risk": {
           "label": "Dachaighean ann an cunnart tuil",
           "description": "Cuid de dhachaighean ann an cunnart \u00e0rd no meadhanach tuil bho aibhnichean, bhon mhuir no bho uisge-uachdair (co-dhi\u00f9 1% de sheans sa bhliadhna).",
-          "caveats": "Tha gach dachaigh air a rangachadh a r\u00e8ir an nas \u00e0irde de mheasadh nan aibhnichean is na mara agus measadh an uisge-uachdair, a bheir aire do dh\u00econan an aghaidh thuiltean; chan eil tuil uisge-talmhainn agus tuil bho chlaisean-\u00f2trachais air an gabhail a-steach. Is e se\u00f2laidhean a tha anns na cunntasan aig Sasainn, agus mar sin bidh b\u00f9than air \u00e0rd-shr\u00e0id a tha buailteach do thuil a' cunntadh cuideachd. Sa Chuimrigh, bidh NRW a' foillseachadh raointean cunnairt seach cunntasan, agus mar sin tha dachaighean ann an cunnart air an tuairmseadh bhon chuid de phuingean seilbhe na sg\u00ecre a tha taobh a-staigh nan raointean \u00e0rda is meadhanach. Tha mapaichean SEPA na h-Alba air an leughadh san aon d\u00f2igh, leis a' bhann mheadhanach aig 1 ann an 200 sa bhliadhna (nas fharsainge na 1 ann an 100 aig an EA)."
+          "caveats": "Ann an Sasainn tha cuid de dhachaighean is flataichean nas \u00f9ire a dh\u00ecth air an fhaidhle, agus mar sin faodaidh a' chuid cheart a bhith nas \u00e0irde, agus faodaidh am figear airson aibhnichean is na mara a-mh\u00e0in, a tha \u00e0 faidhle eile, a bhith os a cionn. Tha gach dachaigh air a rangachadh a r\u00e8ir an nas \u00e0irde de mheasadh nan aibhnichean is na mara agus measadh an uisge-uachdair, a bheir aire do dh\u00econan an aghaidh thuiltean; chan eil tuil uisge-talmhainn agus tuil bho chlaisean-\u00f2trachais air an gabhail a-steach. Is e se\u00f2laidhean a tha anns na cunntasan aig Sasainn, agus mar sin bidh b\u00f9than air \u00e0rd-shr\u00e0id a tha buailteach do thuil a' cunntadh cuideachd. Sa Chuimrigh, bidh NRW a' foillseachadh raointean cunnairt seach cunntasan, agus mar sin tha dachaighean ann an cunnart air an tuairmseadh bhon chuid de phuingean seilbhe na sg\u00ecre a tha taobh a-staigh nan raointean \u00e0rda is meadhanach. Tha mapaichean SEPA na h-Alba air an leughadh san aon d\u00f2igh, leis a' bhann mheadhanach aig 1 ann an 200 sa bhliadhna (nas fharsainge na 1 ann an 100 aig an EA)."
         },
         "flood_rivers_sea": {
           "label": "Dachaighean ann an cunnart bho aibhnichean no bhon mhuir",
           "description": "Cuid de dhachaighean ann an cunnart \u00e0rd no meadhanach tuil bho aibhnichean no bhon mhuir a-mh\u00e0in (co-dhi\u00f9 1% de sheans sa bhliadhna).",
-          "caveats": "A' chuid de chunnart tuil a tha a' tighinn bho aibhnichean agus bhon mhuir; is e uisge-uachdair an c\u00f2rr. Tha d\u00econan an aghaidh thuiltean air an gabhail a-steach."
+          "caveats": "Tha d\u00econan an aghaidh thuiltean air an gabhail a-steach. Ann an Sasainn tha a' chuid seo a' tighinn \u00e0 faidhle eile seach am fear airson a h-uile tobair, far a bheil cuid de dhachaighean is flataichean nas \u00f9ire a dh\u00ecth; tha am fear seo a' cunntadh cuid de l\u00e0raichean ann am p\u00e0ircean saor-l\u00e0ithean agus de she\u00f2mraichean ann an tallaichean-c\u00f2mhnaidh mar dhachaighean. Mar sin faodaidh i a bhith os cionn na cuid airson a h-uile tobair, agus faodaidh an d\u00e0rna t\u00e8 no an t\u00e8ile a bhith nas fhaisge air an fh\u00ecrinn."
         },
         "noise_exposure": {
           "label": "Dachaighean ann am fuaim c\u00f2mhdhail no gn\u00ecomhachais",
@@ -2172,7 +2188,7 @@
         },
         "night_noise": {
           "label": "Dachaighean ann am fuaim na h-oidhche",
-          "description": "Cuid de na dachaighean far a bheil fuaim mhapaichte a' cuibheasachadh 50 dB Lnight no barrachd eadar 23:00 agus 07:00, an \u00ecre aig a bheil an Sti\u00f9ireadh Fuaim \u00c0rainneachdail a' cunntadh dhaoine mar fhosgailte dhi air an oidhche.",
+          "description": "Cuid de na dachaighean far a bheil fuaim mhapaichte a' cuibheasachadh 50 dB Lnight no barrachd eadar 23:00 agus 07:00, an \u00ecre aig a bheil an Sti\u00f9ireadh Fuaim \u00c0rainneachdail a' cunntadh dhaoine mar fhosgailte dhi air an oidhche (rathaidean, r\u00e8ilichean is pl\u00e8anaichean ann an Sasainn; rathaidean, r\u00e8ilichean is gn\u00ecomhachas sa Chuimrigh; gach t\u00f9s mapaichte ann an Alba, \u00c8irinn a Tuath is \u00c8irinn).",
           "caveats": "Companach na h-oidhche aig mapaichean an latha, air a leughadh aig gach dachaigh bho na h-aon ghriodan 10m agus loidhnichean-fuaim (breathan rathaid, r\u00e8ile agus phort-adhair Shasainn airson 2021, breathan rathaid, r\u00e8ile agus gn\u00ecomhachais na Cuimrigh 2022, mapa aonaichte na h-Alba 2021, loidhnichean-fuaim \u00c8irinn a Tuath 2017, loidhnichean-fuaim cuairt 4 \u00c8irinn); tha an t\u00f9s mapaichte as fhuaimneiche a' cunntadh. Is e 50 dB Lnight \u00ecre aithris na h-oidhche aig an Sti\u00f9ireadh, agus mar sin tha rathad beag gun mhapadh a' sealltainn cho s\u00e0mhach an seo 's a tha e tron latha."
         },
         "road_rail_noise": {
@@ -2242,16 +2258,17 @@
         "hospital_ae_distance": {
           "label": "Astar chun an A&E as fhaisge",
           "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun na roinn \u00e8iginn fo sti\u00f9ir co-chomhairliche as fhaisge.",
-          "caveats": "Tha roinnean na h-Alba a' tighinn \u00e0 liosta Public Health Scotland; tha feadhainn Shasainn is na Cuimrigh a' tighinn bho ospadalan OpenStreetMap a tha air an comharrachadh mar gu bheil roinn \u00e8iginn aca, agus dh'fhaodadh cuid de dh'aonadan mion-le\u00f2ntan a bhith nam measg. Tha dachaighean aig nach eil dad taobh a-staigh 50km a' sealltainn 50km, cr\u00ecoch an luirg, chan e astar a chaidh a thomhas."
+          "caveats": "Chan fhaic cuid ach inbhich (m.e. Chorley, Southport is Navan), no tha iad d\u00f9inte no fo sti\u00f9ir nursaichean a dh'oidhche (Cheltenham, Chorley, Stafford, Weston-super-Mare). Th\u00e8id ambaileansan le daoine f\u00ecor thinn seachad air Navan. Chan eil aonadan chloinne ann. Gun dad am broinn 50km, 's e 50km e."
         },
         "hospital_distance": {
           "label": "Astar chun a' ch\u00f9raim \u00e8iginnich as fhaisge",
-          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun na roinn \u00e8iginn no an aonaid mhion-le\u00f2ntan as fhaisge.",
-          "caveats": "Tha dachaighean aig nach eil dad taobh a-staigh 50km a' sealltainn 50km, cr\u00ecoch an luirg, chan e astar a chaidh a thomhas."
+          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun na roinn \u00e8iginn, an ionaid leigheis \u00e8iginnich, an ionaid gun choinneamh no an aonaid mhion-le\u00f2ntan as fhaisge. D\u00f9inidh m\u00f2ran a dh'oidhche no aig deireadh-sheachdain; chan fhaic cuid ach daoine a dh'fh\u00f2nas no a n\u00ec coinneamh, mar sin faighnich ro l\u00e0imh.",
+          "caveats": "Tha aonad a dh\u00f9ineas air an oidhche a' cunntadh. Chan fhaic cuid ach le\u00f2ntan, agus cha ghabh cuid ri clann; chan eil aonadan chloinne air an cunntadh. Chan eil GPan taobh a-muigh uairean ann, agus dh'fhaodadh aonad beag no \u00f9r a bhith a dh\u00ecth. Gun dad taobh a-staigh 50km, 's e 50km am figear."
         },
         "gp_distance": {
           "label": "Astar chun a' chleachdaidh dhotair-teaghlaich as fhaisge",
-          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chleachdaidh dhotair-teaghlaich as fhaisge."
+          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chleachdaidh dhotair-teaghlaich as fhaisge (liostaichean oifigeil san RA, OpenStreetMap ann an \u00c8irinn).",
+          "caveats": "Tha cleachdaidhean dhotairean-teaghlaich na h-\u00c8ireann \u00e0 OpenStreetMap, le cuid a dh\u00ecth, uaireannan baile sl\u00e0n. Far a bheil an cleachdadh mapaichte as fhaisge c\u00f2rr is 3km nas fhaide na an cungadair as fhaisge, cha toirear astar; an \u00e0iteachan eile faodaidh fear a bhith nas dl\u00f9ithe na am figear."
         },
         "patients_per_gp": {
           "label": "Euslaintich gach dotair-teaghlaich",
@@ -2269,12 +2286,12 @@
         },
         "pharmacy_distance": {
           "label": "Astar chun a' chungadair as fhaisge",
-          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chungadair coimhearsnachd NHS as fhaisge.",
+          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chungadair coimhearsnachd as fhaisge (liostaichean an NHS ann an Sasainn, Alba is \u00c8irinn a Tuath, OpenStreetMap sa Chuimrigh is ann an \u00c8irinn).",
           "caveats": "Chan eil cleachdaidhean dotairean-teaghlaich d\u00f9thchail a bhios a' sgaoileadh chungaidhean iad fh\u00e8in air an cunntadh. Tha cungadairean na Cuimrigh a' tighinn \u00e0 OpenStreetMap, oir chan eil liosta NWSSP so-leughte le inneal."
         },
         "dentist_distance": {
-          "label": "Astar chun an fhiaclair NHS as fhaisge",
-          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chleachdaidh fhiaclaireachd le c\u00f9mhnant NHS as fhaisge.",
+          "label": "Astar chun an fhiaclair as fhaisge",
+          "description": "Astar d\u00ecreach cuibheasach bho dhachaighean chun a' chleachdaidh fhiaclaireachd as fhaisge (le c\u00f9mhnant NHS san RA; OpenStreetMap ann an \u00c8irinn).",
           "caveats": "Chan eil e air fhoillseachadh mar dh\u00e0ta fosgailte a bheil cleachdadh a' gabhail ri euslaintich NHS \u00f9ra."
         },
         "primary_school_quality": {
@@ -2285,7 +2302,7 @@
         "secondary_school_quality": {
           "label": "\u00c0rd-sgoiltean math faisg air l\u00e0imh",
           "description": "C\u00e0ileachd nan tr\u00ec \u00e0rd-sgoiltean st\u00e0ite as fhaisge (sgr\u00f9daidhean agus toraidhean), le feadhainn nas fhaisge a' cunntadh barrachd.",
-          "caveats": "Tha a' ch\u00e0ileachd a' measgachadh Ofsted (60%) agus Coileanadh 8 mar \u00ecre-cheudad (40%); chan eil Adhartas 8 air fhoillseachadh airson 2024/25. Sa Chuimrigh, far nach eil toraidhean no \u00ecrean sgr\u00f9daidh airson gach sgoil air am foillseachadh, tha sg\u00f2r puingean Capped 9 na comhairle a' seasamh an \u00e0ite gach sgoile innte (air a chomharrachadh le broadcast_lad). Ann an Alba is e c\u00e0ileachd sg\u00f2r taraif cuibheasach luchd-f\u00e0gail na sgoile aig gach sgoil mar \u00ecre-cheudad taobh a-staigh Alba; chan eil \u00ecrean sgr\u00f9daidh air am foillseachadh mar dh\u00e0ta fosgailte."
+          "caveats": "Tha a' ch\u00e0ileachd a' measgachadh Ofsted (60%) agus Coileanadh 8 mar \u00ecre-cheudad (40%); chan eil Adhartas 8 air fhoillseachadh airson 2024/25. Sa Chuimrigh, far nach eil toraidhean no \u00ecrean sgr\u00f9daidh airson gach sgoil air am foillseachadh, tha sg\u00f2r puingean Capped 9 na comhairle a' seasamh an \u00e0ite gach sgoile innte (air a shealltainn mar fhigear air feadh na comhairle). Ann an Alba is e c\u00e0ileachd sg\u00f2r taraif cuibheasach luchd-f\u00e0gail na sgoile aig gach sgoil mar \u00ecre-cheudad taobh a-staigh Alba; chan eil \u00ecrean sgr\u00f9daidh air am foillseachadh mar dh\u00e0ta fosgailte."
         },
         "school_choice": {
           "label": "Roghainn de sgoiltean math",
@@ -2359,7 +2376,8 @@
         },
         "gigabit_broadband": {
           "label": "Bann-leathann gigabit",
-          "description": "Cuid de dhachaighean a gheibh bann-leathann comasach air gigabit (l\u00e0n-fhreumhan no c\u00e0ball)."
+          "description": "Cuid de dhachaighean a gheibh bann-leathann comasach air gigabit (l\u00e0n-fhreumhan no c\u00e0ball).",
+          "caveats": "Ann an \u00c8irinn bidh ComReg a' foillseachadh a' chuid a r\u00e8ir roinn-taghaidh (mu 1,500 duine), agus gabhaidh Sg\u00ecre Bheag cuid na roinne aice."
         },
         "slow_broadband": {
           "label": "Dachaighean gun bhann-leathann ceart",
@@ -2425,7 +2443,7 @@
         "house_price": {
           "label": "Pr\u00ecs taighe \u00e0bhaisteach",
           "description": "Pr\u00ecs reic mheadhanach thar nan 12 m\u00ecosan a dh'fhalbh, air a daingneachadh a dh'ionnsaigh na sg\u00ecre mun cuairt far nach eil ach beagan reic.",
-          "caveats": "Tha pr\u00ecsean nas \u00ecsle a' faighinn sg\u00f2r mar nas so-cheannaichte; tha an sg\u00e8ile a' sealltainn pr\u00ecs, chan e luach. Ann an Alba bidh Registers of Scotland a' foillseachadh phr\u00ecsean meadhanach bliadhnail airson gach s\u00f2n d\u00e0ta 2011 (a' bhliadhna-mh\u00ecosachain as \u00f9ire, mu dh\u00e0 bhliadhna air dheireadh air faidhle Land Registry), air an cumail air ais far a bheil nas lugha na c\u00f2ig reic; th\u00e8id an toirt gu s\u00f2naichean 2022 tron chl\u00e0r-ceangail c\u00f2d-puist, agus bidh s\u00f2n gun phr\u00ecs a' gabhail pr\u00ecs an t-s\u00f2in eadar-mheadhanaich aige."
+          "caveats": "Tha pr\u00ecsean nas \u00ecsle a' faighinn sg\u00f2r mar nas so-cheannaichte; tha an sg\u00e8ile a' sealltainn pr\u00ecs, chan e luach. Ann an Alba bidh Registers of Scotland a' foillseachadh phr\u00ecsean meadhanach bliadhnail airson gach s\u00f2n d\u00e0ta 2011 (a' bhliadhna-mh\u00ecosachain as \u00f9ire, mu dh\u00e0 bhliadhna air dheireadh air faidhle Land Registry), air an cumail air ais far a bheil nas lugha na c\u00f2ig reic; th\u00e8id an toirt gu s\u00f2naichean 2022 tron chl\u00e0r-ceangail c\u00f2d-puist, agus bidh s\u00f2n gun phr\u00ecs, no aig nach eil pr\u00ecs ach airson nas lugha na leth an luchd-c\u00f2mhnaidh aige, a' gabhail pr\u00ecs an t-s\u00f2in eadar-mheadhanaich aige (cuibheas pr\u00ecsean nan s\u00f2naichean ann); far nach eil pr\u00ecs aig gin dhiubh, tha e a' sealltainn a phr\u00ecs fh\u00e8in thairis air na c\u00f2ig bliadhna mu dheireadh no, \u00e0s aonais sin, a' phr\u00ecs mheadhanach a chaidh fhoillseachadh airson an t-s\u00f2in eadar-mheadhanaich 2011 gu l\u00e8ir. Ann an \u00c8irinn a Tuath th\u00e8id pr\u00ecsean fhoillseachadh a r\u00e8ir u\u00e0rd taghaidh: gabhaidh s\u00f2n pr\u00ecs mheadhanach an u\u00e0ird aige (no, far an robh ro bheag de reic sa bhliadhna as \u00f9ire airson t\u00e8 fhoillseachadh, cuibheas na feadhna a chaidh fhoillseachadh sna c\u00f2ig bliadhna mu dheireadh), no figear na comhairle aige air a chuideamachadh a r\u00e8ir reic far nach eil pr\u00ecs mheadhanach aig an u\u00e0rd ann an gin de na c\u00f2ig bliadhna."
         },
         "housing_condition": {
           "label": "Staid taigheadais",
@@ -2519,7 +2537,7 @@
         },
         "imd": {
           "label": "Cl\u00e0r-amais Ioma-bhochdainn",
-          "description": "Sg\u00f2r bochdainn iomlan; gun sg\u00f2r oir tha a raointean a' tar-l\u00f9badh thaisbeanairean eile."
+          "description": "Sg\u00f2r bochdainn iomlan; gun sg\u00f2r oir tha a raointean a' tar-l\u00f9badh thaisbeanairean eile. Ann an \u00c8irinn 's e cl\u00e0r-amais HP aig Pobal a th' ann, le a shoidhne air a thionndadh, gus am bi nas \u00e0irde a' ciallachadh nas bochda an sin cuideachd."
         },
         "population_density": {
           "label": "D\u00f9mhlachd sluaigh",
@@ -2811,7 +2829,7 @@
       "id": "crime_violence",
       "theme": "safety",
       "label": "Violent and sexual offences",
-      "description": "Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, statistics under reservation, spread over the station's 2011 sub-district).",
+      "description": "Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, spread over the station's 2011 sub-district).",
       "unit": "per 1,000 residents a year",
       "direction": "lower_better",
       "benchmark": "nation",
@@ -2832,6 +2850,9 @@
       "params": {
         "types": [
           "Violence and sexual offences"
+        ],
+        "wider_in": [
+          "I"
         ]
       },
       "normalise": "rank",
@@ -2842,7 +2863,7 @@
       "weight": 1.5,
       "role": "scored",
       "overlap_group": "violence_disorder",
-      "caveats": "Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its area is estimated from IoD 2025's crime domain.",
+      "caveats": "Rates use residents as the denominator, so town centres with few residents and many visitors score badly. Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.",
       "substitute_for": [],
       "unit_code": "per_1000_year"
     },
@@ -2871,6 +2892,9 @@
       "params": {
         "types": [
           "Burglary"
+        ],
+        "wider_in": [
+          "I"
         ]
       },
       "normalise": "rank",
@@ -2881,7 +2905,7 @@
       "weight": 1.0,
       "role": "scored",
       "overlap_group": null,
-      "caveats": null,
+      "caveats": "Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.",
       "substitute_for": [],
       "unit_code": "per_1000_year"
     },
@@ -2910,6 +2934,9 @@
       "params": {
         "types": [
           "Anti-social behaviour"
+        ],
+        "wider_in": [
+          "I"
         ]
       },
       "normalise": "rank",
@@ -2920,7 +2947,7 @@
       "weight": 1.0,
       "role": "scored",
       "overlap_group": null,
-      "caveats": null,
+      "caveats": "Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.",
       "substitute_for": [],
       "unit_code": "per_1000_year"
     },
@@ -2952,6 +2979,9 @@
           "Theft from the person",
           "Vehicle crime",
           "Bicycle theft"
+        ],
+        "wider_in": [
+          "I"
         ]
       },
       "normalise": "rank",
@@ -2962,7 +2992,7 @@
       "weight": 1.0,
       "role": "scored",
       "overlap_group": null,
-      "caveats": null,
+      "caveats": "Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero. In Ireland each small area takes the rate of its Garda sub-district.",
       "substitute_for": [],
       "unit_code": "per_1000_year"
     },
@@ -2998,7 +3028,7 @@
       "weight": 1.0,
       "role": "context",
       "overlap_group": "violence_disorder",
-      "caveats": null,
+      "caveats": "Greater Manchester Police publishes no data; its areas show the typical rate of areas with the same IoD 2025 crime score, which cannot show a city centre's extremes. police.uk places each crime at one of a fixed set of map points; an area given none shows its wider area's rate, not zero.",
       "substitute_for": [],
       "unit_code": "per_1000_year"
     },
@@ -3106,10 +3136,8 @@
         "nrs_oa22_population",
         "nspl"
       ],
-      "builder": "common:deprivation",
-      "params": {
-        "column": "crime_rate_1000"
-      },
+      "builder": "safety:recorded_crime",
+      "params": {},
       "normalise": "rank",
       "log1p": true,
       "good": null,
@@ -3118,7 +3146,7 @@
       "weight": 2.0,
       "role": "scored",
       "overlap_group": "crime",
-      "caveats": "Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere.",
+      "caveats": "Police Scotland publishes no open street-level data, so the SIMD rate stands in for the four crime indicators; it covers all recorded crime (violence, sexual offences, housebreaking, vandalism, drugs and common assault) and is older than the police.uk window used elsewhere. The SIMD withholds the rate of about 7% of zones for small counts; a figure resting mostly on one is estimated from its crime rank, and the zones with the least crime share one rank, so one figure.",
       "substitute_for": [
         "crime_violence",
         "crime_burglary",
@@ -3411,7 +3439,7 @@
       "weight": 1.0,
       "role": "scored",
       "overlap_group": "flooding",
-      "caveats": "Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).",
+      "caveats": "In England some newer homes and flats are missing from the file, so the true share can be higher, and the figure for rivers and the sea alone, from another file, can stand above it. Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).",
       "substitute_for": [],
       "unit_code": "pct_homes"
     },
@@ -3455,7 +3483,7 @@
       "weight": 1.0,
       "role": "context",
       "overlap_group": "flooding",
-      "caveats": "The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account.",
+      "caveats": "Flood defences are taken into account. In England this share comes from another file than the one for all sources, which misses some newer homes and flats; this one counts some holiday park pitches and rooms in halls as homes. So it can be the higher of the two, and either can be nearer the truth.",
       "substitute_for": [],
       "unit_code": "pct_homes"
     },
@@ -4205,7 +4233,7 @@
       "weight": 0.75,
       "role": "scored",
       "overlap_group": null,
-      "caveats": "Scotland's departments come from Public Health Scotland's list; England's and Wales's from OpenStreetMap hospitals tagged with an emergency department, which may include some minor injury units. Homes with nothing within 50km read 50km, the search cap, not a measured distance.",
+      "caveats": "Some see adults only (Chorley, Southport and Navan among them), or close or are led by nurses at night (Cheltenham, Chorley, Stafford, Weston-super-Mare). Ambulances take the critically ill past Navan. Those for children only don't count. With none within 50km the figure is 50km, the search cap.",
       "substitute_for": [],
       "unit_code": "metres"
     },
@@ -4213,7 +4241,7 @@
       "id": "hospital_distance",
       "theme": "health",
       "label": "Distance to nearest urgent care",
-      "description": "Average straight-line distance from homes to the nearest emergency department or minor injury unit.",
+      "description": "Average straight-line distance from homes to the nearest emergency department, urgent treatment centre, walk-in centre or minor injury unit. Many close at night or at weekends, and some see only people who ring or book first, so check before you set out.",
       "unit": "metres",
       "direction": "lower_better",
       "benchmark": "uk",
@@ -4247,7 +4275,7 @@
       "weight": 1.0,
       "role": "context",
       "overlap_group": null,
-      "caveats": "Homes with nothing within 50km read 50km, the search cap, not a measured distance.",
+      "caveats": "A unit that closes at night counts like any other. Some see injuries only, some don't treat children, and those for children only don't count. Out-of-hours GP services are left out, and a small or new unit may be missing. With nothing within 50km the figure is 50km, the search cap.",
       "substitute_for": [],
       "unit_code": "metres"
     },
@@ -4255,7 +4283,7 @@
       "id": "gp_distance",
       "theme": "health",
       "label": "Distance to nearest GP practice",
-      "description": "Average straight-line distance from homes to the nearest GP practice.",
+      "description": "Average straight-line distance from homes to the nearest GP practice (official lists in the UK, OpenStreetMap in Ireland).",
       "unit": "metres",
       "direction": "lower_better",
       "benchmark": "uk",
@@ -4284,7 +4312,7 @@
       "weight": 1.0,
       "role": "scored",
       "overlap_group": null,
-      "caveats": null,
+      "caveats": "Irish GP practices come from OpenStreetMap, which misses some, in places a whole town's. Where the nearest mapped practice is more than 3km farther than the nearest pharmacy, no distance is given; elsewhere the nearest practice can still be closer than the figure.",
       "substitute_for": [],
       "unit_code": "metres"
     },
@@ -4418,7 +4446,7 @@
       "id": "pharmacy_distance",
       "theme": "health",
       "label": "Distance to nearest pharmacy",
-      "description": "Average straight-line distance from homes to the nearest community pharmacy (NHS lists in Great Britain and Northern Ireland, OpenStreetMap in Wales and Ireland).",
+      "description": "Average straight-line distance from homes to the nearest community pharmacy (NHS lists in England, Scotland and Northern Ireland, OpenStreetMap in Wales and Ireland).",
       "unit": "metres",
       "direction": "lower_better",
       "benchmark": "uk",
@@ -4457,7 +4485,7 @@
     {
       "id": "dentist_distance",
       "theme": "health",
-      "label": "Distance to nearest NHS dentist",
+      "label": "Distance to nearest dentist",
       "description": "Average straight-line distance from homes to the nearest dental practice (with an NHS contract in the UK; OpenStreetMap in Ireland).",
       "unit": "metres",
       "direction": "lower_better",
@@ -4587,7 +4615,7 @@
       "weight": 1.5,
       "role": "scored",
       "overlap_group": null,
-      "caveats": "Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (flagged broadcast_lad). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.",
+      "caveats": "Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.",
       "substitute_for": [],
       "unit_code": "quality"
     },
@@ -5230,7 +5258,10 @@
       "builder": "common:column",
       "params": {
         "slug": "ofcom_broadband",
-        "column": "gigabit_pct"
+        "column": "gigabit_pct",
+        "wider_in": [
+          "I"
+        ]
       },
       "normalise": "scale",
       "log1p": false,
@@ -5240,7 +5271,7 @@
       "weight": 0.75,
       "role": "scored",
       "overlap_group": null,
-      "caveats": null,
+      "caveats": "In Ireland ComReg publishes the share by Electoral Division (about 1,500 people), and a Small Area takes its division's.",
       "substitute_for": [],
       "unit_code": "pct_homes"
     },
@@ -5987,7 +6018,7 @@
       "weight": 2.0,
       "role": "scored",
       "overlap_group": null,
-      "caveats": "Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price takes its intermediate zone's.",
+      "caveats": "Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's (the average of its zones' prices); where none of them has one, it shows its own over the last five years or, without that, the median published for the 2011 intermediate zone as a whole. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.",
       "substitute_for": [],
       "unit_code": "gbp"
     },
@@ -6051,11 +6082,8 @@
         "ros_house_prices",
         "lps_house_prices_ward"
       ],
-      "builder": "common:column",
-      "params": {
-        "slug": "price_paid",
-        "column": "yoy_change_pct"
-      },
+      "builder": "housing:price_change",
+      "params": {},
       "normalise": "rank",
       "log1p": false,
       "good": null,
@@ -6498,7 +6526,10 @@
       ],
       "builder": "common:deprivation",
       "params": {
-        "column": "employment_score"
+        "column": "employment_score",
+        "wider_in": [
+          "I"
+        ]
       },
       "normalise": "rank",
       "log1p": false,
@@ -6590,7 +6621,10 @@
       ],
       "builder": "common:deprivation",
       "params": {
-        "column": "pobal_index"
+        "column": "pobal_index",
+        "wider_in": [
+          "I"
+        ]
       },
       "normalise": "rank",
       "log1p": false,
@@ -6745,7 +6779,10 @@
       ],
       "builder": "common:deprivation",
       "params": {
-        "column": "imd_score"
+        "column": "imd_score",
+        "wider_in": [
+          "I"
+        ]
       },
       "normalise": "rank",
       "log1p": false,
@@ -7547,7 +7584,7 @@
   "presets": {
     "balanced": {
       "label": "Balanced",
-      "description": "Every theme counts equally.",
+      "description": "Every theme counts equally; climate counts half.",
       "themes": {
         "safety": 1.0,
         "environment": 1.0,
@@ -7656,13 +7693,13 @@
         "kind": "month"
       },
       "cadence": "monthly",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "ae_sites": {
       "title": "Emergency departments and urgent-care sites (curated list)",
       "licence": "OGL-3.0",
-      "attribution": "Contains Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data \u00a9 OpenStreetMap contributors (ODbL 1.0).",
+      "attribution": "Contains NHS England, Welsh Government and Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data \u00a9 OpenStreetMap contributors (ODbL 1.0).",
       "coverage": [
         "E",
         "W",
@@ -7670,13 +7707,13 @@
         "N",
         "I"
       ],
-      "version": "6ee6614fb50827ad",
-      "fetched_version": "6ee6614fb50827ad",
-      "fetched_at": "2026-11-12T11:39:42+00:00",
+      "version": "a6b8090a648c097b",
+      "fetched_version": "a6b8090a648c097b",
+      "fetched_at": "2026-12-24T11:40:09+00:00",
       "period": {
-        "label": "18 October 2026",
-        "start": "2026-10-18",
-        "end": "2026-10-18",
+        "label": "24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -7692,11 +7729,11 @@
       ],
       "version": "5387c79c68d2c713",
       "fetched_version": "5387c79c68d2c713",
-      "fetched_at": "2026-11-12T11:41:28+00:00",
+      "fetched_at": "2026-12-24T11:44:59+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -7762,8 +7799,8 @@
         "kind": "day"
       },
       "cadence": "daily",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "bods_gtfs_scotland": {
       "title": "Bus Open Data Service timetables (GTFS, Scotland)",
@@ -7782,8 +7819,8 @@
         "kind": "day"
       },
       "cadence": "weekly",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "bods_gtfs_wales": {
       "title": "Bus Open Data Service timetables (GTFS, Wales)",
@@ -7802,8 +7839,8 @@
         "kind": "day"
       },
       "cadence": "weekly",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "bso_dental": {
       "title": "Dental surgery list (Business Services Organisation)",
@@ -7832,13 +7869,13 @@
       "coverage": [
         "N"
       ],
-      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/1ac9a1bf-bd10-4452-8c18-5adaccf5a127/download/06.-dispensed-items-by-gp-and-pharmacy-sep-2026.csv",
-      "fetched_version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/1ac9a1bf-bd10-4452-8c18-5adaccf5a127/download/06.-dispensed-items-by-gp-and-pharmacy-sep-2026.csv",
-      "fetched_at": "2026-11-12T11:39:57.863590+00:00",
+      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/99a33370-09a8-400b-8df0-9255a18099d7/download/07.-dispensed-items-by-gp-and-pharmacy-oct-2026.csv",
+      "fetched_version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/99a33370-09a8-400b-8df0-9255a18099d7/download/07.-dispensed-items-by-gp-and-pharmacy-oct-2026.csv",
+      "fetched_at": "2026-12-24T11:40:18.380776+00:00",
       "period": {
-        "label": "September 2026",
-        "start": "2026-09-01",
-        "end": "2026-09-30",
+        "label": "October 2026",
+        "start": "2026-10-01",
+        "end": "2026-10-31",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -7852,13 +7889,13 @@
       "coverage": [
         "N"
       ],
-      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/c3a10512-205d-4175-8046-7b86413bee57/download/gp-practice-reference-file-july-26.csv",
-      "fetched_version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/c3a10512-205d-4175-8046-7b86413bee57/download/gp-practice-reference-file-july-26.csv",
-      "fetched_at": "2026-10-14T15:48:03.647580+00:00",
+      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/742ba0d2-8e17-4c73-b082-6a22d1d1a619/download/gp-practice-reference-file-october-26.csv",
+      "fetched_version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/742ba0d2-8e17-4c73-b082-6a22d1d1a619/download/gp-practice-reference-file-october-26.csv",
+      "fetched_at": "2026-12-24T11:40:16.091380+00:00",
       "period": {
-        "label": "July 2026",
-        "start": "2026-07-01",
-        "end": "2026-07-31",
+        "label": "October 2026",
+        "start": "2026-10-01",
+        "end": "2026-10-31",
         "kind": "month"
       },
       "cadence": "quarterly",
@@ -7892,13 +7929,13 @@
       "coverage": [
         "S"
       ],
-      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/260930datastoreexternal.csv",
-      "fetched_version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/260930datastoreexternal.csv",
-      "fetched_at": "2026-10-28T15:39:51.572978+00:00",
+      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/261130datastoreexternal.csv",
+      "fetched_version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/261130datastoreexternal.csv",
+      "fetched_at": "2026-12-24T11:39:06.343122+00:00",
       "period": {
-        "label": "published October 2026",
-        "start": "2026-10-01",
-        "end": "2026-10-31",
+        "label": "published December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -8102,13 +8139,13 @@
         "E",
         "W"
       ],
-      "version": "September 2026",
-      "fetched_version": "September 2026",
-      "fetched_at": "2026-10-20T15:07:34+00:00",
+      "version": "November 2026",
+      "fetched_version": "November 2026",
+      "fetched_at": "2026-12-24T11:35:35+00:00",
       "period": {
-        "label": "September 2026",
-        "start": "2026-09-01",
-        "end": "2026-09-30",
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -8122,13 +8159,13 @@
       "coverage": [
         "I"
       ],
-      "version": "2026-09-03T07:49:17+00:00",
-      "fetched_version": "2026-09-03T07:49:17+00:00",
-      "fetched_at": "2026-10-18T12:38:41+00:00",
+      "version": "2026-12-22T12:43:09+00:00",
+      "fetched_version": "2026-12-22T12:43:09+00:00",
+      "fetched_at": "2026-12-24T11:41:29+00:00",
       "period": {
-        "label": "published September 2026",
-        "start": "2026-09-01",
-        "end": "2026-09-30",
+        "label": "published December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "quarterly",
@@ -8164,7 +8201,7 @@
       ],
       "version": "9c8c1364f0532226",
       "fetched_version": "9c8c1364f0532226",
-      "fetched_at": "2026-11-12T11:40:36+00:00",
+      "fetched_at": "2026-12-24T11:40:54+00:00",
       "period": {
         "label": "14 October 2026",
         "start": "2026-10-14",
@@ -8184,7 +8221,7 @@
       ],
       "version": "4064b39ef7904c61",
       "fetched_version": "4064b39ef7904c61",
-      "fetched_at": "2026-11-12T11:39:42+00:00",
+      "fetched_at": "2026-12-24T11:40:09+00:00",
       "period": {
         "label": "13 October 2026",
         "start": "2026-10-13",
@@ -8222,14 +8259,14 @@
       "coverage": [
         "E"
       ],
-      "version": "https://www.cqc.org.uk/system/files/2026-11/2_November_2026_HSCA_Active_Locations.ods",
-      "fetched_version": "https://www.cqc.org.uk/system/files/2026-11/2_November_2026_HSCA_Active_Locations.ods",
-      "fetched_at": "2026-11-12T00:42:43.692644+00:00",
+      "version": "https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods",
+      "fetched_version": "https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods",
+      "fetched_at": "2026-12-24T11:18:49.008401+00:00",
       "period": {
-        "label": "2 November 2026",
-        "start": "2026-11-02",
-        "end": "2026-11-02",
-        "kind": "day"
+        "label": "December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
+        "kind": "month"
       },
       "cadence": "monthly",
       "stale_reason": "none",
@@ -8238,17 +8275,17 @@
     "cso_cja11": {
       "title": "Recorded crime incidents by Garda station, type of offence and year (CSO, CJA11)",
       "licence": "CC-BY-4.0",
-      "attribution": "Central Statistics Office, Recorded Crime (statistics under reservation), licensed under CC BY 4.0.",
+      "attribution": "Central Statistics Office, Recorded Crime, licensed under CC BY 4.0.",
       "coverage": [
         "I"
       ],
-      "version": "12/11/2026",
-      "fetched_version": "12/11/2026",
-      "fetched_at": "2026-11-12T11:40:53.616278+00:00",
+      "version": "24/12/2026",
+      "fetched_version": "24/12/2026",
+      "fetched_at": "2026-12-24T11:41:31.146979+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "quarterly",
@@ -8302,9 +8339,9 @@
       "coverage": [
         "I"
       ],
-      "version": "2026-02-05T10:05:44+00:00",
-      "fetched_version": "2026-02-05T10:05:44+00:00",
-      "fetched_at": "2026-10-20T15:13:24.273658+00:00",
+      "version": "2026-12-04T09:05:36+00:00",
+      "fetched_version": "2026-12-04T09:05:36+00:00",
+      "fetched_at": "2026-12-24T11:41:07.773592+00:00",
       "period": {
         "label": "Census 2022 geography",
         "start": "2022-01-01",
@@ -8791,11 +8828,11 @@
       ],
       "version": "Postcodes_Risk_Assessment_All.csv",
       "fetched_version": "Postcodes_Risk_Assessment_All.csv",
-      "fetched_at": "2026-11-12T00:42:00.356975+00:00",
+      "fetched_at": "2026-12-24T11:18:09.814617+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "quarterly",
@@ -8811,11 +8848,11 @@
       ],
       "version": "RoFRS_Postcodes_in_Areas_at_Risk.zip",
       "fetched_version": "RoFRS_Postcodes_in_Areas_at_Risk.zip",
-      "fetched_at": "2026-11-12T00:41:51.710540+00:00",
+      "fetched_at": "2026-12-24T11:18:04.282258+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -9277,13 +9314,13 @@
         "S",
         "N"
       ],
-      "version": "Wed, 11 Nov 2026 02:36:37 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 02:36:37 GMT",
-      "fetched_at": "2026-11-12T09:55:14.908912+00:00",
+      "version": "Thu, 24 Dec 2026 02:26:40 GMT",
+      "fetched_version": "Thu, 24 Dec 2026 02:26:40 GMT",
+      "fetched_at": "2026-12-24T11:35:21.911849+00:00",
       "period": {
-        "label": "published November 2026",
-        "start": "2026-11-01",
-        "end": "2026-11-30",
+        "label": "published December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "daily",
@@ -9299,11 +9336,11 @@
       ],
       "version": "1dfe8f46dbb80776",
       "fetched_version": "1dfe8f46dbb80776",
-      "fetched_at": "2026-11-12T11:40:53+00:00",
+      "fetched_at": "2026-12-24T11:41:31+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -9317,13 +9354,13 @@
       "coverage": [
         "E"
       ],
-      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261111.csv",
-      "fetched_version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261111.csv",
-      "fetched_at": "2026-11-12T00:42:49.928503+00:00",
+      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261224.csv",
+      "fetched_version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261224.csv",
+      "fetched_at": "2026-12-24T11:18:54.973935+00:00",
       "period": {
-        "label": "11 November 2026",
-        "start": "2026-11-11",
-        "end": "2026-11-11",
+        "label": "24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "daily",
@@ -9357,13 +9394,13 @@
       "coverage": [
         "E"
       ],
-      "version": "https://files.digital.nhs.uk/78/760FF2/GPWPracticeCSV.092026.zip",
-      "fetched_version": "https://files.digital.nhs.uk/78/760FF2/GPWPracticeCSV.092026.zip",
-      "fetched_at": "2026-10-26T20:30:52.368255+00:00",
+      "version": "https://files.digital.nhs.uk/D9/A76753/GPWPracticeCSV.112026.zip",
+      "fetched_version": "https://files.digital.nhs.uk/D9/A76753/GPWPracticeCSV.112026.zip",
+      "fetched_at": "2026-12-24T11:18:51.700522+00:00",
       "period": {
-        "label": "September 2026",
-        "start": "2026-09-01",
-        "end": "2026-09-30",
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -9382,7 +9419,7 @@
       ],
       "version": null,
       "fetched_version": null,
-      "fetched_at": "2026-11-12T11:39:42+00:00",
+      "fetched_at": "2026-12-24T11:40:09+00:00",
       "period": {
         "label": "1991\u20132020 averages",
         "start": "2020-01-01",
@@ -9422,11 +9459,11 @@
       ],
       "version": "e32708817890b90d",
       "fetched_version": "e32708817890b90d",
-      "fetched_at": "2026-11-12T11:40:44+00:00",
+      "fetched_at": "2026-12-24T11:41:13+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -9460,13 +9497,13 @@
       "coverage": [
         "E"
       ],
-      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v1.0.1.csv",
-      "fetched_version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v1.0.1.csv",
-      "fetched_at": "2026-10-26T20:30:57.200238+00:00",
+      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v2.0.1.csv",
+      "fetched_version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v2.0.1.csv",
+      "fetched_at": "2026-12-24T11:18:58.457644+00:00",
       "period": {
-        "label": "downloaded 26 October 2026",
-        "start": "2026-10-26",
-        "end": "2026-10-26",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "annual",
@@ -9480,13 +9517,13 @@
       "coverage": [
         "E"
       ],
-      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.1.csv",
-      "fetched_version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.1.csv",
-      "fetched_at": "2026-10-28T15:12:06.181507+00:00",
+      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.2.csv",
+      "fetched_version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.2.csv",
+      "fetched_at": "2026-12-24T11:18:59.631732+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "annual",
@@ -9525,11 +9562,11 @@
       ],
       "version": "indicator-data.csv",
       "fetched_version": "indicator-data.csv",
-      "fetched_at": "2026-10-26T20:30:15.202658+00:00",
+      "fetched_at": "2026-12-24T10:57:43.663486+00:00",
       "period": {
-        "label": "downloaded 26 October 2026",
-        "start": "2026-10-26",
-        "end": "2026-10-26",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "annual",
@@ -9553,8 +9590,8 @@
         "kind": "day"
       },
       "cadence": "monthly",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "lps_capital_value_bands": {
       "title": "Domestic properties by capital value band, Super Output Areas, April 2016 (Land & Property Services)",
@@ -9606,7 +9643,7 @@
       ],
       "version": "2025-08-11T08:22:17+00:00",
       "fetched_version": "2025-08-11T08:22:17+00:00",
-      "fetched_at": "2026-10-07T15:31:45.102614+00:00",
+      "fetched_at": "2026-12-24T10:57:37.882879+00:00",
       "period": {
         "label": "Census 2021 geography",
         "start": "2021-01-01",
@@ -9627,7 +9664,7 @@
       ],
       "version": "2026-03-02T12:04:53+00:00",
       "fetched_version": "2026-03-02T12:04:53+00:00",
-      "fetched_at": "2026-10-07T15:32:01+00:00",
+      "fetched_at": "2026-12-24T10:57:40.164887+00:00",
       "period": {
         "label": "Census 2021 geography",
         "start": "2021-01-01",
@@ -9688,7 +9725,7 @@
       ],
       "version": "2025-08-11T08:22:21+00:00",
       "fetched_version": "2025-08-11T08:22:21+00:00",
-      "fetched_at": "2026-10-07T15:31:58+00:00",
+      "fetched_at": "2026-12-24T10:57:39.811113+00:00",
       "period": {
         "label": "Census 2021 geography",
         "start": "2021-01-01",
@@ -9752,11 +9789,11 @@
       ],
       "version": "Stops.csv",
       "fetched_version": "Stops.csv",
-      "fetched_at": "2026-11-12T00:42:59.044058+00:00",
+      "fetched_at": "2026-12-24T11:19:05.294495+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "daily",
@@ -9812,7 +9849,7 @@
       ],
       "version": "f0c2e833f55a702b",
       "fetched_version": "f0c2e833f55a702b",
-      "fetched_at": "2026-11-12T11:39:54+00:00",
+      "fetched_at": "2026-12-24T11:40:15+00:00",
       "period": {
         "label": "2026\u201327",
         "start": "2026-01-01",
@@ -9830,13 +9867,13 @@
       "coverage": [
         "I"
       ],
-      "version": "2025-04-03T15:41:03.591000+00:00",
-      "fetched_version": "2025-04-03T15:41:03.591000+00:00",
-      "fetched_at": "2026-10-18T19:52:28+00:00",
+      "version": "2026-11-27T10:03:43.533000+00:00",
+      "fetched_version": "2026-11-27T10:03:43.533000+00:00",
+      "fetched_at": "2026-12-24T11:41:32+00:00",
       "period": {
-        "label": "downloaded 18 October 2026",
-        "start": "2026-10-18",
-        "end": "2026-10-18",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -10070,13 +10107,13 @@
       "coverage": [
         "W"
       ],
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 105679 features, pub_date 2026-05-21",
-      "fetched_version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 105679 features, pub_date 2026-05-21",
-      "fetched_at": "2026-11-12T00:34:16.877205+00:00",
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 212188 features, pub_date 2026-11-26",
+      "fetched_version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 212188 features, pub_date 2026-11-26",
+      "fetched_at": "2026-12-24T11:38:16.692927+00:00",
       "period": {
-        "label": "21 May 2026",
-        "start": "2026-05-21",
-        "end": "2026-05-21",
+        "label": "26 November 2026",
+        "start": "2026-11-26",
+        "end": "2026-11-26",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -10090,13 +10127,13 @@
       "coverage": [
         "W"
       ],
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 29494 features, pub_date 2026-05-21",
-      "fetched_version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 29494 features, pub_date 2026-05-21",
-      "fetched_at": "2026-11-12T00:34:30.876545+00:00",
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 58856 features, pub_date 2026-11-26",
+      "fetched_version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 58856 features, pub_date 2026-11-26",
+      "fetched_at": "2026-12-24T11:38:41.558502+00:00",
       "period": {
-        "label": "21 May 2026",
-        "start": "2026-05-21",
-        "end": "2026-05-21",
+        "label": "26 November 2026",
+        "start": "2026-11-26",
+        "end": "2026-11-26",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -10173,13 +10210,13 @@
         "S",
         "N"
       ],
-      "version": "2026-09-01T11:08:22+00:00",
-      "fetched_version": "2026-09-01T11:08:22+00:00",
-      "fetched_at": "2026-10-07T15:31:19.990666+00:00",
+      "version": "2026-12-01T08:49:25+00:00",
+      "fetched_version": "2026-12-01T08:49:25+00:00",
+      "fetched_at": "2026-12-24T10:57:34.489653+00:00",
       "period": {
-        "label": "August 2026",
-        "start": "2026-08-01",
-        "end": "2026-08-31",
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "quarterly",
@@ -10193,13 +10230,13 @@
       "coverage": [
         "I"
       ],
-      "version": "Wed, 11 Nov 2026 23:08:44 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 23:08:44 GMT",
-      "fetched_at": "2026-11-12T11:40:50.873112+00:00",
+      "version": "Wed, 23 Dec 2026 23:21:47 GMT",
+      "fetched_version": "Wed, 23 Dec 2026 23:21:47 GMT",
+      "fetched_at": "2026-12-24T11:41:25.689320+00:00",
       "period": {
-        "label": "timetable for 24 November 2026",
-        "start": "2026-11-24",
-        "end": "2026-11-24",
+        "label": "timetable for 5 January 2027",
+        "start": "2027-01-05",
+        "end": "2027-01-05",
         "kind": "day"
       },
       "cadence": "weekly",
@@ -10235,13 +10272,13 @@
         "E",
         "W"
       ],
-      "version": "\"efrbxct311c7iv\"",
-      "fetched_version": "\"efrbxct311c7iv\"",
-      "fetched_at": "2026-11-12T00:42:44.613508+00:00",
+      "version": "\"yyit6rrn9d1cavw\"",
+      "fetched_version": "\"yyit6rrn9d1cavw\"",
+      "fetched_at": "2026-12-24T11:18:49.827497+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10256,13 +10293,13 @@
         "E",
         "W"
       ],
-      "version": "\"9vgvg1we3y1zb0q\"",
-      "fetched_version": "\"9vgvg1we3y1zb0q\"",
-      "fetched_at": "2026-11-12T00:42:42.425220+00:00",
+      "version": "\"xn5q5963e3204ue\"",
+      "fetched_version": "\"xn5q5963e3204ue\"",
+      "fetched_at": "2026-12-24T11:18:47.645639+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10319,13 +10356,13 @@
       "coverage": [
         "E"
       ],
-      "version": "https://assets.publishing.service.gov.uk/media/6af2dfeb8b63641b15a5c8ba/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_October_2026.csv",
-      "fetched_version": "https://assets.publishing.service.gov.uk/media/6af2dfeb8b63641b15a5c8ba/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_October_2026.csv",
-      "fetched_at": "2026-11-12T00:42:51.154226+00:00",
+      "version": "https://assets.publishing.service.gov.uk/media/6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv",
+      "fetched_version": "https://assets.publishing.service.gov.uk/media/6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv",
+      "fetched_at": "2026-12-24T11:18:55.670151+00:00",
       "period": {
-        "label": "inspections to October 2026",
-        "start": "2026-10-01",
-        "end": "2026-10-31",
+        "label": "inspections to November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -10340,13 +10377,13 @@
         "E",
         "W"
       ],
-      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
-      "fetched_version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
-      "fetched_at": "2026-11-13T19:13:56.676703+00:00",
+      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/16december2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
+      "fetched_version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/16december2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
+      "fetched_at": "2026-12-24T11:35:22.846164+00:00",
       "period": {
-        "label": "September 2026",
-        "start": "2026-09-01",
-        "end": "2026-09-30",
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -10373,8 +10410,8 @@
         "kind": "day"
       },
       "cadence": "daily",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "open_charge_map_ie": {
       "title": "Open Charge Map, Ireland",
@@ -10385,11 +10422,11 @@
       ],
       "version": "https://api.openchargemap.io/v3/poi?countrycode=IE&maxresults=50000&compact=false&verbose=false&output=json",
       "fetched_version": "https://api.openchargemap.io/v3/poi?countrycode=IE&maxresults=50000&compact=false&verbose=false&output=json",
-      "fetched_at": "2026-11-02T00:00:49.298214+00:00",
+      "fetched_at": "2026-12-24T11:41:42.884396+00:00",
       "period": {
-        "label": "downloaded 2 November 2026",
-        "start": "2026-11-02",
-        "end": "2026-11-02",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10405,13 +10442,13 @@
         "W",
         "S"
       ],
-      "version": "Thu, 30 Jul 2026 08:30:12 GMT",
-      "fetched_version": "Thu, 30 Jul 2026 08:30:12 GMT",
-      "fetched_at": "2026-10-13T11:24:02.004097+00:00",
+      "version": "Fri, 18 Dec 2026 11:01:23 GMT",
+      "fetched_version": "Fri, 18 Dec 2026 11:01:23 GMT",
+      "fetched_at": "2026-12-24T11:39:52.433324+00:00",
       "period": {
-        "label": "published July 2026",
-        "start": "2026-07-01",
-        "end": "2026-07-31",
+        "label": "published December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "annual",
@@ -10427,13 +10464,13 @@
         "W",
         "S"
       ],
-      "version": "Fri, 16 Jan 2026 15:30:06 GMT",
-      "fetched_version": "Fri, 16 Jan 2026 15:30:06 GMT",
-      "fetched_at": "2026-10-13T11:23:59.882587+00:00",
+      "version": "Fri, 11 Dec 2026 12:31:44 GMT",
+      "fetched_version": "Fri, 11 Dec 2026 12:31:44 GMT",
+      "fetched_at": "2026-12-24T11:39:52.337282+00:00",
       "period": {
-        "label": "published January 2026",
-        "start": "2026-01-01",
-        "end": "2026-01-31",
+        "label": "published December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "annual",
@@ -10517,11 +10554,11 @@
       ],
       "version": null,
       "fetched_version": null,
-      "fetched_at": "2026-11-12T00:42:37.832611+00:00",
+      "fetched_at": "2026-12-24T11:18:41.192522+00:00",
       "period": {
-        "label": "October 2026",
-        "start": "2026-10-01",
-        "end": "2026-10-31",
+        "label": "December 2026",
+        "start": "2026-12-01",
+        "end": "2026-12-31",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -10557,13 +10594,13 @@
       "coverage": [
         "E"
       ],
-      "version": "Wed, 11 Nov 2026 00:32:00 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 00:32:00 GMT",
-      "fetched_at": "2026-11-12T09:55:09.283534+00:00",
+      "version": "Thu, 24 Dec 2026 00:16:22 GMT",
+      "fetched_version": "Thu, 24 Dec 2026 00:16:22 GMT",
+      "fetched_at": "2026-12-24T11:33:49.900936+00:00",
       "period": {
-        "label": "11 November 2026",
-        "start": "2026-11-11",
-        "end": "2026-11-11",
+        "label": "23 December 2026",
+        "start": "2026-12-23",
+        "end": "2026-12-23",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10578,13 +10615,13 @@
         "N",
         "I"
       ],
-      "version": "Wed, 11 Nov 2026 00:24:51 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 00:24:51 GMT",
-      "fetched_at": "2026-11-12T11:40:36.184188+00:00",
+      "version": "Thu, 24 Dec 2026 00:28:47 GMT",
+      "fetched_version": "Thu, 24 Dec 2026 00:28:47 GMT",
+      "fetched_at": "2026-12-24T11:40:54.550185+00:00",
       "period": {
-        "label": "11 November 2026",
-        "start": "2026-11-11",
-        "end": "2026-11-11",
+        "label": "23 December 2026",
+        "start": "2026-12-23",
+        "end": "2026-12-23",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10598,13 +10635,13 @@
       "coverage": [
         "S"
       ],
-      "version": "Wed, 11 Nov 2026 00:32:10 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 00:32:10 GMT",
-      "fetched_at": "2026-11-12T12:26:06.147407+00:00",
+      "version": "Thu, 24 Dec 2026 00:16:52 GMT",
+      "fetched_version": "Thu, 24 Dec 2026 00:16:52 GMT",
+      "fetched_at": "2026-12-24T11:40:09.585248+00:00",
       "period": {
-        "label": "11 November 2026",
-        "start": "2026-11-11",
-        "end": "2026-11-11",
+        "label": "23 December 2026",
+        "start": "2026-12-23",
+        "end": "2026-12-23",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10618,13 +10655,13 @@
       "coverage": [
         "W"
       ],
-      "version": "Wed, 11 Nov 2026 00:32:15 GMT",
-      "fetched_version": "Wed, 11 Nov 2026 00:32:15 GMT",
-      "fetched_at": "2026-11-12T10:01:59.065980+00:00",
+      "version": "Thu, 24 Dec 2026 00:15:25 GMT",
+      "fetched_version": "Thu, 24 Dec 2026 00:15:25 GMT",
+      "fetched_at": "2026-12-24T11:39:02.356437+00:00",
       "period": {
-        "label": "11 November 2026",
-        "start": "2026-11-11",
-        "end": "2026-11-11",
+        "label": "23 December 2026",
+        "start": "2026-12-23",
+        "end": "2026-12-23",
         "kind": "day"
       },
       "cadence": "daily",
@@ -10721,13 +10758,13 @@
         "S",
         "N"
       ],
-      "version": "2026-10-21.0+67f1e27f",
-      "fetched_version": "2026-10-21.0+67f1e27f",
-      "fetched_at": "2026-10-26T20:37:43+00:00",
+      "version": "2026-12-16.0+67f1e27f",
+      "fetched_version": "2026-12-16.0+67f1e27f",
+      "fetched_at": "2026-12-24T11:35:16+00:00",
       "period": {
-        "label": "21 October 2026",
-        "start": "2026-10-21",
-        "end": "2026-10-21",
+        "label": "16 December 2026",
+        "start": "2026-12-16",
+        "end": "2026-12-16",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -10841,13 +10878,13 @@
       "coverage": [
         "E"
       ],
-      "version": "2026-08-19T07:26:36.096000+00:00",
-      "fetched_version": "2026-08-19T07:26:36.096000+00:00",
-      "fetched_at": "2026-10-28T14:25:05+00:00",
+      "version": "2026-11-30T18:03:53.791000+00:00",
+      "fetched_version": "2026-11-30T18:03:53.791000+00:00",
+      "fetched_at": "2026-12-24T11:43:41+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -10861,13 +10898,13 @@
       "coverage": [
         "E"
       ],
-      "version": "2026-07-21T10:43:53.803000+00:00",
-      "fetched_version": "2026-07-21T10:43:53.803000+00:00",
-      "fetched_at": "2026-10-28T14:24:41+00:00",
+      "version": "2026-11-30T18:09:20.535000+00:00",
+      "fetched_version": "2026-11-30T18:09:20.535000+00:00",
+      "fetched_at": "2026-12-24T11:43:15+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -10881,13 +10918,13 @@
       "coverage": [
         "E"
       ],
-      "version": "2024-04-16T17:30:45.774000+00:00",
-      "fetched_version": "2024-04-16T17:30:45.774000+00:00",
-      "fetched_at": "2026-10-28T14:25:31+00:00",
+      "version": "2026-11-30T18:01:14.705000+00:00",
+      "fetched_version": "2026-11-30T18:01:14.705000+00:00",
+      "fetched_at": "2026-12-24T11:44:09+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -10901,13 +10938,13 @@
       "coverage": [
         "E"
       ],
-      "version": "2026-10-05T13:43:25.152000+00:00",
-      "fetched_version": "2026-10-05T13:43:25.152000+00:00",
-      "fetched_at": "2026-10-28T14:26:54+00:00",
+      "version": "2026-11-30T18:01:33.137000+00:00",
+      "fetched_version": "2026-11-30T18:01:33.137000+00:00",
+      "fetched_at": "2026-12-24T11:44:55+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -10921,13 +10958,13 @@
       "coverage": [
         "E"
       ],
-      "version": "2026-10-21T17:04:17.990000+00:00",
-      "fetched_version": "2026-10-21T17:04:17.990000+00:00",
-      "fetched_at": "2026-10-28T14:24:12+00:00",
+      "version": "2026-11-30T18:16:46.883000+00:00",
+      "fetched_version": "2026-11-30T18:16:46.883000+00:00",
+      "fetched_at": "2026-12-24T11:42:53+00:00",
       "period": {
-        "label": "downloaded 28 October 2026",
-        "start": "2026-10-28",
-        "end": "2026-10-28",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -11141,13 +11178,13 @@
       "coverage": [
         "S"
       ],
-      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/94ce388f-45cc-4096-8ac8-fb4fd0c593c2/download/dispenser_contactdetails_202607.csv",
-      "fetched_version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/94ce388f-45cc-4096-8ac8-fb4fd0c593c2/download/dispenser_contactdetails_202607.csv",
-      "fetched_at": "2026-10-20T15:09:36.784896+00:00",
+      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/24bc1d91-e856-47e3-8229-ac3f0f07f774/download/dispenser_contactdetails_202609.csv",
+      "fetched_version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/24bc1d91-e856-47e3-8229-ac3f0f07f774/download/dispenser_contactdetails_202609.csv",
+      "fetched_at": "2026-12-24T11:39:06.759550+00:00",
       "period": {
-        "label": "1 July 2026",
-        "start": "2026-07-01",
-        "end": "2026-07-01",
+        "label": "1 September 2026",
+        "start": "2026-09-01",
+        "end": "2026-09-01",
         "kind": "day"
       },
       "cadence": "monthly",
@@ -11166,11 +11203,11 @@
       ],
       "version": "718977eba9aaeecc",
       "fetched_version": "718977eba9aaeecc",
-      "fetched_at": "2026-11-12T11:40:36+00:00",
+      "fetched_at": "2026-12-24T11:40:54+00:00",
       "period": {
-        "label": "downloaded 12 November 2026",
-        "start": "2026-11-12",
-        "end": "2026-11-12",
+        "label": "downloaded 24 December 2026",
+        "start": "2026-12-24",
+        "end": "2026-12-24",
         "kind": "day"
       },
       "cadence": "adhoc",
@@ -11206,13 +11243,13 @@
         "W",
         "N"
       ],
-      "version": "Thu, 05 Nov 2026 15:00:20 GMT",
-      "fetched_version": "Thu, 05 Nov 2026 15:00:20 GMT",
-      "fetched_at": "2026-11-12T00:41:34.043583+00:00",
+      "version": "Tue, 08 Dec 2026 15:07:53 GMT",
+      "fetched_version": "Tue, 08 Dec 2026 15:07:53 GMT",
+      "fetched_at": "2026-12-24T11:15:55.760110+00:00",
       "period": {
-        "label": "October 2023 to September 2026",
-        "start": "2023-10-01",
-        "end": "2026-09-30",
+        "label": "November 2023 to October 2026",
+        "start": "2023-11-01",
+        "end": "2026-10-31",
         "kind": "range"
       },
       "cadence": "monthly",
@@ -11227,9 +11264,9 @@
         "E",
         "W"
       ],
-      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2022revisednov2025tomid2024/sapelsoabroadage20222024.xlsx",
-      "fetched_version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2022revisednov2025tomid2024/sapelsoabroadage20222024.xlsx",
-      "fetched_at": "2026-10-08T17:03:20.050406+00:00",
+      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2025includingrevisedmid2022tomid2024dec2026/sapelsoabroadage202222025.xlsx",
+      "fetched_version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2025includingrevisedmid2022tomid2024dec2026/sapelsoabroadage202222025.xlsx",
+      "fetched_at": "2026-12-24T10:57:42.411677+00:00",
       "period": {
         "label": "mid-2024",
         "start": "2024-01-01",
@@ -11248,13 +11285,13 @@
         "E",
         "W"
       ],
-      "version": "Mon, 28 Sep 2026 05:12:22 GMT",
-      "fetched_version": "Mon, 28 Sep 2026 05:12:22 GMT",
-      "fetched_at": "2026-10-07T15:20:26.016900+00:00",
+      "version": "Fri, 27 Nov 2026 06:26:56 GMT",
+      "fetched_version": "Fri, 27 Nov 2026 06:26:56 GMT",
+      "fetched_at": "2026-12-24T11:14:49.703765+00:00",
       "period": {
-        "label": "12 months to August 2026",
-        "start": "2026-08-01",
-        "end": "2026-08-31",
+        "label": "12 months to October 2026",
+        "start": "2026-10-01",
+        "end": "2026-10-31",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -11429,13 +11466,13 @@
       "coverage": [
         "S"
       ],
-      "version": "Tue, 19 May 2026 12:35:45 GMT",
-      "fetched_version": "Tue, 19 May 2026 12:35:45 GMT",
-      "fetched_at": "2026-10-28T14:37:00.362440+00:00",
+      "version": "Tue, 17 Nov 2026 09:17:09 GMT",
+      "fetched_version": "Tue, 17 Nov 2026 09:17:09 GMT",
+      "fetched_at": "2026-12-24T11:44:59.259382+00:00",
       "period": {
-        "label": "published May 2026",
-        "start": "2026-05-01",
-        "end": "2026-05-31",
+        "label": "published November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "annual",
@@ -11911,14 +11948,14 @@
       "coverage": [
         "N"
       ],
-      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-final-10-sept-26-1.zip",
-      "fetched_version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-final-10-sept-26-1.zip",
-      "fetched_at": "2026-10-14T15:48:16.841149+00:00",
+      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-txc-11th-nov-26.zip",
+      "fetched_version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-txc-11th-nov-26.zip",
+      "fetched_at": "2026-12-24T11:40:19.340253+00:00",
       "period": {
-        "label": "10 September 2026",
-        "start": "2026-09-10",
-        "end": "2026-09-10",
-        "kind": "day"
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "kind": "month"
       },
       "cadence": "monthly",
       "stale_reason": "none",
@@ -11941,8 +11978,8 @@
         "kind": "day"
       },
       "cadence": "monthly",
-      "stale_reason": "none",
-      "stale": false
+      "stale_reason": "older_than_cadence",
+      "stale": true
     },
     "translink_ulsterbus_txc": {
       "title": "Translink Ulsterbus, Goldliner, town services and Foyle Metro timetables (TransXChange)",
@@ -11951,13 +11988,13 @@
       "coverage": [
         "N"
       ],
-      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/ulsterbus-and-goldline.zip",
-      "fetched_version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/ulsterbus-and-goldline.zip",
-      "fetched_at": "2026-10-14T15:48:18.821003+00:00",
+      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/combined-ulsterbus-and-goldliner-txc-11th-nov-26.zip",
+      "fetched_version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/combined-ulsterbus-and-goldliner-txc-11th-nov-26.zip",
+      "fetched_at": "2026-12-24T11:40:20.256839+00:00",
       "period": {
-        "label": "published October 2026",
-        "start": "2026-10-01",
-        "end": "2026-10-31",
+        "label": "November 2026",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
         "kind": "month"
       },
       "cadence": "monthly",
@@ -12000,7 +12037,7 @@
       ],
       "version": null,
       "fetched_version": null,
-      "fetched_at": "2026-11-12T00:42:06+00:00",
+      "fetched_at": "2026-12-24T11:18:16+00:00",
       "period": {
         "label": "2025",
         "start": "2025-01-01",
@@ -12059,13 +12096,13 @@
       "coverage": [
         "W"
       ],
-      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/examination-results-september-2024-august-2025-081.ods",
-      "fetched_version": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/examination-results-september-2024-august-2025-081.ods",
-      "fetched_at": "2026-10-08T17:41:43.289728+00:00",
+      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-12/examination-results-september-2025-august-2026-087454.ods",
+      "fetched_version": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-12/examination-results-september-2025-august-2026-087454.ods",
+      "fetched_at": "2026-12-24T11:39:02.491547+00:00",
       "period": {
-        "label": "August 2025",
-        "start": "2025-08-01",
-        "end": "2025-08-31",
+        "label": "August 2026",
+        "start": "2026-08-01",
+        "end": "2026-08-31",
         "kind": "month"
       },
       "cadence": "annual",
@@ -12275,28 +12312,28 @@
   },
   "files": {
     "lsoa_features.parquet": {
-      "sha256": "6d00a41200d3bd2622bd0ab38b32304255038032228adb148d762588abe72f75",
-      "bytes": 5106081
+      "sha256": "dda5cee68cfebf192d4204a2b07524a1433ee5251315d7a029a7bafdb9e6cd94",
+      "bytes": 5117429
     },
     "scores.parquet": {
-      "sha256": "8188c5a3fcaf713cca8850fabf36c422da97bd8870f5dde75a69ad49dc93fcd2",
-      "bytes": 1018089
+      "sha256": "7aa6029b6a5d1183ed0a03cc08acdeec8c6206b05ebd3e407511e9d2479b159f",
+      "bytes": 1014122
     },
     "postcodes.parquet": {
-      "sha256": "c65e6e933f268792eb5855d1692d83e6d4acd42f4b00c54e8b38d6b5fa447a12",
-      "bytes": 1406551
+      "sha256": "40b85c0e55f239f72034741711ad83d0294b6343ec9fb0e30b5af55caa470d7a",
+      "bytes": 1412069
     },
     "places.parquet": {
-      "sha256": "e3a16dfeebf929a45253fc1d39215f115d80f865c3476b2a8f4cdedf77889dd5",
-      "bytes": 35569
+      "sha256": "bfe7a65b606a2c467685730d85c949b497ddd90a7df74a7d81e07b4064f79770",
+      "bytes": 35599
     },
     "areas.parquet": {
-      "sha256": "38e491eab54cb7fccaf67318097291aab53903a77abe29161d1efa346706d116",
-      "bytes": 34566
+      "sha256": "97cda97f6f821c316973160a0ce23192e5a2e35fdd38b651c0dbb12bb1b7d378",
+      "bytes": 34510
     },
     "pois.parquet": {
-      "sha256": "c5784aa81dfb2ab97ab8d7be39f870adc1be62e15d8d53041b4b2eef57079538",
-      "bytes": 2093156
+      "sha256": "ae54bb977a0d02b28b51234422521b0fcfa5c25431e19a64fd10d95ff8296fb9",
+      "bytes": 2013275
     }
   },
   "correlations": {
@@ -12399,16 +12436,16 @@
         0.73,
         0.63,
         0.58,
-        0.39,
+        0.38,
         0.24,
-        0.11,
+        0.1,
         0.19,
         0.21,
         -0.2,
         -0.25,
         0.02,
         0.62,
-        0.11,
+        0.12,
         0.6,
         0.2,
         -0.08,
@@ -12418,14 +12455,14 @@
         -0.4,
         0.16,
         0.63,
-        0.64,
+        0.63,
         -0.05,
-        0.44,
-        -0.23,
+        0.45,
+        -0.24,
         0.61,
         0.13,
-        0.45,
-        0.02,
+        0.44,
+        0.03,
         -0.24,
         -0.43,
         -0.32,
@@ -12436,13 +12473,13 @@
         0.61,
         0.65,
         0.74,
-        0.14,
-        0.55
+        0.12,
+        0.54
       ],
       [
         0.71,
         1.0,
-        0.65,
+        0.66,
         0.59,
         0.61,
         0.41,
@@ -12454,7 +12491,7 @@
         -0.15,
         0.14,
         0.56,
-        0.17,
+        0.18,
         0.48,
         0.25,
         -0.09,
@@ -12467,10 +12504,10 @@
         0.59,
         -0.03,
         0.39,
-        -0.17,
+        -0.18,
         0.59,
         0.14,
-        0.25,
+        0.26,
         -0.08,
         -0.26,
         -0.39,
@@ -12482,17 +12519,17 @@
         0.56,
         0.72,
         0.67,
-        0.03,
+        0.0,
         0.49
       ],
       [
         0.73,
-        0.65,
+        0.66,
         1.0,
         0.63,
         0.53,
         0.53,
-        0.13,
+        0.14,
         0.08,
         0.2,
         0.35,
@@ -12500,23 +12537,23 @@
         -0.21,
         0.15,
         0.66,
-        0.17,
+        0.19,
         0.69,
         0.24,
         -0.07,
         0.39,
         -0.55,
-        -0.17,
+        -0.18,
         -0.45,
         0.08,
         0.57,
         0.6,
         -0.05,
-        0.5,
-        -0.23,
+        0.51,
+        -0.25,
         0.59,
         0.15,
-        0.39,
+        0.41,
         -0.03,
         -0.18,
         -0.42,
@@ -12544,9 +12581,9 @@
         0.12,
         -0.28,
         -0.28,
-        0.06,
+        0.07,
         0.57,
-        0.03,
+        0.05,
         0.56,
         0.09,
         -0.04,
@@ -12558,23 +12595,23 @@
         0.67,
         0.67,
         -0.06,
-        0.44,
-        -0.2,
+        0.45,
+        -0.21,
         0.73,
         0.11,
-        0.42,
+        0.43,
         0.17,
         -0.03,
         -0.37,
         -0.27,
-        -0.46,
+        -0.47,
         -0.33,
         -0.33,
         -0.53,
         0.6,
         0.69,
         0.63,
-        0.26,
+        0.24,
         0.35
       ],
       [
@@ -12585,46 +12622,46 @@
         1.0,
         null,
         0.21,
-        0.16,
+        0.17,
         0.21,
         0.29,
         -0.13,
         -0.09,
         null,
-        0.47,
+        0.48,
         0.12,
         0.43,
-        0.17,
+        0.16,
         -0.01,
-        0.4,
+        0.41,
         -0.31,
         -0.27,
         -0.3,
-        0.0,
+        0.01,
         0.4,
         0.44,
         0.02,
-        0.24,
-        -0.13,
+        0.27,
+        -0.14,
         0.41,
         0.07,
-        0.27,
+        0.26,
         0.06,
-        -0.21,
+        -0.22,
         -0.31,
         -0.23,
         -0.33,
-        -0.19,
-        -0.29,
+        -0.2,
+        -0.3,
         -0.51,
-        0.47,
+        0.48,
         null,
-        0.54,
-        0.05,
+        0.55,
+        0.06,
         0.42
       ],
       [
-        0.39,
+        0.38,
         0.41,
         0.53,
         0.47,
@@ -12650,7 +12687,7 @@
         0.48,
         0.46,
         null,
-        0.53,
+        0.54,
         null,
         0.48,
         null,
@@ -12666,13 +12703,13 @@
         null,
         0.61,
         null,
-        0.1,
+        0.06,
         null
       ],
       [
         0.24,
         0.25,
-        0.13,
+        0.14,
         0.22,
         0.21,
         0.51,
@@ -12686,7 +12723,7 @@
         0.2,
         0.17,
         0.29,
-        0.28,
+        0.29,
         0.13,
         0.36,
         -0.32,
@@ -12694,14 +12731,14 @@
         -0.67,
         0.26,
         0.32,
-        0.24,
-        -0.18,
-        0.26,
-        -0.25,
+        0.2,
+        -0.19,
+        0.29,
+        -0.27,
         0.25,
         0.19,
         0.2,
-        -0.34,
+        -0.33,
         0.1,
         -0.04,
         -0.07,
@@ -12710,17 +12747,17 @@
         -0.19,
         -0.26,
         0.25,
-        0.37,
+        0.38,
         0.15,
-        0.08,
+        0.04,
         0.22
       ],
       [
-        0.11,
+        0.1,
         0.16,
         0.08,
         0.03,
-        0.16,
+        0.17,
         null,
         0.69,
         1.0,
@@ -12730,24 +12767,24 @@
         0.09,
         null,
         0.07,
-        0.08,
+        0.09,
         0.06,
-        0.2,
+        0.19,
         0.16,
         0.0,
         -0.11,
-        -0.09,
+        -0.08,
         -0.41,
         0.01,
         0.04,
-        0.03,
+        0.02,
+        -0.11,
+        -0.01,
         -0.1,
-        0.0,
-        -0.09,
         0.02,
         0.06,
         -0.11,
-        -0.35,
+        -0.34,
         0.1,
         0.02,
         0.16,
@@ -12776,7 +12813,7 @@
         0.02,
         null,
         0.24,
-        0.21,
+        0.22,
         0.25,
         0.22,
         0.07,
@@ -12788,8 +12825,8 @@
         0.12,
         0.11,
         -0.18,
-        0.16,
-        -0.33,
+        0.13,
+        -0.35,
         0.12,
         0.21,
         -0.03,
@@ -12822,17 +12859,17 @@
         -0.14,
         0.23,
         0.3,
-        0.1,
+        0.13,
         0.4,
-        0.15,
+        0.14,
         0.07,
         -0.1,
         -0.31,
-        0.0,
+        -0.0,
         -0.21,
         -0.17,
         0.03,
-        0.13,
+        0.16,
         -0.1,
         0.13,
         -0.17,
@@ -12850,7 +12887,7 @@
         0.22,
         0.32,
         0.41,
-        -0.08,
+        -0.05,
         0.36
       ],
       [
@@ -12868,9 +12905,9 @@
         0.84,
         null,
         -0.26,
-        0.3,
+        0.28,
         -0.29,
-        0.29,
+        0.28,
         0.02,
         -0.32,
         0.14,
@@ -12880,8 +12917,8 @@
         -0.25,
         -0.29,
         0.02,
-        -0.17,
-        0.1,
+        -0.24,
+        0.09,
         -0.3,
         -0.0,
         -0.86,
@@ -12889,7 +12926,7 @@
         0.23,
         0.45,
         0.31,
-        0.33,
+        0.34,
         0.72,
         0.63,
         0.35,
@@ -12914,7 +12951,7 @@
         1.0,
         null,
         -0.34,
-        0.22,
+        0.19,
         -0.34,
         0.18,
         0.07,
@@ -12925,17 +12962,17 @@
         0.16,
         -0.23,
         -0.3,
-        0.12,
-        -0.19,
+        0.11,
+        -0.22,
         0.22,
         -0.29,
         -0.08,
         -0.5,
         -0.52,
         0.25,
-        0.5,
+        0.51,
         0.34,
-        0.43,
+        0.44,
         0.72,
         0.65,
         0.4,
@@ -12949,7 +12986,7 @@
         0.02,
         0.14,
         0.15,
-        0.06,
+        0.07,
         null,
         0.21,
         0.11,
@@ -12970,7 +13007,7 @@
         -0.01,
         0.23,
         0.25,
-        0.16,
+        0.1,
         null,
         0.26,
         null,
@@ -12996,7 +13033,7 @@
         0.56,
         0.66,
         0.57,
-        0.47,
+        0.48,
         null,
         0.2,
         0.07,
@@ -13006,7 +13043,7 @@
         -0.34,
         null,
         1.0,
-        0.17,
+        0.19,
         0.78,
         0.2,
         -0.06,
@@ -13016,19 +13053,19 @@
         -0.46,
         0.02,
         0.56,
-        0.6,
+        0.59,
         -0.14,
-        0.49,
-        -0.34,
+        0.51,
+        -0.35,
         0.59,
         0.21,
         0.39,
         0.03,
         -0.2,
         -0.36,
-        -0.28,
-        -0.54,
         -0.29,
+        -0.54,
+        -0.3,
         -0.34,
         -0.69,
         0.55,
@@ -13038,50 +13075,50 @@
         0.51
       ],
       [
-        0.11,
-        0.17,
-        0.17,
-        0.03,
+        0.12,
+        0.18,
+        0.19,
+        0.05,
         0.12,
         null,
         0.17,
-        0.08,
-        0.21,
-        0.1,
-        0.3,
+        0.09,
         0.22,
-        null,
-        0.17,
-        1.0,
-        0.2,
-        0.37,
-        -0.03,
-        0.02,
-        -0.24,
-        -0.13,
-        -0.25,
         0.13,
-        0.08,
-        0.07,
+        0.28,
+        0.19,
+        null,
+        0.19,
+        1.0,
+        0.23,
+        0.37,
         -0.04,
-        0.17,
-        -0.12,
-        0.05,
-        0.22,
+        0.04,
+        -0.26,
+        -0.13,
+        -0.28,
+        0.12,
+        0.09,
+        0.09,
+        -0.05,
+        0.18,
+        -0.14,
+        0.07,
+        0.23,
         null,
         -0.4,
-        0.02,
-        0.03,
-        -0.03,
-        -0.1,
-        0.25,
-        null,
-        -0.08,
-        null,
-        null,
-        0.15,
+        0.01,
+        0.01,
         -0.05,
-        0.19
+        -0.13,
+        0.22,
+        null,
+        -0.12,
+        null,
+        null,
+        0.18,
+        -0.04,
+        0.21
       ],
       [
         0.6,
@@ -13098,7 +13135,7 @@
         -0.34,
         null,
         0.78,
-        0.2,
+        0.23,
         1.0,
         0.25,
         0.02,
@@ -13110,16 +13147,16 @@
         0.59,
         0.58,
         -0.15,
-        0.64,
-        -0.37,
+        0.69,
+        -0.38,
         0.57,
         0.26,
         0.46,
-        0.05,
+        0.04,
         -0.16,
-        -0.33,
         -0.34,
-        -0.62,
+        -0.35,
+        -0.63,
         -0.29,
         -0.4,
         -0.74,
@@ -13134,13 +13171,13 @@
         0.25,
         0.24,
         0.09,
-        0.17,
+        0.16,
         null,
-        0.28,
-        0.2,
-        0.22,
-        0.15,
         0.29,
+        0.19,
+        0.22,
+        0.14,
+        0.28,
         0.18,
         null,
         0.2,
@@ -13148,7 +13185,7 @@
         0.25,
         1.0,
         0.01,
-        0.05,
+        0.06,
         -0.25,
         -0.14,
         -0.27,
@@ -13156,19 +13193,19 @@
         0.11,
         0.11,
         0.01,
-        0.12,
-        -0.05,
-        0.07,
-        0.16,
+        0.15,
+        -0.07,
+        0.06,
+        0.17,
         null,
         -0.4,
         -0.01,
         -0.02,
-        -0.07,
+        -0.08,
         -0.17,
         0.18,
         0.13,
-        -0.15,
+        -0.16,
         0.04,
         null,
         0.23,
@@ -13190,7 +13227,7 @@
         0.07,
         null,
         -0.06,
-        -0.03,
+        -0.04,
         0.02,
         0.01,
         1.0,
@@ -13202,9 +13239,9 @@
         0.01,
         -0.03,
         0.06,
-        -0.0,
+        0.02,
         0.1,
-        -0.01,
+        -0.02,
         -0.05,
         null,
         0.03,
@@ -13226,7 +13263,7 @@
         0.46,
         0.39,
         0.54,
-        0.4,
+        0.41,
         0.52,
         0.36,
         0.0,
@@ -13236,9 +13273,9 @@
         -0.33,
         0.14,
         0.62,
-        0.02,
+        0.04,
         0.57,
-        0.05,
+        0.06,
         -0.04,
         1.0,
         -0.34,
@@ -13246,10 +13283,10 @@
         -0.31,
         0.29,
         0.64,
-        0.56,
-        -0.07,
-        0.46,
-        -0.24,
+        0.52,
+        -0.06,
+        0.49,
+        -0.25,
         0.6,
         0.15,
         0.4,
@@ -13260,11 +13297,11 @@
         -0.34,
         -0.25,
         -0.35,
-        -0.49,
+        -0.5,
         0.46,
         0.73,
         0.62,
-        0.31,
+        0.26,
         0.36
       ],
       [
@@ -13282,7 +13319,7 @@
         0.26,
         -0.2,
         -0.58,
-        -0.24,
+        -0.26,
         -0.73,
         -0.25,
         0.03,
@@ -13292,10 +13329,10 @@
         0.61,
         -0.03,
         -0.39,
-        -0.45,
-        0.16,
-        -0.53,
-        0.35,
+        -0.43,
+        0.15,
+        -0.54,
+        0.36,
         -0.4,
         -0.3,
         -0.19,
@@ -13310,20 +13347,20 @@
         -0.28,
         -0.73,
         -0.71,
-        -0.14,
+        -0.12,
         -0.46
       ],
       [
         -0.26,
         -0.33,
-        -0.17,
+        -0.18,
         -0.19,
         -0.27,
         -0.24,
         -0.3,
-        -0.09,
+        -0.08,
         -0.13,
-        0.0,
+        -0.0,
         0.04,
         0.07,
         -0.18,
@@ -13338,10 +13375,10 @@
         0.25,
         -0.14,
         -0.25,
-        -0.22,
-        0.04,
-        -0.24,
-        0.12,
+        -0.18,
+        0.05,
+        -0.25,
+        0.13,
         -0.19,
         -0.08,
         -0.14,
@@ -13351,12 +13388,12 @@
         0.23,
         0.29,
         0.13,
-        0.2,
+        0.21,
         0.37,
-        -0.2,
+        -0.21,
         -0.34,
         -0.32,
-        0.09,
+        0.12,
         -0.27
       ],
       [
@@ -13374,7 +13411,7 @@
         0.15,
         -0.01,
         -0.46,
-        -0.25,
+        -0.28,
         -0.62,
         -0.27,
         -0.11,
@@ -13386,7 +13423,7 @@
         -0.4,
         -0.41,
         0.23,
-        -0.41,
+        -0.44,
         0.45,
         -0.43,
         -0.32,
@@ -13402,7 +13439,7 @@
         -0.29,
         -0.58,
         -0.59,
-        -0.14,
+        -0.13,
         -0.35
       ],
       [
@@ -13410,7 +13447,7 @@
         0.13,
         0.08,
         0.18,
-        0.0,
+        0.01,
         -0.03,
         0.26,
         0.01,
@@ -13420,7 +13457,7 @@
         0.16,
         0.23,
         0.02,
-        0.13,
+        0.12,
         0.1,
         0.15,
         0.09,
@@ -13430,9 +13467,9 @@
         -0.16,
         1.0,
         0.33,
-        0.23,
+        0.19,
         0.02,
-        0.18,
+        0.2,
         0.12,
         0.27,
         -0.02,
@@ -13448,7 +13485,7 @@
         0.08,
         0.25,
         -0.02,
-        0.09,
+        0.06,
         0.02
       ],
       [
@@ -13466,7 +13503,7 @@
         -0.23,
         0.25,
         0.56,
-        0.08,
+        0.09,
         0.59,
         0.11,
         0.01,
@@ -13476,16 +13513,16 @@
         -0.4,
         0.33,
         1.0,
-        0.68,
-        -0.07,
-        0.52,
+        0.66,
+        -0.06,
+        0.54,
         -0.19,
         0.71,
         0.11,
         0.4,
         0.14,
         0.05,
-        -0.31,
+        -0.32,
         -0.24,
         -0.43,
         -0.26,
@@ -13494,53 +13531,53 @@
         0.57,
         0.69,
         0.62,
-        0.31,
+        0.27,
         0.38
       ],
       [
-        0.64,
+        0.63,
         0.59,
         0.6,
         0.67,
         0.44,
         0.46,
-        0.24,
-        0.03,
+        0.2,
+        0.02,
         0.11,
-        0.13,
+        0.16,
         -0.29,
         -0.3,
-        0.16,
-        0.6,
-        0.07,
+        0.1,
+        0.59,
+        0.09,
         0.58,
         0.11,
         -0.03,
-        0.56,
-        -0.45,
-        -0.22,
+        0.52,
+        -0.43,
+        -0.18,
         -0.41,
-        0.23,
-        0.68,
+        0.19,
+        0.66,
         1.0,
         -0.09,
-        0.46,
+        0.44,
         -0.19,
-        0.73,
+        0.74,
         0.13,
         0.4,
         0.15,
         -0.11,
-        -0.33,
+        -0.32,
+        -0.27,
+        -0.44,
         -0.28,
-        -0.46,
-        -0.29,
         -0.36,
-        -0.55,
+        -0.54,
         0.68,
         0.69,
-        0.66,
-        0.24,
+        0.65,
+        0.21,
         0.37
       ],
       [
@@ -13550,27 +13587,27 @@
         -0.06,
         0.02,
         null,
-        -0.18,
-        -0.1,
+        -0.19,
+        -0.11,
         -0.18,
         -0.1,
         0.02,
-        0.12,
+        0.11,
         null,
         -0.14,
-        -0.04,
+        -0.05,
         -0.15,
         0.01,
         0.06,
-        -0.07,
-        0.16,
-        0.04,
+        -0.06,
+        0.15,
+        0.05,
         0.23,
         0.02,
-        -0.07,
+        -0.06,
         -0.09,
         1.0,
-        -0.06,
+        -0.07,
         0.28,
         -0.07,
         -0.16,
@@ -13578,7 +13615,7 @@
         0.1,
         -0.02,
         0.08,
-        0.03,
+        0.02,
         0.14,
         0.03,
         null,
@@ -13586,100 +13623,100 @@
         null,
         null,
         -0.11,
-        -0.03,
+        -0.02,
         -0.13
       ],
       [
-        0.44,
+        0.45,
         0.39,
-        0.5,
-        0.44,
-        0.24,
-        0.53,
-        0.26,
-        0.0,
-        0.16,
+        0.51,
+        0.45,
+        0.27,
+        0.54,
+        0.29,
+        -0.01,
         0.13,
-        -0.17,
-        -0.19,
-        0.26,
-        0.49,
-        0.17,
-        0.64,
-        0.12,
-        -0.0,
-        0.46,
-        -0.53,
+        0.13,
         -0.24,
-        -0.41,
-        0.18,
-        0.52,
-        0.46,
-        -0.06,
-        1.0,
-        -0.3,
-        0.47,
-        0.15,
-        0.22,
-        -0.02,
-        -0.08,
-        -0.31,
-        -0.31,
-        -0.51,
         -0.22,
+        0.26,
+        0.51,
+        0.18,
+        0.69,
+        0.15,
+        0.02,
+        0.49,
+        -0.54,
+        -0.25,
+        -0.44,
+        0.2,
+        0.54,
+        0.44,
+        -0.07,
+        1.0,
+        -0.29,
+        0.49,
+        0.16,
+        0.22,
+        0.05,
+        -0.1,
+        -0.31,
+        -0.31,
+        -0.52,
+        -0.24,
         -0.28,
-        -0.5,
+        -0.53,
         0.32,
         0.67,
-        0.58,
+        0.63,
         0.27,
-        0.34
+        0.36
       ],
       [
-        -0.23,
-        -0.17,
-        -0.23,
-        -0.2,
-        -0.13,
-        null,
+        -0.24,
+        -0.18,
         -0.25,
-        -0.09,
-        -0.33,
+        -0.21,
+        -0.14,
+        null,
+        -0.27,
+        -0.1,
+        -0.35,
         -0.17,
-        0.1,
+        0.09,
         0.22,
         null,
-        -0.34,
-        -0.12,
-        -0.37,
-        -0.05,
+        -0.35,
+        -0.14,
+        -0.38,
+        -0.07,
         0.1,
-        -0.24,
-        0.35,
-        0.12,
+        -0.25,
+        0.36,
+        0.13,
         0.45,
         0.12,
         -0.19,
         -0.19,
         0.28,
-        -0.3,
+        -0.29,
         1.0,
-        -0.2,
+        -0.21,
         -0.34,
         null,
-        0.05,
-        -0.0,
+        0.06,
+        0.0,
         0.23,
         0.14,
-        0.33,
-        0.14,
-        null,
         0.34,
+        0.13,
+        null,
+        0.35,
         null,
         null,
-        -0.32,
+        -0.33,
         -0.12,
-        -0.26
+        -0.27
       ],
       [
         0.61,
@@ -13696,20 +13733,20 @@
         -0.29,
         0.11,
         0.59,
-        0.05,
-        0.57,
         0.07,
-        -0.01,
+        0.57,
+        0.06,
+        -0.02,
         0.6,
         -0.4,
         -0.19,
         -0.43,
         0.27,
         0.71,
-        0.73,
+        0.74,
         -0.07,
-        0.47,
-        -0.2,
+        0.49,
+        -0.21,
         1.0,
         0.12,
         0.44,
@@ -13724,7 +13761,7 @@
         0.63,
         0.71,
         0.62,
-        0.29,
+        0.26,
         0.33
       ],
       [
@@ -13742,9 +13779,9 @@
         -0.08,
         null,
         0.21,
-        0.22,
+        0.23,
         0.26,
-        0.16,
+        0.17,
         -0.05,
         0.15,
         -0.3,
@@ -13754,7 +13791,7 @@
         0.11,
         0.13,
         -0.16,
-        0.15,
+        0.16,
         -0.34,
         0.12,
         1.0,
@@ -13774,11 +13811,11 @@
         0.2
       ],
       [
-        0.45,
-        0.25,
-        0.39,
-        0.42,
-        0.27,
+        0.44,
+        0.26,
+        0.41,
+        0.43,
+        0.26,
         null,
         0.2,
         -0.11,
@@ -13809,7 +13846,7 @@
         -0.14,
         -0.59,
         -0.34,
-        -0.44,
+        -0.43,
         -0.66,
         null,
         -0.47,
@@ -13820,14 +13857,14 @@
         null
       ],
       [
-        0.02,
+        0.03,
         -0.08,
         -0.03,
         0.17,
         0.06,
         null,
+        -0.33,
         -0.34,
-        -0.35,
         -0.31,
         -0.15,
         -0.7,
@@ -13835,7 +13872,7 @@
         null,
         0.03,
         -0.4,
-        0.05,
+        0.04,
         -0.4,
         0.03,
         0.17,
@@ -13846,8 +13883,8 @@
         0.14,
         0.15,
         0.1,
-        -0.02,
         0.05,
+        0.06,
         0.19,
         -0.15,
         0.66,
@@ -13870,7 +13907,7 @@
         -0.26,
         -0.18,
         -0.03,
-        -0.21,
+        -0.22,
         null,
         0.1,
         0.1,
@@ -13880,7 +13917,7 @@
         0.25,
         null,
         -0.2,
-        0.02,
+        0.01,
         -0.16,
         -0.01,
         0.09,
@@ -13892,8 +13929,8 @@
         0.05,
         -0.11,
         -0.02,
-        -0.08,
-        -0.0,
+        -0.1,
+        0.0,
         0.02,
         0.01,
         -0.14,
@@ -13901,8 +13938,8 @@
         1.0,
         0.14,
         0.3,
-        0.25,
-        0.14,
+        0.26,
+        0.15,
         0.6,
         0.27,
         -0.43,
@@ -13923,11 +13960,11 @@
         -0.11,
         -0.16,
         0.45,
-        0.5,
+        0.51,
         0.08,
         -0.36,
-        0.03,
-        -0.33,
+        0.01,
+        -0.34,
         -0.02,
         0.17,
         -0.28,
@@ -13935,8 +13972,8 @@
         0.21,
         0.29,
         0.06,
-        -0.31,
-        -0.33,
+        -0.32,
+        -0.32,
         0.08,
         -0.31,
         0.23,
@@ -13947,7 +13984,7 @@
         0.14,
         1.0,
         0.49,
-        0.64,
+        0.65,
         0.71,
         null,
         0.46,
@@ -13971,10 +14008,10 @@
         0.31,
         0.34,
         -0.09,
-        -0.28,
-        -0.03,
-        -0.34,
-        -0.07,
+        -0.29,
+        -0.05,
+        -0.35,
+        -0.08,
         0.15,
         -0.2,
         0.43,
@@ -13982,8 +14019,8 @@
         0.28,
         0.02,
         -0.24,
-        -0.28,
-        0.03,
+        -0.27,
+        0.02,
         -0.31,
         0.14,
         -0.25,
@@ -13997,29 +14034,29 @@
         0.46,
         null,
         0.41,
-        -0.44,
+        -0.43,
         -0.51,
-        -0.39,
-        -0.0,
-        -0.23
+        -0.4,
+        0.01,
+        -0.24
       ],
       [
         -0.51,
         -0.49,
         -0.57,
-        -0.46,
+        -0.47,
         -0.33,
         -0.59,
         -0.17,
         0.04,
         -0.2,
         -0.21,
-        0.33,
-        0.43,
+        0.34,
+        0.44,
         -0.12,
         -0.54,
-        -0.1,
-        -0.62,
+        -0.13,
+        -0.63,
         -0.17,
         0.19,
         -0.34,
@@ -14028,25 +14065,25 @@
         0.51,
         -0.01,
         -0.43,
-        -0.46,
+        -0.44,
         0.14,
-        -0.51,
-        0.33,
+        -0.52,
+        0.34,
         -0.43,
         -0.33,
-        -0.44,
+        -0.43,
         -0.03,
-        0.25,
-        0.64,
+        0.26,
+        0.65,
         0.68,
         1.0,
         0.57,
         null,
-        0.62,
+        0.63,
         -0.52,
         -0.67,
         -0.67,
-        -0.11,
+        -0.1,
         -0.45
       ],
       [
@@ -14054,7 +14091,7 @@
         -0.26,
         -0.29,
         -0.33,
-        -0.19,
+        -0.2,
         -0.15,
         0.02,
         0.16,
@@ -14063,8 +14100,8 @@
         0.72,
         0.72,
         0.25,
-        -0.29,
-        0.25,
+        -0.3,
+        0.22,
         -0.29,
         0.18,
         0.1,
@@ -14074,15 +14111,15 @@
         0.2,
         0.1,
         -0.26,
-        -0.29,
+        -0.28,
         0.03,
-        -0.22,
-        0.14,
+        -0.24,
+        0.13,
         -0.29,
         -0.05,
         -0.66,
         -0.51,
-        0.14,
+        0.15,
         0.71,
         0.46,
         0.57,
@@ -14091,8 +14128,8 @@
         0.42,
         -0.6,
         -0.28,
-        -0.36,
-        -0.1,
+        -0.37,
+        -0.09,
         -0.15
       ],
       [
@@ -14100,7 +14137,7 @@
         -0.3,
         -0.4,
         -0.33,
-        -0.29,
+        -0.3,
         null,
         -0.19,
         -0.0,
@@ -14116,7 +14153,7 @@
         0.02,
         -0.35,
         0.23,
-        0.2,
+        0.21,
         0.22,
         0.04,
         -0.3,
@@ -14156,20 +14193,20 @@
         0.4,
         null,
         -0.69,
-        -0.08,
+        -0.12,
         -0.74,
-        -0.15,
+        -0.16,
         0.03,
-        -0.49,
+        -0.5,
         0.6,
         0.37,
         0.52,
         0.04,
         -0.51,
-        -0.55,
+        -0.54,
         0.12,
-        -0.5,
-        0.34,
+        -0.53,
+        0.35,
         -0.52,
         -0.19,
         -0.47,
@@ -14177,7 +14214,7 @@
         0.27,
         0.46,
         0.41,
-        0.62,
+        0.63,
         0.42,
         0.47,
         1.0,
@@ -14192,7 +14229,7 @@
         0.56,
         0.6,
         0.6,
-        0.47,
+        0.48,
         null,
         0.25,
         0.12,
@@ -14208,7 +14245,7 @@
         0.09,
         0.46,
         -0.28,
-        -0.2,
+        -0.21,
         -0.29,
         0.08,
         0.57,
@@ -14222,7 +14259,7 @@
         0.35,
         -0.43,
         -0.62,
-        -0.44,
+        -0.43,
         -0.52,
         -0.6,
         -0.45,
@@ -14240,7 +14277,7 @@
         0.69,
         null,
         0.61,
-        0.37,
+        0.38,
         null,
         null,
         0.32,
@@ -14276,7 +14313,7 @@
         null,
         1.0,
         null,
-        0.09,
+        0.04,
         null
       ],
       [
@@ -14284,7 +14321,7 @@
         0.67,
         0.78,
         0.63,
-        0.54,
+        0.55,
         null,
         0.15,
         -0.03,
@@ -14294,7 +14331,7 @@
         -0.4,
         null,
         0.84,
-        0.15,
+        0.18,
         0.89,
         0.23,
         -0.13,
@@ -14304,19 +14341,19 @@
         -0.59,
         -0.02,
         0.62,
-        0.66,
+        0.65,
         -0.11,
-        0.58,
-        -0.32,
+        0.63,
+        -0.33,
         0.62,
         0.27,
         null,
         0.05,
         -0.24,
         -0.42,
-        -0.39,
+        -0.4,
         -0.67,
-        -0.36,
+        -0.37,
         null,
         -0.81,
         null,
@@ -14326,53 +14363,53 @@
         0.61
       ],
       [
-        0.14,
-        0.03,
+        0.12,
+        0.0,
         0.15,
-        0.26,
-        0.05,
-        0.1,
-        0.08,
+        0.24,
+        0.06,
+        0.06,
+        0.04,
         -0.14,
         -0.02,
-        -0.08,
+        -0.05,
         -0.24,
         -0.18,
         -0.03,
         0.29,
-        -0.05,
+        -0.04,
         0.38,
         -0.05,
         0.1,
-        0.31,
-        -0.14,
-        0.09,
-        -0.14,
-        0.09,
-        0.31,
-        0.24,
-        -0.03,
+        0.26,
+        -0.12,
+        0.12,
+        -0.13,
+        0.06,
+        0.27,
+        0.21,
+        -0.02,
         0.27,
         -0.12,
-        0.29,
+        0.26,
         0.06,
         0.27,
         0.24,
         0.09,
         -0.02,
-        -0.0,
-        -0.11,
+        0.01,
         -0.1,
+        -0.09,
         -0.13,
         -0.21,
         0.22,
-        0.09,
+        0.04,
         0.29,
         1.0,
-        0.07
+        0.08
       ],
       [
-        0.55,
+        0.54,
         0.49,
         0.58,
         0.35,
@@ -14386,7 +14423,7 @@
         -0.16,
         null,
         0.51,
-        0.19,
+        0.21,
         0.52,
         0.25,
         -0.1,
@@ -14398,15 +14435,15 @@
         0.38,
         0.37,
         -0.13,
-        0.34,
-        -0.26,
+        0.36,
+        -0.27,
         0.33,
         0.2,
         null,
         -0.15,
         -0.17,
         -0.27,
-        -0.23,
+        -0.24,
         -0.45,
         -0.15,
         -0.26,
@@ -14414,7 +14451,7 @@
         0.37,
         null,
         0.61,
-        0.07,
+        0.08,
         1.0
       ]
     ]

@@ -118,8 +118,9 @@ def stage_osm() -> pl.LazyFrame:
         frames.append(extract_pois(pbf).with_columns(pl.lit(slug).alias("extract")))
     if not frames:
         raise FileNotFoundError("No OpenStreetMap extract fetched for the active nations")
-    # Extracts overlap along borders: one row per OSM object
-    df = pl.concat(frames).unique(["osm_type", "osm_id"], keep="first")
+    # Extracts overlap along borders: one row per OSM object, in the extracts' order. A table
+    # in a new order each time moved the charging sites and the pubs read from it (#507)
+    df = pl.concat(frames).unique(["osm_type", "osm_id"], keep="first", maintain_order=True)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     counts = df.group_by("key").len().sort("len", descending=True)

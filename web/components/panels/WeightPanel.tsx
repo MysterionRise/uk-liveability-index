@@ -5,6 +5,7 @@ import { headlineWithin } from "@/lib/data";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { ProfileBox } from "@/components/ProfileBox";
+import { Button } from "@/components/ui";
 import { useLabels } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { themeVar } from "@/lib/palette";
@@ -120,11 +121,14 @@ export function WeightPanel() {
       <div>
         <div className="mb-1 flex items-baseline justify-between">
           <span className="text-xs font-medium text-[var(--text-secondary)]">{t("howMuch")}</span>
-          {canReset && (
-            <button className="text-xs underline" data-testid="weights-reset" onClick={reset}>
-              {t("reset")}
-            </button>
-          )}
+          <Button
+            className="text-xs underline aria-disabled:text-[var(--text-muted)] aria-disabled:no-underline"
+            inactive={!canReset}
+            data-testid="weights-reset"
+            onClick={reset}
+          >
+            {t("reset")}
+          </Button>
         </div>
         {Object.keys(manifest.themes).map((theme) => (
           <label key={theme} className="grid grid-cols-[8.5rem_1fr_2rem] items-center gap-2 py-1">

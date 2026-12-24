@@ -23,14 +23,29 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function MapLegend({ label, against, reading, dark }: { label: string; against: string; reading: LayerReading; dark: boolean }) {
+export function MapLegend({
+  label,
+  against,
+  tier,
+  reading,
+  dark,
+  basemapMissing,
+}: {
+  label: string;
+  against: string;
+  /** The areas in view, and what their figures are */
+  tier: string;
+  reading: LayerReading;
+  dark: boolean;
+  basemapMissing: boolean;
+}) {
   const [left, right] = legendEnds(reading);
   const t = useTranslations("Legend");
   const [open, setOpen] = useState(false);
   const phone = usePhone();
   return (
     <div
-      className="absolute bottom-20 left-3 z-10 w-56 rounded-lg border sm:bottom-8 sm:w-[17rem] border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs shadow-sm"
+      className="absolute bottom-20 left-3 z-10 max-h-[calc(100cqh-5.5rem)] w-56 overflow-y-auto rounded-lg border sm:bottom-8 sm:max-h-[calc(100cqh-2.5rem)] sm:w-[17rem] border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs shadow-sm"
       data-testid="legend"
     >
       {/* The fold is a phone thing: on a wider screen the title is plain text, so no
@@ -53,7 +68,8 @@ export function MapLegend({ label, against, reading, dark }: { label: string; ag
         <div className="font-medium text-[var(--text-primary)]">{label}</div>
       )}
       <div id="legend-body" className={open ? "block" : "hidden sm:block"} data-testid="legend-body">
-      <div className="mb-2 text-[var(--text-muted)]">{against}</div>
+      <div className="text-[var(--text-muted)]" data-testid="legend-against">{against}</div>
+      <div className="mb-2 text-[var(--text-muted)]" data-testid="legend-tier">{tier}</div>
       <div className="h-2.5 rounded-sm" style={{ background: gradientCss(dark) }} />
       <div className="mt-1 grid grid-cols-3 text-[var(--text-secondary)]">
         <span>{t(left.word)}</span>
@@ -69,6 +85,12 @@ export function MapLegend({ label, against, reading, dark }: { label: string; ag
         <span className="inline-block h-2.5 w-2.5 rounded-sm bg-[var(--no-data)]" /> {t("noData")}
       </div>
       </div>
+      {/* Outside the fold: on a phone it would be a map of nothing but colours, unexplained */}
+      {basemapMissing && (
+        <div className="mt-2 text-[var(--text-secondary)]" role="status">
+          {t("noBasemap")}
+        </div>
+      )}
     </div>
   );
 }

@@ -1019,7 +1019,7 @@ def test_a_request_that_would_overshoot_the_budget_is_refused_before_the_run():
     limits = Limits(session_turns=30, rate_per_minute=20, daily_budget=1.0)
     limits.spent = 0.10
     refusal = limits.admit(1, "en", input_chars=85_000)
-    assert refusal is not None and "too long" in refusal and "new conversation" in refusal
+    assert refusal is not None and "too long" in refusal and "“New conversation”" in refusal
     assert limits.admit(1, "en", input_chars=2_000) is None
     # When even a new conversation would not fit, it is the day that is nearly over
     limits.spent = 0.90
@@ -1120,7 +1120,7 @@ def test_a_query_decoded_wrongly_on_its_way_here_is_read_as_typed(client):
         assert client.get("/api/v1/search", params={"q": mangled}).json() == typed, mangled
     assert client.get("/api/v1/search", params={"q": "Ynys MÃ´n, Wales"}).json() == typed
     # The village is still there for the query that means it
-    assert client.get("/api/v1/search", params={"q": "Ynys"}).json()[0]["detail"] == "Gwynedd"
+    assert client.get("/api/v1/search", params={"q": "Ynys"}).json()[0]["name"] == "Ynys"
     assert client.get("/api/v1/areas/Ynys MÃ´n").json()["lsoa21cd"] == "W01001881"
     near = client.get("/api/v1/pois", params={"category": "gp", "near": "Ynys MÃ´n"}).json()
     assert near["origin"] == {"lat": 53.27, "lon": -4.33}

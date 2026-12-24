@@ -10,7 +10,7 @@
     "resolved": {
       "item_id": "1e189022e7064e0e9b1bdaadef6d3b78",
       "modified": "2026-07-27T13:06:11+00:00",
-      "resolved_at": "2026-11-12T00:39:45+00:00",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
       "title": "GIS Active Places Power Facility",
       "url": "https://services-eu1.arcgis.com/s9MgJChYyPlPX2Nk/arcgis/rest/services/GIS_Active_Places_Power_Facility/FeatureServer/1",
       "version": "2026-07-27T13:06:11+00:00"
@@ -18,28 +18,28 @@
   },
   "ae_sites": {
     "fetched": {
-      "bytes": 50417,
-      "fetched_at": "2026-11-12T11:39:42+00:00",
-      "sha256": "6ee6614fb50827ad7b4457081d5fff6b4ffe99a692729e9208ed34fb2292e2dc",
-      "version": "6ee6614fb50827ad"
+      "bytes": 157810,
+      "fetched_at": "2026-12-24T11:40:09+00:00",
+      "sha256": "a6b8090a648c097bfc632c80c3b4d29e4392233c4ce26fd7bcae210ee9f3710a",
+      "version": "a6b8090a648c097b"
     },
     "resolved": {
       "path": "config/data/ae_sites.csv",
-      "resolved_at": "2026-11-12T11:39:42+00:00",
+      "resolved_at": "2026-12-24T11:40:09+00:00",
       "url": null,
-      "version": "6ee6614fb50827ad"
+      "version": "a6b8090a648c097b"
     }
   },
   "bathing_water_classes_ni": {
     "fetched": {
       "bytes": 4618,
-      "fetched_at": "2026-11-12T11:41:28+00:00",
+      "fetched_at": "2026-12-24T11:44:59+00:00",
       "sha256": "5387c79c68d2c7130332df2a1b486ef1104caa5691be55bc23c505ad77722207",
       "version": "5387c79c68d2c713"
     },
     "resolved": {
       "path": "config/data/bathing_water_classes_ni.csv",
-      "resolved_at": "2026-11-12T11:41:28+00:00",
+      "resolved_at": "2026-12-24T11:44:59+00:00",
       "url": null,
       "version": "5387c79c68d2c713"
     }
@@ -55,7 +55,7 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:06+00:00",
+      "resolved_at": "2026-12-24T10:57:18+00:00",
       "url": "https://api.os.uk/downloads/v1/products/Radon_Indicative_Atlas/downloads?area=GB&format=GeoPackage&redirect",
       "version": null
     }
@@ -71,7 +71,7 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:06+00:00",
+      "resolved_at": "2026-12-24T10:57:19+00:00",
       "url": "https://api.os.uk/downloads/v1/products/Radon_Indicative_Atlas/downloads?area=NI&format=GeoPackage&redirect",
       "version": null
     }
@@ -153,7 +153,7 @@
     },
     "resolved": {
       "modified": "2026-10-29T09:41:49.820242",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
       "title": "Dental Surgery List September 2026",
       "url": "https://admin.opendatani.gov.uk/dataset/7a65dda8-5d57-4344-bc0a-9cca26a3a57c/resource/3668a550-703e-499d-ac44-6aedc145f574/download/dental-surgery-list-as-at-30th-september-2026.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/7a65dda8-5d57-4344-bc0a-9cca26a3a57c/resource/3668a550-703e-499d-ac44-6aedc145f574/download/dental-surgery-list-as-at-30th-september-2026.csv"
@@ -161,36 +161,36 @@
   },
   "bso_dispensing": {
     "fetched": {
-      "bytes": 4706684,
-      "etag": "\"824ea2368b4ef4495c1a7fba8e61fe4c\"",
-      "fetched_at": "2026-11-12T11:39:57.863590+00:00",
-      "last_modified": "Thu, 05 Nov 2026 09:57:07 GMT",
-      "sha256": "4e8b080ec14df6e27855217ee69b2f533989741771a50a545e864ea78b850540",
-      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/1ac9a1bf-bd10-4452-8c18-5adaccf5a127/download/06.-dispensed-items-by-gp-and-pharmacy-sep-2026.csv"
+      "bytes": 4747028,
+      "etag": "\"e715909544b72d576dc773e6f8c5ee36\"",
+      "fetched_at": "2026-12-24T11:40:18.380776+00:00",
+      "last_modified": "Mon, 07 Dec 2026 11:26:47 GMT",
+      "sha256": "4afac39133e790a82b71f1f1efaf2c2742cc2df2c4d90d1fab6a1be09439102d",
+      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/99a33370-09a8-400b-8df0-9255a18099d7/download/07.-dispensed-items-by-gp-and-pharmacy-oct-2026.csv"
     },
     "resolved": {
-      "modified": "2026-11-05T09:57:06.201990",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
-      "title": "Dispensed Items by GP and Pharmacy, September 2026",
-      "url": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/1ac9a1bf-bd10-4452-8c18-5adaccf5a127/download/06.-dispensed-items-by-gp-and-pharmacy-sep-2026.csv",
-      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/1ac9a1bf-bd10-4452-8c18-5adaccf5a127/download/06.-dispensed-items-by-gp-and-pharmacy-sep-2026.csv"
+      "modified": "2026-12-07T11:26:45.721769",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
+      "title": "Dispensed Items by GP and Pharmacy, October 2026",
+      "url": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/99a33370-09a8-400b-8df0-9255a18099d7/download/07.-dispensed-items-by-gp-and-pharmacy-oct-2026.csv",
+      "version": "https://admin.opendatani.gov.uk/dataset/f6f91659-7687-4d99-8813-60e9f38c41ce/resource/99a33370-09a8-400b-8df0-9255a18099d7/download/07.-dispensed-items-by-gp-and-pharmacy-oct-2026.csv"
     }
   },
   "bso_gp_list_sizes": {
     "fetched": {
-      "bytes": 38264,
-      "etag": "\"806462502c3488af9222cf9dd1cef33b\"",
-      "fetched_at": "2026-10-14T15:48:03.647580+00:00",
-      "last_modified": "Tue, 25 Aug 2026 07:47:59 GMT",
-      "sha256": "4abd38615f378a1762ce4caceb1d360d7880aaade94ed33002c0c7f213a1149b",
-      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/c3a10512-205d-4175-8046-7b86413bee57/download/gp-practice-reference-file-july-26.csv"
+      "bytes": 37031,
+      "etag": "\"78457314696e59a0c6dd57d95586bfb0\"",
+      "fetched_at": "2026-12-24T11:40:16.091380+00:00",
+      "last_modified": "Wed, 16 Dec 2026 09:40:05 GMT",
+      "sha256": "81a81bba743dd6b704131df1b366cafcc9101f752d16dadd37a96790da4fec5f",
+      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/742ba0d2-8e17-4c73-b082-6a22d1d1a619/download/gp-practice-reference-file-october-26.csv"
     },
     "resolved": {
-      "modified": "2026-08-25T07:47:58.413182",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
-      "title": "GP Practice Reference File - July 2026",
-      "url": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/c3a10512-205d-4175-8046-7b86413bee57/download/gp-practice-reference-file-july-26.csv",
-      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/c3a10512-205d-4175-8046-7b86413bee57/download/gp-practice-reference-file-july-26.csv"
+      "modified": "2026-12-16T09:40:03.543500",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
+      "title": "GP Practice Reference File - October 2026",
+      "url": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/742ba0d2-8e17-4c73-b082-6a22d1d1a619/download/gp-practice-reference-file-october-26.csv",
+      "version": "https://admin.opendatani.gov.uk/dataset/3d1a6615-5fc9-4f0e-ab2a-d2b0d71fb9ed/resource/742ba0d2-8e17-4c73-b082-6a22d1d1a619/download/gp-practice-reference-file-october-26.csv"
     }
   },
   "cadw_listed": {
@@ -205,25 +205,25 @@
     },
     "resolved": {
       "count": 30110,
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-wg%3ACadw_ListedBuildings&resultType=hits",
       "version": "inspire-wg:Cadw_ListedBuildings 30110 features"
     }
   },
   "care_inspectorate": {
     "fetched": {
-      "bytes": 10263129,
-      "etag": "\"9aa0b8d63c81245b2c9b68a14045c893\"",
-      "fetched_at": "2026-10-28T15:39:51.572978+00:00",
-      "last_modified": "Tue, 27 Oct 2026 12:00:20 GMT",
-      "sha256": "2cfffb2b42f3d8b75d91552707a68940f674e6806508fb1eaaddf3bf306b9ceb",
-      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/260930datastoreexternal.csv"
+      "bytes": 10863310,
+      "etag": "\"84f779b478cb0f48ec7f0fde7fb117a1\"",
+      "fetched_at": "2026-12-24T11:39:06.343122+00:00",
+      "last_modified": "Fri, 18 Dec 2026 17:02:39 GMT",
+      "sha256": "370afb216e20edbeb2eee8fb958e8c3e8bb38b7e7d381e7db4b08703c701a663",
+      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/261130datastoreexternal.csv"
     },
     "resolved": {
-      "release": "2026-09-30",
-      "resolved_at": "2026-11-12T00:39:54+00:00",
-      "url": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/260930datastoreexternal.csv",
-      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/260930datastoreexternal.csv"
+      "release": "2026-11-30",
+      "resolved_at": "2026-12-24T10:57:05+00:00",
+      "url": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/261130datastoreexternal.csv",
+      "version": "https://ci-web-media-production-bucket.s3.eu-west-2.amazonaws.com/assets/resources/datastore/261130datastoreexternal.csv"
     }
   },
   "census_ts001": {
@@ -237,7 +237,7 @@
       "version": "census2021-ts001.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:25+00:00",
+      "resolved_at": "2026-12-24T10:56:35+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts001.zip",
       "version": "census2021-ts001.zip"
     }
@@ -253,7 +253,7 @@
       "version": "census2021-ts003.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts003.zip",
       "version": "census2021-ts003.zip"
     }
@@ -269,7 +269,7 @@
       "version": "census2021-ts006.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts006.zip",
       "version": "census2021-ts006.zip"
     }
@@ -285,7 +285,7 @@
       "version": "census2021-ts007a.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts007a.zip",
       "version": "census2021-ts007a.zip"
     }
@@ -301,7 +301,7 @@
       "version": "census2021-ts037.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts037.zip",
       "version": "census2021-ts037.zip"
     }
@@ -317,7 +317,7 @@
       "version": "census2021-ts044.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts044.zip",
       "version": "census2021-ts044.zip"
     }
@@ -333,7 +333,7 @@
       "version": "census2021-ts045.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts045.zip",
       "version": "census2021-ts045.zip"
     }
@@ -349,7 +349,7 @@
       "version": "census2021-ts052.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-13T18:57:54+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts052.zip",
       "version": "census2021-ts052.zip"
     }
@@ -365,7 +365,7 @@
       "version": "census2021-ts054.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts054.zip",
       "version": "census2021-ts054.zip"
     }
@@ -381,7 +381,7 @@
       "version": "census2021-ts058.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:26+00:00",
+      "resolved_at": "2026-12-24T10:56:36+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts058.zip",
       "version": "census2021-ts058.zip"
     }
@@ -397,7 +397,7 @@
       "version": "census2021-ts061.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:27+00:00",
+      "resolved_at": "2026-12-24T10:56:37+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts061.zip",
       "version": "census2021-ts061.zip"
     }
@@ -413,7 +413,7 @@
       "version": "census2021-ts066.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-13T18:57:57+00:00",
+      "resolved_at": "2026-12-24T10:56:37+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts066.zip",
       "version": "census2021-ts066.zip"
     }
@@ -429,40 +429,40 @@
       "version": "census2021-ts067.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:27+00:00",
+      "resolved_at": "2026-12-24T10:56:37+00:00",
       "url": "https://www.nomisweb.co.uk/output/census/2021/census2021-ts067.zip",
       "version": "census2021-ts067.zip"
     }
   },
   "claimant_count": {
     "fetched": {
-      "bytes": 1143454,
-      "fetched_at": "2026-10-20T15:07:34+00:00",
+      "bytes": 1107592,
+      "fetched_at": "2026-12-24T11:35:35+00:00",
       "rows": 35672,
-      "sha256": "125a7b7e683ab3857a9028039036e06fac6d7f0d9cec86ccb578617fef3fd0a4",
-      "version": "September 2026"
+      "sha256": "1e9104aa7bfd26d9feda8db83fa05f1a6b8bc45ff3a288fefdd301fbcbce0475",
+      "version": "November 2026"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:46+00:00",
+      "resolved_at": "2026-12-24T10:56:55+00:00",
       "url": "https://www.nomisweb.co.uk/api/v01/dataset/NM_162_1.data.csv?geography=TYPE151&date=latest&gender=0&age=0&measure=1&measures=20100&select=date_name%2Cgeography_code%2Cobs_value",
-      "version": "September 2026"
+      "version": "November 2026"
     }
   },
   "comreg_gigabit": {
     "fetched": {
-      "bytes": 50296,
-      "fetched_at": "2026-10-18T12:38:41+00:00",
+      "bytes": 49894,
+      "fetched_at": "2026-12-24T11:41:29+00:00",
       "rows": 3420,
-      "sha256": "7208f7f1df6142f3afaa670daf194e0dc41044e054bb0291cad55187cd9e9495",
-      "version": "2026-09-03T07:49:17+00:00"
+      "sha256": "7e9fdbde42c76af78b87bb94f672e3f97b2ae456aa87a1b5bb86875d0658efe4",
+      "version": "2026-12-22T12:43:09+00:00"
     },
     "resolved": {
       "item_id": "d57d56df83f142989c21a670593c9065",
-      "modified": "2026-09-03T07:49:17+00:00",
-      "resolved_at": "2026-11-12T00:40:05+00:00",
-      "title": "[QKDR] Ireland Gigabit Statistics Public Data View",
+      "modified": "2026-12-22T12:43:09+00:00",
+      "resolved_at": "2026-12-24T10:57:16+00:00",
+      "title": "[QKDR] CSO Ireland Gigabit Statistics Public Data View",
       "url": "https://services-eu1.arcgis.com/pvZmdFc5up2jdiPm/arcgis/rest/services/Ireland_Gigabit_Statistics_Public_View/FeatureServer/3",
-      "version": "2026-09-03T07:49:17+00:00"
+      "version": "2026-12-22T12:43:09+00:00"
     }
   },
   "copernicus_dem_glo30": {
@@ -502,7 +502,7 @@
       "version": "Mon, 09 May 2022 14:30:25 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N51_00_W006_00_DEM/Copernicus_DSM_COG_10_N51_00_W006_00_DEM.tif",
       "version": "Mon, 09 May 2022 14:30:25 GMT"
     }
@@ -510,13 +510,13 @@
   "council_names_ga": {
     "fetched": {
       "bytes": 1311,
-      "fetched_at": "2026-11-12T11:40:36+00:00",
+      "fetched_at": "2026-12-24T11:40:54+00:00",
       "sha256": "9c8c1364f0532226a3687965991aceb803c82dc17e142441bda6a8e594c3526f",
       "version": "9c8c1364f0532226"
     },
     "resolved": {
       "path": "config/data/council_names_ga.csv",
-      "resolved_at": "2026-11-12T11:40:36+00:00",
+      "resolved_at": "2026-12-24T11:40:54+00:00",
       "url": null,
       "version": "9c8c1364f0532226"
     }
@@ -524,13 +524,13 @@
   "council_names_gd": {
     "fetched": {
       "bytes": 3876,
-      "fetched_at": "2026-11-12T11:39:42+00:00",
+      "fetched_at": "2026-12-24T11:40:09+00:00",
       "sha256": "4064b39ef7904c6131079a1ce691b80428bd2494c89d04090f53f4a4182695ca",
       "version": "4064b39ef7904c61"
     },
     "resolved": {
       "path": "config/data/council_names_gd.csv",
-      "resolved_at": "2026-11-12T11:39:42+00:00",
+      "resolved_at": "2026-12-24T11:40:09+00:00",
       "url": null,
       "version": "4064b39ef7904c61"
     }
@@ -546,7 +546,7 @@
     },
     "resolved": {
       "modified": "2026-03-25T09:30:00+00:00",
-      "resolved_at": "2026-11-12T00:39:45+00:00",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
       "title": "Council Tax levels set by local authorities in England 2026 to 2027: Tables 1 to 9",
       "url": "https://assets.publishing.service.gov.uk/media/69de1fa63e81003ae0422508/Tables_1-9_2026-27.ods",
       "version": "https://assets.publishing.service.gov.uk/media/69de1fa63e81003ae0422508/Tables_1-9_2026-27.ods"
@@ -554,30 +554,30 @@
   },
   "cqc_locations": {
     "fetched": {
-      "bytes": 24352943,
-      "fetched_at": "2026-11-12T00:42:43.692644+00:00",
-      "last_modified": "Wed, 04 Nov 2026 09:15:08 GMT",
-      "sha256": "94eead37fe90b9dd2d23a332c8420d0447f292211246a6627ee387cc5eed3a10",
-      "version": "https://www.cqc.org.uk/system/files/2026-11/2_November_2026_HSCA_Active_Locations.ods"
+      "bytes": 24240240,
+      "fetched_at": "2026-12-24T11:18:49.008401+00:00",
+      "last_modified": "Thu, 03 Dec 2026 12:32:20 GMT",
+      "sha256": "80fdc6e85c4abdbfad4cf42f5e58d8a813faf87ce5bffdfb33f9c95a5381fb28",
+      "version": "https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods"
     },
     "resolved": {
-      "release": "2026-11-02",
-      "resolved_at": "2026-11-12T00:39:35+00:00",
-      "url": "https://www.cqc.org.uk/system/files/2026-11/2_November_2026_HSCA_Active_Locations.ods",
-      "version": "https://www.cqc.org.uk/system/files/2026-11/2_November_2026_HSCA_Active_Locations.ods"
+      "release": "2026-12-01",
+      "resolved_at": "2026-12-24T10:56:45+00:00",
+      "url": "https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods",
+      "version": "https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods"
     }
   },
   "cso_cja11": {
     "fetched": {
-      "bytes": 31059290,
-      "fetched_at": "2026-11-12T11:40:53.616278+00:00",
-      "sha256": "2c111065d16c9e2f2915ec34c9abe283834c12fdbb35a6cbbc18392430d75010",
-      "version": "12/11/2026"
+      "bytes": 31059291,
+      "fetched_at": "2026-12-24T11:41:31.146979+00:00",
+      "sha256": "46087ff1868164721386409f5170647fe9aefcd9d46b0b267a7cd1a5ec6f2da3",
+      "version": "24/12/2026"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "url": "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/CJA11/CSV/1.0/en",
-      "version": "12/11/2026"
+      "version": "24/12/2026"
     }
   },
   "cso_ed22_boundaries": {
@@ -592,7 +592,7 @@
     "resolved": {
       "item_id": "deba50580cc24e4eb9cf50eb3cfebf69",
       "modified": "2026-02-05T10:05:44+00:00",
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "title": "CSO Electoral Divisions - National Statistical Boundaries - 2022 - Ungeneralised",
       "url": "https://data-osi.opendata.arcgis.com/api/download/v1/items/deba50580cc24e4eb9cf50eb3cfebf69/geoPackage?layers=1",
       "version": "2026-02-05T10:05:44+00:00"
@@ -613,7 +613,7 @@
       "version": "Wed, 15 Jul 2026 15:22:42 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "url": "https://www.cso.ie/en/media/csoie/census/census2011boundaryfiles/Garda_Sub_Districts.zip",
       "version": "Wed, 15 Jul 2026 15:22:42 GMT"
     }
@@ -622,18 +622,18 @@
     "fetched": {
       "bytes": 203341824,
       "etag": "\"0x8DF2EB10590A155\"",
-      "fetched_at": "2026-10-20T15:13:24.273658+00:00",
+      "fetched_at": "2026-12-24T11:41:07.773592+00:00",
       "last_modified": "Tue, 20 Oct 2026 13:49:54 GMT",
       "sha256": "9ce35778179b9a37214235509f0f25b0b9b5fd9900721023cdf48b301c995988",
-      "version": "2026-02-05T10:05:44+00:00"
+      "version": "2026-12-04T09:05:36+00:00"
     },
     "resolved": {
       "item_id": "70a33cbb8bd7406da0d571be28624721",
-      "modified": "2026-02-05T10:05:44+00:00",
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "modified": "2026-12-04T09:05:36+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "title": "CSO Small Areas - National Statistical Boundaries - 2022 - Ungeneralised",
       "url": "https://data-osi.opendata.arcgis.com/api/download/v1/items/70a33cbb8bd7406da0d571be28624721/geoPackage?layers=0",
-      "version": "2026-02-05T10:05:44+00:00"
+      "version": "2026-12-04T09:05:36+00:00"
     }
   },
   "cso_saps22_sa": {
@@ -645,7 +645,7 @@
       "version": "Tue, 14 Jul 2026 13:57:44 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:03+00:00",
+      "resolved_at": "2026-12-24T10:57:15+00:00",
       "url": "https://www.cso.ie/en/media/csoie/census/census2022/SAPS_2022_Small_Area_UR_171024.csv",
       "version": "Tue, 14 Jul 2026 13:57:44 GMT"
     }
@@ -659,7 +659,7 @@
       "version": "2026-06-22T10:54:24.542000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "title": "Bathing Water Areas",
       "url": "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/BathingWatersDirectiveProtectedAreas/FeatureServer/0",
       "version": "2026-06-22T10:54:24.542000+00:00"
@@ -674,7 +674,7 @@
       "version": "2021-07-17T12:32:11.646000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:13+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "Lake Water Bodies 2016",
       "url": "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/Lake_Water_Bodies_2016/FeatureServer/0",
       "version": "2021-07-17T12:32:11.646000+00:00"
@@ -897,7 +897,7 @@
     },
     "resolved": {
       "modified": "2018-06-28T15:11:12.030285",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "END Noise Data (Round 3)",
       "url": "https://admin.opendatani.gov.uk/dataset/c8501ea9-3dbd-4a06-8f7f-7e3f10a31fe3/resource/0942e115-574c-4ba2-8889-0e465cae091e/download/end_noisedata_round3.zip",
       "version": "https://admin.opendatani.gov.uk/dataset/c8501ea9-3dbd-4a06-8f7f-7e3f10a31fe3/resource/0942e115-574c-4ba2-8889-0e465cae091e/download/end_noisedata_round3.zip"
@@ -912,7 +912,7 @@
       "version": "2021-01-19T10:31:50.427000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:13+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "RiverSegmentsRiverWaterBodiesJoin",
       "url": "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/RiverSegmentsRiverWaterBodiesJoin/FeatureServer/0",
       "version": "2021-01-19T10:31:50.427000+00:00"
@@ -927,7 +927,7 @@
       "version": "2021-07-17T13:08:16.253000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:13+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "Surface Water Body 2018 Status Colour Coded",
       "url": "https://services-eu1.arcgis.com/kswen6BYexuc1SUk/arcgis/rest/services/Surface_Water_Body_2018_Status/FeatureServer/0",
       "version": "2021-07-17T13:08:16.253000+00:00"
@@ -944,7 +944,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "url": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20nursery%20schools%20202526%20supp_1.xlsx",
       "version": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20nursery%20schools%20202526%20supp_1.xlsx"
     }
@@ -960,7 +960,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "url": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20post%20primary%20schools%20202526%20supp_1.xlsx",
       "version": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20post%20primary%20schools%20202526%20supp_1.xlsx"
     }
@@ -976,7 +976,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "url": "https://www.education-ni.gov.uk/sites/default/files/2026-04/School%20level%20-%20preschools%20202526.xlsx",
       "version": "https://www.education-ni.gov.uk/sites/default/files/2026-04/School%20level%20-%20preschools%20202526.xlsx"
     }
@@ -992,7 +992,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "url": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20primary%20schools%20202526%20supp_1.xlsx",
       "version": "https://www.education-ni.gov.uk/sites/default/files/2026-07/School%20level%20-%20primary%20schools%20202526%20supp_1.xlsx"
     }
@@ -1008,7 +1008,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "url": "https://www.education-ni.gov.uk/sites/default/files/2026-03/School%20level%20-%20special%20schools%20202526.xlsx",
       "version": "https://www.education-ni.gov.uk/sites/default/files/2026-03/School%20level%20-%20special%20schools%20202526.xlsx"
     }
@@ -1059,7 +1059,7 @@
       ],
       "nodata": null,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:30+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/airport-noise-all-metrics-england-round-4/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=dac9cba4-abe7-43bd-b8e9-8a83da52edd8__Airport_Noise_ALL_Lden",
       "version": "dac9cba4-abe7-43bd-b8e9-8a83da52edd8__Airport_Noise_ALL_Lden 26098x48047@10m"
     }
@@ -1110,7 +1110,7 @@
       ],
       "nodata": 3.399999952144364,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:31+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/airport-noise-all-metrics-england-round-4/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=dac9cba4-abe7-43bd-b8e9-8a83da52edd8__Airport_Noise_ALL_Lnight",
       "version": "dac9cba4-abe7-43bd-b8e9-8a83da52edd8__Airport_Noise_ALL_Lnight 26098x48047@10m"
     }
@@ -1193,7 +1193,7 @@
       ],
       "nodata": -96.0,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:30+00:00",
+      "resolved_at": "2026-12-24T10:56:40+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/noise-data/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=3fb3c2d7-292c-4e0a-bd5b-d8e4e1fe2947__Rail_Noise_Lden_England_Round_4_All",
       "version": "3fb3c2d7-292c-4e0a-bd5b-d8e4e1fe2947__Rail_Noise_Lden_England_Round_4_All 57335x65227@10m"
     }
@@ -1286,7 +1286,7 @@
       ],
       "nodata": -96.0,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:31+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/noise-data/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=3fb3c2d7-292c-4e0a-bd5b-d8e4e1fe2947__Rail_Noise_Lnight_England_Round_4_All",
       "version": "3fb3c2d7-292c-4e0a-bd5b-d8e4e1fe2947__Rail_Noise_Lnight_England_Round_4_All 57335x65227@10m"
     }
@@ -1434,7 +1434,7 @@
       ],
       "nodata": -96.0,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:30+00:00",
+      "resolved_at": "2026-12-24T10:56:40+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/road-noise-all-metrics-england-round-4/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lden_England_Round_4_All",
       "version": "562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lden_England_Round_4_All 57335x65227@10m"
     }
@@ -1522,7 +1522,7 @@
       ],
       "nodata": -96.0,
       "res": 10.0,
-      "resolved_at": "2026-11-12T00:39:31+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://environment.data.gov.uk/spatialdata/road-noise-all-metrics-england-round-4/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lnight_England_Round_4_All",
       "version": "562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lnight_England_Round_4_All 57335x65227@10m"
     }
@@ -1530,7 +1530,7 @@
   "defra_pcm_no2": {
     "fetched": {
       "bytes": 7900343,
-      "etag": "W/\"788cb7-63ffd902b844e\"",
+      "etag": "W/\"788cb7-63ffd9026c680\"",
       "fetched_at": "2026-10-07T15:53:09.508188+00:00",
       "last_modified": "Tue, 30 Sep 2025 04:55:38 GMT",
       "sha256": "d169e49479d817800be625dc75abb91870ddddfb0c1d7195f1d3fe2e98930c9d",
@@ -1538,7 +1538,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:39:28+00:00",
+      "resolved_at": "2026-12-24T10:56:38+00:00",
       "url": "https://uk-air.defra.gov.uk/datastore/pcm/mapno22024.csv",
       "version": "https://uk-air.defra.gov.uk/datastore/pcm/mapno22024.csv"
     }
@@ -1546,7 +1546,7 @@
   "defra_pcm_pm10": {
     "fetched": {
       "bytes": 7857121,
-      "etag": "W/\"77e3e1-63ffd92bb9633\"",
+      "etag": "W/\"77e3e1-63ffd92b6e740\"",
       "fetched_at": "2026-10-07T16:01:39.623180+00:00",
       "last_modified": "Tue, 30 Sep 2025 04:56:21 GMT",
       "sha256": "a0e8f44029c870c348f6a0319ab04f7d5d50913277488c55787084b357ee2bce",
@@ -1554,7 +1554,7 @@
     },
     "resolved": {
       "release": "2024-10-01",
-      "resolved_at": "2026-11-12T00:39:29+00:00",
+      "resolved_at": "2026-12-24T10:56:39+00:00",
       "url": "https://uk-air.defra.gov.uk/datastore/pcm/mappm102024g.csv",
       "version": "https://uk-air.defra.gov.uk/datastore/pcm/mappm102024g.csv"
     }
@@ -1562,7 +1562,7 @@
   "defra_pcm_pm25": {
     "fetched": {
       "bytes": 7857123,
-      "etag": "W/\"77e3e3-63ffd93e86e2d\"",
+      "etag": "W/\"77e3e3-63ffd93e81440\"",
       "fetched_at": "2026-10-07T15:57:24.557558+00:00",
       "last_modified": "Tue, 30 Sep 2025 04:56:41 GMT",
       "sha256": "cb95c290ef004152cf78b637a7814b9591d32f111308dd85bd9e7810a5950ed7",
@@ -1570,7 +1570,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:39:28+00:00",
+      "resolved_at": "2026-12-24T10:56:38+00:00",
       "url": "https://uk-air.defra.gov.uk/datastore/pcm/mappm252024g.csv",
       "version": "https://uk-air.defra.gov.uk/datastore/pcm/mappm252024g.csv"
     }
@@ -1584,7 +1584,7 @@
       "version": "338b0d7d7f25427eb11bdd673e0e8857"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:06+00:00",
+      "resolved_at": "2026-12-24T10:57:18+00:00",
       "title": "Listed_Buildings_Centroid",
       "url": "https://services2.arcgis.com/BdBkthNLO9mzGAMO/arcgis/rest/services/Listed_Buildings_Centroid/FeatureServer/0",
       "version": "338b0d7d7f25427eb11bdd673e0e8857"
@@ -1601,7 +1601,7 @@
     },
     "resolved": {
       "modified": "2025-09-29T00:00:00+01:00",
-      "resolved_at": "2026-11-12T00:39:41+00:00",
+      "resolved_at": "2026-12-24T10:56:50+00:00",
       "title": "Connectivity metrics 2025",
       "url": "https://assets.publishing.service.gov.uk/media/68c966fc07d9e92bc5517b80/connectivity_metrics_2025.ods",
       "version": "https://assets.publishing.service.gov.uk/media/68c966fc07d9e92bc5517b80/connectivity_metrics_2025.ods"
@@ -1619,7 +1619,7 @@
     },
     "resolved": {
       "modified": "2026-09-18T14:37:48.791171",
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "title": "Bathing_Waters_Monitoring_Locations.gpkg.zip",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=0cf145dd-4cb3-48b2-8ae4-fa5390b90431&fileName=Bathing_Waters_Monitoring_Locations.gpkg.zip",
       "version": "https://environment.data.gov.uk/api/file/download?fileDataSetId=0cf145dd-4cb3-48b2-8ae4-fa5390b90431&fileName=Bathing_Waters_Monitoring_Locations.gpkg.zip"
@@ -1637,7 +1637,7 @@
     },
     "resolved": {
       "modified": "2026-09-18T14:39:27.127965",
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "title": "EDM_2025_Storm_Overflow_Annual_Return.zip",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=c55e170e-3c75-49a5-8026-a961ff94c8e0&fileName=EDM_2025_Storm_Overflow_Annual_Return.zip",
       "version": "https://environment.data.gov.uk/api/file/download?fileDataSetId=c55e170e-3c75-49a5-8026-a961ff94c8e0&fileName=EDM_2025_Storm_Overflow_Annual_Return.zip"
@@ -1645,30 +1645,30 @@
   },
   "ea_flood_postcode_tool": {
     "fetched": {
-      "bytes": 35848664,
-      "fetched_at": "2026-11-12T00:42:00.356975+00:00",
-      "sha256": "e8aca97976b5bb000718eaeba2244b17f4ee321cd2fda6d76bc64745dc4a3e8b",
+      "bytes": 35848677,
+      "fetched_at": "2026-12-24T11:18:09.814617+00:00",
+      "sha256": "b048d0c7356bf76172a8ef39be8ff5e0db79ec693c04150a91ebf3bd9f74801b",
       "version": "Postcodes_Risk_Assessment_All.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:33+00:00",
+      "resolved_at": "2026-12-24T10:56:43+00:00",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=fb921496-1788-4fc2-b469-7b51e2a45553&fileName=Postcodes_Risk_Assessment_All.csv",
       "version": "Postcodes_Risk_Assessment_All.csv"
     }
   },
   "ea_flood_postcodes": {
     "fetched": {
-      "bytes": 4765282,
+      "bytes": 4736094,
       "extracted": [
-        "RoFRS_Postcodes_in_Areas_at_Risk/DATA/RoFRS_PostcodesAtRisk.csv",
-        "RoFRS_Postcodes_in_Areas_at_Risk/SUPPORTING_DOCUMENTS/RoFRS Product Description.pdf"
+        "DATA/RoFRS_Postcodes_AtRisk.csv",
+        "SUPPORTING_DOCUMENTS/RoFRS Product Description.pdf"
       ],
-      "fetched_at": "2026-11-12T00:41:51.710540+00:00",
-      "sha256": "0f569a9eda06c42f8398a59c6e5d84c903b68f2dc57b3a2e3cb9e38452f07487",
+      "fetched_at": "2026-12-24T11:18:04.282258+00:00",
+      "sha256": "8b43c58a85c1a77b7c74f4482ff80b1493d2f5644d022cffee1709d774c170a2",
       "version": "RoFRS_Postcodes_in_Areas_at_Risk.zip"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:30+00:00",
+      "resolved_at": "2026-12-24T10:56:39+00:00",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=97781741-2982-4802-af2e-313fe3fd8f7e&fileName=RoFRS_Postcodes_in_Areas_at_Risk.zip",
       "version": "RoFRS_Postcodes_in_Areas_at_Risk.zip"
     }
@@ -1685,7 +1685,7 @@
     },
     "resolved": {
       "modified": "2026-09-18T14:49:15.085953",
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "WFD_Lake_Water_Bodies_Cycle_4_Classification_2025.gpkg.zip",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=b8da398e-a128-44a1-b500-e23fcc699e93&fileName=WFD_Lake_Water_Bodies_Cycle_4_Classification_2025.gpkg.zip",
       "version": "https://environment.data.gov.uk/api/file/download?fileDataSetId=b8da398e-a128-44a1-b500-e23fcc699e93&fileName=WFD_Lake_Water_Bodies_Cycle_4_Classification_2025.gpkg.zip"
@@ -1703,7 +1703,7 @@
     },
     "resolved": {
       "modified": "2026-09-18T14:49:45.690973",
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "WFD_River_Canal_and_SWT_Water_Bodies_Cycle_4_Classification_2025_Simplified.gpkg.zip",
       "url": "https://environment.data.gov.uk/api/file/download?fileDataSetId=be54355e-0b50-480e-a700-aaf0282484a6&fileName=WFD_River_Canal_and_SWT_Water_Bodies_Cycle_4_Classification_2025_Simplified.gpkg.zip",
       "version": "https://environment.data.gov.uk/api/file/download?fileDataSetId=be54355e-0b50-480e-a700-aaf0282484a6&fileName=WFD_River_Canal_and_SWT_Water_Bodies_Cycle_4_Classification_2025_Simplified.gpkg.zip"
@@ -2047,7 +2047,7 @@
       "version": "Wed, 26 Oct 2022 12:53:26 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:34+00:00",
+      "resolved_at": "2026-12-24T10:56:44+00:00",
       "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif",
       "version": "Wed, 26 Oct 2022 12:53:26 GMT"
     }
@@ -2062,51 +2062,51 @@
       "version": "Fri, 20 Dec 2024 15:29:52 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:07+00:00",
+      "resolved_at": "2026-12-24T10:57:19+00:00",
       "url": "https://cdn.esb.ie/media-staging/docs/default-source/ecars/its-data-ecars-sites/its-data-ecars-sites-roi-ni.csv",
       "version": "Fri, 20 Dec 2024 15:29:52 GMT"
     }
   },
   "fsa_fhrs": {
     "fetched": {
-      "bytes": 145255986,
-      "etag": "0x8DF40667DB8157E",
-      "fetched_at": "2026-11-12T09:55:14.908912+00:00",
-      "last_modified": "Thu, 12 Nov 2026 02:41:44 GMT",
-      "sha256": "ebe6600eab1b17538dae08307dfd40dc617031ec6331670fd330f4742c2fb3b1",
-      "version": "Wed, 11 Nov 2026 02:36:37 GMT"
+      "bytes": 145662680,
+      "etag": "0x8DF616557ABB765",
+      "fetched_at": "2026-12-24T11:35:21.911849+00:00",
+      "last_modified": "Thu, 24 Dec 2026 02:26:40 GMT",
+      "sha256": "bbfb181176ddd2b9813abe65de0bd0158c654b1c561830c6926b5373a914cb3e",
+      "version": "Thu, 24 Dec 2026 02:26:40 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:45+00:00",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
       "url": "https://safhrsprodstorage.blob.core.windows.net/opendatafileblobstorage/FHRS_All_en-GB.csv",
-      "version": "Wed, 11 Nov 2026 02:36:37 GMT"
+      "version": "Thu, 24 Dec 2026 02:26:40 GMT"
     }
   },
   "garda_station_aliases": {
     "fetched": {
       "bytes": 2546,
-      "fetched_at": "2026-11-12T11:40:53+00:00",
+      "fetched_at": "2026-12-24T11:41:31+00:00",
       "sha256": "1dfe8f46dbb807763f03f773d790e5f5c4da7eead5b9ba211c6eae12595c1351",
       "version": "1dfe8f46dbb80776"
     },
     "resolved": {
       "path": "config/data/garda_station_aliases.csv",
-      "resolved_at": "2026-11-12T11:40:53+00:00",
+      "resolved_at": "2026-12-24T11:41:31+00:00",
       "url": null,
       "version": "1dfe8f46dbb80776"
     }
   },
   "gias": {
     "fetched": {
-      "bytes": 64739068,
-      "fetched_at": "2026-11-12T00:42:49.928503+00:00",
-      "sha256": "0c284b84938a34476fc149adcad00047a77d37a870b34d9d3180f185438c8ac8",
-      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261111.csv"
+      "bytes": 64792677,
+      "fetched_at": "2026-12-24T11:18:54.973935+00:00",
+      "sha256": "b3ee043a187399a712be1500e9454526918252c0f227b349014e050861e36d61",
+      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261224.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:40+00:00",
-      "url": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261111.csv",
-      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261111.csv"
+      "resolved_at": "2026-12-24T10:56:50+00:00",
+      "url": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261224.csv",
+      "version": "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata20261224.csv"
     }
   },
   "gp_registrations": {
@@ -2123,36 +2123,36 @@
     },
     "resolved": {
       "release": "2026-10-01",
-      "resolved_at": "2026-11-12T00:39:37+00:00",
+      "resolved_at": "2026-12-24T10:56:48+00:00",
       "url": "https://files.digital.nhs.uk/BA/5E0F32/gp-reg-pat-prac-lsoa-male-female-Oct-26.zip",
       "version": "https://files.digital.nhs.uk/BA/5E0F32/gp-reg-pat-prac-lsoa-male-female-Oct-26.zip"
     }
   },
   "gp_workforce": {
     "fetched": {
-      "bytes": 6397299,
-      "etag": "\"b84b4f4a829b5fc5f56fb527298203a9-2\"",
+      "bytes": 6376807,
+      "etag": "\"c2030a87e1d2e947d364fb6c9dc82cfb-2\"",
       "extracted": [
-        "3 General Practice \u2013 September 2026 Practice Level - High level.csv",
+        "2 General Practice High-level Practice-Level CSV. Overall Definitions.xlsx",
+        "3 General Practice \u2013 November 2026 Practice Level - High level.csv",
         "0 General Practice Detailed Practice-Level CSV. Overall Definitions.xlsx",
-        "1 General Practice \u2013 September 2026 Practice Level - Detailed.csv",
-        "2 General Practice High-level Practice-Level CSV. Overall Definitions.xlsx"
+        "1 General Practice \u2013 November 2026 Practice Level - Detailed.csv"
       ],
-      "fetched_at": "2026-10-26T20:30:52.368255+00:00",
-      "last_modified": "Tue, 20 Oct 2026 10:47:58 GMT",
-      "sha256": "0306966a7f84ea6288bc40e4ad0bdadbf72b7da07e7a1198d249143efa24bc66",
-      "version": "https://files.digital.nhs.uk/78/760FF2/GPWPracticeCSV.092026.zip"
+      "fetched_at": "2026-12-24T11:18:51.700522+00:00",
+      "last_modified": "Wed, 09 Dec 2026 11:15:34 GMT",
+      "sha256": "25ca70e89610d2a6877a6d1f7d661d84a9cbbede996700d6fe0dbf8733ce8509",
+      "version": "https://files.digital.nhs.uk/D9/A76753/GPWPracticeCSV.112026.zip"
     },
     "resolved": {
-      "release": "2026-09-01",
-      "resolved_at": "2026-11-12T00:39:39+00:00",
-      "url": "https://files.digital.nhs.uk/78/760FF2/GPWPracticeCSV.092026.zip",
-      "version": "https://files.digital.nhs.uk/78/760FF2/GPWPracticeCSV.092026.zip"
+      "release": "2026-11-01",
+      "resolved_at": "2026-12-24T10:56:49+00:00",
+      "url": "https://files.digital.nhs.uk/D9/A76753/GPWPracticeCSV.112026.zip",
+      "version": "https://files.digital.nhs.uk/D9/A76753/GPWPracticeCSV.112026.zip"
     }
   },
   "haduk_grid": {
     "fetched": {
-      "fetched_at": "2026-11-12T11:39:42+00:00",
+      "fetched_at": "2026-12-24T11:40:09+00:00",
       "files": {
         "airfrost_hadukgrid_uk_1km_ann-30y_199101-202012.nc": "8be14da18314c4de3d30dad91a12c1426a7086a945633857955b6d68f53d15c0",
         "raindays1mm_hadukgrid_uk_1km_ann-30y_199101-202012.nc": "2c3accf9b84a301979d6a2eb14122506b979312ee625e7b787aa0aad0c913651",
@@ -2178,7 +2178,7 @@
       "version": "https://inspire.hes.scot/arcgis/rest/services/HES/Listed_Buildings/MapServer/0"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "title": "Listed Buildings by Category",
       "url": "https://inspire.hes.scot/arcgis/rest/services/HES/Listed_Buildings/MapServer/0",
       "version": "https://inspire.hes.scot/arcgis/rest/services/HES/Listed_Buildings/MapServer/0"
@@ -2187,13 +2187,13 @@
   "ie_local_authorities": {
     "fetched": {
       "bytes": 3001,
-      "fetched_at": "2026-11-12T11:40:44+00:00",
+      "fetched_at": "2026-12-24T11:41:13+00:00",
       "sha256": "e32708817890b90dedf24396363dd19e429fccf41d1cf5a501ebe258ce930a45",
       "version": "e32708817890b90d"
     },
     "resolved": {
       "path": "config/data/ie_local_authorities.csv",
-      "resolved_at": "2026-11-12T11:40:44+00:00",
+      "resolved_at": "2026-12-24T11:41:13+00:00",
       "url": null,
       "version": "e32708817890b90d"
     }
@@ -2209,7 +2209,7 @@
     },
     "resolved": {
       "modified": "2025-11-17T09:20:39+00:00",
-      "resolved_at": "2026-11-12T00:39:25+00:00",
+      "resolved_at": "2026-12-24T10:56:35+00:00",
       "title": "File 7: All ranks, scores, deciles and population denominators for the Indices of Deprivation",
       "url": "https://assets.publishing.service.gov.uk/media/691ded56d140bbbaa59a2a7d/File_7_IoD2025_All_Ranks_Scores_Deciles_Population_Denominators.csv",
       "version": "https://assets.publishing.service.gov.uk/media/691ded56d140bbbaa59a2a7d/File_7_IoD2025_All_Ranks_Scores_Deciles_Population_Denominators.csv"
@@ -2217,28 +2217,28 @@
   },
   "ks2_results": {
     "fetched": {
-      "bytes": 266423068,
-      "fetched_at": "2026-10-26T20:30:57.200238+00:00",
-      "sha256": "af4bfa34b7aa504865c9149d71e71f7ee3c2f7a092fc5b25de886d5b0a56da21",
-      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v1.0.1.csv"
+      "bytes": 388121445,
+      "fetched_at": "2026-12-24T11:18:58.457644+00:00",
+      "sha256": "31ec8dd52f5b688264878f09074f540a794e65b260fefec27e22bfbdd589def1",
+      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v2.0.1.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:40+00:00",
+      "resolved_at": "2026-12-24T10:56:50+00:00",
       "url": "https://api.education.gov.uk/statistics/v1/data-sets/019afee4-e5d0-72f9-9a8f-d7a1a56eac1d/csv",
-      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v1.0.1.csv"
+      "version": "019afee4-e5d0-72f9-9a8f-d7a1a56eac1d_v2.0.1.csv"
     }
   },
   "ks4_results": {
     "fetched": {
-      "bytes": 83693532,
-      "fetched_at": "2026-10-28T15:12:06.181507+00:00",
-      "sha256": "6989959310327dec797a61cf55b1d08971f31e7215d22323bf8f28feccece9a3",
-      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.1.csv"
+      "bytes": 75932938,
+      "fetched_at": "2026-12-24T11:18:59.631732+00:00",
+      "sha256": "14e13baf35d90286b8efcc21dccc7385ff3b27a9d5d77385aac9a924604674a7",
+      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.2.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:41+00:00",
+      "resolved_at": "2026-12-24T10:56:50+00:00",
       "url": "https://api.education.gov.uk/statistics/v1/data-sets/19e39901-a96c-be76-b9c2-6af54ae076d2/csv",
-      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.1.csv"
+      "version": "19e39901-a96c-be76-b9c2-6af54ae076d2_v2.0.2.csv"
     }
   },
   "lad_boundaries": {
@@ -2252,7 +2252,7 @@
     "resolved": {
       "item_id": "fe180cafba734c6c8c5ad41ee960d30b",
       "modified": "2026-10-19T06:52:11+00:00",
-      "resolved_at": "2026-11-12T00:38:23+00:00",
+      "resolved_at": "2026-12-24T10:55:33+00:00",
       "title": "Local Authority Districts (May 2026) Boundaries UK BUC",
       "url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Local_Authority_Districts_May_2026_Boundaries_UK_BUC/FeatureServer/0",
       "version": "2026-10-19T06:52:11+00:00"
@@ -2260,13 +2260,13 @@
   },
   "life_expectancy": {
     "fetched": {
-      "bytes": 3298222,
-      "fetched_at": "2026-10-26T20:30:15.202658+00:00",
-      "sha256": "0dd6173ae09db992d497cbd707803a23636a419396055a4f3a471b6b83ab4206",
+      "bytes": 2565740,
+      "fetched_at": "2026-12-24T10:57:43.663486+00:00",
+      "sha256": "a75b2b757010d91cd42e10e9e6f4454e29cb74bd0c4f0ae58e146f72d7826a85",
       "version": "indicator-data.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:25+00:00",
+      "resolved_at": "2026-12-24T10:56:35+00:00",
       "url": "https://fingertips.phe.org.uk/api/all_data/csv/by_indicator_id?indicator_ids=93283&child_area_type_id=3",
       "version": "indicator-data.csv"
     }
@@ -2280,7 +2280,7 @@
       "version": "https://www.logainm.ie/api/v1.0/?NorthernIreland=true"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "url": "https://www.logainm.ie/api/v1.0/?NorthernIreland=true",
       "version": "https://www.logainm.ie/api/v1.0/?NorthernIreland=true"
     }
@@ -2296,7 +2296,7 @@
     },
     "resolved": {
       "modified": "2016-12-19T15:14:50.476038",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
       "title": "Northern Ireland Capital Value Bands",
       "url": "https://admin.opendatani.gov.uk/dataset/3ce743c4-345e-4720-89c6-8dd97ebe24de/resource/5ee621bf-dd42-4b80-9b11-f152188e1879/download/soa-by-council-tax-band-april-2016.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/3ce743c4-345e-4720-89c6-8dd97ebe24de/resource/5ee621bf-dd42-4b80-9b11-f152188e1879/download/soa-by-council-tax-band-april-2016.csv"
@@ -2324,7 +2324,7 @@
     },
     "resolved": {
       "modified": "2025-08-22T09:26:51.782984",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
       "title": "All Sales in Newry, Mourne and Down Council",
       "url": "https://admin.opendatani.gov.uk/dataset/cf717c64-0c9c-48cb-b454-2e7c97b603e9/resource/70e841ab-142e-4595-96a5-ffe70c55a5a1/download/newry-mourne-and-down_all-sales.csv",
       "urls": {
@@ -2354,7 +2354,7 @@
     "resolved": {
       "item_id": "cbfe64cc03d74af982c1afec639bafd1",
       "modified": "2025-08-11T08:22:30+00:00",
-      "resolved_at": "2026-11-12T00:38:24+00:00",
+      "resolved_at": "2026-12-24T10:55:34+00:00",
       "title": "LSOA (2011) to LSOA (2021) to Local Authority District (2022) Exact Fit Lookup for EW (V3)",
       "url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA11_LSOA21_LAD22_EW_LU_v5/FeatureServer/0",
       "version": "2025-08-11T08:22:30+00:00"
@@ -2363,9 +2363,9 @@
   "lsoa_boundaries": {
     "fetched": {
       "bytes": 50098176,
-      "etag": "\"0x8DD0D02F9BD8B5C\"",
-      "fetched_at": "2026-10-07T15:31:45.102614+00:00",
-      "last_modified": "Mon, 25 Nov 2024 03:40:58 GMT",
+      "etag": "\"0x8DF41D261169001\"",
+      "fetched_at": "2026-12-24T10:57:37.882879+00:00",
+      "last_modified": "Fri, 13 Nov 2026 22:06:33 GMT",
       "sha256": "9f549e33f46bb880b3ada4b54a24874cabceef3d7113ac53b07a07341e51431b",
       "version": "2025-08-11T08:22:17+00:00"
     },
@@ -2373,7 +2373,7 @@
       "item_id": "68515293204e43ca8ab56fa13ae8a547",
       "mirror": true,
       "modified": "2025-08-11T08:22:17+00:00",
-      "resolved_at": "2026-11-13T21:40:22+00:00",
+      "resolved_at": "2026-12-24T10:55:33+00:00",
       "title": null,
       "url": "https://github.com/MysterionRise/uk-liveability-index/releases/download/source-mirror-2026-11/lsoa_boundaries.gpkg",
       "version": "2025-08-11T08:22:17+00:00"
@@ -2382,9 +2382,9 @@
   "lsoa_boundaries_bsc": {
     "fetched": {
       "bytes": 15994880,
-      "etag": "\"0x8DD0C9C66317767\"",
-      "fetched_at": "2026-10-07T15:31:48.996995+00:00",
-      "last_modified": "Sun, 24 Nov 2024 15:26:42 GMT",
+      "etag": "\"0x8DF41D258C7584B\"",
+      "fetched_at": "2026-12-24T10:57:38.807851+00:00",
+      "last_modified": "Fri, 13 Nov 2026 22:06:19 GMT",
       "sha256": "1a151d273dd3f8623ff30b371eb08f4f46c6a750625565320b118e8f9739ab91",
       "version": "2025-08-11T08:22:18+00:00"
     },
@@ -2392,7 +2392,7 @@
       "item_id": "04c65a08ecff4858bffc16e9ca9356f4",
       "mirror": true,
       "modified": "2025-08-11T08:22:18+00:00",
-      "resolved_at": "2026-11-13T21:40:38+00:00",
+      "resolved_at": "2026-12-24T10:55:33+00:00",
       "title": null,
       "url": "https://github.com/MysterionRise/uk-liveability-index/releases/download/source-mirror-2026-11/lsoa_boundaries_bsc.gpkg",
       "version": "2025-08-11T08:22:18+00:00"
@@ -2401,8 +2401,9 @@
   "lsoa_centroids": {
     "fetched": {
       "bytes": 530556,
-      "fetched_at": "2026-10-07T15:32:01+00:00",
-      "rows": 35672,
+      "etag": "\"0x8DF41D24F5980B7\"",
+      "fetched_at": "2026-12-24T10:57:40.164887+00:00",
+      "last_modified": "Fri, 13 Nov 2026 22:06:04 GMT",
       "sha256": "62713589e22fc8942cc67367f38c8e43975cf874b7f680f0da25448504e95206",
       "version": "2026-03-02T12:04:53+00:00"
     },
@@ -2410,7 +2411,7 @@
       "item_id": "32729e42d05e4e23bc7e43a36aa4ae8b",
       "mirror": true,
       "modified": "2026-03-02T12:04:53+00:00",
-      "resolved_at": "2026-11-13T21:40:42+00:00",
+      "resolved_at": "2026-12-24T10:55:33+00:00",
       "title": null,
       "url": "https://github.com/MysterionRise/uk-liveability-index/releases/download/source-mirror-2026-11/lsoa_centroids.parquet",
       "version": "2026-03-02T12:04:53+00:00"
@@ -2430,7 +2431,7 @@
       "version": "Mon, 15 Jul 2024 08:59:04 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "url": "https://www.met.ie/cms/assets/uploads/2024/07/IE_RR_9120_V2.zip",
       "version": "Mon, 15 Jul 2024 08:59:04 GMT"
     }
@@ -2451,7 +2452,7 @@
       "version": "Mon, 15 Jul 2024 08:59:21 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "url": "https://www.met.ie/cms/assets/uploads/2024/07/IE_TEMP_9120_V2.zip",
       "version": "Mon, 15 Jul 2024 08:59:21 GMT"
     }
@@ -2459,8 +2460,9 @@
   "msoa_boundaries": {
     "fetched": {
       "bytes": 21319680,
-      "fetched_at": "2026-10-07T15:31:58+00:00",
-      "rows": 7264,
+      "etag": "\"0x8DF41D25ADC9AEE\"",
+      "fetched_at": "2026-12-24T10:57:39.811113+00:00",
+      "last_modified": "Fri, 13 Nov 2026 22:06:23 GMT",
       "sha256": "2442946888db2f18867a6b35d1cf3eb427de465dd28b5db222e4288c3df29a22",
       "version": "2025-08-11T08:22:21+00:00"
     },
@@ -2468,7 +2470,7 @@
       "item_id": "6b282db29762450881ed5159259a6e4e",
       "mirror": true,
       "modified": "2025-08-11T08:22:21+00:00",
-      "resolved_at": "2026-11-13T21:40:40+00:00",
+      "resolved_at": "2026-12-24T10:55:33+00:00",
       "title": null,
       "url": "https://github.com/MysterionRise/uk-liveability-index/releases/download/source-mirror-2026-11/msoa_boundaries.gpkg",
       "version": "2025-08-11T08:22:21+00:00"
@@ -2484,7 +2486,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:39:45+00:00",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
       "url": "https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/smallareaincomeestimatesformiddlelayersuperoutputareasenglandandwales/financialyearending2023/datasetfinal.xlsx",
       "version": "https://www.ons.gov.uk/file?uri=/employmentandlabourmarket/peopleinwork/earningsandworkinghours/datasets/smallareaincomeestimatesformiddlelayersuperoutputareasenglandandwales/financialyearending2023/datasetfinal.xlsx"
     }
@@ -2499,20 +2501,20 @@
       "version": "Fri, 13 Feb 2026 12:43:35 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:38:24+00:00",
+      "resolved_at": "2026-12-24T10:55:34+00:00",
       "url": "https://houseofcommonslibrary.github.io/msoanames/MSOA-Names-Latest2.csv",
       "version": "Fri, 13 Feb 2026 12:43:35 GMT"
     }
   },
   "naptan": {
     "fetched": {
-      "bytes": 101623624,
-      "fetched_at": "2026-11-12T00:42:59.044058+00:00",
-      "sha256": "3c3872b6190531e2774c2e4e488e34faf1a0138069fe8631bf7c069b9680f725",
+      "bytes": 101720738,
+      "fetched_at": "2026-12-24T11:19:05.294495+00:00",
+      "sha256": "ab8ec0e7c3920ef775703c8c0e11ec968558af417590f359ee495e7a64c70e58",
       "version": "Stops.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:43+00:00",
+      "resolved_at": "2026-12-24T10:56:52+00:00",
       "url": "https://naptan.api.dft.gov.uk/v1/access-nodes?dataFormat=csv",
       "version": "Stops.csv"
     }
@@ -2528,7 +2530,7 @@
     "resolved": {
       "item_id": "767f279327a24845bf47dfe5eae9862b",
       "modified": "2026-11-04T11:52:06+00:00",
-      "resolved_at": "2026-11-12T00:40:05+00:00",
+      "resolved_at": "2026-12-24T10:57:17+00:00",
       "title": "National Heritage List for England (NHLE)",
       "url": "https://services-eu1.arcgis.com/ZOdPfBS3aqqDYPUQ/arcgis/rest/services/National_Heritage_List_for_England_NHLE_v02_VIEW/FeatureServer/0",
       "version": "2026-11-04T11:52:06+00:00"
@@ -2545,7 +2547,7 @@
     },
     "resolved": {
       "modified": "2026-07-29T10:16:19.170930",
-      "resolved_at": "2026-11-12T00:39:36+00:00",
+      "resolved_at": "2026-12-24T10:56:46+00:00",
       "title": "CONSOL_PHARMACY_LIST_202606Q1",
       "url": "https://opendata.nhsbsa.net/dataset/240d142d-df82-4e97-b051-12371519e4e1/resource/ce6c7ad3-a3b5-442f-bb0a-a45d7c962944/download/consol_pharmacy_list_202606q1.csv",
       "version": "https://opendata.nhsbsa.net/dataset/240d142d-df82-4e97-b051-12371519e4e1/resource/ce6c7ad3-a3b5-442f-bb0a-a45d7c962944/download/consol_pharmacy_list_202606q1.csv"
@@ -2554,30 +2556,30 @@
   "ni_domestic_rates": {
     "fetched": {
       "bytes": 1945,
-      "fetched_at": "2026-11-12T11:39:54+00:00",
+      "fetched_at": "2026-12-24T11:40:15+00:00",
       "sha256": "f0c2e833f55a702b861f633af2b242bc5661cb2a8ceafe8c4deb28f1ac4919e0",
       "version": "f0c2e833f55a702b"
     },
     "resolved": {
       "path": "config/data/ni_domestic_rates.csv",
-      "resolved_at": "2026-11-12T11:39:54+00:00",
+      "resolved_at": "2026-12-24T11:40:15+00:00",
       "url": null,
       "version": "f0c2e833f55a702b"
     }
   },
   "niah_buildings": {
     "fetched": {
-      "bytes": 987027,
-      "fetched_at": "2026-10-18T19:52:28+00:00",
+      "bytes": 987059,
+      "fetched_at": "2026-12-24T11:41:32+00:00",
       "rows": 48327,
-      "sha256": "a78c020b26c35b8b009da9036c053be7b0cea280c86aeb0c2310c368430d1903",
-      "version": "2025-04-03T15:41:03.591000+00:00"
+      "sha256": "b51ed8146b5a9710b93acc27fe5e44a266c709d5a89601471efa5d7e841ed21c",
+      "version": "2026-11-27T10:03:43.533000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:06+00:00",
+      "resolved_at": "2026-12-24T10:57:18+00:00",
       "title": "NIAHBuildings",
       "url": "https://services-eu1.arcgis.com/HyjXgkV6KGMSF3jt/arcgis/rest/services/NIAHBuildingsOpenData/FeatureServer/0",
-      "version": "2025-04-03T15:41:03.591000+00:00"
+      "version": "2026-11-27T10:03:43.533000+00:00"
     }
   },
   "nimdm_2017": {
@@ -2591,7 +2593,7 @@
     },
     "resolved": {
       "modified": "2017-11-23T15:06:47.966919",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:10+00:00",
       "title": "NIMDM 2017 - SOA",
       "url": "https://admin.opendatani.gov.uk/dataset/e202fde9-7f0b-4d88-8711-e18a8817cff8/resource/60f31f62-53e7-424c-8fb5-d3b1c66ea277/download/nimdm2017-soa.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/e202fde9-7f0b-4d88-8711-e18a8817cff8/resource/60f31f62-53e7-424c-8fb5-d3b1c66ea277/download/nimdm2017-soa.csv"
@@ -2646,7 +2648,7 @@
       "version": "Thu, 30 Nov 2023 08:50:43 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:58+00:00",
+      "resolved_at": "2026-12-24T10:57:10+00:00",
       "url": "https://www.nisra.gov.uk/system/files/statistics/census-2021-main-statistics-for-northern-ireland-phase-1-all-tables.zip",
       "version": "Thu, 30 Nov 2023 08:50:43 GMT"
     }
@@ -2693,7 +2695,7 @@
       "version": "Thu, 30 Nov 2023 08:51:39 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:58+00:00",
+      "resolved_at": "2026-12-24T10:57:10+00:00",
       "url": "https://www.nisra.gov.uk/system/files/statistics/census-2021-main-statistics-for-northern-ireland-phase-2-all-tables.zip",
       "version": "Thu, 30 Nov 2023 08:51:39 GMT"
     }
@@ -2739,7 +2741,7 @@
       "version": "Thu, 30 Nov 2023 08:52:02 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:10+00:00",
       "url": "https://www.nisra.gov.uk/system/files/statistics/census-2021-main-statistics-for-northern-ireland-phase-3-all-tables.zip",
       "version": "Thu, 30 Nov 2023 08:52:02 GMT"
     }
@@ -2754,7 +2756,7 @@
       "version": "Tue, 15 Apr 2025 12:48:36 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:58+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://www.nisra.gov.uk/files/nisra/documents/2025-04/geography-data-zone-and-super-data-zone-lookups-v3.xlsx",
       "version": "Tue, 15 Apr 2025 12:48:36 GMT"
     }
@@ -2776,7 +2778,7 @@
       "version": "Mon, 20 Feb 2023 15:51:02 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:57+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://www.nisra.gov.uk/files/nisra/publications/geography-sdz2021-esri-shapefile.zip",
       "version": "Mon, 20 Feb 2023 15:51:02 GMT"
     }
@@ -2794,7 +2796,7 @@
       "version": "Thu, 05 Oct 2023 13:28:39 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:58+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://www.nisra.gov.uk/system/files/statistics/geography-census-2021-population-weighted-centroids-csv.zip",
       "version": "Thu, 05 Oct 2023 13:28:39 GMT"
     }
@@ -2808,7 +2810,7 @@
       "version": "Thu, 11 Dec 2025 08:32:05 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:58+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://www.nisra.gov.uk/system/files/statistics/2025-12/MYE24_SDZ.xlsx",
       "version": "Thu, 11 Dec 2025 08:32:05 GMT"
     }
@@ -2824,7 +2826,7 @@
     },
     "resolved": {
       "modified": "2026-08-20T15:34:54.055703",
-      "resolved_at": "2026-11-12T00:39:54+00:00",
+      "resolved_at": "2026-12-24T10:57:00+00:00",
       "title": "dwellings-by-council-tax-band-summary-2022-data-zones.csv",
       "url": "https://api.data.gov.scot/resource/e9d042a7-2244-498d-9ddf-da61ba9ccede/download",
       "version": "https://api.data.gov.scot/resource/e9d042a7-2244-498d-9ddf-da61ba9ccede/download"
@@ -2845,7 +2847,7 @@
       "version": "Mon, 03 Nov 2025 11:56:47 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:52+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.nrscotland.gov.uk/media/iz3evrqt/oa22_dz22_iz22.zip",
       "version": "Mon, 03 Nov 2025 11:56:47 GMT"
     }
@@ -2860,7 +2862,7 @@
       "version": "Tue, 14 Jan 2025 15:17:41 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.nrscotland.gov.uk/media/owpknvgk/outputarea2022_usualresidentpopulation.csv",
       "version": "Tue, 14 Jan 2025 15:17:41 GMT"
     }
@@ -2891,7 +2893,7 @@
       "version": "Mon, 31 Aug 2026 10:23:12 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.nrscotland.gov.uk/media/yqqbrvbw/small-area-population-estimates-mid-2011-to-mid-2024-2022-dz.zip",
       "version": "Mon, 31 Aug 2026 10:23:12 GMT"
     }
@@ -2908,43 +2910,43 @@
     },
     "resolved": {
       "count": 112,
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=geonode%3Anrw_bathing_waters&resultType=hits",
       "version": "geonode:nrw_bathing_waters 112 features"
     }
   },
   "nrw_fraw_rivers": {
     "fetched": {
-      "bytes": 930865152,
-      "fetched_at": "2026-11-12T00:34:16.877205+00:00",
+      "bytes": 1784627200,
+      "fetched_at": "2026-12-24T11:38:16.692927+00:00",
       "files": {
-        "page_000": "e398860c0515d45f5a80eca19939a758756b327c4f2f35fed019c4c0643d1aae"
+        "page_000": "2c5ea79369014d2a83bb09bde16c2c6cbffa9267123c12ffda965f1cd42b0bef"
       },
-      "sha256": "e73360a188345431496a4ba05d7bd500d0436aee9656e9aaa71a8cc0dab16d36",
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 105679 features, pub_date 2026-05-21"
+      "sha256": "2eea44fd7fc3692219bc6073a4e8144ad7e90a254d4d7e798d194187601f9688",
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 212188 features, pub_date 2026-11-26"
     },
     "resolved": {
-      "count": 105679,
-      "resolved_at": "2026-11-12T00:39:47+00:00",
+      "count": 212188,
+      "resolved_at": "2026-12-24T10:56:56+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_RIVERS&resultType=hits",
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 105679 features, pub_date 2026-05-21"
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_RIVERS 212188 features, pub_date 2026-11-26"
     }
   },
   "nrw_fraw_sea": {
     "fetched": {
-      "bytes": 135909376,
-      "fetched_at": "2026-11-12T00:34:30.876545+00:00",
+      "bytes": 270077952,
+      "fetched_at": "2026-12-24T11:38:41.558502+00:00",
       "files": {
-        "page_000": "a2966d39049c071f921a9d34ee58c66e80459687a9fd53a7371deb8055372cf0"
+        "page_000": "3fb7afd2ada5bf96ab10f237c29a860e1242a8141b0c9242510cb51572195dd4"
       },
-      "sha256": "a421caac4cad00144975bc180831cce302d15868289b8b85e4697e1e998616f7",
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 29494 features, pub_date 2026-05-21"
+      "sha256": "da5e8d3beaf22257631b7e335f4de77d5ea2d94b719e9ab4f77da466f8f85839",
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 58856 features, pub_date 2026-11-26"
     },
     "resolved": {
-      "count": 29494,
-      "resolved_at": "2026-11-12T00:39:47+00:00",
+      "count": 58856,
+      "resolved_at": "2026-12-24T10:56:56+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_SEA&resultType=hits",
-      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 29494 features, pub_date 2026-05-21"
+      "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SEA 58856 features, pub_date 2026-11-26"
     }
   },
   "nrw_fraw_surface_water": {
@@ -2962,7 +2964,7 @@
     },
     "resolved": {
       "count": 1512908,
-      "resolved_at": "2026-11-12T00:39:34+00:00",
+      "resolved_at": "2026-12-24T10:56:44+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_SURFACE_WATER_SMALL_WATERCOURSES&CQL_FILTER=risk+IN+%28%27High%27%2C%27Medium%27%29&resultType=hits",
       "version": "inspire-nrw:NRW_FLOOD_RISK_FROM_SURFACE_WATER_SMALL_WATERCOURSES 1512908 features"
     }
@@ -2979,7 +2981,7 @@
     },
     "resolved": {
       "count": 115,
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=geonode%3Anrw_wfd_c3_2024_interim_lakes&resultType=hits",
       "version": "geonode:nrw_wfd_c3_2024_interim_lakes 115 features"
     }
@@ -2996,19 +2998,19 @@
     },
     "resolved": {
       "count": 2616,
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=geonode%3Anrw_wfd_c3_2024_interim_rivers&resultType=hits",
       "version": "geonode:nrw_wfd_c3_2024_interim_rivers 2616 features"
     }
   },
   "nspl": {
     "fetched": {
-      "bytes": 185109467,
-      "etag": "\"16a5616c607f37921a09a76cb79d245d-8\"",
+      "bytes": 185327024,
+      "etag": "\"ace3ac6a3b7865e2da0bb84a219f62c2-8\"",
       "extracted": [
-        "Data/NSPL_AUG_2026_UK.csv",
-        "Documents/BUA Built Up Area names and codes EW as at 04_24.csv",
-        "Documents/CED County Electoral Division names and codes EN as at 05_25.csv",
+        "Data/NSPL_NOV_2026_UK.csv",
+        "Documents/BUA Built Up Area names and codes GB as at 04_26.csv",
+        "Documents/CED County Electoral Division names and codes EN as at 05_26.csv",
         "Documents/CTRY Country names and codes UK as at 05_25.csv",
         "Documents/CTY County names and codes UK as at 05_25_NSPL.csv",
         "Documents/ICB Integrated Care Board names and codes UK as at 04_26.csv",
@@ -3024,6 +3026,7 @@
         "Documents/MSOA (2021) names and codes EW as at 12_21.csv",
         "Documents/NHSER NHS England Region names and codes EN as at 04_24.csv",
         "Documents/NPARK National Park names and codes GB as at 03_23.csv",
+        "Documents/OAC21 2021 Census Output Area Classification names and codes UK.csv",
         "Documents/PCON Westminster Parliamentary Constituency names and codes UK as at 12_24.csv",
         "Documents/PFA Police Force Area names and codes UK as at 12_23.csv",
         "Documents/RGN Region names and codes EN as at 05_25.csv",
@@ -3033,24 +3036,24 @@
         "Documents/TTWA Travel to Work Area names and codes UK as at 12_11 v5.csv",
         "Documents/WD Ward names and codes UK as at 05_26.csv"
       ],
-      "fetched_at": "2026-10-07T15:31:19.990666+00:00",
-      "last_modified": "Tue, 01 Sep 2026 10:50:27 GMT",
-      "sha256": "f5d86a518d360cad67f0304f25574d3ce619f242d9ea6385a120abab7c15b15c",
-      "version": "2026-09-01T11:08:22+00:00"
+      "fetched_at": "2026-12-24T10:57:34.489653+00:00",
+      "last_modified": "Tue, 01 Dec 2026 08:46:45 GMT",
+      "sha256": "d201bf19cdfc0142125afb14078032e3b12c261e99ffdd177f02e355e8afbd9d",
+      "version": "2026-12-01T08:49:25+00:00"
     },
     "resolved": {
-      "item_id": "9d8364ebae8b4439aa66cda440e54fc8",
-      "modified": "2026-09-01T11:08:22+00:00",
-      "resolved_at": "2026-11-12T00:38:22+00:00",
-      "title": "National Statistics Postcode Lookup (August 2026)",
-      "url": "https://www.arcgis.com/sharing/rest/content/items/9d8364ebae8b4439aa66cda440e54fc8/data",
-      "version": "2026-09-01T11:08:22+00:00"
+      "item_id": "e1091ffdb7cd4755adf3d3fe48e4ebde",
+      "modified": "2026-12-01T08:49:25+00:00",
+      "resolved_at": "2026-12-24T10:55:32+00:00",
+      "title": "National Statistics Postcode Lookup (November 2026)",
+      "url": "https://www.arcgis.com/sharing/rest/content/items/e1091ffdb7cd4755adf3d3fe48e4ebde/data",
+      "version": "2026-12-01T08:49:25+00:00"
     }
   },
   "nta_gtfs": {
     "fetched": {
-      "bytes": 140867024,
-      "etag": "\"86575d0-6600846cb5700\"",
+      "bytes": 156521460,
+      "etag": "\"95453f4-663555accb8c0\"",
       "extracted": [
         "feed_info.txt",
         "agency.txt",
@@ -3063,15 +3066,15 @@
         "stop_times.txt",
         "translations.txt"
       ],
-      "fetched_at": "2026-11-12T11:40:50.873112+00:00",
-      "last_modified": "Wed, 11 Nov 2026 23:08:44 GMT",
-      "sha256": "78bb39d471cb463397d20f74ebda73c9f5788cc1e0da12beb12e28a955253396",
-      "version": "Wed, 11 Nov 2026 23:08:44 GMT"
+      "fetched_at": "2026-12-24T11:41:25.689320+00:00",
+      "last_modified": "Wed, 23 Dec 2026 23:21:47 GMT",
+      "sha256": "67f206b72796982831768b8fab5f9f01a992e7ab444e6c1a2a294d40aeff8a96",
+      "version": "Wed, 23 Dec 2026 23:21:47 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:04+00:00",
+      "resolved_at": "2026-12-24T10:57:16+00:00",
       "url": "https://www.transportforireland.ie/transitData/Data/GTFS_All.zip",
-      "version": "Wed, 11 Nov 2026 23:08:44 GMT"
+      "version": "Wed, 23 Dec 2026 23:21:47 GMT"
     }
   },
   "oa_lookup": {
@@ -3085,7 +3088,7 @@
     "resolved": {
       "item_id": "b9ca90c10aaa4b8d9791e9859a38ca67",
       "modified": "2025-08-11T08:16:10+00:00",
-      "resolved_at": "2026-11-12T00:38:24+00:00",
+      "resolved_at": "2026-12-24T10:55:34+00:00",
       "title": "Output Area (2021) to LSOA to MSOA to LAD (December 2021) Exact Fit Lookup in EW (V3)",
       "url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/OA_LSOA_MSOA_EW_DEC_2021_LU_v3/FeatureServer/0",
       "version": "2025-08-11T08:16:10+00:00"
@@ -3093,30 +3096,30 @@
   },
   "ods_dentists": {
     "fetched": {
-      "bytes": 2249239,
-      "etag": "\"efrbxct311c7iv\"",
-      "fetched_at": "2026-11-12T00:42:44.613508+00:00",
-      "sha256": "53bb065bf4e00590a3dd77f35402b41768c3b1f19111d89caedfd831e7f4121d",
-      "version": "\"efrbxct311c7iv\""
+      "bytes": 2253596,
+      "etag": "\"yyit6rrn9d1cavw\"",
+      "fetched_at": "2026-12-24T11:18:49.827497+00:00",
+      "sha256": "fd57213a559ecf1c69a041cea7432562c1de293b420ccdf44e62df571d4192a0",
+      "version": "\"yyit6rrn9d1cavw\""
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:36+00:00",
+      "resolved_at": "2026-12-24T10:56:46+00:00",
       "url": "https://www.odsdatasearchandexport.nhs.uk/api/getReport?report=egdpprac",
-      "version": "\"efrbxct311c7iv\""
+      "version": "\"yyit6rrn9d1cavw\""
     }
   },
   "ods_gp": {
     "fetched": {
-      "bytes": 3326858,
-      "etag": "\"9vgvg1we3y1zb0q\"",
-      "fetched_at": "2026-11-12T00:42:42.425220+00:00",
-      "sha256": "51097770f50db6331195244c3450bb66337eacd0a7ca109592b501f09a039205",
-      "version": "\"9vgvg1we3y1zb0q\""
+      "bytes": 3365510,
+      "etag": "\"xn5q5963e3204ue\"",
+      "fetched_at": "2026-12-24T11:18:47.645639+00:00",
+      "sha256": "8ed07375d8d1da1d068e967ead3a3b39095725c70673bf1045f13097b53c9e71",
+      "version": "\"xn5q5963e3204ue\""
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:35+00:00",
+      "resolved_at": "2026-12-24T10:56:45+00:00",
       "url": "https://www.odsdatasearchandexport.nhs.uk/api/getReport?report=epraccur",
-      "version": "\"9vgvg1we3y1zb0q\""
+      "version": "\"xn5q5963e3204ue\""
     }
   },
   "ofcom_broadband": {
@@ -3134,7 +3137,7 @@
     },
     "resolved": {
       "release": "2026-01-01",
-      "resolved_at": "2026-11-12T00:39:43+00:00",
+      "resolved_at": "2026-12-24T10:56:53+00:00",
       "url": "https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/multi-sector/infrastructure-research/connected-nations-spring-2026/202601_fixed_broadband_coverage_and_full_fibre_take-up-r1.zip?v=422620",
       "version": "https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/multi-sector/infrastructure-research/connected-nations-spring-2026/202601_fixed_broadband_coverage_and_full_fibre_take-up-r1.zip?v=422620"
     }
@@ -3150,7 +3153,7 @@
     },
     "resolved": {
       "modified": "2026-08-06T09:45:54+01:00",
-      "resolved_at": "2026-11-12T00:39:41+00:00",
+      "resolved_at": "2026-12-24T10:56:50+00:00",
       "title": "Management information - childcare providers and inspections - childcare provider data as at 30 June 2026 ",
       "url": "https://assets.publishing.service.gov.uk/media/6a6ca4eb0c36759b5ccaa2e0/Management_information_-_childcare_providers_and_inspections_-_childcare_providers_data_as_at_30_June_2026.csv",
       "version": "https://assets.publishing.service.gov.uk/media/6a6ca4eb0c36759b5ccaa2e0/Management_information_-_childcare_providers_and_inspections_-_childcare_providers_data_as_at_30_June_2026.csv"
@@ -3158,34 +3161,34 @@
   },
   "ofsted_schools": {
     "fetched": {
-      "bytes": 15916173,
-      "etag": "\"6af2dfeb-f2dc8d\"",
-      "fetched_at": "2026-11-12T00:42:51.154226+00:00",
-      "last_modified": "Tue, 10 Nov 2026 09:12:11 GMT",
-      "sha256": "791eea96966d6a2de0a50687abd9ea74fd3fa32be6396c8c56ea7bf0f111d53f",
-      "version": "https://assets.publishing.service.gov.uk/media/6af2dfeb8b63641b15a5c8ba/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_October_2026.csv"
+      "bytes": 16020508,
+      "etag": "\"6b1824a5-f4741c\"",
+      "fetched_at": "2026-12-24T11:18:55.670151+00:00",
+      "last_modified": "Tue, 08 Dec 2026 15:39:17 GMT",
+      "sha256": "0e4d08127dec4bfd8853386aaa68fd62eaf9908acb7a77a44f7a0ef886b8b281",
+      "version": "https://assets.publishing.service.gov.uk/media/6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv"
     },
     "resolved": {
-      "modified": "2026-11-11T09:30:02+00:00",
-      "resolved_at": "2026-11-12T00:39:40+00:00",
-      "title": "Management information - state-funded schools - latest inspections as at 31 October 2026",
-      "url": "https://assets.publishing.service.gov.uk/media/6af2dfeb8b63641b15a5c8ba/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_October_2026.csv",
-      "version": "https://assets.publishing.service.gov.uk/media/6af2dfeb8b63641b15a5c8ba/Management_information_-_state-funded_schools_-_latest_inspections_as_at_31_October_2026.csv"
+      "modified": "2026-12-10T09:30:11+00:00",
+      "resolved_at": "2026-12-24T10:56:50+00:00",
+      "title": "Management information - state-funded schools - latest inspections as at 30 November 2026",
+      "url": "https://assets.publishing.service.gov.uk/media/6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv",
+      "version": "https://assets.publishing.service.gov.uk/media/6b1824a4c1defdb83a50f5ca/Management_information_-_state-funded_schools_-_latest_inspections_as_at_30_November_2026.csv"
     }
   },
   "ons_private_rents": {
     "fetched": {
-      "bytes": 18807933,
-      "etag": "\"c5287cd127bc17acf798021fedb8a5f014cf6931\"",
-      "fetched_at": "2026-11-13T19:13:56.676703+00:00",
-      "sha256": "0d79a0b23041b200748edc84526aff286379f59e2367aeeb57ebb8813517a73c",
-      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx"
+      "bytes": 19016471,
+      "etag": "\"c8f83233e681a651534799f81018d948459a84f1--gzip\"",
+      "fetched_at": "2026-12-24T11:35:22.846164+00:00",
+      "sha256": "5eeaa376ed19835f0d40bf3d5cdf83e408b165befdfdf2b8ec7d6101e766328f",
+      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/16december2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx"
     },
     "resolved": {
-      "release": "2026-10-21",
-      "resolved_at": "2026-11-13T19:13:55+00:00",
-      "url": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
-      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/21october2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx"
+      "release": "2026-12-16",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
+      "url": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/16december2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx",
+      "version": "https://www.ons.gov.uk/file?uri=/economy/inflationandpriceindices/datasets/priceindexofprivaterentsukmonthlypricestatistics/16december2026/priceindexofprivaterentsukmonthlypricestatistics.xlsx"
     }
   },
   "open_charge_map_gb": {
@@ -3203,45 +3206,45 @@
   },
   "open_charge_map_ie": {
     "fetched": {
-      "bytes": 8617139,
-      "fetched_at": "2026-11-02T00:00:49.298214+00:00",
-      "sha256": "cd3920d239bd6f83a00543f9067ee9d2c217ff0814548157c9d47643e31ee64b",
+      "bytes": 8813716,
+      "fetched_at": "2026-12-24T11:41:42.884396+00:00",
+      "sha256": "1f5ecbe1b7634d1cf660abed1369b6f4ea8ad395cb56ae4ae837fbfe54a48ea0",
       "version": "https://api.openchargemap.io/v3/poi?countrycode=IE&maxresults=50000&compact=false&verbose=false&output=json"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:07+00:00",
+      "resolved_at": "2026-12-24T10:57:19+00:00",
       "url": "https://api.openchargemap.io/v3/poi?countrycode=IE&maxresults=50000&compact=false&verbose=false&output=json",
       "version": "https://api.openchargemap.io/v3/poi?countrycode=IE&maxresults=50000&compact=false&verbose=false&output=json"
     }
   },
   "orr_station_attributes": {
     "fetched": {
-      "bytes": 317203,
-      "etag": "\"1dd1ffda369d513\"",
-      "fetched_at": "2026-10-13T11:24:02.004097+00:00",
-      "last_modified": "Thu, 30 Jul 2026 08:30:12 GMT",
-      "sha256": "da99b7a516b89dbd6c49b406c956a4b3f13ca9d474a69a377326092d43fa7411",
-      "version": "Thu, 30 Jul 2026 08:30:12 GMT"
+      "bytes": 337465,
+      "etag": "\"1dd8edf1e6da5b9\"",
+      "fetched_at": "2026-12-24T11:39:52.433324+00:00",
+      "last_modified": "Fri, 18 Dec 2026 11:01:23 GMT",
+      "sha256": "67df1892643587ced66215ad275cbd611b67d363afdc67ce9dc4e46460f991ac",
+      "version": "Fri, 18 Dec 2026 11:01:23 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:57+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://dataportal.orr.gov.uk/media/ootlf0cn/table-6329-station-attributes-for-all-mainline-stations.ods",
-      "version": "Thu, 30 Jul 2026 08:30:12 GMT"
+      "version": "Fri, 18 Dec 2026 11:01:23 GMT"
     }
   },
   "orr_station_usage": {
     "fetched": {
-      "bytes": 388340,
-      "etag": "\"1dc86fcfdaefff4\"",
-      "fetched_at": "2026-10-13T11:23:59.882587+00:00",
-      "last_modified": "Fri, 16 Jan 2026 15:30:06 GMT",
-      "sha256": "e6e0fcab894b26ad42790ea89bb0b178229e17e9dc8e674f3285a70c81a1a2da",
-      "version": "Fri, 16 Jan 2026 15:30:06 GMT"
+      "bytes": 388604,
+      "etag": "\"1dd896b94aad5fc\"",
+      "fetched_at": "2026-12-24T11:39:52.337282+00:00",
+      "last_modified": "Fri, 11 Dec 2026 12:31:44 GMT",
+      "sha256": "29f43e98930897e3c9bbfc12a3894e9fe0b7e20052e8a0eaf217ac56e5916fe3",
+      "version": "Fri, 11 Dec 2026 12:31:44 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:57+00:00",
+      "resolved_at": "2026-12-24T10:57:08+00:00",
       "url": "https://dataportal.orr.gov.uk/media/1909/table-1410-passenger-entries-and-exits-and-interchanges-by-station.csv",
-      "version": "Fri, 16 Jan 2026 15:30:06 GMT"
+      "version": "Fri, 11 Dec 2026 12:31:44 GMT"
     }
   },
   "os_boundary_line": {
@@ -3257,7 +3260,7 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:38:25+00:00",
+      "resolved_at": "2026-12-24T10:55:35+00:00",
       "url": "https://api.os.uk/downloads/v1/products/BoundaryLine/downloads?area=GB&format=GeoPackage&redirect",
       "version": null
     }
@@ -3275,7 +3278,7 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:29+00:00",
+      "resolved_at": "2026-12-24T10:56:39+00:00",
       "url": "https://api.os.uk/downloads/v1/products/OpenGreenspace/downloads?area=GB&format=GeoPackage&redirect",
       "version": null
     }
@@ -4112,25 +4115,25 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:38:25+00:00",
+      "resolved_at": "2026-12-24T10:55:35+00:00",
       "url": "https://api.os.uk/downloads/v1/products/OpenNames/downloads?area=GB&format=CSV&redirect",
       "version": null
     }
   },
   "os_open_uprn": {
     "fetched": {
-      "bytes": 619869247,
-      "etag": "\"0x8DF3AAC58B2EEB4\"",
+      "bytes": 620560706,
+      "etag": "\"0x8DF56AF8B8BA32B\"",
       "extracted": [
-        "osopenuprn_202610.csv"
+        "osopenuprn_202612.csv"
       ],
-      "fetched_at": "2026-11-12T00:42:37.832611+00:00",
-      "last_modified": "Wed, 04 Nov 2026 19:46:40 GMT",
-      "sha256": "d353528c91032b693e42cb84d8b7c359d87f625b43dc044b2f85d02dffb7904b",
+      "fetched_at": "2026-12-24T11:18:41.192522+00:00",
+      "last_modified": "Thu, 10 Dec 2026 11:20:07 GMT",
+      "sha256": "1e544acf17e54fb49cc741a4d469031008e54b3a7bed71d000ab1899ddb1230d",
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:34+00:00",
+      "resolved_at": "2026-12-24T10:56:44+00:00",
       "url": "https://api.os.uk/downloads/v1/products/OpenUPRN/downloads?area=GB&format=CSV&redirect",
       "version": null
     }
@@ -7005,69 +7008,69 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "url": "https://api.os.uk/downloads/v1/products/Terrain50/downloads?area=GB&format=ASCII+Grid+and+GML+%28Grid%29&redirect",
       "version": null
     }
   },
   "osm_england": {
     "fetched": {
-      "bytes": 1713131590,
-      "etag": "\"661c5046-6600c838e3915\"",
-      "fetched_at": "2026-11-12T09:55:09.283534+00:00",
-      "last_modified": "Thu, 12 Nov 2026 04:12:03 GMT",
-      "sha256": "ea82efa1382022bb7e95a66d02d7d108c4b6554333cd1460bd5352304edf475e",
-      "version": "Wed, 11 Nov 2026 00:32:00 GMT"
+      "bytes": 1730085591,
+      "etag": "\"671f02d7-663561e0bb4f3\"",
+      "fetched_at": "2026-12-24T11:33:49.900936+00:00",
+      "last_modified": "Thu, 24 Dec 2026 00:16:22 GMT",
+      "sha256": "6a5f7233c766a6a172d99f6b6bd4e666638759ab6e38dff3cc6e4c58371c36f7",
+      "version": "Thu, 24 Dec 2026 00:16:22 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:44+00:00",
+      "resolved_at": "2026-12-24T10:56:53+00:00",
       "url": "https://download.geofabrik.de/europe/united-kingdom/england-latest.osm.pbf",
-      "version": "Wed, 11 Nov 2026 00:32:00 GMT"
+      "version": "Thu, 24 Dec 2026 00:16:22 GMT"
     }
   },
   "osm_ireland": {
     "fetched": {
-      "bytes": 417885231,
-      "etag": "\"18e86c2f-6600b156263b2\"",
-      "fetched_at": "2026-11-12T11:40:36.184188+00:00",
-      "last_modified": "Thu, 12 Nov 2026 02:29:39 GMT",
-      "sha256": "3c87bc25c1658595b8ad4b92ddd3fa90a2cd84db6ae96e8dc75e3be629153ded",
-      "version": "Wed, 11 Nov 2026 00:24:51 GMT"
+      "bytes": 421458490,
+      "etag": "\"191ef23a-663564a706989\"",
+      "fetched_at": "2026-12-24T11:40:54.550185+00:00",
+      "last_modified": "Thu, 24 Dec 2026 00:28:47 GMT",
+      "sha256": "ae9deb489bee9831ea23056a62e2484daee66b194f784919ae483b2ef1683c79",
+      "version": "Thu, 24 Dec 2026 00:28:47 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "url": "https://download.geofabrik.de/europe/ireland-and-northern-ireland-latest.osm.pbf",
-      "version": "Wed, 11 Nov 2026 00:24:51 GMT"
+      "version": "Thu, 24 Dec 2026 00:28:47 GMT"
     }
   },
   "osm_scotland": {
     "fetched": {
-      "bytes": 329888343,
-      "etag": "\"13a9b257-6600c8ef351c1\"",
-      "fetched_at": "2026-11-12T12:26:06.147407+00:00",
-      "last_modified": "Thu, 12 Nov 2026 04:15:14 GMT",
-      "sha256": "6468f92d4e3f2931e5b85f74c9cd78e3ac5cd96c7dd5e1fce667c85ffaf353eb",
-      "version": "Wed, 11 Nov 2026 00:32:10 GMT"
+      "bytes": 332135658,
+      "etag": "\"13cbfcea-663561fd8b977\"",
+      "fetched_at": "2026-12-24T11:40:09.585248+00:00",
+      "last_modified": "Thu, 24 Dec 2026 00:16:52 GMT",
+      "sha256": "5d2cd9a477b687f716d6816aff8097b7680c578bedfeb7224adeba3ce678a500",
+      "version": "Thu, 24 Dec 2026 00:16:52 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:37:02+00:00",
+      "resolved_at": "2026-12-24T10:57:09+00:00",
       "url": "https://download.geofabrik.de/europe/united-kingdom/scotland-latest.osm.pbf",
-      "version": "Wed, 11 Nov 2026 00:32:10 GMT"
+      "version": "Thu, 24 Dec 2026 00:16:52 GMT"
     }
   },
   "osm_wales": {
     "fetched": {
-      "bytes": 150899097,
-      "etag": "\"8fe8999-6600c92395b76\"",
-      "fetched_at": "2026-11-12T10:01:59.065980+00:00",
-      "last_modified": "Thu, 12 Nov 2026 04:16:09 GMT",
-      "sha256": "c0ce0c901a60dbea5cb44d40581710f0722aafc7281fe8607146377620f6a1b4",
-      "version": "Wed, 11 Nov 2026 00:32:15 GMT"
+      "bytes": 151423201,
+      "etag": "\"90688e1-663561a9eaf71\"",
+      "fetched_at": "2026-12-24T11:39:02.356437+00:00",
+      "last_modified": "Thu, 24 Dec 2026 00:15:25 GMT",
+      "sha256": "a9d4331940c7e1d70e84d55026abe47da4f92cfc30210110586f14f24d8b74a4",
+      "version": "Thu, 24 Dec 2026 00:15:25 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:50+00:00",
+      "resolved_at": "2026-12-24T10:56:57+00:00",
       "url": "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
-      "version": "Wed, 11 Nov 2026 00:32:15 GMT"
+      "version": "Thu, 24 Dec 2026 00:15:25 GMT"
     }
   },
   "osni_dtm_50m": {
@@ -7084,7 +7087,7 @@
     },
     "resolved": {
       "modified": "2025-11-21T13:05:11.145010",
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "title": "OSNI_OpenData_50m_DTM",
       "url": "https://admin.opendatani.gov.uk/dataset/c7c2c3ea-4953-443f-9c3a-24136be6792e/resource/16bea203-d4e1-4cb6-80bd-fc8415853244/download/osni_opendata_50m_dtm.zip",
       "version": "https://admin.opendatani.gov.uk/dataset/c7c2c3ea-4953-443f-9c3a-24136be6792e/resource/16bea203-d4e1-4cb6-80bd-fc8415853244/download/osni_opendata_50m_dtm.zip"
@@ -7101,7 +7104,7 @@
     },
     "resolved": {
       "modified": "2025-11-12T14:16:56.761570",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "GeoJSON",
       "url": "https://admin.opendatani.gov.uk/dataset/1f472693-2c20-483c-b367-b42382b83886/resource/ec752797-02df-43eb-bdeb-f74838771df3/download/osni_open_data_largescale_boundaries_ni_outline.geojson",
       "version": "https://admin.opendatani.gov.uk/dataset/1f472693-2c20-483c-b367-b42382b83886/resource/ec752797-02df-43eb-bdeb-f74838771df3/download/osni_open_data_largescale_boundaries_ni_outline.geojson"
@@ -7124,7 +7127,7 @@
     },
     "resolved": {
       "modified": "2019-01-28T14:23:53.858223",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
       "title": "SOA2001 (old)",
       "url": "https://admin.opendatani.gov.uk/dataset/678697e1-ae71-41f3-abba-0ef5f3f352c2/resource/610bbf1d-eb6a-46d2-b527-58c8ee2bfcda/download/soa.zip",
       "version": "https://admin.opendatani.gov.uk/dataset/678697e1-ae71-41f3-abba-0ef5f3f352c2/resource/610bbf1d-eb6a-46d2-b527-58c8ee2bfcda/download/soa.zip"
@@ -7147,7 +7150,7 @@
     },
     "resolved": {
       "modified": "2025-11-14T15:00:07.243363",
-      "resolved_at": "2026-11-12T00:39:59+00:00",
+      "resolved_at": "2026-12-24T10:57:11+00:00",
       "title": "Shapefile",
       "url": "https://admin.opendatani.gov.uk/dataset/987e16f4-19bb-4765-807c-abee92ee3439/resource/e6e5fa2a-7a74-439a-847a-d74dad7583ee/download/osni_open_data_largescale_boundaries_wards_2012.zip",
       "version": "https://admin.opendatani.gov.uk/dataset/987e16f4-19bb-4765-807c-abee92ee3439/resource/e6e5fa2a-7a74-439a-847a-d74dad7583ee/download/osni_open_data_largescale_boundaries_wards_2012.zip"
@@ -7155,16 +7158,16 @@
   },
   "overture_pubs": {
     "fetched": {
-      "bytes": 4943129,
-      "fetched_at": "2026-10-26T20:37:43+00:00",
-      "rows": 77250,
-      "sha256": "aaeb8b1a40157deb5218f4ba7eb5f571fff29a9196acb7df57d3311c55473b4d",
-      "version": "2026-10-21.0+67f1e27f"
+      "bytes": 5549574,
+      "fetched_at": "2026-12-24T11:35:16+00:00",
+      "rows": 87236,
+      "sha256": "46ec4a3a103020683ad083fb48d01cdff5a6eb345f1188be71588a1dde046205",
+      "version": "2026-12-16.0+67f1e27f"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:44+00:00",
-      "url": "s3://overturemaps-us-west-2/release/2026-10-21.0/theme=places/type=place/*",
-      "version": "2026-10-21.0+67f1e27f"
+      "resolved_at": "2026-12-24T10:56:54+00:00",
+      "url": "s3://overturemaps-us-west-2/release/2026-12-16.0/theme=places/type=place/*",
+      "version": "2026-12-16.0+67f1e27f"
     }
   },
   "pa_daera_assi": {
@@ -7184,7 +7187,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/ASSI%20-%20British%20National%20Grid_5.zip",
       "version": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/ASSI%20-%20British%20National%20Grid_5.zip"
     }
@@ -7206,7 +7209,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/National%20Nature%20Reserves%20-%20British%20National%20Grid_1.zip",
       "version": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/National%20Nature%20Reserves%20-%20British%20National%20Grid_1.zip"
     }
@@ -7228,7 +7231,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/Special%20Areas%20of%20Conservation%20-%20British%20National%20Grid_1.zip",
       "version": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/Special%20Areas%20of%20Conservation%20-%20British%20National%20Grid_1.zip"
     }
@@ -7250,7 +7253,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/Special%20Protected%20Areas%20-%20British%20National%20Grid_1.zip",
       "version": "https://www.daera-ni.gov.uk/sites/default/files/publications/daera/Special%20Protected%20Areas%20-%20British%20National%20Grid_1.zip"
     }
@@ -7270,84 +7273,84 @@
       "version": "Tue, 17 Dec 2024 11:19:49 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://gis-downloads.nature.scot/LNR_SCOTLAND_GPKG_27700.zip",
       "version": "Tue, 17 Dec 2024 11:19:49 GMT"
     }
   },
   "pa_ne_lnr": {
     "fetched": {
-      "bytes": 20279296,
-      "fetched_at": "2026-10-28T14:25:05+00:00",
-      "rows": 1728,
-      "sha256": "4b351fad4009468129279f42d12ccb45ffd2ab20fdb52beb2c1f403d367ff2fa",
-      "version": "2026-08-19T07:26:36.096000+00:00"
+      "bytes": 20353024,
+      "fetched_at": "2026-12-24T11:43:41+00:00",
+      "rows": 1732,
+      "sha256": "5e96e86acf8df958e157cc71ab104c57a6c37584531dc438b19a23ee075059ad",
+      "version": "2026-11-30T18:03:53.791000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:09+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "title": "Local Nature Reserves (England) \u00a9 Natural England",
       "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Local_Nature_Reserves_England/FeatureServer/0",
-      "version": "2026-08-19T07:26:36.096000+00:00"
+      "version": "2026-11-30T18:03:53.791000+00:00"
     }
   },
   "pa_ne_nnr": {
     "fetched": {
-      "bytes": 20267008,
-      "fetched_at": "2026-10-28T14:24:41+00:00",
-      "rows": 225,
-      "sha256": "97b0407b44e61ad5ba637becd2a14c4b2c620d3e1060b71736829544ce094397",
-      "version": "2026-07-21T10:43:53.803000+00:00"
+      "bytes": 20275200,
+      "fetched_at": "2026-12-24T11:43:15+00:00",
+      "rows": 226,
+      "sha256": "99e4136449bb3dcba6a22a2a6729bc468f6527df2e9c598d198ed703f9868178",
+      "version": "2026-11-30T18:09:20.535000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:09+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "title": "National Nature Reserves (England) \u00a9 Natural England",
       "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/National_Nature_Reserves_England/FeatureServer/0",
-      "version": "2026-07-21T10:43:53.803000+00:00"
+      "version": "2026-11-30T18:09:20.535000+00:00"
     }
   },
   "pa_ne_sac": {
     "fetched": {
-      "bytes": 72196096,
-      "fetched_at": "2026-10-28T14:25:31+00:00",
-      "rows": 1911,
-      "sha256": "89ccf25548cccb5879f851ab25742fa22f03fd2a663fbfe7bb8b003b03d693b5",
-      "version": "2024-04-16T17:30:45.774000+00:00"
+      "bytes": 72110080,
+      "fetched_at": "2026-12-24T11:44:09+00:00",
+      "rows": 1919,
+      "sha256": "117013afd8115be9b1d52b437f4174822f492b41ca82533265724ae0be167ac7",
+      "version": "2026-11-30T18:01:14.705000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "title": "Special Areas of Conservation (England) \u00a9 Natural England",
-      "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Special_Areas_of_Conservation_England/FeatureServer/0",
-      "version": "2024-04-16T17:30:45.774000+00:00"
+      "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Special_Areas_of_Conservation_England/FeatureServer/1",
+      "version": "2026-11-30T18:01:14.705000+00:00"
     }
   },
   "pa_ne_spa": {
     "fetched": {
-      "bytes": 55382016,
-      "fetched_at": "2026-10-28T14:26:54+00:00",
-      "rows": 1079,
-      "sha256": "5c2a6b73263baa5742e346c734b52f2323e28f154fe7ed7b34e65888c5e11f45",
-      "version": "2026-10-05T13:43:25.152000+00:00"
+      "bytes": 55414784,
+      "fetched_at": "2026-12-24T11:44:55+00:00",
+      "rows": 1144,
+      "sha256": "441877a0c7ee3f3171f14fe9abbc7761e55f9a84ce9419a55cb2c48870726182",
+      "version": "2026-11-30T18:01:33.137000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "title": "Special Protection Areas (England) \u00a9 Natural England",
       "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Special_Protection_Areas_England/FeatureServer/0",
-      "version": "2026-10-05T13:43:25.152000+00:00"
+      "version": "2026-11-30T18:01:33.137000+00:00"
     }
   },
   "pa_ne_sssi": {
     "fetched": {
-      "bytes": 127209472,
-      "fetched_at": "2026-10-28T14:24:12+00:00",
+      "bytes": 127188992,
+      "fetched_at": "2026-12-24T11:42:53+00:00",
       "rows": 4128,
-      "sha256": "a58029fd89f14caab2b0bca80779d48c4835c04d0bea210b0137191c1f8d8746",
-      "version": "2026-10-21T17:04:17.990000+00:00"
+      "sha256": "358cf9e6b498a97757bb6b266a9a4c9c1da587fc840d2e1d608a784c32e09c62",
+      "version": "2026-11-30T18:16:46.883000+00:00"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:09+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "title": "Sites of Special Scientific Interest (England) \u00a9 Natural England",
       "url": "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/SSSI_England/FeatureServer/0",
-      "version": "2026-10-21T17:04:17.990000+00:00"
+      "version": "2026-11-30T18:16:46.883000+00:00"
     }
   },
   "pa_npws_nha": {
@@ -7368,7 +7371,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.npws.ie/sites/default/files/files/NHA_ITM_2019_06(2).zip",
       "version": "https://www.npws.ie/sites/default/files/files/NHA_ITM_2019_06(2).zip"
     }
@@ -7396,7 +7399,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.npws.ie/sites/default/files/files/SAC_ITM_2026_01.zip",
       "version": "https://www.npws.ie/sites/default/files/files/SAC_ITM_2026_01.zip"
     }
@@ -7424,7 +7427,7 @@
     },
     "resolved": {
       "release": null,
-      "resolved_at": "2026-11-12T00:40:11+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://www.npws.ie/sites/default/files/files/SPA_ITM_2026_02.zip",
       "version": "https://www.npws.ie/sites/default/files/files/SPA_ITM_2026_02.zip"
     }
@@ -7441,7 +7444,7 @@
     },
     "resolved": {
       "count": 97,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_LNR&resultType=hits",
       "version": "inspire-nrw:NRW_LNR 97 features"
     }
@@ -7458,7 +7461,7 @@
     },
     "resolved": {
       "count": 76,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_NNR&resultType=hits",
       "version": "inspire-nrw:NRW_NNR 76 features"
     }
@@ -7475,7 +7478,7 @@
     },
     "resolved": {
       "count": 102,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_SAC&resultType=hits",
       "version": "inspire-nrw:NRW_SAC 102 features"
     }
@@ -7492,7 +7495,7 @@
     },
     "resolved": {
       "count": 24,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:21+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_SPA&resultType=hits",
       "version": "inspire-nrw:NRW_SPA 24 features"
     }
@@ -7509,7 +7512,7 @@
     },
     "resolved": {
       "count": 1088,
-      "resolved_at": "2026-11-12T00:40:10+00:00",
+      "resolved_at": "2026-12-24T10:57:20+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=inspire-nrw%3ANRW_SSSI&resultType=hits",
       "version": "inspire-nrw:NRW_SSSI 1088 features"
     }
@@ -7525,7 +7528,7 @@
     },
     "resolved": {
       "modified": "2025-09-10T08:18:46.495090",
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "title": "Accident & Emergency Sites",
       "url": "https://www.opendata.nhs.scot/dataset/a877470a-06a9-492f-b9e8-992f758894d0/resource/1a4e3f48-3d9b-4769-80e9-3ef6d27852fe/download/ae_hospital_site_list_09_09_2025.csv",
       "version": "https://www.opendata.nhs.scot/dataset/a877470a-06a9-492f-b9e8-992f758894d0/resource/1a4e3f48-3d9b-4769-80e9-3ef6d27852fe/download/ae_hospital_site_list_09_09_2025.csv"
@@ -7542,7 +7545,7 @@
     },
     "resolved": {
       "modified": "2026-05-26T08:49:51.136892",
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "title": "Dental Practices March 2026",
       "url": "https://www.opendata.nhs.scot/dataset/2f218ba7-6695-4b22-867d-41383ae36de7/resource/6c0d19e7-ba5b-46c2-8135-3200b59ad482/download/nhs-dental-practices-and-nhs-dental-registrations-as-at-31-mar-2026.csv",
       "version": "https://www.opendata.nhs.scot/dataset/2f218ba7-6695-4b22-867d-41383ae36de7/resource/6c0d19e7-ba5b-46c2-8135-3200b59ad482/download/nhs-dental-practices-and-nhs-dental-registrations-as-at-31-mar-2026.csv"
@@ -7559,7 +7562,7 @@
     },
     "resolved": {
       "modified": "2026-10-27T09:54:51.866656",
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:05+00:00",
       "title": "GP Practices and List sizes October 2026",
       "url": "https://www.opendata.nhs.scot/dataset/f23655c3-6e23-4103-a511-a80d998adb90/resource/ddfcdb81-860a-4851-8925-a094b63e1a00/download/practice_contact_details_20261001_opendata.csv",
       "version": "https://www.opendata.nhs.scot/dataset/f23655c3-6e23-4103-a511-a80d998adb90/resource/ddfcdb81-860a-4851-8925-a094b63e1a00/download/practice_contact_details_20261001_opendata.csv"
@@ -7567,31 +7570,31 @@
   },
   "phs_pharmacies": {
     "fetched": {
-      "bytes": 164041,
-      "etag": "W/\"1792065449.45-164041\"",
-      "fetched_at": "2026-10-20T15:09:36.784896+00:00",
-      "last_modified": "Thu, 15 Oct 2026 11:57:29 GMT",
-      "sha256": "b039970e4eef22bd21c808da121620930496aa9698a467cf6cc277a408040a5c",
-      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/94ce388f-45cc-4096-8ac8-fb4fd0c593c2/download/dispenser_contactdetails_202607.csv"
+      "bytes": 164247,
+      "etag": "W/\"1797415723.2-164247\"",
+      "fetched_at": "2026-12-24T11:39:06.759550+00:00",
+      "last_modified": "Wed, 16 Dec 2026 10:08:43 GMT",
+      "sha256": "97708f93be37af91951cf0a2ec568e7d238011904bb113e3958c8876b57707e9",
+      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/24bc1d91-e856-47e3-8229-ac3f0f07f774/download/dispenser_contactdetails_202609.csv"
     },
     "resolved": {
-      "modified": "2026-10-15T11:57:26.841164",
-      "resolved_at": "2026-11-12T00:39:55+00:00",
-      "title": "Dispenser Details - July 2026",
-      "url": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/94ce388f-45cc-4096-8ac8-fb4fd0c593c2/download/dispenser_contactdetails_202607.csv",
-      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/94ce388f-45cc-4096-8ac8-fb4fd0c593c2/download/dispenser_contactdetails_202607.csv"
+      "modified": "2026-12-16T10:08:42.838462",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
+      "title": "Dispenser Details - September 2026",
+      "url": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/24bc1d91-e856-47e3-8229-ac3f0f07f774/download/dispenser_contactdetails_202609.csv",
+      "version": "https://www.opendata.nhs.scot/dataset/a30fde16-1226-49b3-b13d-eb90e39c2058/resource/24bc1d91-e856-47e3-8229-ac3f0f07f774/download/dispenser_contactdetails_202609.csv"
     }
   },
   "place_names_i18n": {
     "fetched": {
       "bytes": 3197,
-      "fetched_at": "2026-11-12T11:40:36+00:00",
+      "fetched_at": "2026-12-24T11:40:54+00:00",
       "sha256": "718977eba9aaeecc831501222ec6d90d9414a6ce227d943abad969394d21a725",
       "version": "718977eba9aaeecc"
     },
     "resolved": {
       "path": "config/data/place_names_i18n.csv",
-      "resolved_at": "2026-11-12T11:40:36+00:00",
+      "resolved_at": "2026-12-24T11:40:54+00:00",
       "url": null,
       "version": "718977eba9aaeecc"
     }
@@ -7606,60 +7609,16 @@
       "version": "Tue, 25 Feb 2025 16:19:45 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:04+00:00",
+      "resolved_at": "2026-12-24T10:57:16+00:00",
       "url": "https://www.pobal.ie/wp-content/uploads/2024/01/hp-deprivation-index-scores-2022.csv",
       "version": "Tue, 25 Feb 2025 16:19:45 GMT"
     }
   },
   "police_crime": {
     "fetched": {
-      "bytes": 1732181769,
-      "etag": "\"26afd55d69ba7d9ccea545bc3dafaf84-207\"",
+      "bytes": 1732978348,
+      "etag": "\"7920de7bae748097cf4acfd5bca9c630-207\"",
       "extracted": [
-        "2023-10/2023-10-avon-and-somerset-street.csv",
-        "2023-10/2023-10-bedfordshire-street.csv",
-        "2023-10/2023-10-btp-street.csv",
-        "2023-10/2023-10-cambridgeshire-street.csv",
-        "2023-10/2023-10-cheshire-street.csv",
-        "2023-10/2023-10-city-of-london-street.csv",
-        "2023-10/2023-10-cleveland-street.csv",
-        "2023-10/2023-10-cumbria-street.csv",
-        "2023-10/2023-10-derbyshire-street.csv",
-        "2023-10/2023-10-devon-and-cornwall-street.csv",
-        "2023-10/2023-10-dorset-street.csv",
-        "2023-10/2023-10-durham-street.csv",
-        "2023-10/2023-10-dyfed-powys-street.csv",
-        "2023-10/2023-10-essex-street.csv",
-        "2023-10/2023-10-gloucestershire-street.csv",
-        "2023-10/2023-10-gwent-street.csv",
-        "2023-10/2023-10-hampshire-street.csv",
-        "2023-10/2023-10-hertfordshire-street.csv",
-        "2023-10/2023-10-humberside-street.csv",
-        "2023-10/2023-10-kent-street.csv",
-        "2023-10/2023-10-lancashire-street.csv",
-        "2023-10/2023-10-leicestershire-street.csv",
-        "2023-10/2023-10-lincolnshire-street.csv",
-        "2023-10/2023-10-merseyside-street.csv",
-        "2023-10/2023-10-metropolitan-street.csv",
-        "2023-10/2023-10-norfolk-street.csv",
-        "2023-10/2023-10-north-wales-street.csv",
-        "2023-10/2023-10-north-yorkshire-street.csv",
-        "2023-10/2023-10-northamptonshire-street.csv",
-        "2023-10/2023-10-northumbria-street.csv",
-        "2023-10/2023-10-nottinghamshire-street.csv",
-        "2023-10/2023-10-northern-ireland-street.csv",
-        "2023-10/2023-10-south-wales-street.csv",
-        "2023-10/2023-10-south-yorkshire-street.csv",
-        "2023-10/2023-10-staffordshire-street.csv",
-        "2023-10/2023-10-suffolk-street.csv",
-        "2023-10/2023-10-surrey-street.csv",
-        "2023-10/2023-10-sussex-street.csv",
-        "2023-10/2023-10-thames-valley-street.csv",
-        "2023-10/2023-10-warwickshire-street.csv",
-        "2023-10/2023-10-west-mercia-street.csv",
-        "2023-10/2023-10-west-midlands-street.csv",
-        "2023-10/2023-10-west-yorkshire-street.csv",
-        "2023-10/2023-10-wiltshire-street.csv",
         "2023-11/2023-11-avon-and-somerset-street.csv",
         "2023-11/2023-11-bedfordshire-street.csv",
         "2023-11/2023-11-btp-street.csv",
@@ -8849,6 +8808,7 @@
         "2026-02/2026-02-durham-street.csv",
         "2026-02/2026-02-dyfed-powys-street.csv",
         "2026-02/2026-02-essex-street.csv",
+        "2026-02/2026-02-gloucestershire-street.csv",
         "2026-02/2026-02-gwent-street.csv",
         "2026-02/2026-02-hampshire-street.csv",
         "2026-02/2026-02-hertfordshire-street.csv",
@@ -8891,6 +8851,7 @@
         "2026-03/2026-03-durham-street.csv",
         "2026-03/2026-03-dyfed-powys-street.csv",
         "2026-03/2026-03-essex-street.csv",
+        "2026-03/2026-03-gloucestershire-street.csv",
         "2026-03/2026-03-gwent-street.csv",
         "2026-03/2026-03-hampshire-street.csv",
         "2026-03/2026-03-hertfordshire-street.csv",
@@ -8933,6 +8894,7 @@
         "2026-04/2026-04-durham-street.csv",
         "2026-04/2026-04-dyfed-powys-street.csv",
         "2026-04/2026-04-essex-street.csv",
+        "2026-04/2026-04-gloucestershire-street.csv",
         "2026-04/2026-04-gwent-street.csv",
         "2026-04/2026-04-hampshire-street.csv",
         "2026-04/2026-04-hertfordshire-street.csv",
@@ -8975,6 +8937,7 @@
         "2026-05/2026-05-durham-street.csv",
         "2026-05/2026-05-dyfed-powys-street.csv",
         "2026-05/2026-05-essex-street.csv",
+        "2026-05/2026-05-gloucestershire-street.csv",
         "2026-05/2026-05-gwent-street.csv",
         "2026-05/2026-05-hampshire-street.csv",
         "2026-05/2026-05-hertfordshire-street.csv",
@@ -9017,6 +8980,7 @@
         "2026-06/2026-06-durham-street.csv",
         "2026-06/2026-06-dyfed-powys-street.csv",
         "2026-06/2026-06-essex-street.csv",
+        "2026-06/2026-06-gloucestershire-street.csv",
         "2026-06/2026-06-gwent-street.csv",
         "2026-06/2026-06-hampshire-street.csv",
         "2026-06/2026-06-hertfordshire-street.csv",
@@ -9059,6 +9023,7 @@
         "2026-07/2026-07-durham-street.csv",
         "2026-07/2026-07-dyfed-powys-street.csv",
         "2026-07/2026-07-essex-street.csv",
+        "2026-07/2026-07-gloucestershire-street.csv",
         "2026-07/2026-07-gwent-street.csv",
         "2026-07/2026-07-hampshire-street.csv",
         "2026-07/2026-07-hertfordshire-street.csv",
@@ -9101,6 +9066,7 @@
         "2026-08/2026-08-durham-street.csv",
         "2026-08/2026-08-dyfed-powys-street.csv",
         "2026-08/2026-08-essex-street.csv",
+        "2026-08/2026-08-gloucestershire-street.csv",
         "2026-08/2026-08-gwent-street.csv",
         "2026-08/2026-08-hampshire-street.csv",
         "2026-08/2026-08-hertfordshire-street.csv",
@@ -9136,12 +9102,14 @@
         "2026-09/2026-09-cheshire-street.csv",
         "2026-09/2026-09-city-of-london-street.csv",
         "2026-09/2026-09-cleveland-street.csv",
+        "2026-09/2026-09-cumbria-street.csv",
         "2026-09/2026-09-derbyshire-street.csv",
         "2026-09/2026-09-devon-and-cornwall-street.csv",
         "2026-09/2026-09-dorset-street.csv",
         "2026-09/2026-09-durham-street.csv",
         "2026-09/2026-09-dyfed-powys-street.csv",
         "2026-09/2026-09-essex-street.csv",
+        "2026-09/2026-09-gloucestershire-street.csv",
         "2026-09/2026-09-gwent-street.csv",
         "2026-09/2026-09-hampshire-street.csv",
         "2026-09/2026-09-hertfordshire-street.csv",
@@ -9170,47 +9138,88 @@
         "2026-09/2026-09-west-mercia-street.csv",
         "2026-09/2026-09-west-midlands-street.csv",
         "2026-09/2026-09-west-yorkshire-street.csv",
-        "2026-09/2026-09-wiltshire-street.csv"
+        "2026-09/2026-09-wiltshire-street.csv",
+        "2026-10/2026-10-avon-and-somerset-street.csv",
+        "2026-10/2026-10-bedfordshire-street.csv",
+        "2026-10/2026-10-cambridgeshire-street.csv",
+        "2026-10/2026-10-cheshire-street.csv",
+        "2026-10/2026-10-city-of-london-street.csv",
+        "2026-10/2026-10-cleveland-street.csv",
+        "2026-10/2026-10-cumbria-street.csv",
+        "2026-10/2026-10-derbyshire-street.csv",
+        "2026-10/2026-10-devon-and-cornwall-street.csv",
+        "2026-10/2026-10-dorset-street.csv",
+        "2026-10/2026-10-durham-street.csv",
+        "2026-10/2026-10-dyfed-powys-street.csv",
+        "2026-10/2026-10-essex-street.csv",
+        "2026-10/2026-10-gloucestershire-street.csv",
+        "2026-10/2026-10-gwent-street.csv",
+        "2026-10/2026-10-hampshire-street.csv",
+        "2026-10/2026-10-hertfordshire-street.csv",
+        "2026-10/2026-10-humberside-street.csv",
+        "2026-10/2026-10-kent-street.csv",
+        "2026-10/2026-10-lancashire-street.csv",
+        "2026-10/2026-10-leicestershire-street.csv",
+        "2026-10/2026-10-lincolnshire-street.csv",
+        "2026-10/2026-10-merseyside-street.csv",
+        "2026-10/2026-10-metropolitan-street.csv",
+        "2026-10/2026-10-norfolk-street.csv",
+        "2026-10/2026-10-north-wales-street.csv",
+        "2026-10/2026-10-north-yorkshire-street.csv",
+        "2026-10/2026-10-northamptonshire-street.csv",
+        "2026-10/2026-10-northumbria-street.csv",
+        "2026-10/2026-10-northern-ireland-street.csv",
+        "2026-10/2026-10-south-yorkshire-street.csv",
+        "2026-10/2026-10-staffordshire-street.csv",
+        "2026-10/2026-10-suffolk-street.csv",
+        "2026-10/2026-10-surrey-street.csv",
+        "2026-10/2026-10-sussex-street.csv",
+        "2026-10/2026-10-thames-valley-street.csv",
+        "2026-10/2026-10-warwickshire-street.csv",
+        "2026-10/2026-10-west-mercia-street.csv",
+        "2026-10/2026-10-west-midlands-street.csv",
+        "2026-10/2026-10-west-yorkshire-street.csv",
+        "2026-10/2026-10-wiltshire-street.csv"
       ],
-      "fetched_at": "2026-11-12T00:41:34.043583+00:00",
-      "last_modified": "Thu, 05 Nov 2026 15:00:20 GMT",
-      "sha256": "282b0129cba81e2d36d54a6d1b931679929950c214901f152d1e857fb3d745b8",
-      "version": "Thu, 05 Nov 2026 15:00:20 GMT"
+      "fetched_at": "2026-12-24T11:15:55.760110+00:00",
+      "last_modified": "Tue, 08 Dec 2026 15:07:53 GMT",
+      "sha256": "b7d4fce1167c48fe4fc367fdeda9f495849891cb3e8b89c7c70f166b2d1bcf1a",
+      "version": "Tue, 08 Dec 2026 15:07:53 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:28+00:00",
+      "resolved_at": "2026-12-24T10:56:38+00:00",
       "url": "https://data.police.uk/data/archive/latest.zip",
-      "version": "Thu, 05 Nov 2026 15:00:20 GMT"
+      "version": "Tue, 08 Dec 2026 15:07:53 GMT"
     }
   },
   "pop_lsoa_mye": {
     "fetched": {
-      "bytes": 13063018,
-      "etag": "\"b3cb5fd9f15c71bf81cd33e77909e0f6bf531e90--gzip\"",
-      "fetched_at": "2026-10-08T17:03:20.050406+00:00",
-      "sha256": "b77a07033dca67a204ff7d306819bb90241234ea0ce4e3c259ebf98d7c7e6f28",
-      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2022revisednov2025tomid2024/sapelsoabroadage20222024.xlsx"
+      "bytes": 16851881,
+      "etag": "\"51883eb53f46a0719ce02b9719dbfcf1f3033343--gzip\"",
+      "fetched_at": "2026-12-24T10:57:42.411677+00:00",
+      "sha256": "d75bf39cc4b8c01322fbcb71d2e9180a253e1be8eeffa69812d4027882d41fab",
+      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2025includingrevisedmid2022tomid2024dec2026/sapelsoabroadage202222025.xlsx"
     },
     "resolved": {
-      "release": null,
-      "resolved_at": "2026-11-12T00:38:24+00:00",
-      "url": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2022revisednov2025tomid2024/sapelsoabroadage20222024.xlsx",
-      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2022revisednov2025tomid2024/sapelsoabroadage20222024.xlsx"
+      "release": "2026-12-01",
+      "resolved_at": "2026-12-24T10:55:34+00:00",
+      "url": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2025includingrevisedmid2022tomid2024dec2026/sapelsoabroadage202222025.xlsx",
+      "version": "https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/populationandmigration/populationestimates/datasets/lowersuperoutputareamidyearpopulationestimatesnationalstatistics/mid2025includingrevisedmid2022tomid2024dec2026/sapelsoabroadage202222025.xlsx"
     }
   },
   "price_paid": {
     "fetched": {
-      "bytes": 5525539417,
-      "etag": "\"57cfd95896600669b8bdc36ad7c4edea-659\"",
-      "fetched_at": "2026-10-07T15:20:26.016900+00:00",
-      "last_modified": "Mon, 28 Sep 2026 05:12:22 GMT",
-      "sha256": "39f0c69f426e4e5f188bf6fec3a6d1a698d27040e17fd6f0133cbe2a0412703b",
-      "version": "Mon, 28 Sep 2026 05:12:22 GMT"
+      "bytes": 5557070694,
+      "etag": "\"7a288903298eca55391586f9db470ac2-663\"",
+      "fetched_at": "2026-12-24T11:14:49.703765+00:00",
+      "last_modified": "Fri, 27 Nov 2026 06:26:56 GMT",
+      "sha256": "2c3990e4d4dce1c7c30e5b841be8add84b60b893046691c09457e234ae6bc657",
+      "version": "Fri, 27 Nov 2026 06:26:56 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:25+00:00",
+      "resolved_at": "2026-12-24T10:56:35+00:00",
       "url": "https://s3.eu-west-1.amazonaws.com/prod1.publicdata.landregistry.gov.uk/pp-complete.csv",
-      "version": "Mon, 28 Sep 2026 05:12:22 GMT"
+      "version": "Fri, 27 Nov 2026 06:26:56 GMT"
     }
   },
   "psni_collisions_2021": {
@@ -9224,7 +9233,7 @@
     },
     "resolved": {
       "modified": "2022-10-21T08:38:03.734301",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Collisions_2021",
       "url": "https://admin.opendatani.gov.uk/dataset/9f012abc-02bb-474f-ad1e-38af268e8743/resource/503ad2fb-b3ef-43c0-811d-6b07522f9368/download/collision2021.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/9f012abc-02bb-474f-ad1e-38af268e8743/resource/503ad2fb-b3ef-43c0-811d-6b07522f9368/download/collision2021.csv"
@@ -9241,7 +9250,7 @@
     },
     "resolved": {
       "modified": "2023-07-20T14:52:37.881096",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Collisions_2022",
       "url": "https://admin.opendatani.gov.uk/dataset/e352398b-f32c-4f0a-ad15-5bce7448780d/resource/5fe67186-5d35-49cf-89ab-39fcc364a0c9/download/collision2022.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/e352398b-f32c-4f0a-ad15-5bce7448780d/resource/5fe67186-5d35-49cf-89ab-39fcc364a0c9/download/collision2022.csv"
@@ -9258,7 +9267,7 @@
     },
     "resolved": {
       "modified": "2024-04-18T11:58:48.601057",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Collisions_2023",
       "url": "https://admin.opendatani.gov.uk/dataset/d484e8d7-d88a-41e5-8ccf-9ff60f637cc6/resource/2db136a3-a82e-457b-bd2a-6a46729097c7/download/collision2023.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/d484e8d7-d88a-41e5-8ccf-9ff60f637cc6/resource/2db136a3-a82e-457b-bd2a-6a46729097c7/download/collision2023.csv"
@@ -9275,7 +9284,7 @@
     },
     "resolved": {
       "modified": "2025-04-10T12:39:53.896265",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Collisions 2024",
       "url": "https://admin.opendatani.gov.uk/dataset/bba6af11-b283-432e-8155-c6af9e0da461/resource/b9d5267a-c648-47c1-b97a-dddcf487958b/download/collision2024.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/bba6af11-b283-432e-8155-c6af9e0da461/resource/b9d5267a-c648-47c1-b97a-dddcf487958b/download/collision2024.csv"
@@ -9292,7 +9301,7 @@
     },
     "resolved": {
       "modified": "2026-04-17T16:44:40.309554",
-      "resolved_at": "2026-11-12T00:40:01+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Collision2025.csv",
       "url": "https://admin.opendatani.gov.uk/dataset/e5ad2f7f-091b-4a9f-b563-e2291cadd464/resource/5828149b-b71e-40f7-ad22-2c839e8f66f4/download/collision2025.csv",
       "version": "https://admin.opendatani.gov.uk/dataset/e5ad2f7f-091b-4a9f-b563-e2291cadd464/resource/5828149b-b71e-40f7-ad22-2c839e8f66f4/download/collision2025.csv"
@@ -9309,7 +9318,7 @@
     },
     "resolved": {
       "modified": "2026-08-20T16:46:55.242729",
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:57:00+00:00",
       "title": "residential-properties-sales-and-price.csv",
       "url": "https://api.data.gov.scot/resource/3d9a31a5-4b62-436a-a537-7d9bbeba1723/download",
       "version": "https://api.data.gov.scot/resource/3d9a31a5-4b62-436a-a537-7d9bbeba1723/download"
@@ -9326,7 +9335,7 @@
     "resolved": {
       "item_id": "9dbf7613cbb147b8bb8627ddb3568cff",
       "modified": "2025-08-11T08:24:30+00:00",
-      "resolved_at": "2026-11-12T00:38:24+00:00",
+      "resolved_at": "2026-12-24T10:55:34+00:00",
       "title": "Rural Urban Classification (2021) of LSOAs in EW",
       "url": "https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/LSOA21_RUC21_EW_LU/FeatureServer/0",
       "version": "2025-08-11T08:24:30+00:00"
@@ -9420,15 +9429,15 @@
       "version": "Tue, 21 Jul 2026 06:54:05 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.scotlandscensus.gov.uk/media/zz8620251217_10_04_asdfsfgbsdtbbjutiui465in/Datazone2022.zip",
       "version": "Tue, 21 Jul 2026 06:54:05 GMT"
     }
   },
   "sepa_bathing_waters": {
     "fetched": {
-      "bytes": 129778,
-      "etag": "\"f3868b38ce7dc1:0\"",
+      "bytes": 129788,
+      "etag": "\"9f65f36b7476dd1:0\"",
       "extracted": [
         "SEPA_BATHING_WATER_POINTS_BNG_gdb.gdb/a00000001.gdbindexes",
         "SEPA_BATHING_WATER_POINTS_BNG_gdb.gdb/a00000001.gdbtable",
@@ -9491,15 +9500,15 @@
         "SEPA_BATHING_WATER_POINTS_BNG_gdb.gdb/gdb",
         "SEPA_BATHING_WATER_POINTS_BNG_gdb.gdb/timestamps"
       ],
-      "fetched_at": "2026-10-28T14:37:00.362440+00:00",
-      "last_modified": "Tue, 19 May 2026 12:35:45 GMT",
-      "sha256": "63152ff9374e7fa4a345e0a5ad46f8ddf45df5a7605c088684111460581f10b4",
-      "version": "Tue, 19 May 2026 12:35:45 GMT"
+      "fetched_at": "2026-12-24T11:44:59.259382+00:00",
+      "last_modified": "Tue, 17 Nov 2026 09:17:09 GMT",
+      "sha256": "c7ee5a3e8b01b95c3b57b494bb33116e8046a9e77a3c1cce6a1c7368f622ce53",
+      "version": "Tue, 17 Nov 2026 09:17:09 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:22+00:00",
       "url": "https://map.sepa.org.uk/atom/Data/SEPA_BATHING_WATER_POINTS_BNG_shp.zip",
-      "version": "Tue, 19 May 2026 12:35:45 GMT"
+      "version": "Tue, 17 Nov 2026 09:17:09 GMT"
     }
   },
   "sepa_flood_coastal": {
@@ -9611,7 +9620,7 @@
       "version": "Thu, 30 Jan 2025 15:50:35 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:56+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/flood/SEPA_Coastal_Flood_Maps_v3_0.zip",
       "version": "Thu, 30 Jan 2025 15:50:35 GMT"
     }
@@ -9774,7 +9783,7 @@
       "version": "Thu, 30 Jan 2025 15:50:34 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:56+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/flood/SEPA_River_Flood_Maps_v3_0.zip",
       "version": "Thu, 30 Jan 2025 15:50:34 GMT"
     }
@@ -9846,7 +9855,7 @@
       "version": "Thu, 30 Jan 2025 15:50:45 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:56+00:00",
+      "resolved_at": "2026-12-24T10:57:07+00:00",
       "url": "https://map.sepa.org.uk/atom/flood/SEPA_Surface_Water_Flood_Maps_EXTENT_v3_0.zip",
       "version": "Thu, 30 Jan 2025 15:50:45 GMT"
     }
@@ -9864,7 +9873,7 @@
       "version": "Tue, 04 Mar 2025 14:09:48 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/noise/Noise_Consolidated_LDEN.zip",
       "version": "Tue, 04 Mar 2025 14:09:48 GMT"
     }
@@ -9882,7 +9891,7 @@
       "version": "Tue, 04 Mar 2025 14:09:42 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/noise/Noise_Consolidated_LNGT.zip",
       "version": "Tue, 04 Mar 2025 14:09:42 GMT"
     }
@@ -9901,7 +9910,7 @@
       "version": "Tue, 30 Jul 2024 08:44:20 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:55+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/noise/Noise_Industry_LDEN.zip",
       "version": "Tue, 30 Jul 2024 08:44:20 GMT"
     }
@@ -9920,7 +9929,7 @@
       "version": "Tue, 30 Jul 2024 08:44:04 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:56+00:00",
+      "resolved_at": "2026-12-24T10:57:06+00:00",
       "url": "https://map.sepa.org.uk/atom/noise/Noise_Industry_LNGT.zip",
       "version": "Tue, 30 Jul 2024 08:44:04 GMT"
     }
@@ -9934,7 +9943,7 @@
       "version": "b9c6cf2672e747ec87fd848dadd8ec6b"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "Loch",
       "url": "https://map.sepa.org.uk/server/rest/services/Open/Hydrography/MapServer/3",
       "version": "b9c6cf2672e747ec87fd848dadd8ec6b"
@@ -9949,7 +9958,7 @@
       "version": "b9c6cf2672e747ec87fd848dadd8ec6b"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:40:12+00:00",
+      "resolved_at": "2026-12-24T10:57:23+00:00",
       "title": "River",
       "url": "https://map.sepa.org.uk/server/rest/services/Open/Hydrography/MapServer/4",
       "version": "b9c6cf2672e747ec87fd848dadd8ec6b"
@@ -9966,7 +9975,7 @@
     },
     "resolved": {
       "modified": "2026-08-18T09:23:35.543491",
-      "resolved_at": "2026-11-12T00:39:54+00:00",
+      "resolved_at": "2026-12-24T10:57:00+00:00",
       "title": "attainment-for-all.csv",
       "url": "https://api.data.gov.scot/resource/564b1561-b422-46c3-9522-5fa11f7dde33/download",
       "version": "https://api.data.gov.scot/resource/564b1561-b422-46c3-9522-5fa11f7dde33/download"
@@ -9982,7 +9991,7 @@
       "version": "Thu, 26 Mar 2026 12:12:07 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:54+00:00",
+      "resolved_at": "2026-12-24T10:57:00+00:00",
       "url": "https://www.gov.scot/binaries/content/documents/govscot/publications/statistics/2019/04/council-tax-datasets/documents/average-council-tax-per-dwelling/council-tax-by-band-2026-27/council-tax-by-band-2026-27/govscot%3Adocument/CTAS%2B2026%2B-%2BCouncil%2BTax%2BAssumptions%2B-%2BCouncil%2BTax%2Bby%2BBand%2B-%2B2026-27.xlsx",
       "version": "Thu, 26 Mar 2026 12:12:07 GMT"
     }
@@ -10004,7 +10013,7 @@
       "version": "Wed, 06 Oct 2021 10:13:58 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://maps.gov.scot/ATOM/shapefiles/SG_DataZoneBdry_2011.zip",
       "version": "Wed, 06 Oct 2021 10:13:58 GMT"
     }
@@ -10026,7 +10035,7 @@
       "version": "Thu, 23 Oct 2025 14:51:29 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:52+00:00",
+      "resolved_at": "2026-12-24T10:56:58+00:00",
       "url": "https://maps.gov.scot/ATOM/shapefiles/SG_DataZoneBdry_2022.zip",
       "version": "Thu, 23 Oct 2025 14:51:29 GMT"
     }
@@ -10048,7 +10057,7 @@
       "version": "Thu, 23 Oct 2025 15:06:16 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:52+00:00",
+      "resolved_at": "2026-12-24T10:56:58+00:00",
       "url": "https://maps.gov.scot/ATOM/shapefiles/SG_DataZoneCent_2022.zip",
       "version": "Thu, 23 Oct 2025 15:06:16 GMT"
     }
@@ -10064,7 +10073,7 @@
     },
     "resolved": {
       "modified": "2026-08-19T14:01:41.989746",
-      "resolved_at": "2026-11-12T00:39:52+00:00",
+      "resolved_at": "2026-12-24T10:56:58+00:00",
       "title": "DataZone2022lookup_2026-05-07.csv",
       "url": "https://api.data.gov.scot/resource/81b010f5-0207-4ee5-bd2d-e7821aa6a3dc/download",
       "version": "https://api.data.gov.scot/resource/81b010f5-0207-4ee5-bd2d-e7821aa6a3dc/download"
@@ -10092,7 +10101,7 @@
       "version": "Fri, 13 Dec 2024 11:38:35 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:52+00:00",
+      "resolved_at": "2026-12-24T10:56:58+00:00",
       "url": "https://maps.gov.scot/ATOM/shapefiles/SG_IntermediateZoneBdry_2022.zip",
       "version": "Fri, 13 Dec 2024 11:38:35 GMT"
     }
@@ -10114,7 +10123,7 @@
       "version": "Wed, 03 Apr 2024 10:14:18 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:54+00:00",
+      "resolved_at": "2026-12-24T10:57:00+00:00",
       "url": "https://maps.gov.scot/ATOM/shapefiles/SG_SchoolRoll_2023.zip",
       "version": "Wed, 03 Apr 2024 10:14:18 GMT"
     }
@@ -10129,7 +10138,7 @@
       "version": "Mon, 27 Apr 2020 16:27:48 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.gov.scot/binaries/content/documents/govscot/publications/statistics/2020/01/scottish-index-of-multiple-deprivation-2020-indicator-data/documents/simd_2020_indicators/simd_2020_indicators/govscot%3Adocument/SIMD%2B2020v2%2B-%2Bindicators.xlsx",
       "version": "Mon, 27 Apr 2020 16:27:48 GMT"
     }
@@ -10144,7 +10153,7 @@
       "version": "Mon, 27 Apr 2020 16:16:03 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.gov.scot/binaries/content/documents/govscot/publications/statistics/2020/01/scottish-index-of-multiple-deprivation-2020-ranks-and-domain-ranks/documents/scottish-index-of-multiple-deprivation-2020-ranks-and-domain-ranks/scottish-index-of-multiple-deprivation-2020-ranks-and-domain-ranks/govscot%3Adocument/SIMD%2B2020v2%2B-%2Branks.xlsx",
       "version": "Mon, 27 Apr 2020 16:16:03 GMT"
     }
@@ -10159,7 +10168,7 @@
       "version": "Tue, 11 Feb 2025 12:28:47 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:53+00:00",
+      "resolved_at": "2026-12-24T10:56:59+00:00",
       "url": "https://www.gov.scot/binaries/content/documents/govscot/publications/statistics/2020/01/scottish-index-of-multiple-deprivation-2020-postcode-look-up-file/documents/simd-2020-postcode-lookup-v5/simd-2020-postcode-lookup-v5/govscot%3Adocument/SIMD%2B2020v2%2B-%2Bpostcode%2Blookup%2B-%2Bupdated%2B2025.xlsx",
       "version": "Tue, 11 Feb 2025 12:28:47 GMT"
     }
@@ -10172,7 +10181,7 @@
       "version": null
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:28+00:00",
+      "resolved_at": "2026-12-24T10:56:38+00:00",
       "url": "https://data.dft.gov.uk/road-accidents-safety-data/dft-road-casualty-statistics-collision-last-5-years.csv",
       "version": null
     }
@@ -10188,7 +10197,7 @@
     "resolved": {
       "item_id": "d81188d16e804bde81548e982e80c53e",
       "modified": "2026-02-05T10:05:42+00:00",
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "title": "Administrative Areas - National Statutory Boundaries - 2019",
       "url": "https://services-eu1.arcgis.com/FH5XCsx8rYXqnjF5/arcgis/rest/services/Administrative_Areas___OSi_National_Statutory_Boundaries/FeatureServer/0",
       "version": "2026-02-05T10:05:42+00:00"
@@ -10206,7 +10215,7 @@
     "resolved": {
       "item_id": "cd14d445bb6d4af586f4edcfa01da895",
       "modified": "2026-07-01T10:23:58+00:00",
-      "resolved_at": "2026-11-12T00:40:03+00:00",
+      "resolved_at": "2026-12-24T10:57:15+00:00",
       "title": "High Value Dataset - Buildings",
       "url": "https://data-osi.opendata.arcgis.com/api/download/v1/items/cd14d445bb6d4af586f4edcfa01da895/geoPackage?layers=0",
       "version": "2026-07-01T10:23:58+00:00"
@@ -10223,7 +10232,7 @@
     "resolved": {
       "item_id": "b45ee43280324f309cf7c0bd4fa650eb",
       "modified": "2026-05-01T14:51:29+00:00",
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "title": "High Water Mark - National Water Marks",
       "url": "https://services-eu1.arcgis.com/FH5XCsx8rYXqnjF5/arcgis/rest/services/High_Water_Mark/FeatureServer/1",
       "version": "2026-05-01T14:51:29+00:00"
@@ -10231,22 +10240,22 @@
   },
   "translink_metro_txc": {
     "fetched": {
-      "bytes": 2349039,
-      "etag": "\"86927270ee17e7b6fc9817a552abd177\"",
+      "bytes": 1712976,
+      "etag": "\"9fdddfc12cabf5e163e9cbe8c43529b5\"",
       "extracted": [
-        "TXC_24_2026-09-10T10-52-12_LYNSEYF.xml"
+        "TXC_24_2026-11-12T14-28-41_LYNSEYF.xml"
       ],
-      "fetched_at": "2026-10-14T15:48:16.841149+00:00",
-      "last_modified": "Fri, 02 Oct 2026 09:53:59 GMT",
-      "sha256": "e283b7fb6ab159a9311557ef847a879077fd1603c1551318b90dbcfcf1f083f8",
-      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-final-10-sept-26-1.zip"
+      "fetched_at": "2026-12-24T11:40:19.340253+00:00",
+      "last_modified": "Fri, 13 Nov 2026 08:56:50 GMT",
+      "sha256": "91574c9996dfeedb0fbd2a79307a4b6d2df021aad8bf14413ffb9ecfb9520a8c",
+      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-txc-11th-nov-26.zip"
     },
     "resolved": {
-      "modified": "2026-10-02T09:53:59.227500",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "modified": "2026-11-13T08:56:50.072237",
+      "resolved_at": "2026-12-24T10:57:12+00:00",
       "title": "Metro & Glider timetables",
-      "url": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-final-10-sept-26-1.zip",
-      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-final-10-sept-26-1.zip"
+      "url": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-txc-11th-nov-26.zip",
+      "version": "https://admin.opendatani.gov.uk/dataset/6d9677cf-8d03-4851-985c-16f73f7dd5fb/resource/f2c58049-7ca9-4576-b3bd-1b3d8a8674e0/download/metro-and-glider-txc-11th-nov-26.zip"
     }
   },
   "translink_rail_txc": {
@@ -10263,7 +10272,7 @@
     },
     "resolved": {
       "modified": "2026-10-02T09:48:43.232467",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "NIR Rail TransXchange data",
       "url": "https://admin.opendatani.gov.uk/dataset/e41b1057-b0bd-4419-95eb-77057c8ad6b0/resource/ff8c5dd8-dcfd-4141-a270-df242f114215/download/nir-and-enterprise-10-sept-26.zip",
       "version": "https://admin.opendatani.gov.uk/dataset/e41b1057-b0bd-4419-95eb-77057c8ad6b0/resource/ff8c5dd8-dcfd-4141-a270-df242f114215/download/nir-and-enterprise-10-sept-26.zip"
@@ -10271,23 +10280,23 @@
   },
   "translink_ulsterbus_txc": {
     "fetched": {
-      "bytes": 3421755,
-      "etag": "\"736f20f3962b50c484b78dc0b7d08269\"",
+      "bytes": 4388099,
+      "etag": "\"23c90946f228f821f23d5a8819a3c327\"",
       "extracted": [
-        "Final Ulsterbus, Town Service and Foyle Metro Data Set 30 Sept 26.zip",
-        "Goldliner TXC 30 Sept 26.zip"
+        "Combined Ulsterbus and Goldliner TXC 11th Nov 26/TXC_24_2026-11-12T14-25-18_LYNSEYF.xml",
+        "Combined Ulsterbus and Goldliner TXC 11th Nov 26/TXC_24_2026-11-12T14-42-06_LYNSEYF.xml"
       ],
-      "fetched_at": "2026-10-14T15:48:18.821003+00:00",
-      "last_modified": "Fri, 02 Oct 2026 09:51:08 GMT",
-      "sha256": "f52ef74d3640762822a392ec1243e2b1de5f00deb6db495c228c896b4462365e",
-      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/ulsterbus-and-goldline.zip"
+      "fetched_at": "2026-12-24T11:40:20.256839+00:00",
+      "last_modified": "Fri, 13 Nov 2026 09:10:57 GMT",
+      "sha256": "00767ca4f9b36ed754e97a71cec2a5322d0aced1e4a7f73aa89350ffede4928c",
+      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/combined-ulsterbus-and-goldliner-txc-11th-nov-26.zip"
     },
     "resolved": {
-      "modified": "2026-10-02T09:51:08.231207",
-      "resolved_at": "2026-11-12T00:40:00+00:00",
+      "modified": "2026-11-13T09:10:56.167384",
+      "resolved_at": "2026-12-24T10:57:13+00:00",
       "title": "Ulsterbus Timetables",
-      "url": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/ulsterbus-and-goldline.zip",
-      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/ulsterbus-and-goldline.zip"
+      "url": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/combined-ulsterbus-and-goldliner-txc-11th-nov-26.zip",
+      "version": "https://admin.opendatani.gov.uk/dataset/c1acee5b-a400-46bd-a795-9bf7637ff879/resource/291cbb54-7bb3-4df7-8599-0c8f49a20be6/download/combined-ulsterbus-and-goldliner-txc-11th-nov-26.zip"
     }
   },
   "ukcp_hot_days": {
@@ -10301,7 +10310,7 @@
     "resolved": {
       "item_id": "9e4fe229900147c7a405f33724517278",
       "modified": "2026-07-21T09:42:20+00:00",
-      "resolved_at": "2026-11-12T00:40:02+00:00",
+      "resolved_at": "2026-12-24T10:57:14+00:00",
       "title": "Annual Count of Hot Summer Days - Projections (Sub-Local Authority) v1",
       "url": "https://services.arcgis.com/Lq3V5RFuTBC9I7kv/arcgis/rest/services/annual_count_of_hot_summer_days_projections_sub_local_authority_v1/FeatureServer/0",
       "version": "2026-07-21T09:42:20+00:00"
@@ -10309,7 +10318,7 @@
   },
   "viirs_vnl": {
     "fetched": {
-      "fetched_at": "2026-11-12T00:42:06+00:00",
+      "fetched_at": "2026-12-24T11:18:16+00:00",
       "files": {
         "VNL_npp_2025_global_vcmslcfg_v2_c202604011200.average_masked.dat.tif": "13aefdc2f1e7107550215e4c3eb64d5a32b634f2a1fe74f86ebe476b76a1659e"
       }
@@ -10336,7 +10345,7 @@
     },
     "resolved": {
       "modified": "2026-09-24T09:30:08+01:00",
-      "resolved_at": "2026-11-12T00:39:45+00:00",
+      "resolved_at": "2026-12-24T10:56:54+00:00",
       "title": "CTSOP4.1: number of properties by Council Tax band, property build period, local authority district and lower and middle layer super output area at 31 March 2026",
       "url": "https://assets.publishing.service.gov.uk/media/6aa93b422f29b388848184b8/CTSOP_4_1.zip",
       "version": "https://assets.publishing.service.gov.uk/media/6aa93b422f29b388848184b8/CTSOP_4_1.zip"
@@ -10353,25 +10362,25 @@
     },
     "resolved": {
       "release": "2027-03-01",
-      "resolved_at": "2026-11-12T00:39:47+00:00",
+      "resolved_at": "2026-12-24T10:56:57+00:00",
       "url": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-03/council-tax-levels-april-2026-march-2027-153478.xlsx",
       "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-03/council-tax-levels-april-2026-march-2027-153478.xlsx"
     }
   },
   "wg_ks4_la": {
     "fetched": {
-      "bytes": 77949,
-      "etag": "\"692ecff0-1307d\"",
-      "fetched_at": "2026-10-08T17:41:43.289728+00:00",
-      "last_modified": "Tue, 02 Dec 2025 11:39:28 GMT",
-      "sha256": "85ca1eb8fb96766c09933504d38a870e2525e5cbba3e3eb41927a2c97f15e8af",
-      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/examination-results-september-2024-august-2025-081.ods"
+      "bytes": 79406,
+      "etag": "\"6b0ff648-1362e\"",
+      "fetched_at": "2026-12-24T11:39:02.491547+00:00",
+      "last_modified": "Wed, 02 Dec 2026 10:43:20 GMT",
+      "sha256": "8ac4036cc03e05d3463ea69b97326869ff49e8c29fc2a41c277bf564190022b7",
+      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-12/examination-results-september-2025-august-2026-087454.ods"
     },
     "resolved": {
-      "release": "2025-08-01",
-      "resolved_at": "2026-11-12T00:39:52+00:00",
-      "url": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/examination-results-september-2024-august-2025-081.ods",
-      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/examination-results-september-2024-august-2025-081.ods"
+      "release": "2026-08-01",
+      "resolved_at": "2026-12-24T10:56:58+00:00",
+      "url": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-12/examination-results-september-2025-august-2026-087454.ods",
+      "version": "https://www.gov.wales/sites/default/files/statistics-and-research/2026-12/examination-results-september-2025-august-2026-087454.ods"
     }
   },
   "wg_noise_industry_lden": {
@@ -10384,7 +10393,7 @@
       "version": "Tue, 12 Sep 2023 08:07:01 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:32+00:00",
+      "resolved_at": "2026-12-24T10:56:42+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_IN_LDEN_All.tif",
       "version": "Tue, 12 Sep 2023 08:07:01 GMT"
     }
@@ -10399,7 +10408,7 @@
       "version": "Tue, 12 Sep 2023 08:07:21 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:32+00:00",
+      "resolved_at": "2026-12-24T10:56:42+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_IN_LNGT_All.tif",
       "version": "Tue, 12 Sep 2023 08:07:21 GMT"
     }
@@ -10414,7 +10423,7 @@
       "version": "Thu, 03 Aug 2023 14:46:12 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:31+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_RL_LDEN_All.tif",
       "version": "Thu, 03 Aug 2023 14:46:12 GMT"
     }
@@ -10429,7 +10438,7 @@
       "version": "Thu, 03 Aug 2023 14:47:12 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:32+00:00",
+      "resolved_at": "2026-12-24T10:56:42+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_RL_LNGT_All.tif",
       "version": "Thu, 03 Aug 2023 14:47:12 GMT"
     }
@@ -10444,7 +10453,7 @@
       "version": "Thu, 03 Aug 2023 14:29:15 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:31+00:00",
+      "resolved_at": "2026-12-24T10:56:41+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_RD_LDEN_All.tif",
       "version": "Thu, 03 Aug 2023 14:29:15 GMT"
     }
@@ -10459,7 +10468,7 @@
       "version": "Thu, 03 Aug 2023 14:13:53 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:32+00:00",
+      "resolved_at": "2026-12-24T10:56:42+00:00",
       "url": "https://dmwproductionblob.blob.core.windows.net/cogs/cog_WG_RD_LNGT_All.tif",
       "version": "Thu, 03 Aug 2023 14:13:53 GMT"
     }
@@ -10472,7 +10481,7 @@
       "version": "maintained_schools_wg.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:46+00:00",
+      "resolved_at": "2026-12-24T10:56:56+00:00",
       "url": "https://datamap.gov.wales/geoserver/ows?service=WFS&version=1.0.0&request=GetFeature&typename=geonode%3Amaintained_schools_wg&outputFormat=csv&srs=EPSG%3A27700",
       "version": "maintained_schools_wg.csv"
     }
@@ -10485,7 +10494,7 @@
       "version": "bb732e4f-689b-4f95-8d0c-12ec8c0dcfe5.csv"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:46+00:00",
+      "resolved_at": "2026-12-24T10:56:56+00:00",
       "url": "https://api.stats.gov.wales/v2/bb732e4f-689b-4f95-8d0c-12ec8c0dcfe5/data?format=csv",
       "version": "bb732e4f-689b-4f95-8d0c-12ec8c0dcfe5.csv"
     }
@@ -10500,7 +10509,7 @@
       "version": "Wed, 26 Nov 2025 09:26:20 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:46+00:00",
+      "resolved_at": "2026-12-24T10:56:55+00:00",
       "url": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-11/wimd-2025-index-and-domain-ranks-by-small-area.ods",
       "version": "Wed, 26 Nov 2025 09:26:20 GMT"
     }
@@ -10515,7 +10524,7 @@
       "version": "Tue, 09 Dec 2025 10:32:04 GMT"
     },
     "resolved": {
-      "resolved_at": "2026-11-12T00:39:46+00:00",
+      "resolved_at": "2026-12-24T10:56:55+00:00",
       "url": "https://www.gov.wales/sites/default/files/statistics-and-research/2025-12/wimd-2025-index-and-domain-scores-by-small-area.ods",
       "version": "Tue, 09 Dec 2025 10:32:04 GMT"
     }

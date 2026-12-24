@@ -139,6 +139,20 @@ class TestCoverageProblems:
             "a is not built for Wales but has 0 values and 1 rows not flagged not_available"
         ]
 
+    def test_irelands_gp_distance_may_be_blank_where_the_map_misses_a_practice(self):
+        def problems(nation: str, blank: int) -> list[str]:
+            features = pl.DataFrame({
+                "nation": [nation] * 100,
+                "n__gp_distance": [None] * blank + [50.0] * (100 - blank),
+                "q__gp_distance": ["missing"] * blank + ["ok"] * (100 - blank),
+            })  # fmt: skip
+            built = {"gp_distance": ["E", "I"]}
+            return indicator_coverage_problems(features, ["gp_distance"], built, [nation])
+
+        assert problems("I", 12) == []
+        assert problems("I", 20) == ["gp_distance covers 80.0% of Ireland (< 85%)"]
+        assert problems("E", 12) == ["gp_distance covers 88.0% of England (< 99%)"]
+
 
 def test_manifest_has_geography_and_quality_levels():
     from lix_core.quality import QUALITY_LEVELS

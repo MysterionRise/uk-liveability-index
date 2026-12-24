@@ -104,6 +104,10 @@ def crosswalk(
     null where those hold less than ``min_share`` of the new area's residents: a part of
     4% with a published median spoke for a whole zone (#347);
     ``sum``: the old areas' counts apportioned by weight.
+
+    Both to nine decimals. The parts are added in no fixed order, so the last digit was
+    another one in each build, and it split the ties of areas with one value: a zone's
+    income percentile moved by up to 2.2 points on the same files (#507).
     """
     joined = weights.join(values.select(key, *columns), on=key, how="inner")
     if how == "mean":
@@ -111,9 +115,9 @@ def crosswalk(
         for c in columns:
             with_value = pl.col("weight").filter(pl.col(c).is_not_null()).sum()
             mean = ((pl.col(c) * pl.col("weight")).sum() / with_value).fill_nan(None)
-            aggs.append(pl.when(with_value >= min_share).then(mean).alias(c))
+            aggs.append(pl.when(with_value >= min_share).then(mean.round(9)).alias(c))
     elif how == "sum":
-        aggs = [(pl.col(c) * pl.col("weight")).sum().alias(c) for c in columns]
+        aggs = [(pl.col(c) * pl.col("weight")).sum().round(9).alias(c) for c in columns]
     else:
         raise ValueError(f"how must be mean or sum, not {how!r}")
     return joined.group_by(new_key).agg(*aggs).rename({new_key: out_key}).sort(out_key)

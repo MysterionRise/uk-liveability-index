@@ -795,7 +795,7 @@ class TestRepeatedAreaNames:
         assert search._area_place(rows[2], store=store).detail == "Carlow"
         # The council scope still reads through the suffix
         place = search._area_place(rows[0], store=store)
-        assert search._councils_of(store, place) == {"I06000028"}
+        assert search.councils_of(store, place) == {"I06000028"}
 
 
 class TestSearchRemainder:
@@ -811,7 +811,7 @@ class TestSearchRemainder:
         )
         assert district.detail == "1 postcodes" and district.bbox is not None
         (sector,) = search.search_place(store, "LS6 3")
-        assert (sector.kind, sector.name, sector.code) == ("postcode_sector", "LS6 3", "LS63")
+        assert (sector.kind, sector.name, sector.code) == ("postcode_sector", "LS6 3", "LS6 3")
         assert search.search_place(store, "ZZ9") == []  # no such district in the pack
         assert search.resolve_lsoa(store, "LS7") == "E01000003"
 
@@ -1224,7 +1224,7 @@ class TestCountyScope:
             kind = exact.get(fold(words))
             return [Place(kind=kind, name=words.title())] if kind else []
 
-        monkeypatch.setattr(search, "search_place", found)
+        monkeypatch.setattr(search, "_search", found)
         councils = {c for members in self.COUNTIES.values() for c in members}
         return SimpleNamespace(
             county_names={fold(c): c for c in self.COUNTIES},
@@ -1234,6 +1234,7 @@ class TestCountyScope:
             region_names={fold(r): r for r in self.REGIONS},
             region_councils={fold(r): set(v) for r, v in self.REGIONS.items()},
             scope_aliases={"england": ("E",)},
+            whole_names=set(exact),
         )
 
     def test_a_countys_own_name_is_the_county(self, names):

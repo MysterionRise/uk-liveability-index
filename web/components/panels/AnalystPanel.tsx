@@ -7,6 +7,7 @@ import { useData, useLiveability, useScores } from "@/components/AppData";
 import { type SqlData, SqlResult } from "@/components/genui/SqlResult";
 import { CorrelationHeatmap } from "@/components/panels/CorrelationHeatmap";
 import { IndicatorHistogram } from "@/components/panels/IndicatorHistogram";
+import { Button } from "@/components/ui";
 import { runSql } from "@/lib/api";
 
 const EXAMPLE = `SELECT lad_nm, round(median(overall), 1) AS median_overall, count(*) AS lsoas
@@ -50,9 +51,9 @@ export function AnalystPanel() {
           onChange={(e) => setQuery(e.target.value)}
           spellCheck={false}
         />
-        <button
+        <Button
           className="btn mt-1"
-          disabled={busy}
+          busy={busy}
           onClick={async () => {
             setBusy(true);
             setError(null);
@@ -66,7 +67,7 @@ export function AnalystPanel() {
           }}
         >
           {busy ? t("running") : t("run")}
-        </button>
+        </Button>
         {error && <p className="mt-1 text-xs text-[var(--critical)]" role="alert">⚠ {error}</p>}
       </div>
       {result && <SqlResult data={result} />}
