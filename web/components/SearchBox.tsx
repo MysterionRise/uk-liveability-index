@@ -24,7 +24,9 @@ const TYPE_KEYS: Record<string, "city" | "town" | "village" | "hamlet" | "suburb
   "Other Settlement": "other",
 };
 
-// No larger than the small area they are in, as a rule
+// As a rule not much larger than one small area, but the gazetteer gives no size, and Purley
+// is an "Other Settlement" of a whole neighbourhood: what the card says of them has to be
+// true of any size (the point that the gazetteer gives is in the area)
 const SMALL_PLACES = ["Village", "Hamlet", "Other Settlement"];
 // The longest search the API reads (main.py's /search)
 const MAX_QUERY = 200;

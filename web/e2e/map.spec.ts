@@ -213,6 +213,10 @@ test("a card opened by a district or a place says what was searched for", async 
   await expect(line).toHaveText(/^This is one small area of LS6\. [^.]+ scores \d+ as a whole\.$/, { timeout: 30_000 });
   await choose(page, "Headingley", en.Search.types.suburb);
   await expect(line).toHaveText(/^This is one small area of Headingley[^.]*\./, { timeout: 30_000 });
+  // A village may be larger than the small area its point is in, as Purley is, so the card
+  // says no more than where that point is: it had "Purley, Croydon is in this small area"
+  await choose(page, "Bramhope", en.Search.types.village);
+  await expect(line).toHaveText(/ scores \d+ as a whole\. The centre of Bramhope, Leeds is in this small area\.$/, { timeout: 30_000 });
   // The same small area clicked on the map is not an answer to that search
   await page.getByTestId("tab-weights").click();
   await look(page, [-1.5433, 53.8288], 13);

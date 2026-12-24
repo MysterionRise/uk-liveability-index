@@ -309,7 +309,7 @@
     "limitedData": "Limited data: this nation publishes too little for this theme, so it is left out of the overall",
     "subtitleOwnTier": "{ruc} · {population, number} residents",
     "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas",
-    "smallAreaWith": "{name} is in this small area.",
+    "smallAreaWith": "The centre of {name} is in this small area.",
     "partOf": "This is one small area of {name}.",
     "asAWhole": "{name} scores {overall} as a whole.",
     "bandOverall": "{band} overall.",

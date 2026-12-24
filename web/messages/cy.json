@@ -309,7 +309,7 @@
     "limitedData": "Data cyfyngedig: nid yw'r genedl hon yn cyhoeddi digon ar gyfer y thema hon, felly caiff ei gadael allan o'r cyfanswm",
     "subtitleOwnTier": "{ruc} · {population, number} o drigolion",
     "betterThanUrbanRural": "Yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
-    "smallAreaWith": "Mae {name} yn yr ardal fach hon.",
+    "smallAreaWith": "Mae canol {name} yn yr ardal fach hon.",
     "partOf": "Dyma un ardal fach o fewn {name}.",
     "asAWhole": "Mae {name} yn ei gyfanrwydd yn sgorio {overall}.",
     "bandOverall": "{band} ar y cyfan.",

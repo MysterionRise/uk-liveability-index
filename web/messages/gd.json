@@ -309,7 +309,7 @@
     "limitedData": "Dàta cuingealaichte: chan eil an nàisean seo a' foillseachadh gu leòr airson a' chuspair seo, agus tha e air fhàgail a-mach às an iomlan",
     "subtitleOwnTier": "{ruc} · {population, number} luchd-còmhnaidh",
     "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
-    "smallAreaWith": "Tha {name} san sgìre bheag seo.",
+    "smallAreaWith": "Tha meadhan {name} san sgìre bheag seo.",
     "partOf": "Seo aon sgìre bheag ann an {name}.",
     "asAWhole": "Tha {name} gu h-iomlan a' faighinn {overall}.",
     "bandOverall": "{band} gu h-iomlan.",

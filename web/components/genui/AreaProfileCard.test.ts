@@ -86,7 +86,7 @@ describe("the larger place a card is one small area of", () => {
     expect(found("Leith, City of Edinburgh")).toBe("This is one small area of Leith, City of Edinburgh.");
     // A place of the neighbourhood's own name is not said twice
     expect(found("Pilrig, City of Edinburgh")).toBe("This is one small area of Pilrig.");
-    expect(found("Bonnington", true)).toBe("This is one small area of Pilrig. Bonnington is in this small area.");
+    expect(found("Bonnington", true)).toBe("This is one small area of Pilrig. The centre of Bonnington is in this small area.");
   });
 
   it("is what the assistant was asked for, and the neighbourhood it is in comes after it", () => {
