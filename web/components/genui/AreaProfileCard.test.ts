@@ -3,16 +3,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Searched } from "@/components/PanelContext";
 import type { AreaProfile } from "@/lib/contracts.gen";
 import { bandOf } from "@/lib/scoring";
 import en from "@/messages/en.json";
 
 import { AreaProfileCard } from "./AreaProfileCard";
 
-const page = vi.hoisted(() => ({ compare_within: "uk" }));
+const page = vi.hoisted(() => ({ compare_within: "uk", manifest: null as object | null }));
 
 vi.mock("@/components/AppData", () => ({
-  useData: () => ({ manifest: null }),
+  useData: () => ({ manifest: page.manifest, scores: null }),
   useLiveability: () => ({
     update: () => {},
     state: { profile: null, preset: "balanced", shortlist: [], compare_within: page.compare_within },
@@ -31,12 +32,12 @@ const profile = (rest: Partial<AreaProfile>) =>
     ...rest,
   }) as unknown as AreaProfile;
 
-const card = (rest: Partial<AreaProfile> = {}) =>
+const card = (rest: Partial<AreaProfile> = {}, searched?: Searched) =>
   renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
       { locale: "en", messages: en, timeZone: "Europe/London" } as never,
-      createElement(AreaProfileCard, { profile: profile(rest) }),
+      createElement(AreaProfileCard, { profile: profile(rest), searched }),
     ),
   );
 
@@ -48,10 +49,12 @@ function pill(html: string) {
 
 beforeEach(() => {
   page.compare_within = "uk";
+  page.manifest = null;
 });
 
 describe("the larger place a card is one small area of", () => {
-  const line = (resolved_from: object) => card({ resolved_from } as Partial<AreaProfile>).match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
+  const said = (html: string) => html.match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
+  const line = (resolved_from: object) => said(card({ resolved_from } as Partial<AreaProfile>));
   const sale = { kind: "msoa", code: "E02001269", name: "Sale Central", overall: 71.6 };
 
   it("is given with its own typical price, which a list and a comparison show for it (#284)", () => {
@@ -67,6 +70,59 @@ describe("the larger place a card is one small area of", () => {
     for (const none of [{ median_price: null }, {}]) {
       expect(line({ ...sale, ...none })).toBe("This is one small area of Sale Central, which scores 72 as a whole.");
     }
+  });
+
+  // (The neighbourhood's score, which needs the page's scores: lib/whole.test.ts and e2e)
+  it("is named on every card, also of an area that was clicked on the map (#404)", () => {
+    expect(said(card())).toBe("This is one small area of Pilrig.");
+    expect(said(card({ neighbourhood: undefined, local_authority: "Belfast", nation: "N" }))).toBe("This is one small area of Belfast.");
+  });
+
+  it("is what was searched for, where that is larger than the small area", () => {
+    const found = (name: string, within = false) => said(card({}, { name, code: "S01015000", within }));
+    expect(found("Leith, City of Edinburgh")).toBe("This is one small area of Leith, City of Edinburgh.");
+    // A place of the neighbourhood's own name is not said twice
+    expect(found("Pilrig, City of Edinburgh")).toBe("This is one small area of Pilrig.");
+    expect(found("Bonnington", true)).toBe("This is one small area of Pilrig. Bonnington is in this small area.");
+  });
+});
+
+describe("the themes in words under the band (#404)", () => {
+  const theme = (id: string, uk: number, nation: number, ruc: number) =>
+    ({ theme: id, label: id, score: 50, percentile: uk, percentile_nation: nation, percentile_urban_rural: ruc }) as AreaProfile["themes"][number];
+  const themes = [theme("safety", 0, 40, 95), theme("amenities", 98, 60, 50), theme("climate", 2, 1, 1)];
+  const words = (html: string) => html.match(/data-testid="extremes">(.*?)<\/p>/s)?.[1];
+  const label = (text: string) => ({ label: text });
+
+  beforeEach(() => {
+    page.manifest = {
+      default_preset: "balanced",
+      presets: { balanced: { themes: { safety: 1, amenities: 1, climate: 0.25 }, indicators: {} } },
+      themes: { safety: label("Safety"), amenities: label("Amenities"), climate: label("Climate") },
+      indicators: [],
+      geography: { active: ["E", "S"], nations: { E: { country: "UK" }, S: { country: "UK" } } },
+    };
+  });
+
+  it("name the best and the lowest, on the base the band is on", () => {
+    expect(words(card({ themes }))).toBe("Above average overall. Among the best for Amenities. Among the lowest for Safety.");
+    page.compare_within = "urban_rural";
+    expect(words(card({ themes }))).toBe("Bottom fifth overall. Among the best for Safety.");
+  });
+
+  it("are not there when no theme that counts is far out", () => {
+    page.compare_within = "nation";
+    expect(words(card({ themes }))).toBeUndefined();
+  });
+});
+
+describe("the card's buttons", () => {
+  it("are in the title's row, by name, before the first figure (#404)", () => {
+    const html = card();
+    const names = [en.Profile.showOnMap, en.Profile.addToShortlist, en.Profile.copyLink];
+    const at = names.map((name) => html.indexOf(`<span class="sr-only">${name}</span></button>`));
+    expect(at.every((i) => i > html.indexOf("</h3>") && i < html.indexOf("text-3xl"))).toBe(true);
+    for (const name of names) expect(html).toContain(`title="${name}"`);
   });
 });
 

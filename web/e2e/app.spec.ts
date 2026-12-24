@@ -252,8 +252,9 @@ test("searching a postcode opens its profile with benchmarks", async ({
   const bars = page.getByTestId("theme-bars");
   await expect(bars).toBeVisible({ timeout: 30_000 });
   await expect(bars).toContainText(en.Profile.ukMedian.replace("{in}", "").trim());
-  // A postcode names its own small area: nothing larger was asked about (#228)
-  await expect(page.getByTestId("resolved-from")).toHaveCount(0);
+  // A postcode is in its own small area: the card says only which neighbourhood that is in
+  // (#404), and nothing of the postcode
+  await expect(page.getByTestId("resolved-from")).toHaveText(/^This is one small area of [^.]+, which scores \d+ as a whole\.$/);
 });
 
 test("the welcome card's personas set the weights", async ({ page }) => {
@@ -1155,6 +1156,6 @@ test.describe("on a phone, a reply", () => {
         return reply!.y > panel!.y && reply!.y < panel!.y + panel!.height;
       })
       .toBe(true);
-    await expect(card.getByText(en.Profile.addToShortlist)).not.toBeInViewport();
+    await expect(card.getByText(en.Profile.note)).not.toBeInViewport();
   });
 });

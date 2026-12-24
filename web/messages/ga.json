@@ -309,7 +309,12 @@
     "limitedData": "Sonraí teoranta: ní fhoilsíonn an náisiún seo a dhóthain don téama seo, mar sin fágtar as an iomlán é",
     "subtitleOwnTier": "{ruc} · {population, number} cónaitheoir",
     "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
-    "smallAreaWith": "Tá {name} sa cheantar beag seo."
+    "smallAreaWith": "Tá {name} sa cheantar beag seo.",
+    "partOf": "Seo ceantar beag amháin in {name}.",
+    "asAWhole": "Faigheann {name} ina iomláine {overall}.",
+    "bandOverall": "{band} ar an iomlán.",
+    "amongBest": "I measc na gceantar is fearr: {themes}.",
+    "amongLowest": "I measc na gceantar is ísle: {themes}."
   },
   "Poi": {
     "phases": {

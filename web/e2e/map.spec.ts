@@ -185,7 +185,7 @@ test("a council chosen in the search box leaves no other area's card open", asyn
   const panel = page.locator("#panel-area");
   await expect(panel.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
   // A postcode is in its own small area: nothing larger was asked for
-  await expect(panel.getByTestId("resolved-from")).toHaveCount(0);
+  await expect(panel.getByTestId("resolved-from")).not.toContainText("LS6");
 
   // The map went to Edinburgh and the card stayed Leeds's (#353)
   await choose(page, "Edinburgh", "Council area");
@@ -209,16 +209,17 @@ test("a card opened by a district or a place says what was searched for", async 
   await open(page);
   const line = page.locator("#panel-area").getByTestId("resolved-from");
   await choose(page, "LS6", en.Search.kinds.postcode_district);
-  await expect(line).toHaveText("This is one small area of LS6.", { timeout: 30_000 });
+  // What was asked for, then the neighbourhood in the card's title
+  await expect(line).toHaveText(/^This is one small area of LS6\. [^.]+ scores \d+ as a whole\.$/, { timeout: 30_000 });
   await choose(page, "Headingley", en.Search.types.suburb);
-  await expect(line).toHaveText("This is one small area of Headingley, Leeds.", { timeout: 30_000 });
+  await expect(line).toHaveText(/^This is one small area of Headingley[^.]*\./, { timeout: 30_000 });
   // The same small area clicked on the map is not an answer to that search
   await page.getByTestId("tab-weights").click();
   await look(page, [-1.5433, 53.8288], 13);
   const box = (await page.getByTestId("map").boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator("#panel-area").getByTestId("area-profile")).toContainText("Chapel Allerton", { timeout: 30_000 });
-  await expect(line).toHaveCount(0);
+  await expect(line).toHaveText(/^This is one small area of Chapel Allerton/);
 });
 
 test("the search box says why an Eircode finds nothing, and stops at what the API reads", async ({ page }) => {
@@ -590,3 +591,54 @@ test("the map takes its colours from a scores file that first came cut short", a
   expect(await valueOf(page, LSOA)).toBeGreaterThan(0);
   expect(whole).toBe(2);
 });
+
+/** The Area card of a small area, as a click on the map opens it. */
+async function openCard(page: Page, code: string, view: object = {}) {
+  await open(page, hash({ ...view, s: code }));
+  if (!(await page.getByTestId("area-profile").isVisible())) await page.getByTestId("tab-area").click();
+  const card = page.getByTestId("area-profile");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  return card;
+}
+
+// A card had its neighbourhood's name over one small area's figures, and only
+// a card that was asked for by name said so (#404)
+for (const [where, code, view] of [
+  ["England", LSOA, {}],
+  ["England under changed weights", LSOA, { p: "family", w: { safety: 3 } }],
+  ["Northern Ireland, where it is the council", "N21000161", {}],
+] as const) {
+  test(`a clicked area's card gives the score of the place it is in, as a comparison does: ${where}`, async ({ page, request }) => {
+    const asked = page.waitForResponse((r) => r.url().includes(`/api/v1/areas/${code}`) && r.ok());
+    const card = await openCard(page, code, view);
+    const area = await (await asked).json();
+    // The same weights and language, of the place and not of the small area
+    const compare = new URL((await asked).url());
+    compare.pathname = "/api/v1/compare";
+    compare.searchParams.append("areas", area.neighbourhood ? area.msoa21cd : area.local_authority);
+    compare.searchParams.append("areas", code);
+    const [place] = (await (await request.get(compare.href)).json()).areas;
+    await expect(card.getByTestId("resolved-from")).toHaveText(
+      `This is one small area of ${place.name}, which scores ${place.overall.toFixed(0)} as a whole.`,
+    );
+  });
+}
+
+for (const [width, height] of [[1400, 900], [390, 844]]) {
+  test(`an area is saved from its card's first row, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const card = await openCard(page, LSOA);
+    const save = card.getByRole("button", { name: en.Profile.addToShortlist });
+    // Under 22 figures it took a scroll of the whole card to save each area (#404)
+    await expect(save).toBeInViewport();
+    const [title, star] = [(await card.getByRole("heading").boundingBox())!, (await save.boundingBox())!];
+    expect(star.x).toBeGreaterThan(title.x + title.width);
+    expect(star.y).toBeLessThan(title.y + title.height);
+    expect(Math.min(star.width, star.height)).toBeGreaterThanOrEqual(24);
+    // The title keeps room to be read beside the three of them
+    expect(title.width).toBeGreaterThan(180);
+    await save.click();
+    await expect(page.getByTestId("tab-shortlist")).toContainText("1");
+    await expect(card.getByRole("button", { name: en.Profile.inShortlist })).toBeVisible();
+  });
+}

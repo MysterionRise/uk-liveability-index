@@ -11,18 +11,28 @@ import { bandOf } from "@/lib/scoring";
 
 export { formatValue } from "@/lib/format";
 
-export function Card({ title, subtitle, children, testId }: {
+export function Card({ title, subtitle, actions, children, testId }: {
   title?: ReactNode;
   subtitle?: ReactNode;
+  /** Buttons at the right end of the title's row */
+  actions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }) {
+  const heading = title && <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{title}</h3>;
   return (
     <section
       data-testid={testId}
       className="my-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 text-sm text-[var(--text-primary)]"
     >
-      {title && <h3 className="text-[15px] font-semibold leading-snug">{title}</h3>}
+      {actions ? (
+        <div className="flex items-start gap-2">
+          {heading}
+          <div className="flex shrink-0 gap-1">{actions}</div>
+        </div>
+      ) : (
+        heading
+      )}
       {subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
       <div className={title ? "mt-2" : ""}>{children}</div>
     </section>
