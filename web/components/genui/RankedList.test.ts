@@ -110,10 +110,31 @@ describe("the card of a filtered ranking", () => {
 
   it("says how many areas a filter has no figure for", () => {
     const html = card(ranking({ filters: [{ ...CAP, missing: 34 }, SCHOOLS], total: 153, candidates: 66 }));
-    const notes = html.match(/<p[^>]*data-testid="filter-missing".*?<\/p>/gs)!.map(text);
+    const notes = html.match(/<p[^>]*data-testid="left-out".*?<\/p>/gs)!.map(text);
     expect(notes).toEqual(["34 areas are not shown because they have no figure for “Typical house price”."]);
     expect(card(ranking({ filters: [{ ...CAP, missing: 1 }] }))).toContain("1 area is not shown because it has no figure");
-    expect(card(ranking({ filters: [CAP] }))).not.toContain("filter-missing");
+    expect(card(ranking({ filters: [CAP] }))).not.toContain("left-out");
+  });
+
+  it("says the same of the measure the list is ranked by", () => {
+    // 30 km of Newry by price: "119 of 153", and not a word on the other 34 (#409)
+    const byPrice = { sort_by: "indicator:house_price", total: 153, candidates: 119, sort_missing: 34 };
+    const html = card(ranking(byPrice));
+    expect(text(html)).toContain("34 areas are not shown because they have no figure for “Typical house price”.");
+    expect(card(ranking({ ...byPrice, sort_missing: 0 }))).not.toContain("left-out");
+  });
+
+  it.each([
+    [1, "1 cheantar"], [2, "2 cheantar"], [6, "6 cheantar"], [7, "7 gceantar"], [34, "34 ceantar"],
+  ])("counts %i areas in Irish", (missing, words) => {
+    expect(text(card(ranking({ filters: [{ ...CAP, missing }] }), "ga", ga))).toContain(`Ní thaispeántar ${words} toisc`);
+  });
+
+  it.each([
+    ["en", en, "No matching areas"], ["cy", cy, "Ardaloedd"], ["gd", gd, "Sgìrean"], ["ga", ga, "Ceantair"],
+  ])("speaks of areas, not of one, when there are none (%s)", (locale, messages, start) => {
+    const html = card(ranking({ filters: [CAP], candidates: 0, results: [] }), locale, messages);
+    expect(text(html.match(/<h3.*?<\/h3>/s)?.[0])).toMatch(new RegExp(`^${start} `));
   });
 
   it("is a sentence when nothing meets the filters, never a top 0", () => {

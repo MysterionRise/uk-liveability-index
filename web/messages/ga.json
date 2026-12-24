@@ -355,7 +355,7 @@
   },
   "Ranked": {
     "title": "{tier} {where}: na {count, number} is fearr",
-    "areas": "ceantar",
+    "areas": "ceantair",
     "inPlace": "i {place}",
     "inCoverage": "{coverageIn}",
     "matched": "{count, number} ag meaitseáil",
@@ -368,7 +368,7 @@
     "atLeast": "{label} {value} nó níos mó",
     "urbanOnly": "bailte agus cathracha amháin",
     "ruralOnly": "ceantair tuaithe amháin",
-    "missing": "Ní thaispeántar {count, number} ceantar toisc nach bhfuil figiúr ann do “{label}”.",
+    "missing": "Ní thaispeántar {count, plural, one {# cheantar} two {# cheantar} few {# cheantar} many {# gceantar} other {# ceantar}} toisc nach bhfuil figiúr ann do “{label}”.",
     "titleNone": "{tier} {where}: níl aon cheann ag meaitseáil",
     "none": "Níl aon cheantar anseo a chomhlíonann gach coinníoll thuas: bain triail as ceann nach bhfuil chomh dian.",
     "overallScore": "iomlán {score}",

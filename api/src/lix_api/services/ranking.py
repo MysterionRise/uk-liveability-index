@@ -17,7 +17,7 @@ from lix_api.models import (
     RankResult,
 )
 from lix_api.services.measures import measured
-from lix_api.services.names import base_locale
+from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
@@ -316,6 +316,17 @@ def _nations_in(store: Store, df: pl.DataFrame) -> str:
     return ", ".join(store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list()))
 
 
+def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str) -> str:
+    """The line for the areas of the scope ``df`` that have no figure for a measure."""
+    counts = dict(without["nation"].value_counts().iter_rows())
+    where = ", ".join(store.nation_names.get(n, n) for n in main_nations(counts))
+    mostly = "" if set(main_nations(counts)) == set(counts) else "nearly all "
+    return (
+        f"{without.height} of the {df.height} areas ({mostly}in {where}) have no {label} and are "
+        "left out for that, not for their figure: say so"
+    )
+
+
 def _apply(
     store: Store, df: pl.DataFrame, filters: list[tuple[str, RankFilter]]
 ) -> tuple[pl.DataFrame, list[str]]:
@@ -333,15 +344,15 @@ def _apply(
                 raise ValueError(
                     f"{f.label} is not scored in {here}, so a minimum on it leaves nothing"
                 )
+            # Only the price has an argument to leave out: the model read this of any measure
+            # it had asked for, and dropped a price cap that did no harm (#489)
+            price = f.measure == "indicator:house_price"
+            hint = ": rank without max_median_price" if price else ""
             raise ValueError(
-                f"{f.label} is not available in {here}, so a price limit leaves "
-                "nothing: rank without max_median_price"
+                f"{f.label} is not available in {here}, so a limit on it leaves nothing{hint}"
             )
         if f.missing:
-            said.append(
-                f"{f.missing} of the {df.height} areas (in {_nations_in(store, without)}) have no "
-                f"{f.label} and are left out for that, not for their figure: say so"
-            )
+            said.append(_left_out(store, df, without, f.label))
         if f.at_most is not None:
             keep &= pl.col(column) <= f.at_most
         if f.at_least is not None:
@@ -528,8 +539,16 @@ def rank_areas(
 
     total = df.height
     filters = _filters(store, max_median_price, minimums, urban)
+    # Of the whole scope, as a filter's; one on the same measure has counted them already
+    unranked = df.filter(pl.col(measure.score_column).is_null())
+    if any(f.measure == measure.sort_by for _, f in filters):
+        unranked = unranked.clear()
+    unfiltered = df
     df, left_out = _apply(store, df, filters)
     _check_available(store, measure, df)
+    if unranked.height:
+        label_of = measure.label or "overall score"
+        left_out.append(_left_out(store, unfiltered, unranked, label_of))
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -628,6 +647,7 @@ def rank_areas(
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
+        sort_missing=unranked.height,
         direction=direction, place=place_name, radius_km=radius,
         filters=[f for _, f in filters], total=total,
         candidates=candidates, results=results, overall_excludes=excludes, **tie,

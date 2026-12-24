@@ -86,7 +86,10 @@ class TestWhatARankingWasFilteredBy:
 
     @pytest.mark.parametrize("level", ["lsoa", "msoa", "lad"])
     def test_a_cap_where_nothing_has_a_price_is_refused_with_the_reason(self, store, level):
-        with pytest.raises(ValueError, match="not available in Ireland, so a price limit"):
+        with pytest.raises(
+            ValueError,
+            match="not available in Ireland, so a limit on it leaves nothing: rank without max",
+        ):
             ranking.rank_areas(store, within="Dublin", level=level, max_median_price=300_000)
 
     def test_the_refusal_reaches_the_api_and_the_assistant(self, store):
@@ -123,6 +126,40 @@ class TestWhatARankingWasFilteredBy:
         r = ranking.rank_areas(store, level="msoa", **both)
         assert [f.missing for f in r.filters] == [2, 2]
         assert r.note.count("(in Ireland)") == 2
+
+    def test_the_measure_a_list_is_ranked_by_counts_them_too(self, store):
+        """30 km of Newry by price without a cap: "119 of 153", and Ireland's 34 areas gone
+        without a word."""
+        by_price = {"level": "msoa", "sort_by": "indicator:house_price"}
+        line = "2 of the 7 areas (in Ireland) have no Typical house price"
+        r = ranking.rank_areas(store, **by_price)
+        assert (r.total, r.candidates, r.sort_missing, r.filters) == (7, 5, 2, [])
+        assert line in r.note
+        # Said of the whole scope, and once
+        r = ranking.rank_areas(store, **by_price, min_theme_scores={"safety": 1})
+        assert r.sort_missing == 2 and r.note.count(line) == 1
+        r = ranking.rank_areas(store, **by_price, max_median_price=10_000_000)
+        assert (r.sort_missing, r.filters[0].missing) == (0, 2) and r.note.count(line) == 1
+        assert ranking.rank_areas(store, level="msoa").sort_missing == 0
+
+    def test_a_nation_with_a_few_of_them_is_not_named(self, store):
+        """ "18,928 areas (in Ireland, Scotland)": nine of them were in Scotland."""
+
+        def line(**nations):
+            without = pl.DataFrame({"nation": [n for n, k in nations.items() for _ in range(k)]})
+            return ranking._left_out(store, without, without, "price")
+
+        assert "(nearly all in Ireland)" in line(I=18_919, S=9)
+        assert "(in Scotland)" in line(S=9)
+        assert "(in Ireland, Scotland)" in line(I=90, S=10)
+
+    def test_only_a_price_cap_is_told_to_drop_the_price_cap(self, store):
+        schema = {"nation": pl.String, "urban_share": pl.Float64}
+        nothing = pl.DataFrame({"nation": ["I"], "urban_share": [None]}, schema)
+        [urban] = ranking._filters(store, None, {}, True)
+        with pytest.raises(ValueError, match="not available in Ireland") as refused:
+            ranking._apply(store, nothing, [urban])
+        assert "max_median_price" not in str(refused.value)
 
     def test_a_cap_nothing_meets_is_an_empty_list_that_names_it(self, store):
         r = ranking.rank_areas(store, within="Leeds", level="msoa", max_median_price=1_000)

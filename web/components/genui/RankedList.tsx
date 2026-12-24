@@ -91,6 +91,11 @@ export function RankedList({ result }: { result: RankResult }) {
   // the place is left; "5 matched" said neither (#356)
   const filters = result.filters ?? [];
   const words = useFilterWords();
+  // The areas that have no figure for a filter, or for the measure the list is ranked by
+  const leftOut = [
+    ...filters.map((f): [string, number] => [words.name(f), f.missing]),
+    ...(measureLabel ? [[measureLabel, result.sort_missing ?? 0] as [string, number]] : []),
+  ].filter(([, missing]) => missing > 0);
   const matched = [
     filters.length > 0 || result.candidates !== result.total
       ? t("matchedOf", { count: result.candidates, total: result.total })
@@ -218,9 +223,9 @@ export function RankedList({ result }: { result: RankResult }) {
           </li>
         ))}
       </ol>}
-      {filters.filter((f) => f.missing > 0).map((f) => (
-        <p key={f.measure} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="filter-missing">
-          {t("missing", { count: f.missing, label: words.name(f) })}
+      {leftOut.map(([label, missing]) => (
+        <p key={label} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="left-out">
+          {t("missing", { count: missing, label })}
         </p>
       ))}
       {count > 0 && <OverallExcludes excludes={result.overall_excludes} />}

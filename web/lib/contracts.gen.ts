@@ -485,6 +485,10 @@ export type SortBy = string;
  */
 export type SortLabel = string | null;
 /**
+ * How many areas of the scope are not ranked because they have no figure for that measure; 0 as well where a filter on the same measure counts them (`missing`)
+ */
+export type SortMissing = number;
+/**
  * Unit of sort_value for an indicator
  */
 export type SortUnit = string | null;
@@ -948,6 +952,7 @@ export interface RankResult {
   results: Results;
   sort_by?: SortBy;
   sort_label?: SortLabel;
+  sort_missing?: SortMissing;
   sort_unit?: SortUnit;
   theme_weights: ThemeWeights1;
   tied_listed?: TiedListed;

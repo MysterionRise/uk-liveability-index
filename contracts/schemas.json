@@ -1656,6 +1656,12 @@
           "description": "Label of that measure (English)",
           "title": "Sort Label"
         },
+        "sort_missing": {
+          "default": 0,
+          "description": "How many areas of the scope are not ranked because they have no figure for that measure; 0 as well where a filter on the same measure counts them (`missing`)",
+          "title": "Sort Missing",
+          "type": "integer"
+        },
         "sort_unit": {
           "anyOf": [
             {

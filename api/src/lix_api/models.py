@@ -307,6 +307,11 @@ class RankResult(BaseModel):
     )
     sort_label: str | None = Field(None, description="Label of that measure (English)")
     sort_unit: str | None = Field(None, description="Unit of sort_value for an indicator")
+    sort_missing: int = Field(
+        0,
+        description="How many areas of the scope are not ranked because they have no figure for "
+        "that measure; 0 as well where a filter on the same measure counts them (`missing`)",
+    )
     direction: Literal["best", "worst"] = Field(
         "best", description="best: highest first · worst: lowest first"
     )
