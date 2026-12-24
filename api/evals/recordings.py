@@ -31,6 +31,15 @@ from lix_api.store import get_store
 # Shorter names, and names of one plain word such as "Centre", are words of a sentence too
 SHORTEST = 6
 NATIONS = {"England", "Scotland", "Ireland", "Northern Ireland", "Britain", "Alba", "Cymru"}
+# "In Wales", "in Cardiff", "of Ireland", "of Dublin", "of the city": another first letter
+INFLECTED = {"Nghymru", "Gymru", "Chymru", "Nghaerdydd", "Gaerdydd", "Chaerdydd"} | {
+    "Éirinn",
+    "Éireann",
+    "Bhaile",
+    "Átha",
+    "Cliath",
+    "Chathair",
+}
 NAME_COLUMNS = ("name", "name_cy", "name_gd", "name_ga", "name_alt")
 
 
@@ -40,6 +49,7 @@ class Played:
     reply: str
     figures: list[str] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
+    words: list[str] = field(default_factory=list)
     # The pack lacks the place: the six-city demo has no York
     missing: bool = False
 
@@ -82,6 +92,18 @@ def names_without_a_result(reply: str, sources: str, names: set[str]) -> list[st
     return sorted({n for n in spoken if n.casefold() not in said})
 
 
+def unknown_words(reply: str, sources: str) -> list[str]:
+    """Words with a capital inside a sentence that no result has: a place that this pack
+    does not know at all, such as Stillorgan on the demo, which has only Dublin City."""
+    said, out = sources.casefold(), set()
+    for m in re.finditer(r"[^\W\d_]{4,}", reply):
+        before = reply[: m.start()].rstrip(' ("“‘*')
+        inside = bool(before) and before[-1] not in ".!?:\n-"
+        if inside and m[0][0].isupper() and m[0].casefold() not in said and m[0] not in INFLECTED:
+            out.add(m[0])
+    return sorted(out)
+
+
 def problems(trace: Trace, prompt: str, names: set[str]) -> Played:
     arguments = [json.dumps(c.args, ensure_ascii=False) for c in trace.calls]
     sources = [*trace.returns, trace.prompt, trace.instructions, *arguments]
@@ -90,6 +112,7 @@ def problems(trace: Trace, prompt: str, names: set[str]) -> Played:
         reply=trace.reply,
         figures=grounded_numbers(trace.reply, sources, figures_by_row(trace.returns)),
         names=names_without_a_result(trace.reply, "\n".join([*trace.returns, prompt]), names),
+        words=unknown_words(trace.reply, "\n".join(sources)),
         missing=bool(trace.returns) and trace.returns[-1].startswith('{"error"'),
     )
 
@@ -119,12 +142,12 @@ def main() -> None:
     played = asyncio.run(play(args.path))
     wrong = 0
     for p in played:
-        bad = not p.missing and (p.figures or p.names)
+        bad = not p.missing and (p.figures or p.names or p.words)
         wrong += bool(bad)
         if args.show or bad:
             print(f"\n{'WRONG' if bad else 'not in this pack' if p.missing else 'ok'}: {p.prompt}")
             if bad:
-                print(f"  figures {p.figures}, names {p.names}")
+                print(f"  figures {p.figures}, names {p.names}, words {p.words}")
             print(f"  {p.reply}")
     away = sum(p.missing for p in played)
     print(f"\n{len(played)} recordings: {wrong} wrong, {away} of places that this pack lacks")

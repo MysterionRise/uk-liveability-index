@@ -140,7 +140,9 @@ RECORDING = """This answer is kept and shown again later beside the same tool re
 a model. So set weights with set_weights, never with set_profile, and do not speak of a
 profile. Say only what the results of this turn show: no rating, order, figure, street or
 direction that is not in them, and call an area close, top, best or highest only where its
-place in the list or its own score says so. Do not mention that you are recorded."""
+place in the list or its own score says so. Before you say that some areas lead, follow, cost
+less or score better, go through the list and see that it holds for each of them against each
+of the others. Do not mention that you are recorded."""
 
 
 def needs_a_model(turn: list[ModelResponse]) -> bool:
@@ -169,7 +171,7 @@ async def record(model_name: str, path: Path = CASSETTES, only: str | None = Non
         result = await agent.run(
             item["text"],
             deps=deps,
-            instructions=RECORDING,
+            instructions=" ".join([RECORDING, item.get("note", "")]).strip(),
             model=model_name,
             model_settings=model_settings(),
             usage_limits=usage_limits(),

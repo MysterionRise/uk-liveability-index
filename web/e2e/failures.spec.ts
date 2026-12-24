@@ -121,7 +121,7 @@ test("the Area card is asked for again, unless there is no such area", async ({ 
   await expect(again).toBeVisible({ timeout: 30_000 });
   await page.unroute(AREA);
   await again.click();
-  await expect(panel.getByTestId("area-profile-card")).toBeVisible();
+  await expect(panel.getByTestId("area-profile")).toBeVisible();
 });
 
 test("the search's error closes as its list does, and the search runs again on the way back", async ({ page }) => {
