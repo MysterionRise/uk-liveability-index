@@ -18,7 +18,7 @@ export type Lat = number;
 export type Lon = number;
 export type Coverage = number | null;
 /**
- * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)
+ * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)
  */
 export type FlagCodes = string[];
 /**
@@ -105,8 +105,15 @@ export type PercentileWithin = ("all" | "nation") | null;
 export type Population = number;
 export type Preset = string;
 export type Region = string;
+/**
+ * The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard
+ */
+export type AskedFor = string | null;
+/**
+ * The area's code; a `place` (a town in Northern Ireland, whose small areas are its neighbourhoods) has none, and this is the small area's
+ */
 export type Code = string;
-export type Kind = "msoa" | "lad";
+export type Kind = "msoa" | "lad" | "postcode_district" | "postcode_sector" | "place";
 /**
  * Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`
  */
@@ -116,7 +123,7 @@ export type MedianPrice = number | null;
  */
 export type Name = string;
 /**
- * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it
+ * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none
  */
 export type Overall1 = number | null;
 export type Strengths = IndicatorValue[];
@@ -199,7 +206,7 @@ export type Measure = string;
 export type Unit1 = string;
 export type Areas = ComparedArea[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off
  */
 export type Note = string | null;
 export type Preset1 = string;
@@ -239,6 +246,10 @@ export type Caveats1 = string[];
 export type Contributions = Contribution[];
 export type Lsoa21Cd1 = string;
 export type Name3 = string;
+/**
+ * Which themes the weights switch off, so that they have no score (English)
+ */
+export type Note1 = string | null;
 export type Overall3 = number | null;
 export type OverallPercentile2 = number | null;
 /**
@@ -344,7 +355,7 @@ export type Name5 = string;
 export type Rationale = string;
 export type Code2 = string;
 export type Name6 = string;
-export type Note1 = string | null;
+export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
  * west, south, east, north
@@ -356,7 +367,16 @@ export type Code3 = string | null;
  */
 export type Detail1 = string | null;
 export type Kind2 =
-  "postcode" | "postcode_district" | "postcode_sector" | "place" | "lsoa" | "msoa" | "lad" | "region" | "nation";
+  | "postcode"
+  | "postcode_district"
+  | "postcode_sector"
+  | "place"
+  | "lsoa"
+  | "msoa"
+  | "lad"
+  | "county"
+  | "region"
+  | "nation";
 export type Lsoa21Cd2 = string | null;
 /**
  * The form that matched (Welsh or Gaelic when the query was)
@@ -382,7 +402,7 @@ export type NotCovered = string[];
 /**
  * How to speak of not_covered (English)
  */
-export type Note2 = string | null;
+export type Note3 = string | null;
 export type OriginLabel = string;
 export type Pois1 = Poi[];
 /**
@@ -436,9 +456,9 @@ export type Direction1 = "best" | "worst";
 export type Filters = RankFilter[];
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)
+ * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)
  */
-export type Note3 = string | null;
+export type Note4 = string | null;
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -603,15 +623,17 @@ export interface IndicatorValue {
   value?: Value;
 }
 /**
- * The larger area a reference led to (a neighbourhood, a council, or the neighbourhood
- * a named town or suburb's point falls in) when a profile or explanation shows one small
- * area of it. It is that neighbourhood or council, by its own name: asked about a city,
- * it is the one neighbourhood at the city's centre, not the city.
+ * The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
+ * named town or suburb's point falls in, or a postcode district or sector) when a profile or
+ * explanation shows one small area of it. It goes by its own name: asked about a city that
+ * has no council to itself, it is the one neighbourhood at the city's centre, not the city,
+ * and `asked_for` is the city.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "ResolvedFrom".
  */
 export interface ResolvedFrom {
+  asked_for?: AskedFor;
   code: Code;
   kind: Kind;
   median_price?: MedianPrice;
@@ -686,6 +708,7 @@ export interface ComparedRow {
 export interface Comparison {
   across_nations?: AcrossNations;
   areas: Areas;
+  estimated?: Estimated;
   indicator_labels: IndicatorLabels;
   note?: Note;
   overall_excludes?: OverallExcludes;
@@ -699,6 +722,12 @@ export interface Comparison {
  */
 export interface AcrossNations {
   [k: string]: string;
+}
+/**
+ * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)
+ */
+export interface Estimated {
+  [k: string]: string[];
 }
 export interface IndicatorLabels {
   [k: string]: string;
@@ -763,6 +792,7 @@ export interface Explanation {
   contributions: Contributions;
   lsoa21cd: Lsoa21Cd1;
   name: Name3;
+  note?: Note1;
   overall: Overall3;
   overall_percentile: OverallPercentile2;
   percentile_within?: PercentileWithin2;
@@ -894,7 +924,7 @@ export interface ShortlistItem {
   centre?: Point | null;
   code: Code2;
   name: Name6;
-  note?: Note1;
+  note?: Note2;
 }
 /**
  * Overrides on top of the preset's theme weights
@@ -927,7 +957,7 @@ export interface PoiResult {
   category: Category1;
   max_km: MaxKm;
   not_covered?: NotCovered;
-  note?: Note2;
+  note?: Note3;
   origin: Point;
   origin_label: OriginLabel;
   pois: Pois1;
@@ -961,7 +991,7 @@ export interface RankResult {
   direction?: Direction1;
   filters?: Filters;
   level: Level1;
-  note?: Note3;
+  note?: Note4;
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;

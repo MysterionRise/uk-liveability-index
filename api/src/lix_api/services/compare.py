@@ -18,13 +18,16 @@ from lix_api.services.scoring import (
     percentile,
     resolve_weights,
     scores_for,
+    switched_off,
+    switched_off_note,
     weighted_mean,
 )
 from lix_api.services.search import (
     distinct_name,
+    named_area,
+    one_area,
     refuse_shared,
     resolve_lsoa,
-    search_place,
     small_area_label,
 )
 from lix_api.store import Store
@@ -53,6 +56,9 @@ ACROSS_NOTE = (
     "as its own nation's, and do not say which area has more or less of it, or is higher, "
     "lower, cheaper or safer by it."
 )
+# Greater Manchester's crime is estimated from its deprivation ranks: "Abbey Hey has fewer
+# violent offences (67.3 against 76.9)" was said as if somebody had counted them
+ESTIMATED_NOTE = "Estimates, not counts: {rows}. Say so where you give one."
 
 
 def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
@@ -94,6 +100,19 @@ def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
     return " ".join(["Not one measure.", *sources, *reasons])
 
 
+class OneArea(ValueError):
+    """All that was given to compare is one area. Whoever answers a client adds what it calls
+    the small area's code, ``code_name``."""
+
+    def __init__(self, name: str, code_name: str = ""):
+        self.name = name
+        by = f" (`{code_name}`)" if code_name else ""
+        super().__init__(
+            f"Compare between 2 and 5 different areas: these are all {name}. Two places in one "
+            f"neighbourhood are compared by the codes of their small areas{by}"
+        )
+
+
 def compare_areas(
     store: Store,
     refs: list[str],
@@ -105,7 +124,10 @@ def compare_areas(
     """``locale`` names the areas in the interface language where the pack has it."""
     # The same area twice, in another case or by another reference, is one area (#193):
     # the text is deduped here, the resolved code below
-    refs = list({r.strip().lower(): r.strip() for r in refs if r.strip()}.values())
+    given = [r.strip() for r in refs if r.strip()]
+    refs = list({r.lower(): r for r in given}.values())
+    if len(refs) == 1 < len(given):
+        raise OneArea(refs[0])
     if not 2 <= len(refs) <= 5:
         raise ValueError("Compare between 2 and 5 different areas")
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
@@ -126,28 +148,27 @@ def compare_areas(
             dict[str, tuple[str | None, float | None]],
         ]
     ] = []
+    estimated: dict[str, list[str]] = {}
     seen: set[str] = set()
     for ref in refs:
-        place = (search_place(store, ref, limit=1) or [None])[0]
+        place = one_area(store, ref)
         if place:
             refuse_shared(store, ref, place)
-        if place and place.kind in ("msoa", "lad"):
+        level, code = (named_area(store, place) if place else None) or ("lsoa", None)
+        if level == "lad" or (place and place.kind == "msoa"):
             column, name_col = {"msoa": ("msoa21cd", "msoa_name"), "lad": ("lad_cd", "lad_nm")}[
-                place.kind
+                level
             ]
-            rows = scored.filter(pl.col(column) == place.code)
-            level, code = place.kind, place.code
+            rows = scored.filter(pl.col(column) == code)
             first = rows.row(0, named=True)
             label = localised(first, name_col, locale) or place.name
             label = distinct_name(
-                store, place.kind, label, first.get("lad_nm"), code, first.get(name_col)
+                store, level, label, first.get("lad_nm"), code, first.get(name_col)
             )
-        elif place and place.kind == "place" and place.lsoa21cd:
+        elif level == "msoa":
             # A named suburb or village means its neighbourhood, not one LSOA of it
-            home = scored.filter(pl.col("lsoa21cd") == place.lsoa21cd).row(0, named=True)
-            code, level = home["msoa21cd"], "msoa"
             rows = scored.filter(pl.col("msoa21cd") == code)
-            neighbourhood = localised(home, "msoa_name", locale)
+            neighbourhood = localised(rows.row(0, named=True), "msoa_name", locale)
             same = neighbourhood.lower().startswith(place.name.lower())
             label = neighbourhood if same else f"{place.name} ({neighbourhood})"
         else:
@@ -163,7 +184,6 @@ def compare_areas(
                 code,
                 None if own_tier else localised(r, "msoa_name", locale),
             )
-            level = "lsoa"
         # The same area under another reference: a neighbourhood of Northern Ireland is a
         # small area as well, by the one code
         if code in seen:
@@ -183,6 +203,8 @@ def compare_areas(
         for i in requested:
             pick = stand_in(store, first, i)
             shown[i] = (pick, figure(wmean(f"raw__{pick}")) if pick else None)
+            if pick and "imputed" in rows[f"q__{pick}"]:
+                estimated.setdefault(pick, []).append(code)
         picked.append((
             code, label, level, score("overall"),
             percentile(wmean("overall_pct")) if level == "lsoa" else None,
@@ -191,7 +213,7 @@ def compare_areas(
         ))  # fmt: skip
 
     if len(picked) < 2:
-        raise ValueError("Compare between 2 and 5 different areas")
+        raise OneArea(f"{picked[0][1]} ({picked[0][0]})")
 
     # One row per indicator any area shows: the usual one, and a substitute beside it
     # when another area's nation lacks the usual one
@@ -237,10 +259,18 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
-    excludes = overall_excludes(store, themes, [a.code[:1] for a in areas])
+    name_of = {a.code: a.name for a in areas}
+    not_counted = "; ".join(
+        f"{labels[i]} in {' and '.join(name_of[c] for c in codes)}"
+        for i, codes in estimated.items()
+    )
+    nations = [a.code[:1] for a in areas]
+    excludes = overall_excludes(store, themes, multipliers, nations)
     notes = [
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        ESTIMATED_NOTE.format(rows=not_counted) if estimated else None,
         excludes_note(store, excludes),
+        switched_off_note(store, switched_off(store, multipliers, nations)),
     ]
     # A small area of 1,500 residents beside a neighbourhood of 8,000 (or in Northern Ireland,
     # where the two are one, beside nothing larger)
@@ -263,6 +293,7 @@ def compare_areas(
         theme_labels={t: s.label for t, s in store.themes.items()},
         stand_ins=stand_ins,
         across_nations=across,
+        estimated=estimated,
         overall_excludes=excludes,
         note=" ".join(n for n in notes if n) or None,
     )

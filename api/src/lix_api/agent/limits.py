@@ -384,11 +384,13 @@ def conversation_chars(body: dict) -> int:
     from lix_api.store import get_store
 
     called: dict[str, str] = {}
+    state = body.get("state")
+    base = state.get("compare_within") if isinstance(state, dict) else None
 
     def length(m: dict) -> int:
         text = _text(m.get("content"))
         tool = called.get(str(m.get("toolCallId"))) if m.get("role") == "tool" else None
-        read = as_read(tool, text, get_store()) if tool else text
+        read = as_read(tool, text, get_store(), base=base) if tool else text
         return len(text) if read is text else len(to_json(read).decode())
 
     chars = 0

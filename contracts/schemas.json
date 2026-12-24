@@ -50,7 +50,7 @@
           "title": "Coverage"
         },
         "flag_codes": {
-          "description": "The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap)",
+          "description": "The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)",
           "items": {
             "type": "string"
           },
@@ -500,6 +500,17 @@
           "title": "Areas",
           "type": "array"
         },
+        "estimated": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)",
+          "title": "Estimated",
+          "type": "object"
+        },
         "indicator_labels": {
           "additionalProperties": {
             "type": "string"
@@ -517,7 +528,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off",
           "title": "Note"
         },
         "overall_excludes": {
@@ -710,6 +721,19 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which themes the weights switch off, so that they have no score (English)",
+          "title": "Note"
         },
         "overall": {
           "anyOf": [
@@ -1221,6 +1245,7 @@
             "lsoa",
             "msoa",
             "lad",
+            "county",
             "region",
             "nation"
           ],
@@ -1602,7 +1627,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)",
+          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)",
           "title": "Note"
         },
         "overall_excludes": {
@@ -1926,16 +1951,33 @@
       "type": "object"
     },
     "ResolvedFrom": {
-      "description": "The larger area a reference led to (a neighbourhood, a council, or the neighbourhood\na named town or suburb's point falls in) when a profile or explanation shows one small\narea of it. It is that neighbourhood or council, by its own name: asked about a city,\nit is the one neighbourhood at the city's centre, not the city.",
+      "description": "The larger area a reference led to (a neighbourhood, a council, the neighbourhood a\nnamed town or suburb's point falls in, or a postcode district or sector) when a profile or\nexplanation shows one small area of it. It goes by its own name: asked about a city that\nhas no council to itself, it is the one neighbourhood at the city's centre, not the city,\nand `asked_for` is the city.",
       "properties": {
+        "asked_for": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+          "title": "Asked For"
+        },
         "code": {
+          "description": "The area's code; a `place` (a town in Northern Ireland, whose small areas are its neighbourhoods) has none, and this is the small area's",
           "title": "Code",
           "type": "string"
         },
         "kind": {
           "enum": [
             "msoa",
-            "lad"
+            "lad",
+            "postcode_district",
+            "postcode_sector",
+            "place"
           ],
           "title": "Kind",
           "type": "string"
@@ -1968,7 +2010,7 @@
             }
           ],
           "default": null,
-          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it",
+          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none",
           "title": "Overall"
         }
       },

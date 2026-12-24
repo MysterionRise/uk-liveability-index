@@ -10,10 +10,11 @@ So a code of a card is taken as the words the card was asked by, which lead to t
 area and, in a comparison, to the area that was asked for. A profile, an explanation and "near"
 show one small area of a neighbourhood whatever is asked, and the one on the card is the one
 that was read; a list "around it" is around the card's place, also when a list was around it
-before. A comparison and the shortlist take an area itself."""
+before. A comparison and the shortlist take an area itself. So does a row of a list or a
+comparison that was shown after the card."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from pydantic_ai.messages import (
@@ -28,6 +29,8 @@ from lix_api.agent.brief import as_object
 from lix_api.services.text import fold
 
 CARDS = ("get_area_profile", "explain_score")
+# The tools that show areas themselves, and where in the result
+ROWS = {"rank_areas": "results", "compare_areas": "areas"}
 
 
 @dataclass(frozen=True)
@@ -70,29 +73,53 @@ def _card(content: object, asked: str | None) -> Card | None:
     return Card(asked or larger, larger, small)
 
 
-def _lists(content: object, ref: str) -> bool:
-    rows = (as_object(content) or {}).get("results")
+def _rows(content: object, where: str) -> frozenset[str]:
+    """The codes of the areas in a list or a comparison."""
+    rows = (as_object(content) or {}).get(where)
     codes = [r.get("code") for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
-    return ref.strip().upper() in codes
+    return frozenset(c for c in codes if isinstance(c, str))
+
+
+def _shown(messages: Sequence[ModelMessage]) -> Iterator[Card | frozenset[str]]:
+    """What the page has shown of areas, the latest first: cards, and the codes of the areas in
+    a list or a comparison."""
+    parts = [part for m in messages for part in m.parts]
+    calls = {p.tool_call_id: p for p in parts if isinstance(p, ToolCallPart)}
+    for part in reversed(parts):
+        if not isinstance(part, ToolReturnPart):
+            continue
+        if part.tool_name in ROWS:
+            yield _rows(part.content, ROWS[part.tool_name])
+        elif part.tool_name in CARDS and (
+            card := _card(part.content, _asked(calls.get(part.tool_call_id)))
+        ):
+            yield card
+
+
+def open_card(messages: Sequence[ModelMessage], small_area: str) -> Card | None:
+    """The latest card of the small area that is open on the page."""
+    cards = (shown for shown in _shown(messages) if isinstance(shown, Card))
+    return next((card for card in cards if card.small_area == small_area), None)
 
 
 def cards_of(messages: Sequence[ModelMessage], ref: str, *, lists: bool) -> list[Card]:
     """The cards that ``ref`` is a code of, or that were asked by it, the latest first and each
-    small area of a larger one once. With ``lists``, none when a ranking since the latest has
-    the code in its list: "compare the first two" and "save the first" are about its rows."""
-    parts = [part for m in messages for part in m.parts]
-    calls = {p.tool_call_id: p for p in parts if isinstance(p, ToolCallPart)}
+    small area of a larger one once. None when a list or a comparison since the latest has a
+    row with the code, and the row is meant: "save both" and "compare the first two" are about
+    its rows (``lists``), and a small area's own code there is that small area. Only a larger
+    area cannot be explained as itself, and the card is then what was read."""
+    code = ref.strip().upper()
     found: dict[tuple[str, str], Card] = {}
-    for part in reversed(parts):
-        if not isinstance(part, ToolReturnPart):
+    a_row = False
+    for card in _shown(messages):
+        if isinstance(card, frozenset):
+            a_row = a_row or code in card
             continue
-        if part.tool_name == "rank_areas" and lists and not found and _lists(part.content, ref):
+        if not card.is_called(ref):
+            continue
+        itself = code == card.small_area != card.larger
+        if a_row and not found and (lists or itself):
             return []
-        if part.tool_name not in CARDS:
-            continue
-        card = _card(part.content, _asked(calls.get(part.tool_call_id)))
-        if card is None or not card.is_called(ref):
-            continue
         shown = found.setdefault((card.small_area, card.larger), card)
         # An explanation by the code of a card: the words are in the card before it
         if shown.by_code and not card.by_code:

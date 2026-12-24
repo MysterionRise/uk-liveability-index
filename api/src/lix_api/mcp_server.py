@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 from fastmcp import FastMCP
 from pydantic import BaseModel, Field, TypeAdapter
 
-from lix_api.agent.brief import BriefExplanation, brief_explanation
+from lix_api.agent.brief import BriefExplanation, brief_explanation, estimated_crime
 from lix_api.models import (
     AreaProfile,
     Comparison,
@@ -70,22 +70,35 @@ class Codes(CodeToExplain):
     client over MCP has no page, and with one code either the comparison or the explanation
     was of another area than the one it had just read about."""
 
-    code_to_compare: str = Field(
-        description="The area that was asked for, a whole neighbourhood or council where it is "
-        "larger than a small area: for compare_areas"
+    code_to_compare: str | None = Field(
+        default=None,
+        description="The neighbourhood or council that was asked for: for compare_areas. None "
+        "where a small area was asked for: compare that by `code_to_explain`, or, where the code "
+        "is from an earlier profile, by the `code_to_compare` of that profile",
     )
 
 
+OnCrime = Annotated[
+    str | None,
+    Field(description="Set where the crime figures are estimates and not counts: what to say of "
+          "them. A profile that has the code `imputed` says it in its `flags`"),
+]  # fmt: skip
+
+
 class ProfileWithCodes(AreaProfile, Codes):
-    pass
+    on_crime: OnCrime = None
+
+
+class BesideAnExplanation(Codes):
+    on_crime: OnCrime = None
 
 
 def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
+    """Asked by the small area's own code after a profile, the code to compare is the first
+    profile's, and one of the small area would take its place."""
     larger = result.resolved_from
-    return {
-        "code_to_explain": result.lsoa21cd,
-        "code_to_compare": larger.code if larger else result.lsoa21cd,
-    }
+    codes = {"code_to_explain": result.lsoa21cd}
+    return codes | ({"code_to_compare": larger.code} if larger else {})
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -101,7 +114,7 @@ def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
     preset: balanced (default), family, young_professional, retiree or commuter.
     """
     profile = areas.area_profile(get_store(), area, preset=preset)
-    return ProfileWithCodes(**dict(profile), **_codes(profile))
+    return ProfileWithCodes(**dict(profile), **_codes(profile), on_crime=estimated_crime(profile))
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -136,7 +149,10 @@ def compare_areas(
     areas: Annotated[list[Ref], Field(min_length=2, max_length=5)], preset: Preset = None
 ) -> Comparison:
     """Compare 2–5 areas side by side."""
-    return compare.compare_areas(get_store(), areas, preset=preset)
+    try:
+        return compare.compare_areas(get_store(), areas, preset=preset)
+    except compare.OneArea as err:
+        raise compare.OneArea(err.name, "code_to_explain") from None
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -147,6 +163,8 @@ def nearest_pois(
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
 ) -> PoiResult:
     """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...).
+    A well-run pub has a food hygiene rating of 4 or 5; in Scotland it passed, and there is
+    no number; Ireland publishes no ratings, so there are none.
     `within` is how many there are in the radius; `pois` lists only the nearest of them."""
     return pois.nearest_pois(get_store(), category, near, max_km, limit)
 
@@ -154,7 +172,7 @@ def nearest_pois(
 # Either form is the result itself: a union as the return type would wrap both in
 # {"result": ...}, and move what a client already reads
 EXPLANATION_SCHEMA = {
-    **Codes.model_json_schema(mode="serialization"),
+    **BesideAnExplanation.model_json_schema(mode="serialization"),
     **TypeAdapter(BriefExplanation | Explanation).json_schema(mode="serialization"),
     "required": ["code_to_explain"],
 }
@@ -168,13 +186,13 @@ def explain_score(
     indicators, with the ids of the sources. With a ``theme`` (safety, transport, ...), that
     theme in full: its context measures, caveats and sources too."""
     explanation = explain.explain_score(get_store(), area, theme=theme, preset=preset)
-    codes = _codes(explanation)
-    if explanation.resolved_from is None:
-        # Asked by the small area's own code after a profile: the code to compare is the
-        # profile's, and this one would take its place
-        del codes["code_to_compare"]
     brief = brief_explanation(explanation, one_theme=False, sources=True)
-    return codes | (brief or explanation.model_dump(mode="json"))
+    said = estimated_crime(explanation)
+    return (
+        _codes(explanation)
+        | (brief or explanation.model_dump(mode="json"))
+        | ({"on_crime": said} if said else {})
+    )
 
 
 @mcp.tool(annotations=READ_ONLY)

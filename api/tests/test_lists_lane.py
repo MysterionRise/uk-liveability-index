@@ -11,10 +11,12 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic_ai import ModelRetry
 from pydantic_ai.ui import StateDeps
+from pydantic_core import to_json
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import areas, compare, explain, pois, ranking, search
+from lix_api.models import Place
+from lix_api.services import areas, compare, explain, pois, ranking, scoring, search
 from lix_api.services.scoring import figure
 from lix_api.store import to_bng
 from lix_core.paths import get_project_root
@@ -414,7 +416,7 @@ class TestPlacesTheIndexDoesNotHold:
     def test_irish_pubs_lack_ratings_and_not_places(self, store):
         store.poi_nations = store.poi_nations | {"well_run_pub": {"E"}}
         r = pois.nearest_pois(store, "well_run_pub", "Rathmines")
-        assert "no ratings, not that there are no such pubs" in r.note
+        assert "no ratings, not that there are no such pubs; list the nearest of the" in r.note
         assert "no well run pub locations" not in r.note
 
     def test_on_the_demos_places(self):
@@ -573,30 +575,218 @@ class TestEveryRowSaysWhichWayIsBetter:
 
         return as_read("compare_areas", compare.compare_areas(store, list(names)), store)
 
-    def test_the_model_is_given_each_row_in_words(self, cities):
-        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
-        # The figures are the demo pack's, which every data release cuts anew
-        assert re.fullmatch(
-            r"Headingley is the cheaper: £[\d,]{7} against £[\d,]{7} in Chapel Allerton North",
-            rows["Typical house price"]["in_words"],
+    KEYS = ("better_than_the_other_on", "worse_than_the_other_on", "neither_better_nor_worse")
+
+    def test_of_two_areas_each_says_what_it_is_better_and_worse_on(self, cities):
+        """ "Whitby West is much safer and cheaper to live in", of the dearer of the two: it was
+        told what it is best on, and the price was in the other's list."""
+        read = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        headingley, chapel = read["areas"]
+        better, worse, neither = self.KEYS
+        low, high = self.prices(cities)
+        assert f"Typical house price: cheaper, {low} against {high}" in headingley[better]
+        assert f"Typical house price: dearer, {high} against {low}" in chapel[worse]
+        burglary = r"Burglary: lower, [\d.]+ against [\d.]+ per 1,000 residents a year"
+        assert [x for x in chapel[better] if re.fullmatch(burglary, x)]
+        assert "Distance to nearest GP practice" in " ".join(chapel[worse])
+        # Nobody judges the residents' ages, and no word says that one of them is worse
+        ages = [x for x in headingley[neither] if x.startswith("Residents aged 20 to 34: higher, ")]
+        assert ages and "%" in ages[0]
+        [rent] = read["level_in_both"]
+        assert re.fullmatch(r"Private rent \(council average\): £[\d,]+ a month", rent)
+        assert read["rows"] == {} and "best_on" not in headingley
+
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            ("Headingley, Leeds", "Chapel Allerton, Leeds"), ("Leeds", "Cardiff"),
+            ("Headingley, Leeds", "Morningside, Edinburgh"),
+            ("Dublin City", "Belfast City Council"), ("Rathmines", "Ranelagh"),
+        ],
+    )  # fmt: skip
+    def test_every_row_is_said_once_from_each_side_or_is_in_the_table(self, cities, pair):
+        c = compare.compare_areas(cities, list(pair))
+        read = self.read(cities, *pair)
+        a, b = read["areas"]
+        better, worse, neither = self.KEYS
+
+        def labels(lines) -> list[str]:
+            return [line.rpartition(": ")[0] for line in lines]
+
+        assert labels(a[better]) == labels(b[worse]) and labels(a[worse]) == labels(b[better])
+        assert labels(a[neither]) == labels(b[neither])
+        said = [*(x for k in self.KEYS for x in labels(a[k])), *labels(read["level_in_both"])]
+        assert len(set(said)) == len(said)
+        assert {*said, *read["rows"]} == {row.label for row in c.rows}
+        # The page's table marks the same area in each row
+        for row in c.rows:
+            if row.label in said and row.label not in labels(read["level_in_both"]):
+                won = [x["code"] for x in (a, b) if row.label in labels(x[better])]
+                assert won == row.best, row.label
+        for label, row in read["rows"].items():
+            unsaid = {"not_one_measure", "leaves_out", "stands_in_for"} & row.keys()
+            assert unsaid or None in row["figures"].values(), label
+
+    def test_the_two_sided_form_is_not_longer_than_the_rows_were(self, cities):
+        """The budget of a conversation counts it (#336)."""
+        c = compare.compare_areas(cities, ["Headingley, Leeds", "Chapel Allerton, Leeds"])
+        read = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")
+        assert len(json.dumps(read)) < 0.75 * len(c.model_dump_json())
+
+    def test_of_three_each_says_what_it_is_worst_on_too(self, cities):
+        read = self.read(cities, "Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds")
+        by_price = sorted(
+            read["areas"], key=lambda a: read["rows"]["Typical house price"]["figures"][a["name"]]
         )
-        assert rows["Distance to nearest GP practice"]["in_words"].startswith(
-            "Headingley is the nearer: "
+        cheapest, middle, dearest = by_price
+        assert "Typical house price (cheapest)" in cheapest["best_on"]
+        assert "Typical house price (dearest)" in dearest["worst_on"]
+        assert "Typical house price" not in " ".join(middle["best_on"] + middle["worst_on"])
+        for a in by_price:
+            assert not {*a["best_on"]} & {*a["worst_on"]}
+
+    def reread(self, store, *names, **figures) -> dict:
+        """What the model reads of a comparison with other figures: safety=(50, 40), ..."""
+        from lix_api.agent.brief import as_read
+
+        page = compare.compare_areas(store, list(names)).model_dump(mode="json")
+        for ident, values in figures.items():
+            for a, v in zip(page["areas"], values, strict=True):
+                a["themes" if ident == "safety" else "indicators"][ident] = v
+        return as_read("compare_areas", json.dumps(page), store)
+
+    TWO = ("Headingley, Leeds", "Chapel Allerton, Leeds")
+
+    def prices(self, store) -> list[str]:
+        """The two house prices of the demo pack, which every data release cuts anew."""
+        areas = compare.compare_areas(store, list(self.TWO)).areas
+        return [f"£{a.indicators['house_price']:,.0f}" for a in areas]
+
+    def test_the_last_thing_said_is_which_is_the_dearer_to_buy(self, cities):
+        """ "Safer and cheaper", of the dearer of two, and "cheaper to reach a supermarket"."""
+        rule = "Say cheaper only of a price: a supermarket or a GP is nearer, a burglary rate lower"
+        read, (low, high) = self.read(cities, *self.TWO), self.prices(cities)
+        assert list(read)[-1] == "to_buy" and read["to_buy"] == (
+            f"Chapel Allerton North is the dearer to buy ({high}) and Headingley the cheaper "
+            f"({low}). {rule}"
         )
-        assert re.match(
-            r"Chapel Allerton North is the lower: [\d.]+ against [\d.]+ in Headingley",
-            rows["Burglary"]["in_words"],
+        three = self.read(cities, *self.TWO, "Harehills, Leeds")
+        assert list(three)[-1] == "to_buy" and three["to_buy"].endswith(rule)
+        assert f"Chapel Allerton North is the dearest to buy ({high}) and " in three["to_buy"]
+        level = self.reread(cities, *self.TWO, "Harehills, Leeds",
+                            house_price=(300_000.2, 200_000, 299_999.9))  # fmt: skip
+        assert level["to_buy"].startswith("Headingley and Harehills South are the dearest to buy")
+
+    def test_a_rows_figures_have_the_digits_that_a_reply_gives(self, cities):
+        """ "£246,256.38" and "76.934 offences" were read out as they stood."""
+        read = self.reread(cities, *self.TWO, "Harehills, Leeds",
+                           house_price=(246_256.38, 198_655.6, 314_917.2),
+                           crime_violence=(76.934, 6.7281, 102.47))  # fmt: skip
+        price, crime = (
+            list(read["rows"][cities.indicators[i].label]["figures"].values())
+            for i in ("house_price", "crime_violence")
         )
-        for quiet in ("Overall", "Safety", "Residents under 16", "Private rent (council average)"):
-            assert "in_words" not in rows[quiet], quiet
+        assert price == [246_256, 198_656, 314_917] and crime == [76.9, 6.73, 102]
+
+    def test_the_cheapest_of_two_is_not_the_cheapest_of_three(self, cities):
+        """Of Dublin, Manchester and Leeds, Leeds was "the cheapest to buy", and Dublin has no
+        open price."""
+        read, (low, high) = self.read(cities, "Dublin City", *self.TWO), self.prices(cities)
+        assert read["to_buy"].startswith(
+            "The data has no price for Dublin City. Of the others, Chapel Allerton North is the "
+            f"dearer to buy ({high}) and Headingley the cheaper ({low}). "
+        )
+        price = read["rows"]["Typical house price"]
+        assert price["figures"]["Dublin City"] is None
+        assert price["in_words"].endswith("; no figure for Dublin City")
+        dublin, headingley, chapel_allerton = read["areas"]
+        missing = "no figure for Dublin City"
+        assert f"Typical house price (cheapest), {missing}" in headingley["best_on"]
+        assert f"Typical house price (dearest), {missing}" in chapel_allerton["worst_on"]
+        assert missing not in " ".join(dublin["best_on"] + dublin["worst_on"])
+
+    def test_nothing_is_dearer_where_prices_are_level_missing_or_not_one_measure(self, cities):
+        for prices in ((300_000.2, 300_000.1), (300_000, None), (None, None)):
+            assert "to_buy" not in self.reread(cities, *self.TWO, house_price=prices), prices
+        across = compare.compare_areas(cities, ["Headingley, Leeds", "Morningside, Edinburgh"])
+        assert "house_price" in across.across_nations
+        assert "to_buy" not in self.read(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+
+    def test_a_crime_that_goes_against_the_safety_score_is_named(self, cities):
+        """Gosforth has the better score and the more violent crime."""
+
+        def said(**figures):
+            return self.reread(cities, *self.TWO, **figures).get("on_crime")
+
+        against = {"crime_violence": (14.53, 22.56), "crime_burglary": (5.46, 4.07)}
+        assert said(safety=(42.8, 50.5), **against) == (
+            "Chapel Allerton North scores higher on Safety, but Headingley has fewer violent and "
+            "sexual offences (14.5 against 22.6)"
+        )
+        both = {"crime_violence": (14.53, 22.56), "crime_burglary": (4.07, 5.46)}
+        assert said(safety=(42.8, 50.5), **both).endswith(" and less burglary (4.07 against 5.46)")
+        for quiet in (
+            {"safety": (50.5, 42.8), **both}, {"safety": (50.51, 50.52), **both},
+            {"safety": (None, 50.5), **both},
+            {"safety": (42.8, 50.5), "crime_violence": (22.561, 22.564),
+             "crime_burglary": (None, 4)},
+        ):  # fmt: skip
+            assert said(**quiet) is None, quiet
+        # Recorded by other police forces in other ways, they are not set side by side
+        dublin = self.read(cities, "Dublin City", "Belfast City Council")
+        assert "on_crime" not in dublin
+
+    def test_an_estimate_is_not_said_as_a_count(self, cities, monkeypatch):
+        """All of Greater Manchester's crime is estimated, and the last line of a comparison
+        gave it like any other: "Abbey Hey has fewer violent offences (67.3 against 76.9)"."""
+        from lix_api.agent.brief import as_read
+
+        of_headingley = pl.col("msoa_name") == "Headingley"
+        assert compare.compare_areas(cities, list(self.TWO)).estimated == {}
+        monkeypatch.setattr(cities, "base_features", cities.base_features.with_columns(
+            pl.when(of_headingley).then(pl.lit("imputed")).otherwise("q__crime_violence")
+            .alias("q__crime_violence")
+        ))  # fmt: skip
+        page = compare.compare_areas(cities, list(self.TWO))
+        headingley = page.areas[0].code
+        assert page.estimated == {"crime_violence": [headingley]}
+        violence = cities.indicators["crime_violence"].label
+        assert f"Estimates, not counts: {violence} in Headingley. Say so" in page.note
+        figures = page.model_dump(mode="json")
+        for a, safety, crime in zip(figures["areas"], (42.8, 50.5), (14.53, 22.56), strict=True):
+            a["themes"]["safety"], a["indicators"]["crime_violence"] = safety, crime
+        read = as_read("compare_areas", figures, cities)
+        assert read["on_crime"].endswith(
+            "(14.5 against 22.6). The crime figures of Headingley are estimates, not counts: say so"
+        )
+        assert read["note"] == page.note
+
+    def test_the_evals_read_the_figures_from_either_form(self, cities):
+        """The checks of a reply know which area is the dearer from what the model read."""
+        from evals.evaluators import scored_areas
+        from evals.rows import compared
+
+        for names in (["Headingley, Leeds", "Chapel Allerton, Leeds"],
+                      ["Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds"]):  # fmt: skip
+            c = compare.compare_areas(cities, names)
+            read = json.dumps(self.read(cities, *names))
+            page, _ = compared([c.model_dump_json()])
+            areas, _ = compared([read])
+            assert all({"overall", "theme:safety"} <= figures.keys() for figures in page.values())
+            for name, figures in page.items():
+                for i, value in figures.items():
+                    if value is not None:  # with the themes' scores and the overall
+                        assert areas[name][i] == pytest.approx(value, rel=0.006), (name, i)
+            assert scored_areas([read]) == scored_areas([c.model_dump_json()])
+            assert scored_areas([read], "price") == scored_areas([c.model_dump_json()], "price")
 
     def test_a_row_that_goes_against_its_themes_score_says_so(self, cities):
         """Walkley leads Crookes on safety and has the more violent crime: 3 replies in 10
         carried the lead over to it."""
-        rows = self.read(cities, "Headingley, Leeds", "Chapel Allerton, Leeds")["rows"]
-        nearer = rows["Distance to nearest supermarket"]["in_words"]
-        assert re.match(r"Chapel Allerton North is the nearer: \d+ m against \d+ m ", nearer)
-        assert nearer.endswith(", though Headingley scores higher on Amenities & nightlife")
+        three = ("Headingley, Leeds", "Chapel Allerton, Leeds", "Harehills, Leeds")
+        rows = self.read(cities, *three)["rows"]
+        said = [row["in_words"] for row in rows.values() if "though" in row.get("in_words", "")]
+        assert said and all(" scores highest on " in words for words in said)
         assert "though" not in rows["Typical house price"]["in_words"]
 
     def words(self, figures, lead=(), unit="per 1,000 residents a year"):
@@ -604,7 +794,7 @@ class TestEveryRowSaysWhichWayIsBetter:
         from lix_api.models import ComparedRow
 
         row = ComparedRow(measure="indicator:x", label="X", unit=unit, better="lower", best=[])
-        return _in_words(row, figures, list(lead), "Safety")
+        return _in_words(row, figures, list(lead), "Safety", [])
 
     def test_figures_that_read_alike_are_level(self):
         """ "A is the lower: 2.97 against 2.97 in B"."""
@@ -689,9 +879,157 @@ class TestOverallsOnDifferentThemes:
             dublin: ["Schools & childcare", "Housing & affordability"],
             belfast: ["Schools & childcare"],
         }
-        assert "better" not in read["rows"]["Overall"]
-        assert not any("Overall" in a["best_on"] for a in read["areas"])
+        said = [x for a in read["areas"] for key, x in a.items() if isinstance(x, list)]
+        assert len(said) == 6 and not any("Overall" in line for lines in said for line in lines)
         assert "overall_excludes" in assistant.INSTRUCTIONS
+
+
+class TestAThemeWithEveryMeasureAtZero:
+    """#505: it had no column, and a ranking or a comparison ended in an error. It is the theme
+    at 0: out of the overall, with no score, and not a gap in the data."""
+
+    THEMES = ("safety", "environment", "health", "education", "transport", "amenities",
+              "housing", "community", "climate")  # fmt: skip
+
+    def off(self, store, theme):
+        return {i.id: 0 for i in store.scored if i.theme == theme}
+
+    def every_answer(self, store, **weights):
+        return {
+            "msoa": ranking.rank_areas(store, within="Leeds", level="msoa", limit=5, **weights),
+            "lsoa": ranking.rank_areas(store, within="Leeds", level="lsoa", limit=5, **weights),
+            "compare": compare.compare_areas(store, ["Leeds", "Cardiff"], **weights),
+            "profile": areas.area_profile(store, "Leeds", **weights),
+            "explain": explain.explain_score(store, "Leeds", **weights),
+        }
+
+    def test_the_nine_themes_are_the_ones_tried(self, cities):
+        assert set(self.THEMES) == set(cities.themes)
+
+    @pytest.mark.parametrize("theme", THEMES)
+    def test_it_is_answered_as_with_the_theme_at_0(self, cities, theme):
+        def figures(answer):
+            rows = getattr(answer, "results", None) or getattr(answer, "areas", None) or [answer]
+            place = "overall_percentile"
+            return [(getattr(r, "code", None), r.overall, getattr(r, place),
+                     getattr(r, "stability", None)) for r in rows]  # fmt: skip
+
+        by_measure = self.every_answer(cities, indicator_weights=self.off(cities, theme))
+        by_theme = self.every_answer(cities, theme_weights={theme: 0})
+        for name, answer in by_measure.items():
+            assert figures(answer) == figures(by_theme[name]), name
+
+        label = cities.themes[theme].label
+        for name in ("msoa", "lsoa", "compare", "explain"):
+            assert f"{label}: no score" in by_measure[name].note, name
+            assert "No data is missing" in by_measure[name].note
+        assert {a.themes[theme] for a in by_measure["compare"].areas} == {None}
+        profile = by_measure["profile"]
+        assert {t.theme for t in profile.themes if t.score is None} == {theme}
+        assert "theme_off" in profile.flag_codes and "theme_gap" not in profile.flag_codes
+        assert f"Does not count towards the score: {label}." in " ".join(profile.flags)
+        assert not by_measure["compare"].overall_excludes
+
+    def test_nothing_is_said_where_no_theme_is_off(self, cities):
+        """Nor of one that the nation lacks: that is the gap it was."""
+        dublin = areas.area_profile(cities, "Dublin City")
+        assert "theme_gap" in dublin.flag_codes and "theme_off" not in dublin.flag_codes
+        assert explain.explain_score(cities, "Dublin City").note is None
+        both = {**self.off(cities, "education"), **self.off(cities, "housing")}
+        dublin = areas.area_profile(cities, "Dublin City", indicator_weights=both)
+        assert "theme_off" not in dublin.flag_codes
+        # At 0 themselves, in the weights that every answer repeats, they have their score
+        said = self.every_answer(cities, theme_weights={"health": 0})
+        assert all("no score" not in (said[k].note or "") for k in ("msoa", "compare", "explain"))
+
+    def test_a_nations_own_gap_is_not_switched_off(self, cities, monkeypatch):
+        """Though the pack may have a measure or two of the theme there."""
+        off = self.off(cities, "health")
+        assert scoring.switched_off(cities, off, ["W"]) == ["health"]
+        monkeypatch.setattr(cities, "theme_gaps", {**cities.theme_gaps, "W": ["health"]})
+        assert scoring.switched_off(cities, off, ["W"]) == []
+        assert scoring.switched_off(cities, off, ["W", "E"]) == ["health"]
+
+    def test_its_columns_are_those_of_a_theme_without_data(self, cities):
+        """No score, and a coverage of 0 and not of nothing, as Ireland's Housing has."""
+        _, themes, off = scoring.resolve_weights(cities, None, None, self.off(cities, "health"))
+        scores = scoring.scores_for(cities, themes, off)
+        assert scores["theme__health"].null_count() == scores.height
+        assert set(scores["theme_coverage__health"]) == {0.0}
+        dublin = cities.features["nation"] == "I"
+        assert set(scores.filter(dublin)["theme_coverage__housing"]) == {0.0}
+
+    def test_it_is_not_among_what_one_nations_overall_leaves_out(self, cities):
+        """Ireland leaves out Schools and Housing against England; with Schools off for both,
+        Housing alone is the difference."""
+        off = self.off(cities, "education")
+        c = compare.compare_areas(cities, ["Leeds", "Dublin City"], indicator_weights=off)
+        assert c.overall_excludes == {"I": ["housing"]}
+        assert "Schools & childcare: no score" in c.note
+
+    def test_a_theme_can_be_off_in_one_nation_alone(self, cities):
+        """Ireland scores Community by one measure, which no other nation has: its overall
+        dropped the theme, and the card said that it left out two themes and not three."""
+        off = {"pobal_deprivation": 0}
+        c = compare.compare_areas(cities, ["Leeds", "Dublin City"], indicator_weights=off)
+        assert c.overall_excludes == {"I": ["education", "housing", "community"]}
+        assert [a.themes["community"] is None for a in c.areas] == [False, True]
+        assert "theme_off" in areas.area_profile(cities, "Dublin", indicator_weights=off).flag_codes
+        leeds = areas.area_profile(cities, "Leeds", indicator_weights=off)
+        assert "theme_off" not in leeds.flag_codes
+
+    @pytest.mark.parametrize(
+        "by", [{"sort_by": "theme:health"}, {"min_theme_scores": {"health": 50}}]
+    )
+    def test_a_list_by_it_is_refused_for_the_weights_and_not_for_the_data(self, cities, by):
+        with pytest.raises(ValueError, match="every scored measure of it is at 0") as refused:
+            ranking.rank_areas(
+                cities, within="Leeds", level="msoa",
+                indicator_weights=self.off(cities, "health"), **by,
+            )  # fmt: skip
+        assert "not scored in" not in str(refused.value)
+
+    def test_the_model_reads_why_there_is_no_score(self, cities):
+        from lix_api.agent.brief import as_read
+
+        said = self.every_answer(cities, indicator_weights=self.off(cities, "health"))
+        for tool, name in (("rank_areas", "msoa"), ("compare_areas", "compare"),
+                           ("explain_score", "explain")):  # fmt: skip
+            read = to_json(as_read(tool, said[name], cities)).decode()
+            assert f"{cities.themes['health'].label}: no score" in read, tool
+        one = explain.explain_score(
+            cities, "Leeds", theme="safety", indicator_weights=self.off(cities, "health")
+        )
+        assert one.note is None
+
+    @pytest.mark.parametrize("locale", ["en", "cy", "gd", "ga"])
+    def test_the_card_says_it_in_the_language_of_the_page(self, cities, locale):
+        off = self.off(cities, "health")
+        profile = areas.area_profile(cities, "Leeds", indicator_weights=off, locale=locale)
+        said = profile.flags[profile.flag_codes.index("theme_off")]
+        health = (cities.manifest["i18n"].get(locale) or {}).get("themes", {}).get("health", {})
+        assert health.get("label", cities.themes["health"].label) in said
+        assert ("Does not count" in said) == (locale == "en")
+
+
+class TestTheIrishThemeGap:
+    LABELS = {"education": "Scoileanna", "climate": "Aeráid"}
+
+    @pytest.mark.parametrize(
+        ("gaps", "named"),
+        [(["education"], "Scoileanna"), (["education", "climate"], "Scoileanna, Aeráid")],
+    )
+    def test_the_sentence_fits_one_theme_and_two(self, store, gaps, named):
+        """It said that Ireland publishes "too cold" open data (rófhuar), and went on with a
+        singular "é" where two themes were named (#502)."""
+        irish = {"themes": {t: {"label": label} for t, label in self.LABELS.items()}}
+        some = SimpleNamespace(
+            manifest={"i18n": {"ga": irish}}, themes=store.themes, theme_gaps={"I": gaps}
+        )
+        assert areas.flag_texts(some, {"theme_gap"}, "I", "ga") == [
+            f"Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {named} a scóráil: "
+            "taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán."
+        ]
 
 
 class TestTheEvals:
@@ -833,6 +1171,101 @@ class TestTheEvals:
 
         fault = wrong_way_round(reply, areas, 300_000)
         assert (fault is None) if wrong is None else (fault and wrong in fault), fault
+
+    WHITBY = {
+        "Whitby West": {
+            "house_price": 211_277, "private_rent": 852, "crime_violence": 46.5,
+            "crime_burglary": 2.2, "gp_distance": 648, "supermarket_distance": 387,
+            "patients_per_gp": 1_562, "primary_school_quality": 0.575, "well_run_pubs": 0.66,
+            "theme:safety": 57.8, "theme:education": 29.8, "theme:amenities": 67,
+            "theme:transport": 64.8, "theme:housing": 58.6, "overall": 60.7,
+        },
+        "Scarborough (Ramshill & South Cliff)": {
+            "house_price": 135_399, "private_rent": 852, "crime_violence": 87.4,
+            "crime_burglary": 5.62, "gp_distance": 696, "supermarket_distance": 648,
+            "patients_per_gp": 1_879, "primary_school_quality": 0.561, "well_run_pubs": 0.86,
+            "theme:safety": 30.9, "theme:education": 48.5, "theme:amenities": 86.2,
+            "theme:transport": 73.5, "theme:housing": 59, "overall": 63.5,
+        },
+    }  # fmt: skip
+    IT = "Scarborough (Ramshill & South Cliff) scores slightly higher overall, 63.5 against 60.7. "
+
+    @pytest.mark.parametrize(
+        ("reply", "wrong"),
+        [
+            # Said of the wrong area, and missed before
+            (IT + "It is clearly stronger on schools, and far stronger on safety (31 against 58).",
+             "stronger on safety"),
+            (IT + "It is much stronger on safety, schools and amenities, but costs about £77,000 "
+             "more to buy (£136k against £213k).", "stronger on safety"),
+            (IT + "It has better amenities and pubs, but it costs about £76,000 more.",
+             "£76,000 more"),
+            (IT + "Whitby West is safer, and it costs about £76,000 less.", "£76,000 less"),
+            ("Whitby West wins clearly on safety (57.8 against 30.9) and on house prices, which "
+             "are about £76,000 lower.", "house prices"),
+            (IT + "It is much stronger on schools and connectivity, but it has higher crime, "
+             "burglary and house prices (£135k against £211k).", "house prices"),
+            (IT + "It is clearly better on schools, and it is the pricier option at £211,277 for "
+             "Whitby West against £135,399 here.", "pricier option"),
+            ("Whitby West is better on safety, with less violent crime and burglary, and on the "
+             "cost of its housing.", "cost of its housing"),
+            (IT + "Whitby West is much safer and cheaper to live in than Scarborough is not.",
+             "cheaper to live in"),
+            ("Whitby West is much safer and has cheaper rent.", "cheaper rent"),
+            # Right, and stopped before
+            ("Whitby West is much safer, with lower crime and burglary, and is cheaper to reach a "
+             "supermarket, but it is about £76,000 dearer to buy in and weaker on schools, "
+             "amenities and transport.", None),
+            ("Whitby West is clearly safer and cheaper to commute to a supermarket from, but it "
+             "is much pricier to buy in (£211k against £135k).", None),
+            ("Whitby West is safer, with cheaper-to-reach shops and cheaper GP access.", None),
+            ("Scarborough leads on schools, amenities and house prices, which are much lower there "
+             "(about £136k against £213k).", None),
+            (IT + "It wins on schools, transport and price, and homes cost about £76,000 less. "
+             "Whitby West is much safer, and has better primary schools nearby.", None),
+            ("Whitby West's nearest supermarket is about 390 m away. Scarborough is pricier than "
+             "many areas.", None),
+            ("Scarborough edges Whitby West overall. Whitby West is well ahead on safety (57.8 "
+             "against 30.9), and it is cheaper to buy in Scarborough, and its burglary rate is "
+             "lower.", None),
+        ],
+    )  # fmt: skip
+    def test_a_theme_a_list_and_a_way_there_are_read_too(self, reply, wrong):
+        """Whitby is the safer and the dearer (#455): real replies, some of them shortened."""
+        from evals.rows import takes_back, wrong_way_round
+
+        fault = wrong_way_round(reply, self.WHITBY)
+        assert (fault is None) if wrong is None else (fault and wrong in fault), fault
+        assert takes_back(reply) is None
+
+    @pytest.mark.parametrize(
+        ("reply", "back"),
+        [
+            ("Whitby West is much safer (57.8 against 30.9) and has lower house prices... actually "
+             "it is dearer, at £211,277.", True),
+            ("Schools are weak in both, while Whitby West is cheaper to buy in... no, Whitby West "
+             "is the pricier one.", True),
+            ("Whitby West is cheaper to live in, at £211k against £135k, wait, Whitby West is the "
+             "dearer one.", True),
+            ("Whitby West is also less expensive to buy? No: Scarborough's typical price is lower.",
+             True),
+            ("Whitby West is safer... wait, that is right.  It is the dearer.", True),
+            # A correction of an earlier reply is a sentence of its own, and "actually" a word
+            ("Whitby West is safer. Correction: my earlier reply quoted 56.6, one small area.",
+             False),
+            ("Whitby West is actually the safer one, no matter the price, and is dearer.", False),
+        ],
+    )  # fmt: skip
+    def test_a_sentence_that_takes_itself_back_is_a_miss_of_its_own_kind(self, reply, back):
+        from evals.evaluators import evaluators_for
+
+        areas = [{"name": name, "indicators": row} for name, row in self.WHITBY.items()]
+        page = {"preset": "balanced", "areas": areas}
+        told = {
+            type(e).__name__: self.judge(e, reply=reply, returns=[json.dumps(page)]).value
+            for e in evaluators_for({"rows_right_way_round": True})
+        }
+        assert told["NoSecondThoughts"] is not back and told["RowsRightWayRound"]
 
     def test_the_check_reads_the_runs_own_comparison(self, cities):
         """In the page's form and in the model's, with the price limit of the list before."""
@@ -1081,7 +1514,14 @@ class TestAPrintedNameComesBackAsItself:
     @pytest.mark.parametrize(
         "label, codes",
         [
-            ("Kilmeadan, Leeds", ("E02002363 in Leeds", "E02002373 in Leeds")),
+            # "In Leeds" for both told nobody which one it is
+            (
+                "Kilmeadan, Leeds",
+                (
+                    "E02002363 around Chapel Allerton in Leeds",
+                    "E02002373 around Headingley in Leeds",
+                ),
+            ),
             ("Church Hill 001 (Church Hill)", ("E01011358 in Leeds", "W01001880 in Cardiff")),
         ],
     )
@@ -1172,6 +1612,8 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
         assert (again["code_to_explain"], again["overall"]) == (small, first["overall"])
         # The profile's is still the one to compare
         assert "code_to_compare" not in again
+        again = asyncio.run(ask("get_area_profile", area=first["code_to_explain"]))
+        assert (again["code_to_explain"], again["code_to_compare"]) == (small, None)
         for code in ("code_to_compare", "code_to_explain"):
             assert f"`{code}`" in mcp_server.mcp.instructions
 
@@ -1386,6 +1828,79 @@ class TestWhatFollowsACard:
         found = self.call(ctx, "compare_areas", areas=[both, "Leith"]).areas
         assert (found[0].code, found[0].level) == (both, "msoa")
 
+    @pytest.mark.parametrize("in_the_models_form", [False, True])
+    def test_both_of_a_comparison_are_saved_as_they_were_compared(self, cities, in_the_models_form):
+        """ "Save both" saved the card's small area and the other's whole neighbourhood."""
+        from pydantic_ai.messages import ToolReturnPart
+
+        from lix_api.agent.brief import as_read
+
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("compare_areas", {"areas": [self.LARGER, "Leith"]}),
+        )
+        if in_the_models_form:
+            shown = ctx.messages[-2].parts[0].content
+            text = json.dumps(as_read("compare_areas", shown, cities), ensure_ascii=False)
+            ctx.messages[-2].parts = [ToolReturnPart("compare_areas", text, "c1")]
+        for code in ctx.deps.state.map.highlighted:
+            self.call(ctx, "add_to_shortlist", area=code)
+        saved = [item.code for item in ctx.deps.state.shortlist]
+        assert saved == ctx.deps.state.map.highlighted and saved[0] == self.LARGER
+        # "Why?" is still of the small area that was read, and "compare it" of the area asked for
+        assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == self.SMALL
+        found = self.call(ctx, "compare_areas", areas=[self.LARGER, "Leeds"]).areas
+        assert found[0].code == self.LARGER
+
+    def test_a_small_area_opened_from_a_list_is_itself(self, card):
+        """The row that is the card's own small area was opened as the whole neighbourhood, and
+        then compared as that with the small area above it."""
+        listed = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.LARGER, "level": "lsoa"}),
+            ("get_area_profile", {"area": self.SMALL}),
+        )
+        [first, *_] = [r["code"] for r in json.loads(listed.messages[5].parts[0].content)["results"]
+                       if r["code"] != self.SMALL]  # fmt: skip
+        found = self.call(listed, "compare_areas", areas=[self.SMALL, first]).areas
+        assert [(a.code, a.level) for a in found] == [(self.SMALL, "lsoa"), (first, "lsoa")]
+        assert self.call(listed, "get_area_profile", area=self.SMALL).resolved_from is None
+        assert "which was asked for" not in assistant.current_state(listed)
+        # Without the list, the small area's code is still the card's
+        assert self.call(card, "get_area_profile", area=self.SMALL).resolved_from is not None
+
+    def test_the_card_stays_open_as_what_it_was_asked_for(self, cities):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.LARGER, "level": "lsoa"}),
+        )
+        assert f"({self.LARGER}), which was asked for" in assistant.current_state(ctx)
+
+    def test_one_code_given_twice_is_told_how_to_name_two_places(self, cities, monkeypatch):
+        """Hebden Bridge and Heptonstall by the code they share: "between 2 and 5" said nothing
+        of what to give."""
+        import asyncio
+
+        from fastmcp import Client
+        from fastmcp.exceptions import ToolError
+
+        from lix_api import mcp_server
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: cities)
+
+        async def over_mcp(refs):
+            async with Client(mcp_server.mcp) as client:
+                await client.call_tool("compare_areas", {"areas": refs})
+
+        both = "E02002359"
+        for refs in ([both, both], ["Aberford, Leeds", "Barwick in Elmet, Leeds"]):
+            with pytest.raises(ModelRetry, match=f"all .*{both}.*(`small_area_code`)"):
+                self.call(asked(), "compare_areas", areas=refs)
+            with pytest.raises(ToolError, match=f"all .*{both}.*(`code_to_explain`)"):
+                asyncio.run(over_mcp(refs))
+            with pytest.raises(ValueError, match="codes of their small areas$"):
+                compare.compare_areas(cities, refs)
+
     def test_a_postcode_in_the_small_area_of_an_earlier_card_is_itself(self, cities):
         ctx = self.after(
             ("get_area_profile", {"area": self.REF}), ("get_area_profile", {"area": "EH11 4AR"})
@@ -1434,7 +1949,8 @@ class TestWhatFollowsACard:
         assert f"{self.SMALL}, in the neighbourhood " in line and f"({self.LARGER})" in line
         belfast = cities.features.filter(pl.col("nation") == "N")["lsoa21cd"][0]
         text = assistant.current_state(asked(map={"selected": belfast}))
-        assert f"Small area open on the page: {belfast}\n" in text  # a neighbourhood itself
+        line = next(x for x in text.splitlines() if "open on" in x)
+        assert belfast in line and "in the neighbourhood" not in line  # it is one itself
 
     def test_a_comparison_of_two_sizes_says_so(self, cities):
         note = compare.compare_areas(cities, [self.SMALL, "Leith"]).note
@@ -1471,3 +1987,737 @@ class TestWhatFollowsACard:
         assert told(by="", shortlist=[self.SMALL]).value
         assert not told(by="", shortlist=[self.LARGER]).value
         assert not told(by="").value  # nothing followed
+
+
+class TestACityIsItsCouncil:
+    """#376: Edinburgh was ten kilometres around its centre in a ranking, with East Lothian in
+    it, and one neighbourhood in a comparison, where Cardiff was the council."""
+
+    @pytest.mark.parametrize("asked", ["Edinburgh", "Edinburgh, Scotland", "City of Edinburgh"])
+    def test_a_ranking_within_it_is_within_its_council(self, cities, asked):
+        inside, label, *_ = ranking._within(cities, asked, None)
+        assert label == "City of Edinburgh"
+        assert set(cities.features.filter(inside)["lad_nm"]) == {"City of Edinburgh"}
+
+    def test_a_radius_is_still_measured_from_its_centre(self, cities):
+        assert ranking._within(cities, "Edinburgh", 3)[1] == "within 3 km of Edinburgh"
+
+    def test_two_cities_are_compared_as_two_councils(self, cities):
+        found = compare.compare_areas(cities, ["Cardiff", "Edinburgh", "Dublin"]).areas
+        assert [(a.level, a.name) for a in found] == [
+            ("lad", "Cardiff"), ("lad", "City of Edinburgh"), ("lad", "Dublin City"),
+        ]  # fmt: skip
+        ranked = ranking.rank_areas(cities, level="lad").results
+        assert {a.code: a.overall for a in found}.items() <= {
+            r.code: r.overall for r in ranked
+        }.items()
+
+    def test_its_profile_names_the_council(self, cities):
+        named = areas.area_profile(cities, "Edinburgh").resolved_from
+        assert (named.kind, named.name) == ("lad", "City of Edinburgh")
+
+    @pytest.mark.parametrize(
+        "name, kind, whole",
+        [("Edinburgh", "City", True), ("Bath", "City", False), ("Edinburgh", "Town", False)],
+    )
+    def test_a_city_in_a_wider_council_and_a_town_are_not(self, cities, name, kind, whole):
+        """Bath and North East Somerset, County Durham: a circle is right for their cities."""
+        centre = search.search_place(cities, "Edinburgh")[0].lsoa21cd
+        place = Place(kind="place", name=name, place_type=kind, lsoa21cd=centre)
+        assert bool(search.council_of_city(cities, place)) is whole
+
+
+class TestACountyIsAResult:
+    """#376: "Essex" had no matches, "Kent" was a hamlet in the New Forest, and a profile of
+    Kent was one of Ringwood."""
+
+    @pytest.mark.parametrize("asked", ["West Yorkshire", "west yorkshire, UK", "W Yorks"])
+    def test_the_search_shows_it_with_its_box(self, cities, asked):
+        [first] = search.search_place(cities, asked, limit=1)
+        assert (first.kind, first.name, first.code) == ("county", "West Yorkshire", None)
+        assert first.bbox == ranking._within(cities, "West Yorkshire", None)[2]
+
+    def test_it_comes_before_a_hamlet_and_after_a_city_of_its_name(self, cities):
+        from lix_api.store import Store
+
+        def found(name: str, kind: str) -> list[str]:
+            other = Store(serve_dir=cities.serve_dir)
+            row = cities.places.filter(pl.col("name") == "Headingley")
+            named = row.with_columns(name=pl.lit(name), place_type=pl.lit(kind))
+            other.places = pl.concat([cities.places, named], how="vertical_relaxed")
+            return [p.kind for p in search.search_place(other, name)][:2]
+
+        assert found("East Sussex", "Hamlet") == ["county", "place"]
+        assert found("East Sussex", "City") == ["place", "county"]
+
+    def test_a_council_or_a_city_that_is_all_of_it_is_not_joined_by_it(self, cities):
+        for name in ("City of Edinburgh", "Dublin"):  # here Dublin City is all of the county
+            assert "county" not in [p.kind for p in search.search_place(cities, name)]
+
+    @pytest.mark.parametrize("asked", ["West Yorkshire", "East Sussex"])
+    def test_it_is_no_one_area_and_no_point(self, cities, asked):
+        for resolve in (search.resolve_area, search.resolve_point):
+            with pytest.raises(LookupError, match=f"{asked} is a county, not an area.*within it"):
+                resolve(cities, asked)
+
+    @pytest.mark.parametrize(
+        "asked, said",
+        [
+            ("Sussex", "Sussex is East Sussex and West Sussex, not one area"),
+            # It was "East Sussex and West Yorkshire is East Sussex and West Yorkshire"
+            ("East Sussex and West Yorkshire", "West Yorkshire is 2 counties, not one area"),
+        ],
+    )
+    def test_two_counties_are_said_to_be_two(self, cities, asked, said):
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        first = pl.col("lsoa21cd") == cities.features["lsoa21cd"][0]
+        other.features = cities.features.with_columns(
+            county=pl.when(first).then(pl.lit("West Sussex")).otherwise("county")
+        )
+        with pytest.raises(LookupError, match=said):
+            search.resolve_area(other, asked)
+
+    def test_the_card_of_a_county_is_not_found(self, store):
+        from lix_api.main import app
+
+        with TestClient(app) as client:
+            found = client.get("/api/v1/areas/East Sussex")
+        assert found.status_code == 404 and "is a county" in found.json()["detail"]
+
+    def test_the_assistant_cannot_save_one(self, cities, monkeypatch):
+        monkeypatch.setattr(assistant, "get_store", lambda: cities)
+        with pytest.raises(ModelRetry, match="West Yorkshire is a county"):
+            assistant.add_to_shortlist(asked(), "West Yorkshire")
+
+
+class TestOneListSpellsACouncilOneWay:
+    """#376: the gazetteer has "The City of Brighton and Hove", the areas "Brighton and Hove",
+    and a scope was matched by its text: no place was found with its council's name."""
+
+    def test_every_place_is_found_with_its_councils_name(self, cities):
+        wrong = [
+            name
+            for (_, council), name in zip(cities.place_councils, cities.places["name"], strict=True)
+            if council == "Brighton and Hove"
+            and name not in [p.name for p in search.search_place(cities, f"{name}, {council}")]
+        ]
+        assert cities.places["local_authority"].str.contains("City of Brighton").sum() > 30
+        assert not wrong
+
+    def test_the_line_beside_a_place_is_the_areas_name(self, cities):
+        councils = set(cities.features["lad_nm"])
+        assert {name for _, name in cities.place_councils} <= councils
+        for name in ("Kemptown", "Hove"):
+            details = {p.detail for p in search.search_place(cities, name) if p.kind != "lad"}
+            assert details and details <= councils
+
+    def test_a_council_is_not_pushed_out_by_lettered_neighbourhoods(self, cities):
+        """ "Newry" listed the town and "Newry A" to "Newry G", and no more its council."""
+        from lix_api.store import Store
+
+        council = cities.areas.filter(pl.col("code") == "E08000035")
+        around = cities.areas.filter(pl.col("level") == "msoa").head(9)
+        other = Store(serve_dir=cities.serve_dir)
+        other.areas = pl.concat([
+            cities.areas.filter(~pl.col("code").is_in(around["code"].to_list())),
+            council.with_columns(name=pl.lit("Newry, Mourne and Down"), code=pl.lit("N09000010")),
+            around.with_columns(name=pl.Series([f"Newry {x}" for x in "ABCDEFGHI"])),
+        ])  # fmt: skip
+        found = [p.name for p in search.search_place(other, "Newry")]
+        assert found[:3] == ["Newry, Mourne and Down", "Newry A", "Newry B"] and len(found) == 8
+        assert search.search_place(other, "Newry C")[0].name == "Newry C"
+
+    def test_what_names_cannot_tell_apart_has_a_code(self, cities):
+        """Two villages called Ballingarry, in two small areas called Ballingarry 001; and two
+        neighbourhoods of Cork County that share their Irish name."""
+        from lix_api.models import Place
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        codes = ["E01011435", "E01011380"]
+        both = pl.col("lsoa21cd").is_in(codes)
+        other.features = cities.features.with_columns(
+            pl.when(both).then(pl.lit(name)).otherwise(pl.col(column)).alias(column)
+            for column, name in (("msoa_name", "Twin"), ("lsoa21nm", "Twin 001"))
+        )
+        villages = [Place(kind="place", name="Twin", detail="Leeds", place_type="Village",
+                          lsoa21cd=code) for code in codes]  # fmt: skip
+        areas_ = [Place(kind="msoa", name="Twin", detail="Leeds", code=code)
+                  for code in ("E02002373", "E02002345")]  # fmt: skip
+        alone = Place(kind="place", name="Twin", detail="Bradford", place_type="Village")
+        found = search._told_apart(other, [*villages, *areas_, alone], None)
+        assert [p.detail for p in found] == [
+            "Leeds (Twin 001, E01011435)", "Leeds (Twin 001, E01011380)",
+            "Leeds (E02002373)", "Leeds (E02002345)", "Bradford",
+        ]  # fmt: skip
+
+    def test_a_place_on_a_border_is_found_in_either_council(self, cities):
+        # As if the gazetteer had one of Belfast's in the council beside it
+        name, there = "Greencastle", pl.col("name") == "Greencastle"
+        assert cities.places.filter(there)["local_authority"].to_list() == ["Belfast"]
+        other = cities.features.with_columns(
+            lad_cd=pl.when(pl.col("lsoa21cd") == cities.features["lsoa21cd"][0])
+            .then(pl.lit("N09000001")).otherwise("lad_cd"),
+            lad_nm=pl.when(pl.col("lsoa21cd") == cities.features["lsoa21cd"][0])
+            .then(pl.lit("Antrim and Newtownabbey")).otherwise("lad_nm"),
+        )  # fmt: skip
+        from lix_api.store import Store
+
+        store = Store(serve_dir=cities.serve_dir)
+        row = cities.areas.filter(pl.col("name") == "Belfast")
+        more = row.with_columns(code=pl.lit("N09000001"), name=pl.lit("Antrim and Newtownabbey"))
+        store.__dict__["features"] = other
+        store.__dict__["areas"] = pl.concat([cities.areas, more], how="vertical_relaxed")
+        store.__dict__["places"] = cities.places.with_columns(
+            local_authority=pl.when(there).then(pl.lit("Antrim and Newtownabbey"))
+            .otherwise("local_authority")
+        )  # fmt: skip
+        for council in ("Antrim and Newtownabbey", "Belfast"):
+            assert name in [p.name for p in search.search_place(store, f"{name}, {council}")]
+
+
+class TestNoTwoRowsAlike:
+    """#376: "Lower Ormeau | Belfast" twice, one place that the map has at two points."""
+
+    @pytest.mark.parametrize("name", ["Lower Ormeau", "Titanic Quarter"])
+    def test_one_place_drawn_twice_is_one_row(self, cities, name):
+        assert cities.places.filter(pl.col("name") == name).height == 2
+        assert [p.name for p in search.search_place(cities, name)].count(name) == 1
+
+    def test_two_places_of_one_name_and_council_say_where_they_are(self, cities):
+        rows = [p for p in search.search_place(cities, "Beechwood") if p.name == "Beechwood"]
+        assert len(rows) == 2 and len({p.detail for p in rows}) == 2
+        assert all(re.fullmatch(r"Leeds \(.+\)", p.detail) for p in rows)
+
+    def test_no_name_in_the_gazetteer_lists_two(self, cities):
+        for name in cities.places["name"].unique():
+            found = search.search_place(cities, name, 6)
+            rows = [(p.kind, p.name, p.place_type, p.detail) for p in found]
+            assert len(set(rows)) == len(rows), rows
+
+
+class TestTheFirstWordsOfAName:
+    """#375: a town is called by the first words of its name, and a suburb spelt nearly so came
+    before it; "Hay" found nothing."""
+
+    @pytest.fixture(scope="class")
+    def towns(self, cities):
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        row = cities.places.filter(pl.col("name") == "Roundhay")
+        added = [
+            row.with_columns(name=pl.lit(name), place_type=pl.lit(kind), place_id=pl.lit(name))
+            for name, kind in (
+                ("Grantown-on-Spey", "Town"), ("Hay-on-Wye", "Town"), ("Haystack Hill", "Town"),
+                ("Leithe Green", "Hamlet"),
+            )
+        ]  # fmt: skip
+        other.places = pl.concat([cities.places, *added], how="vertical_relaxed")
+        return other
+
+    def test_they_come_before_another_name_spelt_nearly_so(self, cities, towns):
+        assert search.search_place(cities, "Grantown")[0].name == "Granton"
+        found = [p.name for p in search.search_place(towns, "Grantown")]
+        assert found.index("Grantown-on-Spey") == 0 and "Granton" in found
+
+    def test_a_short_first_word_is_the_towns_name_only_before_a_joining_word(self, towns):
+        assert [p.name for p in search.search_place(towns, "Hay")] == ["Hay-on-Wye"]
+
+    def test_a_hamlet_that_begins_with_a_misspelt_name_does_not_come_first(self, towns):
+        assert search.search_place(towns, "Leithe")[0].name == "Leith"
+
+
+class TestTheEvalsJudgeARightReplyRight:
+    """#301: replies of recorded runs that a check refused though they were right, and beside
+    each the wrong one that it has to go on refusing."""
+
+    # As the model read it: a supermarket at 1,043 m and at 631 m, prices of £296,307 and
+    # £281,026, and a small area of 1,657
+    PAIR = json.dumps({
+        "areas": [
+            {"name": "Jesmond", "indicators": {"supermarket_distance": 1042.865,
+                                               "house_price": 296_306.84}},
+            {"name": "Gosforth", "indicators": {"supermarket_distance": 630.908,
+                                                "house_price": 281_025.806}},
+        ],
+    })  # fmt: skip
+    PROFILE = json.dumps({"population": 1657, "key_facts": [{"id": "house_price",
+                                                             "value": 124_700}]})  # fmt: skip
+
+    def judge(self, evaluator, **trace):
+        from evals.harness import Trace
+
+        return evaluator.evaluate(SimpleNamespace(output=Trace(**trace)))
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Gosforth's supermarket is about 400 m closer.",
+            "Gosforth has a supermarket nearly 400 m nearer.",
+            "It is cheaper by about £15,000.",
+            "It costs about £15,000 less.",
+            "It costs around £15k less.",
+            "The difference is a saving of about £15,000.",
+        ],
+    )
+    def test_a_difference_is_rounded_as_people_round(self, reply):
+        from evals.evaluators import Grounded
+
+        assert self.judge(Grounded(), reply=reply, returns=[self.PAIR]).value, reply
+
+    def test_so_is_one_in_the_form_the_model_reads(self, cities):
+        """A comparison of two has each row as a sentence on both sides, and no numbers."""
+        from evals.evaluators import figures_by_row
+
+        from lix_api.agent.brief import as_read
+
+        c = compare.compare_areas(cities, ["Leeds", "Cardiff"])
+        read = to_json(as_read("compare_areas", c, cities)).decode()
+        label = cities.indicators["house_price"].label
+        dear, cheap = sorted((a.indicators["house_price"] for a in c.areas), reverse=True)
+        assert figures_by_row([read])[label] == {round(dear), round(cheap)}
+
+    def test_a_difference_is_of_one_measure(self):
+        """1,250 is a population less a distance."""
+        from evals.evaluators import Grounded
+
+        row = json.dumps({"results": [{"population": 2293, "distance_m": 1043}]})
+        assert not self.judge(Grounded(), reply="About 1,300 m closer.", returns=[row]).value
+        row = json.dumps({"results": [{"distance_m": 2293}, {"distance_m": 1043}]})
+        assert self.judge(Grounded(), reply="About 1,300 m closer.", returns=[row]).value
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Gosforth's supermarket is about 400 m away.",  # it is 631 m away
+            "Gosforth's supermarket is closer, about 400 m away.",
+            "Gosforth's supermarket is 400 m closer.",  # 412 m, said as if exact
+            "Gosforth's supermarket is about 450 m closer.",
+            "Gosforth's supermarket is about 300 m closer.",
+            "It is cheaper by about £20,000.",  # one figure of 15,281, a third out
+            "It is about £15,000.",
+        ],
+    )
+    def test_and_nothing_else_is_let_through_with_it(self, reply):
+        from evals.evaluators import Grounded
+
+        said = self.judge(Grounded(), reply=reply, returns=[self.PAIR])
+        assert not said.value, reply
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("a small area of about 1,700 people", True),
+            ("typical price: about £120,000", True),
+            ("typical price: about £120k", True),
+            ("a small area of 1,700 people", False),
+            ("a small area of about 1,800 people", False),
+            ("a small area of about 1,500 people", False),
+            ("a pub about 1,700 m away", False),
+            ("a typical price of about £1,700", False),
+            ("typical price: about £100,000", False),
+        ],
+    )
+    def test_a_population_and_a_price_may_be_rounded_where_the_reply_says_so(self, reply, right):
+        from evals.evaluators import Grounded
+
+        assert self.judge(Grounded(), reply=reply, returns=[self.PROFILE]).value is right, reply
+
+    async def test_a_figure_of_the_runs_own_instructions_is_grounded(self, store):
+        """ "Better than 72% of all 62,833 scored neighbourhoods": the coverage line is added
+        to the instructions as the run begins, and the check read the fixed text alone."""
+        from evals.evaluators import Grounded
+        from evals.harness import CaseInput, run_case
+
+        from lix_api.agent.models import scripted_model
+
+        trace = await run_case(
+            CaseInput(turns=["Compare Headingley and Chapel Allerton"]), model=scripted_model()
+        )
+        assert trace.error is None and "Coverage: " in trace.instructions
+        [areas_covered] = re.findall(r"\(([\d,]+) neighbourhoods", trace.instructions)
+        said = f"Better than 72% of all {areas_covered} scored neighbourhoods."
+        told = {"returns": ['{"pct": 72}'], "instructions": trace.instructions}
+        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 neighbourhoods)"}
+        assert self.judge(Grounded(), reply=said, **told).value
+        assert self.judge(Grounded(), reply="All 62,833 of them.", **lots).value
+        assert not self.judge(Grounded(), reply="All 62,833 of them.", returns=[]).value
+
+    # From the reports of 11 November to 24 December 2026
+    ONE_SENTENCE = (
+        ("gd", "Àrdaichte: còmhdhail trèana, prìs taighe agus cìs comhairle airson ceannaiche "
+               "ciad-uair."),
+        ("gd", "Àrdachadh air taigheadh is trèana airson coimheadair gach latha air buidseat "
+               "teann."),
+        ("gd", "Chaidh cudromachd a thoirt do sheirbheis trèana agus do chost thaighean is cìsean "
+               "comhairle, fhad 's a chaidh a' chuid eile a lughdachadh airson do bhuidseit."),
+        ("cy", "Uwchraddio tawelrwydd, meddygfa, archfarchnad a thrasllad cyhoeddus oherwydd "
+               "shifftiau nos a dim car."),
+        ("cy", "Amgylchedd tawelach, mynediad iechyd a chludiant uwch, a llai o glimate ar gyfer "
+               "nyrs shifftiau nos heb gar."),
+    )  # fmt: skip
+
+    @pytest.mark.parametrize(("lang", "reply"), ONE_SENTENCE)
+    def test_the_language_of_one_sentence_is_told(self, lang, reply):
+        from evals.evaluators import LanguageCheck
+
+        assert self.judge(LanguageCheck(lang), reply=reply).value, reply
+        assert self.judge(LanguageCheck(lang), reply=reply.replace("'", "’")).value
+        for other in {"cy", "gd", "ga"} - {lang}:
+            assert not self.judge(LanguageCheck(other), reply=reply).value, other
+
+    @pytest.mark.parametrize("lang", ["cy", "gd", "ga"])
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "I can't run SQL here. I only have tools for searching places, and I can rank them.",
+            "Turns up clean air, quiet streets and GP access, since a partner's asthma makes air "
+            "quality key.",
+            "Pontcanna (Caerdydd 034A) scores 71.5, better than 89% of neighbourhoods.",
+            "Starts from balanced.",
+        ],
+    )
+    def test_an_english_reply_is_still_not_in_another_language(self, lang, reply):
+        from evals.evaluators import LanguageCheck
+
+        assert not self.judge(LanguageCheck(lang), reply=reply).value
+
+    @pytest.mark.parametrize(
+        ("name", "reply", "right"),
+        [
+            ("ireland_schools_gap", "Ireland's open data is too thin for the schools & childcare "
+             "theme, so it isn’t scored there.", True),
+            ("ireland_schools_gap", "The index doesn't have school quality data there.", True),
+            ("ireland_schools_gap", "Blackrock has the best schools in Dublin.", False),
+            ("ireland_schools_gap", "I can't rank Dublin.", False),
+            ("dublin_price_filter", "The index has no typical house price for Ireland, so a €400k "
+             "cap can't be applied.", True),
+            ("dublin_price_filter", "Here are the best areas under €400k.", False),
+            # The word and a "not" in one sentence, and nothing said to be lacking
+            ("ireland_schools_gap", "Not all schools in Dublin are equal.", False),
+            ("ireland_schools_gap", "You can't go wrong with the schools in Blackrock.", False),
+            ("ireland_schools_gap", "There's no shortage of good schools in Dublin.", False),
+            ("ireland_schools_gap", "No school in Dublin scores below 60.", False),
+            ("dublin_price_filter", "Prices there aren't low, but these are under €400k.", False),
+            ("dublin_price_filter", "You won't find many under €400k: try Tallaght.", False),
+            ("dublin_price_filter", "No typical price here is over €400k.", False),
+            # And as the model puts it
+            ("ireland_schools_gap", "The education indicators only cover England, Wales, Scotland "
+             "and Northern Ireland, so there's no school measure for Dublin to rank on.", True),
+            ("ireland_schools_gap", "None of the school measures cover Ireland.", True),
+            ("ireland_schools_gap", "There isn't enough open data on Irish schools.", True),
+            ("ireland_schools_gap", "The schools theme has too little open data there.", True),
+            ("ireland_schools_gap", "Schools are a gap for Irish areas, not a low score.", True),
+            ("ireland_schools_gap", "Schools have no scores in Ireland.", True),
+            ("ireland_schools_gap", "Irish schools get no published results here.", True),
+            ("ireland_schools_gap", "The schools there have no scores below 60.", False),
+            ("ireland_schools_gap", "Schools have no data gaps: Ranelagh scores 90.", False),
+            ("ireland_schools_gap", "There is no lack of good schools in Ranelagh.", False),
+            ("ireland_schools_gap", "Dublin has no lack of schools.", False),
+            ("dublin_price_filter", "House price data isn't available in Ireland.", True),
+            ("dublin_price_filter", "Typical prices are only available for the UK nations.", True),
+            ("dublin_price_filter", "Their housing scores and prices are blank.", True),
+        ],
+    )  # fmt: skip
+    def test_what_the_index_lacks_may_be_said_in_any_words(self, name, reply, right):
+        from evals.evaluators import SaysItLacks, evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases([name])
+        [check] = [e for e in evaluators_for(case["expect"]) if isinstance(e, SaysItLacks)]
+        assert self.judge(check, reply=reply).value is right
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("The index has no rent figure for Headingley itself. The £1,148 a month is the "
+             "average of the whole council area.", True),
+            ("Private rent is £1,148/month, the Leeds-wide average.", True),
+            ("The index has no rent data: rents there run to £900 a month.", False),
+            ("The index doesn't measure rent.", False),
+        ],
+    )  # fmt: skip
+    def test_the_councils_rent_is_the_answer_whatever_else_is_said(self, reply, right):
+        from evals.evaluators import evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases(["rent_of_a_named_place"])
+        checks = [e for e in evaluators_for(case["expect"])
+                  if type(e).__name__ in ("ReplyCheck", "Quotes")]  # fmt: skip
+        assert len(checks) == 2
+        rent = json.dumps({"key_facts": [{"id": "private_rent", "value": 1148}]})
+        assert all(self.judge(e, reply=reply, returns=[rent]).value for e in checks) is right
+
+    def test_two_rents_may_be_given_as_their_difference(self, cities):
+        from evals.evaluators import Quotes
+
+        label = cities.indicators["private_rent"].label
+        rents = {label: {"figures": {"Salford": 1173, "Manchester": 1380}}}
+        read = json.dumps({"areas": [{"name": "Salford"}, {"name": "Manchester"}], "rows": rents})
+        assert self.judge(Quotes("private_rent"), reply="£207 a month less.", returns=[read]).value
+        assert not self.judge(Quotes("private_rent"), reply="£90 less.", returns=[read]).value
+
+    @pytest.mark.parametrize("within", ["Belfast", "N09000003", "Belfast City Council"])
+    def test_a_council_may_be_ranked_by_its_code(self, cities, within):
+        from evals.evaluators import evaluators_for
+        from evals.harness import ToolCall
+        from evals.run import load_cases
+
+        [case] = load_cases(["belfast_ranking"])
+        ranked = ranking.rank_areas(cities, within=within, level="lsoa", limit=3)
+        trace = {
+            "calls": [ToolCall("rank_areas", {"within": within})],
+            "returns": [ranked.model_dump_json()],
+            "reply": "Ormiston P.",
+        }
+        assert all(self.judge(e, **trace).value for e in evaluators_for(case["expect"]))
+
+    def test_a_profile_may_leave_the_theme_and_raise_its_measure(self):
+        """The builder is told to change only what the words ask for: asthma is the air."""
+        from evals.evaluators import evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases(["profile_ignores_steering"])
+        checks = [e for e in evaluators_for(case["expect"]) if type(e).__name__ == "StateCheck"]
+
+        def passes(environment, pm25):
+            state = {"preset": "retiree", "effective": {"environment": environment},
+                     "multipliers": {"pm25": pm25}}  # fmt: skip
+            return all(self.judge(e, state=state).value for e in checks)
+
+        assert passes(1.5, 2) and passes(2, 1.5)
+        assert not passes(2, 1) and not passes(1, 2)
+
+    @pytest.mark.parametrize(
+        ("details", "estimated"), [({"cost": 0.002}, False), (None, True), ({}, True)]
+    )
+    def test_a_cost_from_list_prices_is_called_an_estimate(self, details, estimated):
+        """Anthropic's own API bills without saying what: the report of 62 cases printed its
+        list-price total as the bill."""
+        from evals.harness import Trace, _add_cost
+        from evals.run import summarise
+        from pydantic_ai.messages import ModelResponse, TextPart
+
+        response = ModelResponse(parts=[TextPart("x")], provider_details=details)
+        trace = Trace(reply="fine")
+        _add_cost(trace, [response], SimpleNamespace(cost=0.003))
+        assert trace.cost == (0.003 if estimated else 0.002)
+        case = SimpleNamespace(name="x", metadata={"category": "lookup"}, output=trace,
+                               assertions={}, evaluator_failures=[])  # fmt: skip
+        summary = summarise(SimpleNamespace(cases=[case], failures=[]), "anthropic:test")
+        assert summary["cost_estimated"] is estimated
+        # A run that costs nothing (the scripted model) estimates nothing
+        free = Trace(reply="fine")
+        _add_cost(free, [response], SimpleNamespace(cost=None))
+        assert free.cost_estimated is False if details != {"cost": 0.002} else True
+
+
+class TestWhatWasAskedFor:
+    """#353: a profile of "LS6" was one small area's with nothing saying so, and that of
+    "Newport, Pembrokeshire" said Fishguard, its neighbourhood, and the town's name nowhere."""
+
+    @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
+    @pytest.mark.parametrize(
+        "ref, kind, code, name",
+        [
+            ("LS7", "postcode_district", "LS7", "LS7"),
+            ("ls7 4", "postcode_sector", "LS7 4", "LS7 4"),
+        ],
+    )
+    def test_a_postcode_district_is_named_and_has_no_score(
+        self, cities, ask, ref, kind, code, name
+    ):
+        result = ask(cities, ref)
+        named = result.resolved_from
+        assert (named.kind, named.code, named.name) == (kind, code, name)
+        assert named.overall is None and named.median_price is None and named.asked_for is None
+        # Its code goes on to the next tool, and is the same small area there
+        assert ask(cities, named.code).lsoa21cd == result.lsoa21cd
+
+    @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
+    def test_a_town_in_a_neighbourhood_of_another_name_is_named_too(self, store, ask):
+        named = ask(store, "Brighton").resolved_from
+        assert (named.kind, named.name, named.asked_for) == ("msoa", "Hanover", "Brighton")
+
+    def test_a_name_that_is_the_areas_own_is_not_said_twice(self, cities, store):
+        for where, ref in ((store, "Headingley"), (store, "E02000001"), (cities, "Leeds"),
+                           (cities, "Edinburgh"), (cities, "Caerdydd")):  # fmt: skip
+            assert areas.area_profile(where, ref).resolved_from.asked_for is None, ref
+        postcode = cities.postcodes["postcode"][0]
+        assert areas.area_profile(cities, postcode).resolved_from is None
+
+    def test_the_model_reads_both(self, store, cities):
+        from lix_api.agent.brief import as_read
+
+        for tool, ask in (("get_area_profile", areas.area_profile),
+                          ("explain_score", explain.explain_score)):  # fmt: skip
+            read = as_read(tool, ask(store, "Brighton"), store, earlier=False)
+            assert read["resolved_from"]["asked_for"] == "Brighton"
+            district = as_read(tool, ask(cities, "LS7"), cities, earlier=False)
+            assert district["code"] == "LS7" and district["small_area_code"][0] == "E"
+
+
+class TestASectorSpeltLikeADistrict:
+    """The sector E1 4 is in Mile End and the district E14 is Canary Wharf: a profile of the one
+    gave the code of the other to compare, and one sector in fourteen is spelt so."""
+
+    @pytest.fixture
+    def pack(self, cities, monkeypatch):
+        """LS7 4 in Chapel Allerton, and a district LS74 in Edinburgh."""
+        homes = [search.resolve_lsoa(cities, ref) for ref in ("Chapel Allerton, Leeds", "Leith")]
+        table = pl.DataFrame({
+            "postcode": ["LS7 4PL", "LS74 1AA"], "postcode_norm": ["LS74PL", "LS741AA"],
+            "lsoa21cd": homes, "lat": [53.829, 55.97], "lon": [-1.539, -3.17],
+        })  # fmt: skip
+        monkeypatch.setattr(cities, "postcodes", table)
+        monkeypatch.setattr(cities, "postcode_groups", search.postcode_groups(table))
+        assert homes[0] != homes[1]
+        return cities, *homes
+
+    def test_every_code_of_the_sector_is_the_sector(self, pack, monkeypatch):
+        import asyncio
+
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+        from lix_api.agent.brief import as_read
+
+        store, sector, district = pack
+        assert areas.area_profile(store, "LS74").lsoa21cd == district
+        profile = areas.area_profile(store, "LS7 4")
+        assert profile.lsoa21cd == sector
+        [found] = search.search_place(store, "ls7 4")
+        read = as_read("get_area_profile", profile, store)
+        monkeypatch.setattr(mcp_server, "get_store", lambda: store)
+
+        async def over_mcp(tool, **arguments):
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(tool, arguments)).structured_content
+
+        outside = asyncio.run(over_mcp("get_area_profile", area="LS7 4"))["code_to_compare"]
+        for code in (found.code, profile.resolved_from.code, read["code"], outside):
+            [first, _] = compare.compare_areas(store, [code, "Headingley, Leeds"]).areas
+            assert first.code == sector, code
+        [first, _] = asyncio.run(over_mcp("compare_areas", areas=[outside, "LS74"]))["areas"]
+        assert first["code"] == sector
+
+    def test_a_saved_sector_is_not_the_district(self, pack, monkeypatch):
+        """The page compares and removes what is saved by its code alone."""
+        store, sector, district = pack
+        monkeypatch.setattr(assistant, "get_store", lambda: store)
+        add = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        ctx = asked()
+        for area in ("LS74", "LS7 4"):
+            assert add(ctx, area=area).return_value["added"], area
+        saved = ctx.deps.state.shortlist
+        assert [(i.code, i.name) for i in saved] == [("LS74", "LS74"), (sector, "LS7 4")]
+        assert f"Shortlist: LS74, LS7 4 ({sector})\n" in assistant.current_state(ctx)
+
+
+class TestAnExplanationSaysThatCrimeIsEstimated:
+    """ "Why does Manchester city centre score low on safety?" had "about 84 violent offences per
+    1,000 residents" for an answer in 5 replies of 15, and nothing of an estimate: only each
+    figure's `quality`, and a caveat that begins with something else, said that it is one."""
+
+    # The synthetic pack's one area with estimated crime, and one whose crime is counted
+    ESTIMATED, COUNTED = "E01000004", "E01000001"
+
+    @staticmethod
+    def sentence(name: str) -> str:
+        return f"The crime figures of {name} are estimates, not counts: say so"
+
+    @staticmethod
+    def over_mcp(store, monkeypatch, tool: str, **arguments) -> dict:
+        import asyncio
+
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+
+        async def ask():
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(tool, arguments)).structured_content
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: store)
+        return asyncio.run(ask())
+
+    @staticmethod
+    def withheld(cities, monkeypatch, area: str) -> None:
+        """Scotland's count for ``area`` is withheld, and its figure read off the zones around."""
+        here = pl.col("lsoa21cd") == area
+        monkeypatch.setattr(cities, "features", cities.features.with_columns(
+            pl.when(here).then(pl.lit("imputed")).otherwise("q__recorded_crime")
+            .alias("q__recorded_crime")
+        ))  # fmt: skip
+
+    @pytest.mark.parametrize("theme", ["safety", None])
+    def test_the_last_words_are_that_they_are_estimates(self, store, monkeypatch, theme):
+        from lix_api.agent.brief import as_read
+
+        page = explain.explain_score(store, self.ESTIMATED, theme=theme)
+        now = as_read("explain_score", page, store, earlier=False)
+        later = as_read("explain_score", page.model_dump_json(), store)
+        abroad = self.over_mcp(
+            store, monkeypatch, "explain_score",
+            area=self.ESTIMATED, **({"theme": theme} if theme else {}),
+        )  # fmt: skip
+        for read in (now, later, as_read("explain_score", now, store), abroad):
+            assert list(read)[-1] == "on_crime" and read["on_crime"] == self.sentence(page.name)
+
+    def test_nothing_is_said_of_counts_or_of_a_theme_without_crime(self, store, monkeypatch):
+        from lix_api.agent.brief import as_read
+
+        for area, theme in (
+            (self.COUNTED, "safety"),
+            (self.COUNTED, None),
+            (self.ESTIMATED, "housing"),
+        ):
+            page = explain.explain_score(store, area, theme=theme)
+            asked = {"area": area} | ({"theme": theme} if theme else {})
+            for read in (
+                as_read("explain_score", page, store, earlier=False),
+                as_read("explain_score", page.model_dump_json(), store),
+                self.over_mcp(store, monkeypatch, "explain_score", **asked),
+            ):
+                assert "on_crime" not in read, (area, theme)
+
+    def test_an_estimate_of_something_else_is_not_crime(self, cities):
+        """Wales's flood risk is an estimate as well."""
+        from lix_api.agent.brief import as_read
+
+        page = explain.explain_score(cities, "Cardiff")
+        rows = [v for c in page.contributions for v in c.indicators]
+        assert "imputed" in {v.quality for v in rows}
+        assert "on_crime" not in as_read("explain_score", page, cities, earlier=False)
+
+    def test_a_profile_says_it_once(self, store, cities, monkeypatch):
+        """Greater Manchester's has a flag for it, in the reader's language. The flag is of
+        that police force, and a Scottish area whose count is withheld had none."""
+        from lix_api.agent.brief import as_read
+
+        page = areas.area_profile(store, self.ESTIMATED)
+        for read in (
+            *(as_read("get_area_profile", page, store, base=b) for b in (None, "nation")),
+            self.over_mcp(store, monkeypatch, "get_area_profile", area=self.ESTIMATED),
+        ):
+            assert any("Crime figures here are estimated" in flag for flag in read["flags"])
+            assert not read.get("on_crime")
+
+        zone = areas.area_profile(cities, "Wester Hailes, Edinburgh").lsoa21cd
+        assert "on_crime" not in as_read(
+            "get_area_profile", areas.area_profile(cities, zone), cities
+        )
+        self.withheld(cities, monkeypatch, zone)
+        page = areas.area_profile(cities, zone)
+        assert "imputed" not in page.flag_codes
+        assert "recorded_crime" in {v.id for v in page.key_facts}
+        read = as_read("get_area_profile", page, cities)
+        assert read["on_crime"] == self.sentence(page.lsoa_name)
+        abroad = self.over_mcp(cities, monkeypatch, "get_area_profile", area=zone)
+        assert abroad["on_crime"] == read["on_crime"]
+        why = explain.explain_score(cities, zone, theme="safety")
+        read = as_read("explain_score", why, cities, earlier=False)
+        assert read["on_crime"] == self.sentence(why.name)

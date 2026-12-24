@@ -21,6 +21,7 @@ import re
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -70,6 +71,20 @@ def load_cassettes(path: Path = CASSETTES) -> dict[str, list[ModelResponse]]:
     }
 
 
+def _with_own_ids(response: ModelResponse, run: str) -> ModelResponse:
+    """The recorded response with its calls' ids made this run's. Under the ids they were
+    recorded with, a question asked twice gave the page two calls of one name: it put both
+    results with the first, and the second answer stood without its card (#487). A result
+    takes its call's id, so it needs nothing here."""
+    return replace(
+        response,
+        parts=[
+            replace(p, tool_call_id=f"{p.tool_call_id}_{run}") if isinstance(p, ToolCallPart) else p
+            for p in response.parts
+        ],
+    )
+
+
 Responder = Callable[[list[ModelMessage], AgentInfo], ModelResponse]
 
 
@@ -85,7 +100,7 @@ def replay_model(path: Path | None = None, fallback: Responder | None = None) ->
         prompt, answered = _turn(messages)
         recorded = cassettes.get(prompt)
         if recorded and answered < len(recorded):
-            return recorded[answered]
+            return _with_own_ids(recorded[answered], messages[-1].run_id or uuid4().hex)
         return other(messages, info)
 
     async def stream(messages: list[ModelMessage], info: AgentInfo):
@@ -125,9 +140,7 @@ RECORDING = """This answer is kept and shown again later beside the same tool re
 a model. So set weights with set_weights, never with set_profile, and do not speak of a
 profile. Say only what the results of this turn show: no rating, order, figure, street or
 direction that is not in them, and call an area close, top, best or highest only where its
-place in the list or its own score says so. Scotland's food hygiene scheme passes a pub or
-does not, without a number, and Ireland publishes no ratings. Do not mention that you are
-recorded."""
+place in the list or its own score says so. Do not mention that you are recorded."""
 
 
 def needs_a_model(turn: list[ModelResponse]) -> bool:

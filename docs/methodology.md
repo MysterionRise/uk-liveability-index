@@ -332,7 +332,11 @@ a rationale with a number in it replaced); without a key, over the daily budget,
 the no-key demo, a deterministic word-matching engine in
 [`api/src/lix_api/services/profiles.py`](../api/src/lix_api/services/profiles.py)
 does the same from curated phrases in the four interface languages, and the result
-says which engine ran. Steering by a protected characteristic is ignored by both.
+says which engine ran. Steering by a protected characteristic is ignored by both. The
+measures of what an area's residents earn count for more only where the description asks for a
+well-off area or low unemployment, and the Community theme, which rests on them, only for that
+or for wellbeing: they favour the better-off areas, which is not what "a tight budget" asks
+for. How friendly the neighbours are has no measure in the index, and a profile says so.
 
 ## 5. Missing and imperfect data
 
