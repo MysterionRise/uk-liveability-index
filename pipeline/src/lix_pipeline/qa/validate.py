@@ -10,7 +10,7 @@ from pathlib import Path
 
 import polars as pl
 
-from lix_core.codes import active_nations, area_code_regex, in_scope
+from lix_core.codes import active_nations, area_code_regex, in_scope, nation_of
 from lix_core.config import (
     NATION_NAMES,
     SERVE_SCHEMA_VERSION,
@@ -542,6 +542,34 @@ def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
     return pl.concat(places, how="vertical_relaxed").drop_nulls("x")
 
 
+# The fewest GP practices and pharmacies a nation can have: about four fifths of those in
+# the lists of December 2026 (6,158 practices in England, 397 in Wales, 879 in Scotland, 304
+# in Northern Ireland, 878 in Ireland; 10,395, 418, 1,337, 513 and 1,504 pharmacies). They
+# open and close a few at a time: a list this much shorter has lost rows
+MIN_LISTED = {
+    "GP practices": {"E": 4_900, "W": 320, "S": 700, "N": 240, "I": 700},
+    "pharmacies": {"E": 8_300, "W": 330, "S": 1_070, "N": 410, "I": 1_200},
+}
+
+
+def short_list_problems(lists: dict[str, pl.DataFrame], nations: Iterable[str]) -> list[str]:
+    """Nations whose list of practices or pharmacies has lost many of its rows. Every home
+    still has a nearest one, only farther away, so the share of areas with a distance does
+    not show it (#517)."""
+    problems = []
+    for what, rows in lists.items():
+        placed = rows.filter(pl.col("x").is_not_null())
+        counts = dict(placed.group_by(nation_of("lsoa21cd").alias("nation")).len().iter_rows())
+        for nation in nations:
+            listed, fewest = counts.get(nation, 0), MIN_LISTED[what][nation]
+            if listed < fewest:
+                problems.append(
+                    f"{NATION_NAMES.get(nation, nation)} has {listed:,} {what} on its list, "
+                    f"fewer than {fewest:,}: has the source lost some?"
+                )
+    return problems
+
+
 def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
     """No county holds a sliver of a council: one small area of North Somerset made it a
     council "in Bristol" (#467). ``areas``: ``lad_cd``, ``lad_nm``, ``county``,
@@ -561,10 +589,11 @@ def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
 
 def validate_indicators() -> list[str]:
     """The flags of the indicator table are true of their areas, no large council is without
-    an A&E in reach, the listed A&Es are where their rows say, and no county holds a sliver
-    of a council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate
-    serve`` on published packs, and those up to data-2026-11.1 carry the flags, the missing
-    hospitals and the slivers this refuses."""
+    an A&E in reach, the listed A&Es are where their rows say, no nation's list of GP
+    practices or pharmacies has lost many of its rows, and no county holds a sliver of a
+    council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate serve``
+    on published packs, and those up to data-2026-11.1 carry the flags, the missing hospitals
+    and the slivers this refuses."""
     from lix_pipeline.serve.scores import small_area_counties
 
     long = pl.read_parquet(data_dir("indicators") / "long.parquet")
@@ -573,6 +602,10 @@ def validate_indicators() -> list[str]:
         columns=["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
     )
     sites = pl.read_parquet(data_dir("staged") / "ae_sites.parquet")
+    lists = {
+        what: pl.read_parquet(data_dir("staged") / f"{table}.parquet", columns=["lsoa21cd", "x"])
+        for what, table in (("GP practices", "ods_gp"), ("pharmacies", "pharmacies"))
+    }
     listed = pl.read_csv(
         get_project_root() / "config" / "data" / "ae_sites.csv", infer_schema_length=0
     )
@@ -582,6 +615,7 @@ def validate_indicators() -> list[str]:
         + unmeasured_crime_problems(long)
         + ae_reach_problems(long, geo)
         + ae_position_problems(listed, sites, _ae_own_places(sites))
+        + short_list_problems(lists, active_nations())
         + county_sliver_problems(geo.join(small_area_counties(geo), on="lsoa21cd"))
     )
 

@@ -507,8 +507,9 @@ feed for bus frequency (scored as the connectivity substitute, since Ireland has
 connectivity metric) and the rail and Luas stops; ComReg's gigabit coverage by Electoral
 Division (the Small Area layer carries premise counts only); Met Éireann's 1991–2020
 1 km grids for the summer maximum and winter minimum temperatures and the annual rainfall,
-which stands in for wet days (no rain-day or sunshine grid is published); GP surgeries,
-dentists and pharmacies, parks, play spaces and allotments from OpenStreetMap (the HSE
+which stands in for wet days (no rain-day or sunshine grid is published); GP surgeries
+(without the out-of-hours services, which open when a practice is closed), dentists and
+pharmacies, parks, play spaces and allotments from OpenStreetMap (the HSE
 publishes no current lists); charging sites from OpenStreetMap, ESB's network and Open Charge Map; the
 National Inventory of Architectural Heritage at regional rating or above, standing in for
 the councils' Records of Protected Structures, which have no national open file; and a

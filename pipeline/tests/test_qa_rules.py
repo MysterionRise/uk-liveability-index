@@ -152,6 +152,39 @@ def test_a_sliver_of_a_council_in_a_second_county_fails():
     ]
 
 
+def test_a_nation_that_lost_its_practices_or_pharmacies_is_named():
+    """With every Irish practice gone, each area read the distance to one in Northern
+    Ireland, and the build passed (#517)."""
+    from lix_pipeline.qa.validate import MIN_LISTED, short_list_problems
+
+    def listed(what: str, **missing: int) -> pl.DataFrame:
+        codes = [
+            f"{nation}01000001"
+            for nation, fewest in MIN_LISTED[what].items()
+            for _ in range(fewest - missing.get(nation, 0))
+        ]
+        return pl.DataFrame({"lsoa21cd": codes, "x": [1.0] * len(codes)})
+
+    whole = {what: listed(what) for what in MIN_LISTED}
+    assert short_list_problems(whole, "EWSNI") == []
+    gone = MIN_LISTED["GP practices"]["I"]
+    lost = {
+        "GP practices": listed("GP practices", I=gone, S=1),
+        "pharmacies": listed("pharmacies", E=1),
+    }
+    problems = [
+        "Scotland has 699 GP practices on its list, fewer than 700: has the source lost some?",
+        "Ireland has 0 GP practices on its list, fewer than 700: has the source lost some?",
+        "England has 8,299 pharmacies on its list, fewer than 8,300: has the source lost some?",
+    ]
+    assert short_list_problems(lost, "EWSNI") == problems
+    # A build without Ireland has no Irish list to be short
+    assert short_list_problems(lost, "EWSN") == [p for p in problems if "Ireland" not in p]
+    # A row without a place is nowhere near anybody
+    nowhere = {"pharmacies": listed("pharmacies").with_columns(pl.lit(None, pl.Float64).alias("x"))}
+    assert len(short_list_problems(nowhere, "EWSNI")) == 5
+
+
 def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypatch):
     """A rule that nothing calls finds nothing."""
     from lix_pipeline.qa import validate
@@ -161,6 +194,8 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         "indicators/long": ["indicator_id", "lsoa21cd", "value", "quality"],
         "staged/geo_lsoa": ["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
         "staged/ae_sites": ["name", "source", "postcode"],
+        "staged/ods_gp": ["lsoa21cd", "x"],
+        "staged/pharmacies": ["lsoa21cd", "x"],
     }
     for table, columns in tables.items():
         (tmp_path / table).parent.mkdir(exist_ok=True)
@@ -169,7 +204,7 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         )
     rules = {
         "flag_problems", "unmeasured_crime_problems", "ae_reach_problems",
-        "ae_position_problems", "county_sliver_problems",
+        "ae_position_problems", "short_list_problems", "county_sliver_problems",
     }  # fmt: skip
     monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
     monkeypatch.setattr(validate, "_ae_own_places", lambda sites: None)

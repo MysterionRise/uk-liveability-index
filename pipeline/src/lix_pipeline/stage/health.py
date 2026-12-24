@@ -31,13 +31,31 @@ ODBL = "ODbL-1.0"
 # A clinic in OpenStreetMap is a GP practice when it says so; a doctors' surgery is one
 # unless its name or speciality says otherwise (Ireland has no open GP register)
 GP_NAME = (
-    r"(?i)\b(gp|g\.p\.|general practi|medical (centre|center|practice|hall)|"
-    r"family (practice|doctor|medicine)|surgery|health centre|doctors?|primary care)\b"
+    r"(?i)\b(gp|g\.p\.|general practi|medical (centre|center|practice|hall|(&|and) dental)|"
+    r"family (practice|doctor|medicine)|surgery|health ?(care)? (centre|center)|doctors?|"
+    r"primary care)\b"
 )
 NOT_GP_NAME = (
-    r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|dental|dentist|optic|optom|"
-    r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|hair|beauty|botox|"
-    r"fertility|ivf|maternity hospital|hospital\b|ultrasound|x-?ray|scan|audiolog|hearing)"
+    r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|optic|optom|"
+    r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|\bhair|beauty|botox|"
+    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing)"
+)
+# A dentist's or a hospital's own rooms, unless the name says it is a medical or health
+# centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
+DENTIST_OR_HOSPITAL = r"(?i)(dental|dentist|hospital\b)"
+MEDICAL_CENTRE = r"(?i)\b((medical|health ?(care)?) (centre|center)|medical (&|and) dental)\b"
+# A GP practice whose name says only "clinic", like many places that are none: the Rathcormac
+# branch of the Fermoy practice (goldenpages.ie/fermoy-rathcormac-medical-practice-fermoy)
+GP_CLINICS = ("Rathcormac Clinic",)
+# GP out-of-hours services see patients at night and at weekends, when their own practice is
+# closed: Caredoc, Ddoc, DL Doc, Dubdoc, Eastdoc, Edoc, KDoc, Lukedoc, Midoc, Nedoc, Nowdoc,
+# Shannondoc, Southdoc, TLC Doc and Westdoc are all the services on the HSE's page of them,
+# www2.hse.ie/services/find-urgent-emergency-care/?kind=GP+Out+of+Hours, and Limerick Doc is
+# "GP OO" in its list of GPs, www2.hse.ie/services/find-a-gp (both read on 24 December 2026).
+# By name, and at its start: Roc Doc, GPDoc and HelloDoc are practices, and so is Ayrfield
+# Medical Centre & Caredoc
+OUT_OF_HOURS = (
+    r"(?i)^(care|d|dl|dub|east|e|k|limerick|luke|mi|ne|now|shannon|south|tlc|west)[ -]?doc\b"
 )
 NOT_GP_SPECIALITY = (
     "podiatry", "chiropody", "dermatology", "physiotherapy", "psychiatry", "psychology",
@@ -110,7 +128,8 @@ def _osm_points(nations: tuple[str, ...], values: list[str], what: str) -> pl.Da
 def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
     """Which OpenStreetMap doctors and clinics are GP practices: a doctors' surgery unless
     its name or ``healthcare:speciality`` says it is something else (a chiropodist, a
-    skin clinic), a clinic only when its name says GP, surgery, medical or health centre.
+    skin clinic, an out-of-hours service), a clinic only when its name says GP, surgery,
+    medical or health centre.
     """
     name = pl.col("name").fill_null("")
     speciality = (
@@ -118,10 +137,13 @@ def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
         if "healthcare:speciality" in df.columns
         else pl.lit("")
     )
-    other = name.str.contains(NOT_GP_NAME) | pl.any_horizontal(
-        speciality.str.contains(s) for s in NOT_GP_SPECIALITY
+    other = (
+        name.str.contains(NOT_GP_NAME)
+        | name.str.contains(OUT_OF_HOURS)
+        | (name.str.contains(DENTIST_OR_HOSPITAL) & ~name.str.contains(MEDICAL_CENTRE))
+        | pl.any_horizontal(speciality.str.contains(s) for s in NOT_GP_SPECIALITY)
     )
-    says_gp = name.str.contains(GP_NAME) | (speciality == "general")
+    says_gp = name.str.contains(GP_NAME) | name.is_in(GP_CLINICS) | (speciality == "general")
     # A doctors' surgery is a GP practice unless it says otherwise; a clinic only when it
     # says it is one
     return pl.when(pl.col("value") == "doctors").then(~other).otherwise(says_gp & ~other)
