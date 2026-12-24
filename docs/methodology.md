@@ -500,8 +500,9 @@ dentists and pharmacies, parks, play spaces and allotments from OpenStreetMap (t
 publishes no current lists); charging sites from OpenStreetMap, ESB's network and Open Charge Map; the
 National Inventory of Architectural Heritage at regional rating or above, standing in for
 the councils' Records of Protected Structures, which have no national open file; and a
-curated list of the 27 emergency departments and 7 injury units. Schools (no results or inspection grades) and housing (no neighbourhood
-prices or property tax) are declared gaps: limited data, outside the Irish overall. Ireland
+curated list of the HSE's 29 emergency departments (three for children only) and 15 injury
+units. Schools (no results or inspection grades) and housing (no neighbourhood prices or
+property tax) are declared gaps: limited data, outside the Irish overall. Ireland
 also lacks road danger (the RSA's collision data is suspended), flood risk (the OPW's maps
 are non-commercial), well-run pubs (no hygiene scheme), rail service levels and the health
 deprivation share, which is why its themes keep 50–86% of their weight in the table below;

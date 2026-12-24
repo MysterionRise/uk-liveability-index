@@ -75,6 +75,60 @@ NIDIRECT_UNITS = {
     "Omagh Hospital and Primary Care Complex",
     "South Tyrone Hospital, Dungannon",
 }
+# The HSE's "Find urgent and emergency care", 24 December 2026: 29 emergency departments, of
+# which three see nobody over 15, and 15 injury units (#494)
+HSE_DEPARTMENTS = {
+    "type1": {
+        "Beaumont Hospital",
+        "Cavan General Hospital",
+        "Connolly Hospital",
+        "Cork University Hospital",
+        "Letterkenny University Hospital",
+        "Mater Misericordiae University Hospital",
+        "Mayo University Hospital",
+        "Mercy University Hospital",
+        "Midland Regional Hospital Mullingar",
+        "Midland Regional Hospital Portlaoise",
+        "Midland Regional Hospital Tullamore",
+        "Naas General Hospital",
+        "Our Lady of Lourdes Hospital, Drogheda",
+        "Our Lady's Hospital, Navan",
+        "Portiuncula University Hospital",
+        "Sligo University Hospital",
+        "St James's Hospital",
+        "St Luke's General Hospital, Kilkenny",
+        "St Vincent's University Hospital",
+        "Tallaght University Hospital",
+        "Tipperary University Hospital, Clonmel",
+        "University Hospital Galway",
+        "University Hospital Kerry",
+        "University Hospital Limerick",
+        "University Hospital Waterford",
+        "Wexford General Hospital",
+    },
+    "children": {
+        "Children's Health Ireland at Crumlin",
+        "Children's Health Ireland at Tallaght",
+        "Children's Health Ireland at Temple Street",
+    },
+    "other": {
+        "Ballina District Hospital injury unit",
+        "Bantry General Hospital injury unit",
+        "Cashel injury unit, Our Lady's Campus",
+        "Ennis Hospital injury unit",
+        "Louth County Hospital injury unit, Dundalk",
+        "Mallow General Hospital injury unit",
+        "Mater Smithfield Rapid Injury Clinic, Dublin",
+        "Mercy injury unit, Gurranabraher, Cork",
+        "Monaghan Hospital injury unit",
+        "Naas Hospital injury unit, Vista Primary Care Centre",
+        "Nenagh Hospital injury unit",
+        "Regional Hospital Mullingar injury unit",
+        "Roscommon University Hospital injury unit",
+        "St Columcille's Hospital injury unit, Loughlinstown",
+        "St John's Hospital injury unit, Limerick",
+    },
+}
 RETURN = r"NHS England A&E attendances by site, [A-Z][a-z]+ 20\d\d \((\w{5})\)"
 # A nation's furthest south, north, west and east, in degrees, rounded outwards
 BOUNDS = {
@@ -137,6 +191,14 @@ def test_a_walk_in_unit_that_no_return_counts_is_on_the_list(sites):
     }
     assert WALK_IN_ELSEWHERE - (names["E"] | names["W"]) == set()
     assert names["N"] == NIDIRECT_UNITS
+
+
+def test_every_department_and_injury_unit_of_the_hse_is_on_the_list(sites):
+    """Navan was not: half of Meath read the way to Drogheda or Blanchardstown (#494)."""
+    irish = [r for r in sites if r["nation"] == "I"]
+    assert len(irish) == 29 + 15
+    for kind, names in HSE_DEPARTMENTS.items():
+        assert {r["name"] for r in irish if r["type"] == kind} == names
 
 
 def test_a_centre_the_new_month_lacks_is_named(tmp_path, monkeypatch, caplog):
@@ -223,8 +285,7 @@ def test_a_department_for_children_only_has_its_own_type(sites):
     """Ormskirk was the nearest "A&E" of 97,000 people, and turns an adult away."""
     kids = [r for r in sites if re.search(r"(?i)child|sick kids", r["name"] + r["source"])]
     assert len(kids) > len(CHILDREN_ONLY)
-    apart = {r["name"] for r in kids if r["type"] != "children"}
-    assert apart == {"Tallaght University Hospital"}  # adults' and children's departments
+    assert [r["name"] for r in kids if r["type"] != "children"] == []
 
 
 def test_every_major_department_of_wales_is_on_the_list(sites):
