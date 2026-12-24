@@ -1423,6 +1423,8 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
         assert (again["code_to_explain"], again["overall"]) == (small, first["overall"])
         # The profile's is still the one to compare
         assert "code_to_compare" not in again
+        again = asyncio.run(ask("get_area_profile", area=first["code_to_explain"]))
+        assert (again["code_to_explain"], again["code_to_compare"]) == (small, None)
         for code in ("code_to_compare", "code_to_explain"):
             assert f"`{code}`" in mcp_server.mcp.instructions
 

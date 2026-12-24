@@ -70,9 +70,11 @@ class Codes(CodeToExplain):
     client over MCP has no page, and with one code either the comparison or the explanation
     was of another area than the one it had just read about."""
 
-    code_to_compare: str = Field(
-        description="The area that was asked for, a whole neighbourhood or council where it is "
-        "larger than a small area: for compare_areas"
+    code_to_compare: str | None = Field(
+        default=None,
+        description="The neighbourhood or council that was asked for: for compare_areas. None "
+        "where a small area was asked for: compare that by `code_to_explain`, or, where the code "
+        "is from an earlier profile, by the `code_to_compare` of that profile",
     )
 
 
@@ -81,11 +83,11 @@ class ProfileWithCodes(AreaProfile, Codes):
 
 
 def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
+    """Asked by the small area's own code after a profile, the code to compare is the first
+    profile's, and one of the small area would take its place."""
     larger = result.resolved_from
-    return {
-        "code_to_explain": result.lsoa21cd,
-        "code_to_compare": larger.code if larger else result.lsoa21cd,
-    }
+    codes = {"code_to_explain": result.lsoa21cd}
+    return codes | ({"code_to_compare": larger.code} if larger else {})
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -168,13 +170,8 @@ def explain_score(
     indicators, with the ids of the sources. With a ``theme`` (safety, transport, ...), that
     theme in full: its context measures, caveats and sources too."""
     explanation = explain.explain_score(get_store(), area, theme=theme, preset=preset)
-    codes = _codes(explanation)
-    if explanation.resolved_from is None:
-        # Asked by the small area's own code after a profile: the code to compare is the
-        # profile's, and this one would take its place
-        del codes["code_to_compare"]
     brief = brief_explanation(explanation, one_theme=False, sources=True)
-    return codes | (brief or explanation.model_dump(mode="json"))
+    return _codes(explanation) | (brief or explanation.model_dump(mode="json"))
 
 
 @mcp.tool(annotations=READ_ONLY)
