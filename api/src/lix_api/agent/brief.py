@@ -162,6 +162,13 @@ def _said(value: float, unit: str) -> str:
     return f"{size} m" if unit == "metres" else f"{size}%" if unit.startswith("%") else size
 
 
+def _short(value: float | None) -> float | None:
+    """A figure with the digits that `_said` prints."""
+    if value is None:
+        return None
+    return round(value) if abs(value) >= 100 else float(f"{value:.3g}")
+
+
 def _rest_of(unit: str) -> str:
     """What `_said` leaves out of a unit: "£ a month" is " a month"."""
     rest = unit.removeprefix("£").removeprefix("%").strip()
@@ -260,7 +267,8 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
 
     From the object, which gives every area's figures in a block of its own, Haiku named the
     wrong area as the best for schools, or as the one with less crime, in about one
-    comparison in three (#455). None for anything that is not a comparison."""
+    comparison in three (#455). The rows that a reply still turned round are said once more
+    at the end. None for anything that is not a comparison."""
     try:
         if isinstance(content, str):
             content = Comparison.model_validate_json(content)
@@ -283,6 +291,7 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     }
     rows: dict[str, dict] = {}
     leads: dict[str, list[str]] = {}  # theme → the areas that score best on it
+    alike: dict[str, dict[str, float]] = {}  # the figures of rows that can be set side by side
     # Worked out from the figures again and not read from ``content.rows``: an earlier turn's
     # result comes back from the page
     for r in compared_rows(content, specs):
@@ -297,14 +306,17 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
 
         figures = {name: value(a) for name, a in zip(called, content.areas, strict=True)}
         known = {name: v for name, v in figures.items() if v is not None}
-        # ``SCORES`` gives the unit of the rest
-        row = ({"unit": r.unit or None} if kind == "indicator" else {}) | {"figures": figures}
+        row = {"figures": figures}  # ``SCORES`` gives the unit of a score
+        if kind == "indicator":
+            row = {"unit": r.unit or None, "figures": {n: _short(v) for n, v in figures.items()}}
         first = [name_of[code] for code in r.best]
         if kind == "theme":
             leads[ident] = first
         why = content.across_nations.get(ident) if kind == "indicator" else None
         if why:
             row["not_one_measure"] = why
+        else:
+            alike[ident] = known
         if kind == "indicator" and (usual := content.stand_ins.get(ident)):
             row["stands_in_for"] = specs[usual].label if usual in specs else usual
         if kind == "overall" and content.overall_excludes:
@@ -338,7 +350,53 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     ]
     brief = {"preset": content.preset, "scores": SCORES, "areas": areas}
     brief |= {"level_in_both": sides.level} if sides else {}
-    return brief | {"rows": rows} | ({"note": content.note} if content.note else {})
+    brief |= {"rows": rows} | ({"note": content.note} if content.note else {})
+    # Last, where a reply still has them in mind
+    if sides and (split := _split_on_crime(alike)):
+        brief["on_crime"] = split
+    if to_buy := _to_buy(alike.get("house_price") or {}, several=not sides):
+        brief["to_buy"] = to_buy
+    return brief
+
+
+# The rows of the Safety theme, said of the area with the lower figure
+CRIMES = {"crime_violence": "fewer violent and sexual offences", "crime_burglary": "less burglary"}
+
+
+def _split_on_crime(figures: dict[str, dict[str, float]]) -> str | None:
+    """Of two areas, the crime that is lower in the one with the worse Safety score. Gosforth
+    has the better score and the more violent crime, and one reply in seven gave it "fewer
+    violent offences" too. ``figures``: Safety's under "safety" and each crime's by its id."""
+    score = figures.get("safety") or {}
+    if len({_said(v, "score") for v in score.values()}) < 2:
+        return None
+    safer, other = sorted(score, key=score.get, reverse=True)
+    against = []
+    for ident, words in CRIMES.items():
+        crime = figures.get(ident) or {}
+        if len(crime) == 2 and crime[other] < crime[safer]:
+            here, there = _said(crime[other], ""), _said(crime[safer], "")
+            against += [f"{words} ({here} against {there})"] if here != there else []
+    if not against:
+        return None
+    return f"{safer} scores higher on Safety, but {other} has {_and(against)}"
+
+
+def _to_buy(prices: dict[str, float], several: bool) -> str | None:
+    """Which area is the dearer, said once more. With this as its last words a comparison no
+    longer ended in "safer and cheaper", said of the dearer of two, nor in "cheaper to reach a
+    supermarket"."""
+    said = {name: _said(v, "£") for name, v in prices.items()}
+    if len(set(said.values())) < 2:
+        return None
+    low, high = min(prices, key=prices.get), max(prices, key=prices.get)
+    dear, cheap = ([n for n in prices if said[n] == said[end]] for end in (high, low))
+    dearer, cheaper = ("dearest", "cheapest") if several else ("dearer", "cheaper")
+    return (
+        f"{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy ({said[high]}) and "
+        f"{_and(cheap)} the {cheaper} ({said[low]}). Say cheaper only of a price: a supermarket "
+        "or a GP is nearer, a burglary rate lower"
+    )
 
 
 def _stand(

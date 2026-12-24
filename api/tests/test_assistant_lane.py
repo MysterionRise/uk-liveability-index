@@ -660,7 +660,10 @@ def test_the_model_is_told_which_area_is_best_in_each_row_of_a_comparison(demo, 
     for i, label in page["indicator_labels"].items():
         spec = demo_store.indicators[i]
         values = {a["name"]: a["indicators"][i] for a in page["areas"]}
-        assert read["rows"][label]["figures"] == values
+        # A row's figures have the digits that a reply gives
+        assert read["rows"][label]["figures"] == {
+            n: v if v is None else pytest.approx(v, rel=0.006) for n, v in values.items()
+        }
         assert read["rows"][label]["unit"] == spec.unit
         lower = spec.direction == "lower_better"
         if spec.role == "context":  # the residents' ages: a highest and no best

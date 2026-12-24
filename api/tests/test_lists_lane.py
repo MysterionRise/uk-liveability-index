@@ -642,6 +642,64 @@ class TestEveryRowSaysWhichWayIsBetter:
         for a in by_price:
             assert not {*a["best_on"]} & {*a["worst_on"]}
 
+    def reread(self, store, *names, **figures) -> dict:
+        """What the model reads of a comparison with other figures: safety=(50, 40), ..."""
+        from lix_api.agent.brief import as_read
+
+        page = compare.compare_areas(store, list(names)).model_dump(mode="json")
+        for ident, values in figures.items():
+            for a, v in zip(page["areas"], values, strict=True):
+                a["themes" if ident == "safety" else "indicators"][ident] = v
+        return as_read("compare_areas", json.dumps(page), store)
+
+    TWO = ("Headingley, Leeds", "Chapel Allerton, Leeds")
+
+    def test_the_last_thing_said_is_which_is_the_dearer_to_buy(self, cities):
+        """ "Safer and cheaper", of the dearer of two, and "cheaper to reach a supermarket"."""
+        rule = "Say cheaper only of a price: a supermarket or a GP is nearer, a burglary rate lower"
+        read = self.read(cities, *self.TWO)
+        assert list(read)[-1] == "to_buy" and read["to_buy"] == (
+            "Chapel Allerton North is the dearer to buy (£314,917) and Headingley the cheaper "
+            f"(£257,942). {rule}"
+        )
+        three = self.read(cities, *self.TWO, "Harehills, Leeds")
+        assert list(three)[-1] == "to_buy" and three["to_buy"].endswith(rule)
+        assert "Chapel Allerton North is the dearest to buy (£314,917) and " in three["to_buy"]
+        level = self.reread(cities, *self.TWO, "Harehills, Leeds",
+                            house_price=(300_000.2, 200_000, 299_999.9))  # fmt: skip
+        assert level["to_buy"].startswith("Headingley and Harehills South are the dearest to buy")
+
+    def test_nothing_is_dearer_where_prices_are_level_missing_or_not_one_measure(self, cities):
+        for prices in ((300_000.2, 300_000.1), (300_000, None), (None, None)):
+            assert "to_buy" not in self.reread(cities, *self.TWO, house_price=prices), prices
+        across = compare.compare_areas(cities, ["Headingley, Leeds", "Morningside, Edinburgh"])
+        assert "house_price" in across.across_nations
+        assert "to_buy" not in self.read(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+
+    def test_a_crime_that_goes_against_the_safety_score_is_named(self, cities):
+        """Gosforth has the better score and the more violent crime."""
+
+        def said(**figures):
+            return self.reread(cities, *self.TWO, **figures).get("on_crime")
+
+        against = {"crime_violence": (14.53, 22.56), "crime_burglary": (5.46, 4.07)}
+        assert said(safety=(42.8, 50.5), **against) == (
+            "Chapel Allerton North scores higher on Safety, but Headingley has fewer violent and "
+            "sexual offences (14.5 against 22.6)"
+        )
+        both = {"crime_violence": (14.53, 22.56), "crime_burglary": (4.07, 5.46)}
+        assert said(safety=(42.8, 50.5), **both).endswith(" and less burglary (4.07 against 5.46)")
+        for quiet in (
+            {"safety": (50.5, 42.8), **both}, {"safety": (50.51, 50.52), **both},
+            {"safety": (None, 50.5), **both},
+            {"safety": (42.8, 50.5), "crime_violence": (22.561, 22.564),
+             "crime_burglary": (None, 4)},
+        ):  # fmt: skip
+            assert said(**quiet) is None, quiet
+        # Recorded by other police forces in other ways, they are not set side by side
+        dublin = self.read(cities, "Dublin City", "Belfast City Council")
+        assert "on_crime" not in dublin
+
     def test_the_evals_read_the_figures_from_either_form(self, cities):
         """The checks of a reply know which area is the dearer from what the model read."""
         from evals.evaluators import scored_areas
