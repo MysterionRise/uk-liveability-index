@@ -53,8 +53,8 @@ def gp_quality(ctx) -> pl.DataFrame:
     cqc = (
         ctx.staged("cqc_locations")
         .filter((pl.col("category") == "GP Practices") & pl.col("rating_score").is_not_null())
-        .select(pl.col("ods_code").alias("practice_code"), "rating_score")
-        .unique("practice_code")
+        .group_by(pl.col("ods_code").alias("practice_code"))
+        .agg(pl.col("rating_score").mean())
     )
     per_lsoa = (
         ctx.staged("gp_registrations")
