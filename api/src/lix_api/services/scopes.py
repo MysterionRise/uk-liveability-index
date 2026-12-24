@@ -19,12 +19,14 @@ from lix_api.services.search import (
     COMPASS,
     COUNTY_WORDS,
     INFORMAL,
-    ISLANDS,
     MIN_SIMILARITY,
     NI_COUNTIES,
+    THE,
     council_of_city,
     councils_of,
     county_scope,
+    island_council,
+    island_parts,
     listed,
     not_found,
     scope_councils,
@@ -35,7 +37,6 @@ from lix_api.services.text import fold
 from lix_api.store import Store
 
 _JOINED = re.compile(r" (?:and|or|&|\+) ", re.IGNORECASE)
-_THE = re.compile(r"^(?:the|isle of|island of) ", re.IGNORECASE)
 # What can stand before or after an area's name and draws no border that the pack has
 PARTS = COMPASS | {"mid", "inner", "outer", "upper", "lower"}
 # Words about an area that are no part of a name: nothing is missed without them
@@ -117,8 +118,8 @@ def without_a_border(store: Store, words: str, lang: str) -> Area | None:
     "Tayside (Dundee City, Angus and Perth and Kinross)". A name that is nearly a council's
     ("the Highlands", "the Cotswolds") or the first word of one ("Westmorland") is left to
     the council, which is closer to it than the counties around."""
-    folded = _THE.sub("", fold(words))
-    if folded not in INFORMAL or _island(folded):
+    folded = THE.sub("", fold(words))
+    if folded not in INFORMAL or island_council(folded):
         return None
     for council in store.council_codes:
         near = fuzz.ratio(folded, council) >= MIN_SIMILARITY
@@ -143,7 +144,7 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
     """ "Leeds and Bradford", "Kent and Medway", "Hackney, Islington and Camden": all of them.
     None when the words are one name ("Brighton and Hove"), or a place and what it is in
     ("York, Yorkshire and The Humber")."""
-    if not _JOINED.search(words) or _island(_THE.sub("", fold(words))):
+    if not _JOINED.search(words) or island_council(THE.sub("", fold(words))):
         return None
     found = search_place(store, words, limit=1)
     if found and not _missing(words, [found[0].name, found[0].name_en]):
@@ -162,32 +163,16 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
     )
 
 
-def _island(folded: str) -> str | None:
-    """The council or county that an island is part of."""
-    return next((c for c, names in ISLANDS.items() if folded in names), None)
-
-
 def island(store: Store, asked: str, words: str) -> Place | None:
     """The neighbourhood that is the island, or has it whole ("Arran"; "Mull, Iona, Coll and
     Tiree"). An island that several share, or none is called after, is refused by name."""
-    folded = _THE.sub("", fold(words))
-    whole = _island(folded)
-    if not whole or folded in store.council_codes:
+    found = island_parts(store, words)
+    if not found:
         return None
-    code = store.council_codes.get(fold(whole))
-    whole = store.areas.filter(pl.col("code") == code)["name"][0] if code else whole
-    own = set(folded.split())
-    inside = store.features.filter(pl.col("lad_cd").is_in(list(scope_councils(store, whole))))
-    names = {
-        name: code
-        for name, code in inside.select("msoa_name", "msoa21cd").unique().sort("msoa_name").rows()
-        if own <= set(fold(name).split())
-    }
-    if len(names) == 1:
-        [(name, code)] = names.items()
-        if not COMPASS & (set(fold(name).split()) - own):
-            return next(p for p in search_place(store, code, limit=1))
-    parts = f", or within {listed(list(names))}" if names else ""
+    whole, itself, names = found
+    if itself:
+        return itself
+    parts = f", or within {listed(names)}" if names else ""
     raise LookupError(
         f"Couldn't find {asked!r} as an area of its own: it is part of {whole}, and the data has "
         f"no border for it. Rank within {whole}{parts}, or name a town on it and a radius"
@@ -197,7 +182,7 @@ def island(store: Store, asked: str, words: str) -> Place | None:
 def refuse_ni_county(store: Store, asked: str, words: str) -> None:
     """Northern Ireland's counties are not in the pack: "Tyrone" was one neighbourhood, Mid
     Tyrone A. "Antrim" and "Armagh" alone are the town and the city."""
-    folded = _THE.sub("", fold(words))
+    folded = THE.sub("", fold(words))
     county = COUNTY_WORDS.match(words)
     name = fold(county[1] or county[2]) if county else folded
     if name not in NI_COUNTIES | ({"derry"} if county else set()):
@@ -271,7 +256,7 @@ def refuse_part(store: Store, asked: str, words: str, place: Place | None) -> No
     North Lincolnshire), another place ("North Leeds" was North Lees) or the whole."""
     words = words.split(",")[0]
     without = [w for w in words.split() if fold(w) not in PARTS | {"the", "of"}]
-    folded = _THE.sub("", fold(words))
+    folded = THE.sub("", fold(words))
     if not PARTS & set(folded.split()) or folded in store.region_councils or folded in INFORMAL:
         return
     if not without:  # "the South", which was Southwark

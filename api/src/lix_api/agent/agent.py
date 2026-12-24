@@ -753,13 +753,13 @@ def show_on_map(
     # Read before anything is written, as set_weights does
     colour = _layer(get_store(), layer) if layer else s.map.layer
     if area:
-        places = search.search_place(get_store(), area, limit=1)
-        if not places:
-            raise search.not_found(get_store(), area)
-        if places[0].bbox:
-            s.map.bbox = places[0].bbox
-        elif places[0].centre:
-            c = places[0].centre
+        store = get_store()
+        place = search.one_area(store, area)
+        if not place:
+            raise search.not_found(store, area)
+        if place.bbox:
+            s.map.bbox = place.bbox
+        elif c := place.centre:
             s.map.bbox = (c.lon - 0.03, c.lat - 0.02, c.lon + 0.03, c.lat + 0.02)
     s.map.layer = colour
     return _with_state(
@@ -774,7 +774,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     """Save an area to the user's shortlist."""
     store, s = get_store(), ctx.deps.state
     card = _card(ctx, area, lists=True)
-    place = (search.search_place(store, card.asked if card else area, limit=1) or [None])[0]
+    place = search.one_area(store, card.asked if card else area)
     if place is None:
         raise search.not_found(store, area)
     if place.kind == "county":

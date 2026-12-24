@@ -1360,6 +1360,65 @@ def _council_that_is(store: Store, county: str, locale: str | None) -> Place | N
     return _area_place(council, store=store, locale=locale) if alike or known == [code] else None
 
 
+THE = re.compile(r"^(?:the|isle of|island of) ", re.IGNORECASE)
+
+
+def island_council(folded: str) -> str | None:
+    """The council or county that an island is part of."""
+    return next((c for c, names in ISLANDS.items() if folded in names), None)
+
+
+def island_parts(store: Store, words: str) -> tuple[str, Place | None, list[str]] | None:
+    """An island of `ISLANDS` ("Lewis", "Isle of Lewis"): what it is part of; the neighbourhood
+    that is the island, or has it whole ("Arran"; "Mull, Iona, Coll and Tiree"), if there is
+    one; and the names of those called after it. None for any other words."""
+    folded = THE.sub("", fold(words))
+    whole = island_council(folded)
+    if not whole or folded in store.council_codes:
+        return None
+    code = store.council_codes.get(fold(whole))
+    whole = store.areas.filter(pl.col("code") == code)["name"][0] if code else whole
+    own = set(folded.split())
+    inside = store.features.filter(pl.col("lad_cd").is_in(list(scope_councils(store, whole))))
+    names = {
+        name: code
+        for name, code in inside.select("msoa_name", "msoa21cd").unique().sort("msoa_name").rows()
+        if own <= set(fold(name).split())
+    }
+    itself = None
+    if len(names) == 1:
+        [(name, code)] = names.items()
+        if not COMPASS & (set(fold(name).split()) - own):
+            itself = lookup_code(store, code)
+    return whole, itself, list(names)
+
+
+def one_area(store: Store, ref: str) -> Place | None:
+    """What a reference to one place or area finds first: not for a list of what it may be.
+    What has the very name comes before an island: a small area of Lewis is called Coll."""
+    first = next(iter(search_place(store, ref, limit=1)), None)
+    if first and fold(first.name) == fold(_reference(ref)):
+        return first
+    return _an_island(store, _reference(ref)) or first
+
+
+def _an_island(store: Store, ref: str) -> Place | None:
+    """The neighbourhood that an island is. Where it has several or none, that is said with
+    their names: a profile of "Lewis" was of Lewisham in London, as a ranking had been (#466).
+    None for anything but an island that the pack holds."""
+    found = island_parts(store, ref)
+    if not found or not scope_councils(store, found[0]):
+        return None
+    whole, itself, parts = found
+    if itself:
+        return itself
+    named = f"one of its neighbourhoods by name ({listed(parts)}), " if parts else ""
+    raise LookupError(
+        f"{ref!r} is an island in {whole} and no one area in the data. Give {named}a town on it "
+        "or a postcode"
+    )
+
+
 def refuse_shared(store: Store, ref: str, place: Place) -> None:
     """Ask which one, where ``place`` was found by a label that several areas have: Waterford
     has two neighbourhoods called Kilmeadan. A list prints the code of each beside it."""
@@ -1541,10 +1600,9 @@ def _first(store: Store, ref: str, what: str) -> Place:
             f"{asked} is {meant}, not one area: rank within it, or name a place, "
             "a postcode or a council"
         )
-    places = search_place(store, ref, limit=1)
-    if not places:
+    place = one_area(store, ref)
+    if not place:
         raise not_found(store, ref, what)
-    place = places[0]
     if place.kind in ("nation", "region", "county"):
         raise LookupError(
             f"{place.name} is a {place.kind}, not an area: name a place, a postcode or a "

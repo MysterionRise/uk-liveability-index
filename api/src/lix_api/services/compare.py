@@ -25,9 +25,9 @@ from lix_api.services.scoring import (
 from lix_api.services.search import (
     distinct_name,
     named_area,
+    one_area,
     refuse_shared,
     resolve_lsoa,
-    search_place,
     small_area_label,
 )
 from lix_api.store import Store
@@ -144,7 +144,7 @@ def compare_areas(
     ] = []
     seen: set[str] = set()
     for ref in refs:
-        place = (search_place(store, ref, limit=1) or [None])[0]
+        place = one_area(store, ref)
         if place:
             refuse_shared(store, ref, place)
         level, code = (named_area(store, place) if place else None) or ("lsoa", None)

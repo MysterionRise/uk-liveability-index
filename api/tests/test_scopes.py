@@ -16,7 +16,7 @@ from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import ranking, search
+from lix_api.services import compare, ranking, search
 from lix_api.services.text import fold
 from lix_api.store import Store, to_bng
 
@@ -289,6 +289,53 @@ class TestAnAreaWithoutABorder:
     def test_an_island_that_one_neighbourhood_has_whole_is_that(self, country):
         for words, name in (("Arran", "Arran"), ("Isle of Mull", "Coll, Mull and Tiree")):
             assert ranked(country, words)[0] == name
+
+    @pytest.mark.parametrize(
+        "words, council, parts",
+        [
+            ("Lewis", "Na h-Eileanan Siar", "Northwest Lewis and South Lewis"),  # was Lewisham
+            ("Isle of Lewis", "Na h-Eileanan Siar", "Northwest Lewis and South Lewis"),
+            ("Skye", "Highland", "Skye North East, Skye North West and Skye South"),
+            ("Harris", "Na h-Eileanan Siar", None),
+        ],
+    )
+    def test_an_island_in_parts_is_no_one_area_either(
+        self, country, words, council, parts, monkeypatch
+    ):
+        """Asked for a profile, what is near it, or a comparison (v0.7.4)."""
+        # A comparison scores before it reads the names, and this pack has no measures
+        monkeypatch.setattr(compare, "scores_for", lambda *_: country.features[["lsoa21cd"]])
+        asks = (
+            lambda: search.resolve_area(country, words),
+            lambda: search.resolve_point(country, words),
+            lambda: compare.compare_areas(country, [words, "York"]),
+        )
+        for ask in asks:
+            with pytest.raises(LookupError, match=f"'{words}' is an island in {council}") as told:
+                ask()
+            by_name = f"Give one of its neighbourhoods by name ({parts}), a town"
+            assert (by_name if parts else "Give a town on it or a postcode") in str(told.value)
+
+    def test_an_island_that_is_one_neighbourhood_has_a_profile_by_either_name(self, country):
+        arran = search.resolve_area(country, "Arran")
+        assert arran[1].name == "Arran"
+        assert search.resolve_area(country, "Isle of Arran") == arran  # was not found
+        assert search.resolve_area(country, "Isle of Mull")[1].name == "Coll, Mull and Tiree"
+
+    def test_the_map_and_the_shortlist_do_not_take_lewisham_for_it(self, country, monkeypatch):
+        monkeypatch.setattr(assistant, "get_store", lambda: country)
+        for tool in ("show_on_map", "add_to_shortlist"):
+            ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()), messages=[])
+            call = assistant.agent._function_toolset.tools[tool].function
+            with pytest.raises(ModelRetry, match="'Lewis' is an island in Na h-Eileanan Siar"):
+                call(ctx, area="Lewis")
+            assert ctx.deps.state == LiveabilityState()
+
+    def test_what_has_the_very_name_of_an_island_comes_first(self, country):
+        """A small area of Lewis is called Coll, and a list prints it so."""
+        assert search.resolve_area(country, "Coll")[1].kind == "place"
+        assert search.resolve_area(country, "Isle of Coll")[1].name == "Coll, Mull and Tiree"
+        assert search.search_place(country, "Lewis")[0].name == "Lewisham"  # one being typed
 
     def test_northern_irelands_counties_are_not_a_neighbourhood_with_the_name(self, country):
         for words in ("Tyrone", "County Tyrone", "Co. Antrim", "Down"):
