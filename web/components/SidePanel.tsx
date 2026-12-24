@@ -114,7 +114,7 @@ export function SidePanel() {
 
   return (
     <aside
-      className="flex h-full min-h-0 flex-col border-l border-[var(--border)] bg-[var(--surface-1)]"
+      className="flex h-full min-h-28 flex-col border-l border-[var(--border)] bg-[var(--surface-1)] md:min-h-0"
       data-testid="side-panel"
     >
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2">
@@ -172,7 +172,7 @@ export function SidePanel() {
           <span className={state.mode === "analyst" ? "sr-only" : ""}>{t("tabs.analyst")}</span>
         </label>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-7 grow basis-7 overflow-y-auto">
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
           ref={chat}

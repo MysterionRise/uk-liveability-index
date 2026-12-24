@@ -183,20 +183,26 @@ test("the map comes back with one press, at the place that the answer sent it to
   await expect(page.getByTestId("tab-assistant")).toBeFocused();
 });
 
-for (const [width, height, large] of [
+for (const [width, height, percent, locale] of [
   [360, 640],
   [375, 553],
   [320, 568],
   [667, 375],
   [740, 360],
-  [360, 640, true],
-  [320, 568, true],
-  [667, 375, true],
-] as [number, number, boolean?][]) {
-  test(`with the map brought back, the row above the chat can be pressed at ${width}×${height}${large ? ", in large text" : ""}`, async ({ page }) => {
+  [360, 640, 110, "gd"],
+  [320, 568, 110, "gd"],
+  [667, 375, 110, "gd"],
+  // There the tabs take three rows
+  [320, 568, 130, "cy"],
+  [320, 568, 130, "gd"],
+  [360, 640, 150, "gd"],
+] as [number, number, number?, string?][]) {
+  test(`with the map brought back, the row above the chat can be pressed at ${width}×${height}${percent ? `, in ${locale} at ${percent}%` : ""}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    if (large) await largeText(page);
-    await open(page, { locale: large ? "gd" : "en" });
+    if (percent) await largeText(page, percent);
+    await open(page, { locale });
+    // Before the first question too
+    await box(page).click({ timeout: 3_000 });
     const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
     await send(box(page), "Is Leeds a good place to live with children?");
     await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
