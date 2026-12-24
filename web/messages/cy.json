@@ -55,9 +55,9 @@
     "sources": "Ffynonellau",
     "about": "Ynglŷn â",
     "loading": "Yn llwytho'r cymdogaethau…",
-    "loadError": "Methwyd llwytho'r sgoriau ({error}). A yw'r API yn rhedeg (<code>make api</code>) ac a yw <code>make score tiles</code> wedi'i redeg?",
     "language": "Iaith",
-    "theme": "Thema"
+    "theme": "Thema",
+    "linkUnread": "Doedd dim modd darllen y ddolen honno."
   },
   "Theme": {
     "system": "Awtomatig",
@@ -132,7 +132,8 @@
       "hamlet": "Pentrefan",
       "suburb": "Ardal faestrefol",
       "other": "Anheddiad"
-    }
+    },
+    "eircode": "Dim canlyniadau. Nid yw codau Eircode yn ddata agored, felly ni ellir chwilio amdanynt: rhowch gynnig ar enw'r dref."
   },
   "BuildInfo": {
     "version": "Fersiwn {version}",
@@ -216,26 +217,40 @@
     "eachNation": "Pob ardal yn erbyn ei chenedl ei hun",
     "eachNationDemo": "Pob ardal yn erbyn ardaloedd y data enghreifftiol yn ei chenedl",
     "noData": "Dim data",
-    "ownNation": "{nations}: yn erbyn ardaloedd {in}"
+    "ownNation": "{nations}: yn erbyn ardaloedd {in}",
+    "level": {
+      "lad": "Cynghorau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld cymdogaethau",
+      "msoa": "Cymdogaethau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld ardaloedd bach",
+      "lsoa": "Ardaloedd bach",
+      "msoaOwn": "Cymdogaethau, pob un â'i ffigur ei hun",
+      "msoaMixed": "Cymdogaethau: cyfartaledd eu hardaloedd bach, ond {coverageIn} ffigur pob un ei hun. Chwyddwch i mewn i weld ardaloedd bach"
+    },
+    "noBasemap": "Methwyd llwytho'r map cefndir"
   },
   "Map": {
     "hover": "{name}: yn well na {pct, number}% {of}",
-    "hoverNoName": "yn well na {pct, number}% {of}",
     "hoverIn": "{name}: yn well na {pct, number}% o'r ardaloedd {coverageIn}",
-    "hoverInNoName": "yn well na {pct, number}% o'r ardaloedd {coverageIn}",
     "overall": "Cyffredinol",
     "withinNation": "{label} (o fewn y genedl)",
     "withinUrbanRural": "{label} (yn erbyn ardaloedd trefol/gwledig tebyg)",
     "hoverNation": "{name}: yn well na {pct, number}% o'i genedl",
-    "hoverNationNoName": "yn well na {pct, number}% o'i genedl",
     "hoverUrbanRural": "{name}: yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
-    "hoverUrbanRuralNoName": "yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "higher": "{name}: yn uwch na {pct, number}% {of}",
     "higherIn": "{name}: yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
     "higherNation": "{name}: yn uwch na {pct, number}% o'i genedl",
     "higherUrbanRural": "{name}: yn uwch na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "layerUnavailable": "Ni ellir mapio {layer}; dangosir y sgôr gyffredinol",
-    "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un"
+    "noWeights": "Nid oes pwysau ar unrhyw thema: codwch o leiaf un",
+    "hoverNoData": "{name}: dim data ar gyfer {layer}",
+    "hoverNoScore": "{name}: dim sgôr gyffredinol",
+    "hoverAverage": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% {of}",
+    "hoverAverageIn": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o'r ardaloedd {coverageIn}",
+    "hoverAverageNation": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o'i genedl",
+    "hoverAverageUrbanRural": "{name}: ar gyfartaledd mae ei ardaloedd bach yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
+    "higherAverage": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% {of}",
+    "higherAverageIn": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
+    "higherAverageNation": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o'i genedl",
+    "higherAverageUrbanRural": "{name}: ar gyfartaledd mae ei ardaloedd bach yn uwch na {pct, number}% o ardaloedd trefol/gwledig tebyg"
   },
   "Docs": {
     "nav": "Dogfennaeth",
@@ -277,6 +292,7 @@
     "overallOf100": "/ 100 cyffredinol ({preset})",
     "oneSmallArea": "Dyma un ardal fach. Mae {name} yn ei gyfanrwydd yn sgorio {overall}.",
     "oneSmallAreaOnly": "Dyma un ardal fach; holwyd am {name}.",
+    "oneSmallAreaPrice": "Pris tŷ arferol {name} yn ei gyfanrwydd yw {price}.",
     "rangeTitle": "Yr ystod 5–95% o'r ganradd pan fydd pwysau pob thema'n cael ei symud tua chwarter",
     "range": "Gyda phwysau ychydig yn wahanol: yn well na {lo, number}–{hi, number}% {of}",
     "betterThan": "Yn well na {pct, number}% {of}",
@@ -285,7 +301,7 @@
     "strengths": "Cryfderau",
     "weakerSpots": "Mannau gwannach",
     "showOnMap": "Dangos ar y map",
-    "inShortlist": "Yn y rhestr fer",
+    "inShortlist": "Yn y rhestr fer: tynnu",
     "addToShortlist": "Ychwanegu at y rhestr fer",
     "copyLink": "Copïo dolen",
     "linkCopied": "Dolen wedi'i chopïo",
@@ -295,7 +311,17 @@
     "nationMedian": "canolrif {nation}",
     "limitedData": "Data cyfyngedig: nid yw'r genedl hon yn cyhoeddi digon ar gyfer y thema hon, felly caiff ei gadael allan o'r cyfanswm",
     "subtitleOwnTier": "{ruc} · {population, number} o drigolion",
-    "betterThanUrbanRural": "Yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg"
+    "betterThanUrbanRural": "Yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
+    "smallAreaWith": "Mae canol {name} yn yr ardal fach hon.",
+    "partOf": "Dyma un ardal fach o fewn {name}.",
+    "asAWhole": "Mae {name} yn ei gyfanrwydd yn sgorio {overall}.",
+    "bandOverall": "{band} ar y cyfan.",
+    "amongBest": "ymhlith y gorau: {themes}",
+    "amongLowest": "ymhlith yr isaf: {themes}",
+    "comparedAll": "O gymharu ag ardaloedd eraill, {parts}.",
+    "comparedNation": "O gymharu ag ardaloedd eraill {nationIn}, {parts}.",
+    "comparedUrbanRural": "O gymharu ag ardaloedd trefol/gwledig tebyg, {parts}.",
+    "themeGap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio {themes}: fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm."
   },
   "Poi": {
     "phases": {
@@ -420,7 +446,8 @@
   "AreaPanel": {
     "empty": "Cliciwch ar ardal ar y map (chwyddwch i mewn i weld cymdogaethau) neu gofynnwch i'r cynorthwyydd am le.",
     "loading": "Yn llwytho…",
-    "error": "Methwyd llwytho'r ardal hon: {error}"
+    "error": "Methwyd llwytho'r ardal hon: {error}",
+    "emptyFor": "Nid oes gan {name} gerdyn ei hun: chwyddwch i mewn a chliciwch ar un o'i ardaloedd bach ar y map."
   },
   "Shortlist": {
     "empty": "Dim ardaloedd wedi'u cadw eto. Defnyddiwch “Ychwanegu at y rhestr fer” ar ardal, neu gofynnwch i'r cynorthwyydd gadw un.",
@@ -476,5 +503,18 @@
       "4": "Da",
       "5": "Uchel"
     }
+  },
+  "Failure": {
+    "noData": "Methwyd llwytho'r data, felly does dim map i'w ddangos eto.",
+    "noScores": "Methwyd llwytho'r sgoriau, felly does dim lliwiau ar y map. Mae'r chwilio, y cardiau ardal a'r cynorthwyydd yn dal i weithio.",
+    "noShapes": "Methwyd llwytho rhai o ardaloedd y map. Mae'r chwilio, y cardiau ardal a'r cynorthwyydd yn dal i weithio.",
+    "mayPass": "Os nad yw rhoi cynnig arall arni'n helpu, gwnewch yn siŵr bod yr ap yn dal i redeg: mae <code>make up</code> yn ei gychwyn (mewn copi datblygu, <code>make score tiles</code> ac yna <code>make api</code>).",
+    "replaced": "Mae'r ap yn rhedeg ond nid yw'n dod o hyd i'w ddata mwyach: cafodd y ffolder data ei disodli neu ei gwagio tra oedd yn rhedeg. Rhedwch <code>make down</code>, yna <code>make up</code>.",
+    "retry": "Rhoi cynnig arall arni",
+    "retrying": "Yn rhoi cynnig arall arni…",
+    "details": "Beth aeth o'i le",
+    "panel": "Methwyd dangos y panel hwn. Mae'r map a'r tabiau eraill yn dal i weithio.",
+    "map": "Methwyd dangos y map. Mae'r chwilio, y cardiau ardal a'r cynorthwyydd yn dal i weithio.",
+    "page": "Methwyd dangos y dudalen hon."
   }
 }

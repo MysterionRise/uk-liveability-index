@@ -55,9 +55,9 @@
     "sources": "Foinsí",
     "about": "Maidir leis",
     "loading": "Na comharsanachtaí á lódáil…",
-    "loadError": "Níorbh fhéidir linn na scóir a lódáil ({error}). An bhfuil an API ag rith (<code>make api</code>) agus ar ritheadh <code>make score tiles</code>?",
     "language": "Teanga",
-    "theme": "Dreach"
+    "theme": "Dreach",
+    "linkUnread": "Níorbh fhéidir linn an nasc sin a léamh."
   },
   "Theme": {
     "system": "Uathoibríoch",
@@ -132,7 +132,8 @@
       "hamlet": "Gráig",
       "suburb": "Ceantar bruachbhailteach",
       "other": "Lonnaíocht"
-    }
+    },
+    "eircode": "Gan aon mheaitseáil. Ní sonraí oscailte iad na hÉirchóid, mar sin ní féidir iad a chuardach: bain triail as ainm an bhaile."
   },
   "BuildInfo": {
     "version": "Leagan {version}",
@@ -216,26 +217,40 @@
     "eachNation": "Gach ceantar i gcoinne a náisiúin féin",
     "eachNationDemo": "Gach ceantar i gcoinne na gceantar sna sonraí taispeána ina náisiún",
     "noData": "Gan sonraí",
-    "ownNation": "{nations}: i gcoinne ceantar {in}"
+    "ownNation": "{nations}: i gcoinne ceantar {in}",
+    "level": {
+      "lad": "Comhairlí: meán a gceantar beag. Zúmáil isteach le comharsanachtaí a fheiceáil",
+      "msoa": "Comharsanachtaí: meán a gceantar beag. Zúmáil isteach le ceantair bheaga a fheiceáil",
+      "lsoa": "Ceantair bheaga",
+      "msoaOwn": "Comharsanachtaí, a figiúr féin ag gach ceann",
+      "msoaMixed": "Comharsanachtaí: meán a gceantar beag, ach {coverageIn} figiúr gach ceann féin. Zúmáil isteach le ceantair bheaga a fheiceáil"
+    },
+    "noBasemap": "Níorbh fhéidir an léarscáil chúlra a lódáil"
   },
   "Map": {
     "hover": "{name}: níos fearr ná {pct, number}% {of}",
-    "hoverNoName": "níos fearr ná {pct, number}% {of}",
     "hoverIn": "{name}: níos fearr ná {pct, number}% de na ceantair {coverageIn}",
-    "hoverInNoName": "níos fearr ná {pct, number}% de na ceantair {coverageIn}",
     "overall": "Iomlán",
     "withinNation": "{label} (laistigh den náisiún)",
     "withinUrbanRural": "{label} (i gcoinne ceantair uirbeacha/tuaithe comhchosúla)",
     "hoverNation": "{name}: níos fearr ná {pct, number}% dá náisiún",
-    "hoverNationNoName": "níos fearr ná {pct, number}% dá náisiún",
     "hoverUrbanRural": "{name}: níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
-    "hoverUrbanRuralNoName": "níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "higher": "{name}: níos airde ná {pct, number}% {of}",
     "higherIn": "{name}: níos airde ná {pct, number}% de na ceantair {coverageIn}",
     "higherNation": "{name}: níos airde ná {pct, number}% dá náisiún",
     "higherUrbanRural": "{name}: níos airde ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "layerUnavailable": "Ní féidir {layer} a mhapáil; an scór foriomlán á thaispeáint",
-    "noWeights": "Níl aon mheáchan ar théama ar bith: ardaigh ceann amháin ar a laghad"
+    "noWeights": "Níl aon mheáchan ar théama ar bith: ardaigh ceann amháin ar a laghad",
+    "hoverNoData": "{name}: gan sonraí do {layer}",
+    "hoverNoScore": "{name}: gan scór foriomlán",
+    "hoverAverage": "{name}: ar an meán tá a cheantair bheaga níos fearr ná {pct, number}% {of}",
+    "hoverAverageIn": "{name}: ar an meán tá a cheantair bheaga níos fearr ná {pct, number}% de na ceantair {coverageIn}",
+    "hoverAverageNation": "{name}: ar an meán tá a cheantair bheaga níos fearr ná {pct, number}% dá náisiún",
+    "hoverAverageUrbanRural": "{name}: ar an meán tá a cheantair bheaga níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
+    "higherAverage": "{name}: ar an meán tá a cheantair bheaga níos airde ná {pct, number}% {of}",
+    "higherAverageIn": "{name}: ar an meán tá a cheantair bheaga níos airde ná {pct, number}% de na ceantair {coverageIn}",
+    "higherAverageNation": "{name}: ar an meán tá a cheantair bheaga níos airde ná {pct, number}% dá náisiún",
+    "higherAverageUrbanRural": "{name}: ar an meán tá a cheantair bheaga níos airde ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla"
   },
   "Docs": {
     "nav": "Doiciméadú",
@@ -277,6 +292,7 @@
     "overallOf100": "/ 100 iomlán ({preset})",
     "oneSmallArea": "Seo ceantar beag amháin. Faigheann {name} ina iomláine {overall}.",
     "oneSmallAreaOnly": "Seo ceantar beag amháin; fiafraíodh faoi {name}.",
+    "oneSmallAreaPrice": "Is é {price} an praghas tí tipiciúil in {name} ina iomláine.",
     "rangeTitle": "Raon 5–95% den pheircintíl nuair a bhogtar ualach gach téama thart ar an gceathrú cuid",
     "range": "Le hualaí beagán difriúil: níos fearr ná {lo, number}–{hi, number}% {of}",
     "betterThan": "Níos fearr ná {pct, number}% {of}",
@@ -285,7 +301,7 @@
     "strengths": "Láidreachtaí",
     "weakerSpots": "Laigí",
     "showOnMap": "Taispeáin ar an léarscáil",
-    "inShortlist": "Ar an ngearrliosta",
+    "inShortlist": "Ar an ngearrliosta: bain",
     "addToShortlist": "Cuir leis an ngearrliosta",
     "copyLink": "Cóipeáil an nasc",
     "linkCopied": "Nasc cóipeáilte",
@@ -295,7 +311,17 @@
     "nationMedian": "airmheán {nation}",
     "limitedData": "Sonraí teoranta: ní fhoilsíonn an náisiún seo a dhóthain don téama seo, mar sin fágtar as an iomlán é",
     "subtitleOwnTier": "{ruc} · {population, number} cónaitheoir",
-    "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla"
+    "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
+    "smallAreaWith": "Tá lár {name} sa cheantar beag seo.",
+    "partOf": "Seo ceantar beag amháin in {name}.",
+    "asAWhole": "Faigheann {name} ina iomláine {overall}.",
+    "bandOverall": "{band} ar an iomlán.",
+    "amongBest": "i measc na gceantar is fearr: {themes}",
+    "amongLowest": "i measc na gceantar is ísle: {themes}",
+    "comparedAll": "I gcomparáid le ceantair eile, {parts}.",
+    "comparedNation": "I gcomparáid le ceantair eile {nationIn}, {parts}.",
+    "comparedUrbanRural": "I gcomparáid le ceantair uirbeacha/tuaithe comhchosúla, {parts}.",
+    "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán."
   },
   "Poi": {
     "phases": {
@@ -420,7 +446,8 @@
   "AreaPanel": {
     "empty": "Cliceáil ar cheantar ar an léarscáil (zúmáil isteach le comharsanachtaí a fheiceáil) nó fiafraigh den chúntóir faoi áit.",
     "loading": "Á lódáil…",
-    "error": "Níorbh fhéidir linn an ceantar seo a lódáil: {error}"
+    "error": "Níorbh fhéidir linn an ceantar seo a lódáil: {error}",
+    "emptyFor": "Níl cárta dá chuid féin ag {name}: zúmáil isteach agus cliceáil ar cheann dá cheantair bheaga ar an léarscáil."
   },
   "Shortlist": {
     "empty": "Níl aon cheantar sábháilte go fóill. Úsáid “Cuir leis an ngearrliosta” ar cheantar, nó iarr ar an gcúntóir ceann a shábháil.",
@@ -476,5 +503,18 @@
       "4": "Maith",
       "5": "Ard"
     }
+  },
+  "Failure": {
+    "noData": "Níorbh fhéidir linn na sonraí a lódáil, mar sin níl aon léarscáil le taispeáint fós.",
+    "noScores": "Níorbh fhéidir linn na scóir a lódáil, mar sin níl dathanna ar an léarscáil. Oibríonn an cuardach, na cártaí ceantair agus an cúntóir fós.",
+    "noShapes": "Níorbh fhéidir linn cuid de cheantair na léarscáile a lódáil. Oibríonn an cuardach, na cártaí ceantair agus an cúntóir fós.",
+    "mayPass": "Mura gcabhraíonn triail eile, cinntigh go bhfuil an aip fós ag rith: tosaíonn <code>make up</code> í (i gcóip forbartha, <code>make score tiles</code> agus ansin <code>make api</code>).",
+    "replaced": "Tá an aip ag rith ach ní aimsíonn sí a cuid sonraí a thuilleadh: cuireadh fillteán eile in áit an fhillteáin sonraí, nó folmhaíodh é, agus í ag rith. Rith <code>make down</code>, ansin <code>make up</code>.",
+    "retry": "Bain triail eile as",
+    "retrying": "Ag baint triail eile as…",
+    "details": "Cad a chuaigh amú",
+    "panel": "Níorbh fhéidir linn an painéal seo a thaispeáint. Oibríonn an léarscáil agus na cluaisíní eile fós.",
+    "map": "Níorbh fhéidir linn an léarscáil a thaispeáint. Oibríonn an cuardach, na cártaí ceantair agus an cúntóir fós.",
+    "page": "Níorbh fhéidir linn an leathanach seo a thaispeáint."
   }
 }

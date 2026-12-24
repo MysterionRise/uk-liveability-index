@@ -300,7 +300,7 @@ def stage_bods_gtfs() -> pl.LazyFrame:
 
     Trips running on a reference Tuesday (calendar plus calendar_dates exceptions), with
     departures between 07:00 and 19:00 where passengers can board. Feeds overlap at
-    borders; a stop in several feeds keeps its busiest count.
+    borders; a stop in several feeds keeps its busiest count, the first feed's of a tie.
     """
     feeds = gtfs_feeds()
     txc = txc_feeds()
@@ -311,7 +311,7 @@ def stage_bods_gtfs() -> pl.LazyFrame:
     feeds = feeds + txc
     df = (
         pl.concat(frames)
-        .sort("departures", descending=True)
+        .sort("departures", descending=True, maintain_order=True)
         .unique("stop_id", keep="first")
         .sort("stop_id")
     )

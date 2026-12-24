@@ -117,7 +117,7 @@ def with_irish_names(
             .alias("_d")
         )
         .filter(pl.col("_d") <= within_m)
-        .sort("_d")
+        .sort("_d", "_ga")
         .unique("_row", keep="first")
         .select("_row", "_ga")
     )

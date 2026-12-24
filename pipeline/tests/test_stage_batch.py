@@ -96,6 +96,7 @@ def test_dedup_within_collapses_a_provider_s_bays_to_one_site():
     points stands for it (#145)."""
     df = pl.DataFrame(
         {
+            "charger_id": ["ocm:1", "ocm:2", "ocm:3", "ocm:4"],
             "name": ["3 the Stables", "30 the Stables", "31 the Stables", "far away"],
             "points": [1.0, 4.0, None, 2.0],
             "x": [1000.0, 1010.0, 1050.0, 9000.0],

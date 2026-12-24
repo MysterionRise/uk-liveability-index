@@ -53,7 +53,12 @@ for (const d of ["app", "components", "lib"]) walk(path.join(root, d));
 const text = source.join("\n");
 // t(`kinds.${kind}`) reaches every key under that prefix
 const dynamicPrefixes = [...text.matchAll(/t\(\s*`([\w.]*)\$\{/g)].map((m) => m[1]);
-for (const k of Object.keys(en)) {
+// ... and so does a key made before the call (const key = `phases.${phase}`)
+dynamicPrefixes.push(...[...text.matchAll(/`(\w+\.)\$\{/g)].map((m) => m[1]));
+// A bare t(`${key}`) says nothing of which key: as a prefix it would match them all
+if (dynamicPrefixes.includes("")) problems.push("t(`${…}`) hides unused keys from this check: name the key or its prefix");
+// A list (Dates.months) is read whole
+for (const k of new Set(Object.keys(en).map((key) => key.replace(/\.\d+$/, "")))) {
   const last = k.split(".").pop();
   const relative = k.split(".").slice(1).join(".");
   const quoted = text.includes(`"${last}"`) || text.includes(`'${last}'`) || text.includes(`\`${last}\``);

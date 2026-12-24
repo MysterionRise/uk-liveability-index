@@ -7,10 +7,13 @@ import {
   SCHEMA_VERSION,
   assertSchema,
   coverageName,
-  coverageNations,
   coverageShape,
   demoCities,
+  nationsWithValues,
+  scoredIndicators,
+  themeGaps,
 } from "./data";
+import { MIN_THEME_COVERAGE, scoreLsoas } from "./scoring";
 
 describe("data pack schema check", () => {
   it("accepts the version this app reads", () => {
@@ -34,32 +37,42 @@ describe("data pack schema check", () => {
   });
 });
 
-describe("coverageNations", () => {
-  const manifest = {
-    geography: { active: ["E", "W", "S", "N"] },
-    indicators: [
-      { id: "domestic_rates", coverage: ["N"] },
-      { id: "council_tax", coverage: ["E", "W", "S"] },
-      { id: "no2", coverage: ["E", "W", "S", "N"] },
-    ],
-  } as unknown as Manifest;
+describe("nationsWithValues: the nations a layer has a figure in", () => {
+  // The demo's manifest is the whole catalogue with all five nations; one area of each,
+  // with a figure for every measure its nation has
+  const manifest = JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, "../../fixtures/demo/serve/manifest.json"), "utf8"),
+  ) as Manifest;
+  const { active, nations } = manifest.geography;
+  const scored = scoredIndicators(manifest);
+  const norms = Object.fromEntries(
+    scored.map((i) => [i.id, Float64Array.from(active, (n) => (i.coverage?.includes(n) ? 50 : NaN))]),
+  );
+  const themes = [...new Set(scored.map((i) => i.theme))];
+  const scores = (weights: Record<string, number>) =>
+    scoreLsoas(norms, scored, weights, {}, MIN_THEME_COVERAGE, active, themeGaps(manifest));
+  const everywhere = scores(Object.fromEntries(themes.map((t) => [t, 1])));
 
-  it("names the nations an indicator is built for when they are fewer than the build's", () => {
-    expect(coverageNations(manifest, "indicator:domestic_rates")).toEqual(["N"]);
-    expect(coverageNations(manifest, "indicator:council_tax")).toEqual(["E", "W", "S"]);
+  it("leaves out a nation with a gap in the theme (#357)", () => {
+    const gapped = themes.filter((t) => active.some((n) => nations[n].theme_gaps?.includes(t)));
+    expect(gapped.sort()).toEqual(["education", "housing"]);
+    for (const theme of gapped) {
+      const without = active.filter((n) => !nations[n].theme_gaps?.includes(theme));
+      expect(nationsWithValues(everywhere.themes[theme].percentile, active, active), theme).toEqual(without);
+    }
   });
 
-  it("is null for the overall, a theme, an indicator every nation has or an unknown one", () => {
-    expect(coverageNations(manifest, "overall")).toBeNull();
-    expect(coverageNations(manifest, "theme:safety")).toBeNull();
-    expect(coverageNations(manifest, "indicator:no2")).toBeNull();
-    expect(coverageNations(manifest, "indicator:nothing")).toBeNull();
-    expect(coverageNations(null, "indicator:domestic_rates")).toBeNull();
+  it("is null, for the whole build, where every nation has one", () => {
+    expect(nationsWithValues(everywhere.overallPercentile, active, active)).toBeNull();
+    expect(nationsWithValues(everywhere.themes.safety.percentile, active, active)).toBeNull();
   });
 
-  it("keeps only the active nations, in the build's order", () => {
-    const demo = { ...manifest, geography: { active: ["N", "E"] } } as unknown as Manifest;
-    expect(coverageNations(demo, "indicator:council_tax")).toEqual(["E"]);
+  it("follows the weights: with weight on schools alone, the overall is of three nations", () => {
+    const schools = scores(Object.fromEntries(themes.map((t) => [t, t === "education" ? 1 : 0])));
+    expect(nationsWithValues(schools.overallPercentile, active, active)).toEqual(["E", "W", "S"]);
+    // With no weight anywhere nothing is drawn, and there is no nation to name
+    const nothing = scores(Object.fromEntries(themes.map((t) => [t, 0])));
+    expect(nationsWithValues(nothing.overallPercentile, active, active)).toBeNull();
   });
 });
 

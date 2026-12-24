@@ -92,7 +92,7 @@ export function readHash(): Partial<WireState> {
   return decodeHash(window.location.hash);
 }
 
-export function writeHash(state: LiveabilityState): void {
-  const next = `#${encodeHash(state)}`;
+export function writeHash(encoded: string): void {
+  const next = `#${encoded}`;
   if (window.location.hash !== next) window.history.replaceState(null, "", next);
 }

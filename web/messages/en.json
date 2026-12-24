@@ -55,9 +55,9 @@
     "sources": "Sources",
     "about": "About",
     "loading": "Loading the neighbourhoods…",
-    "loadError": "Couldn't load the scores ({error}). Is the API running (<code>make api</code>) and has <code>make score tiles</code> been run?",
     "language": "Language",
-    "theme": "Theme"
+    "theme": "Theme",
+    "linkUnread": "That link couldn't be read."
   },
   "Theme": {
     "system": "Auto",
@@ -132,7 +132,8 @@
       "hamlet": "Hamlet",
       "suburb": "Suburban area",
       "other": "Settlement"
-    }
+    },
+    "eircode": "No matches. Eircodes are not open data, so they cannot be searched: try the name of the town."
   },
   "BuildInfo": {
     "version": "Version {version}",
@@ -216,26 +217,40 @@
     "eachNation": "Each area against its own nation",
     "eachNationDemo": "Each area against the demo's areas in its nation",
     "noData": "No data",
-    "ownNation": "{nations}: against areas {in}"
+    "ownNation": "{nations}: against areas {in}",
+    "level": {
+      "lad": "Councils: the average of their small areas. Zoom in for neighbourhoods",
+      "msoa": "Neighbourhoods: the average of their small areas. Zoom in for small areas",
+      "lsoa": "Small areas",
+      "msoaOwn": "Neighbourhoods, each with a figure of its own",
+      "msoaMixed": "Neighbourhoods: the average of their small areas, but {coverageIn} each one's own figure. Zoom in for small areas"
+    },
+    "noBasemap": "The background map couldn't be loaded"
   },
   "Map": {
     "hover": "{name}: better than {pct, number}% {of}",
-    "hoverNoName": "better than {pct, number}% {of}",
     "hoverIn": "{name}: better than {pct, number}% of areas {coverageIn}",
-    "hoverInNoName": "better than {pct, number}% of areas {coverageIn}",
     "overall": "Overall",
     "withinNation": "{label} (within the nation)",
     "withinUrbanRural": "{label} (vs similar urban/rural areas)",
     "hoverNation": "{name}: better than {pct, number}% of its nation",
-    "hoverNationNoName": "better than {pct, number}% of its nation",
     "hoverUrbanRural": "{name}: better than {pct, number}% of similar urban/rural areas",
-    "hoverUrbanRuralNoName": "better than {pct, number}% of similar urban/rural areas",
     "higher": "{name}: higher than {pct, number}% {of}",
     "higherIn": "{name}: higher than {pct, number}% of areas {coverageIn}",
     "higherNation": "{name}: higher than {pct, number}% of its nation",
     "higherUrbanRural": "{name}: higher than {pct, number}% of similar urban/rural areas",
     "layerUnavailable": "{layer} cannot be mapped; showing the overall score",
-    "noWeights": "No theme has any weight: raise at least one"
+    "noWeights": "No theme has any weight: raise at least one",
+    "hoverNoData": "{name}: no data for {layer}",
+    "hoverNoScore": "{name}: no overall score",
+    "hoverAverage": "{name}: its small areas average better than {pct, number}% {of}",
+    "hoverAverageIn": "{name}: its small areas average better than {pct, number}% of areas {coverageIn}",
+    "hoverAverageNation": "{name}: its small areas average better than {pct, number}% of its nation",
+    "hoverAverageUrbanRural": "{name}: its small areas average better than {pct, number}% of similar urban/rural areas",
+    "higherAverage": "{name}: its small areas average higher than {pct, number}% {of}",
+    "higherAverageIn": "{name}: its small areas average higher than {pct, number}% of areas {coverageIn}",
+    "higherAverageNation": "{name}: its small areas average higher than {pct, number}% of its nation",
+    "higherAverageUrbanRural": "{name}: its small areas average higher than {pct, number}% of similar urban/rural areas"
   },
   "Docs": {
     "nav": "Documentation",
@@ -277,6 +292,7 @@
     "overallOf100": "/ 100 overall ({preset})",
     "oneSmallArea": "This is one small area of {name}, which scores {overall} as a whole.",
     "oneSmallAreaOnly": "This is one small area of {name}.",
+    "oneSmallAreaPrice": "The typical house price across {name} is {price}.",
     "rangeTitle": "The 5–95% range of the percentile when each theme's weight is nudged by about a quarter",
     "range": "With slightly different weights: better than {lo, number}–{hi, number}% {of}",
     "betterThan": "Better than {pct, number}% {of}",
@@ -285,7 +301,7 @@
     "strengths": "Strengths",
     "weakerSpots": "Weaker spots",
     "showOnMap": "Show on map",
-    "inShortlist": "In shortlist",
+    "inShortlist": "In shortlist: remove",
     "addToShortlist": "Add to shortlist",
     "copyLink": "Copy link",
     "linkCopied": "Link copied",
@@ -295,7 +311,17 @@
     "nationMedian": "{nation} median",
     "limitedData": "Limited data: this nation publishes too little for this theme, so it is left out of the overall",
     "subtitleOwnTier": "{ruc} · {population, number} residents",
-    "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas"
+    "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas",
+    "smallAreaWith": "The centre of {name} is in this small area.",
+    "partOf": "This is one small area of {name}.",
+    "asAWhole": "{name} scores {overall} as a whole.",
+    "bandOverall": "{band} overall.",
+    "amongBest": "among the best for {themes}",
+    "amongLowest": "among the lowest for {themes}",
+    "comparedAll": "Compared with other areas, {parts}.",
+    "comparedNation": "Compared with other areas {nationIn}, {parts}.",
+    "comparedUrbanRural": "Compared with similar urban/rural areas, {parts}.",
+    "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall."
   },
   "Poi": {
     "phases": {
@@ -420,7 +446,8 @@
   "AreaPanel": {
     "empty": "Click an area on the map (zoom in to see neighbourhoods) or ask the assistant about a place.",
     "loading": "Loading…",
-    "error": "Couldn't load this area: {error}"
+    "error": "Couldn't load this area: {error}",
+    "emptyFor": "{name} has no card of its own: zoom in and click one of its small areas on the map."
   },
   "Shortlist": {
     "empty": "No saved areas yet. Use “Add to shortlist” on an area, or ask the assistant to save one.",
@@ -476,5 +503,18 @@
       "4": "Good",
       "5": "High"
     }
+  },
+  "Failure": {
+    "noData": "The data couldn't be loaded, so there is no map to show yet.",
+    "noScores": "The scores couldn't be loaded, so the map has no colours. Search, area cards and the assistant still work.",
+    "noShapes": "Some of the map's areas couldn't be loaded. Search, area cards and the assistant still work.",
+    "mayPass": "If trying again doesn't help, check that the app is still running: <code>make up</code> starts it (in a development checkout, <code>make score tiles</code> and then <code>make api</code>).",
+    "replaced": "The app is running but no longer finds its data: the data folder was replaced or emptied while it ran. Run <code>make down</code>, then <code>make up</code>.",
+    "retry": "Try again",
+    "retrying": "Trying again…",
+    "details": "What went wrong",
+    "panel": "This panel couldn't be shown. The map and the other tabs still work.",
+    "map": "The map couldn't be shown. Search, area cards and the assistant still work.",
+    "page": "This page couldn't be shown."
   }
 }

@@ -1,20 +1,59 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+
+import { LINK_ARRIVED, useLiveability } from "@/components/AppData";
 
 export type Tab = "assistant" | "weights" | "area" | "shortlist" | "analyst";
+
+/** The place last chosen in the search box, when it is not a small area itself. */
+export interface Searched {
+  name: string;
+  /** The small area whose card it opened, or for a council, a neighbourhood, a region or a
+   * nation, which open none, its own code */
+  code: string;
+  /** The place is no larger than the small area it opened (a village) */
+  within: boolean;
+}
 
 interface PanelValue {
   tab: Tab;
   setTab: (tab: Tab) => void;
+  /** The page's state holds one small area's code, and says nothing of what was asked for.
+   * Whoever reads this must check that the code is still the one in view */
+  searched: Searched | null;
+  setSearched: (searched: Searched | null) => void;
 }
 
-const PanelCtx = createContext<PanelValue>({ tab: "assistant", setTab: () => {} });
+const PanelCtx = createContext<PanelValue>({ tab: "assistant", setTab: () => {}, searched: null, setSearched: () => {} });
 
-/** Which side-panel tab is open, shared so the header search can open an area's profile. */
+/** What the header search and the side panel share: which tab is open, so that a search can
+ * open an area's profile, and what was searched for, so that the profile can say so. Above
+ * the pages: the map page is as it was left after a page of text (#371). */
 export function PanelProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTab] = useState<Tab>("assistant");
-  return <PanelCtx.Provider value={{ tab, setTab }}>{children}</PanelCtx.Provider>;
+  const [searched, setSearched] = useState<Searched | null>(null);
+
+  // Selecting an area (on the map or from a list) opens its profile, unless chatting
+  const selected = useLiveability().state.map.selected;
+  // A shared link that names an area opens its profile on arrival
+  const seenSelected = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (selected === seenSelected.current) return;
+    const first = seenSelected.current === undefined;
+    seenSelected.current = selected;
+    if (selected && (first || tab !== "assistant")) setTab("area");
+  }, [selected, tab, setTab]);
+  // A link pasted into the open tab is an arrival too, whatever tab was open
+  useEffect(() => {
+    const onArrival = (e: Event) => {
+      if ((e as CustomEvent<string | null>).detail) setTab("area");
+    };
+    window.addEventListener(LINK_ARRIVED, onArrival);
+    return () => window.removeEventListener(LINK_ARRIVED, onArrival);
+  }, [setTab]);
+
+  return <PanelCtx.Provider value={{ tab, setTab, searched, setSearched }}>{children}</PanelCtx.Provider>;
 }
 
 export const usePanel = () => useContext(PanelCtx);

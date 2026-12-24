@@ -8,29 +8,26 @@
  */
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useData, useLiveability, useScores } from "@/components/AppData";
 import { MapLegend } from "@/components/map/MapLegend";
 import { usePanel } from "@/components/PanelContext";
 import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/placeLabels";
+import { endRequests, shapesReader } from "@/components/map/shapesReader";
 import { useTheme } from "@/components/ThemeProvider";
+import { followBasemap } from "@/lib/basemap";
+import { centreOf, findCentres } from "@/lib/centres";
 import { fillColorExpression } from "@/lib/colors";
 import { absoluteDataUrl } from "@/lib/config";
-import { hoverWording, layerReading, legendBase } from "@/lib/layerWording";
+import { hoverWording, layerReading, legendBase, ownNations } from "@/lib/layerWording";
+import { LAYERS, type MapLevel, flightPadding, levelAt } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
-import { activeBbox, coverageNations, headlineWithin } from "@/lib/data";
+import { activeBbox, headlineWithin } from "@/lib/data";
 import { bboxOf } from "@/lib/state";
-
-const LAYERS = [
-  { id: "lad", key: "lad_cd", minzoom: 0, maxzoom: 7 },
-  { id: "msoa", key: "msoa21cd", minzoom: 7, maxzoom: 9.5 },
-  { id: "lsoa", key: "lsoa21cd", minzoom: 9.5, maxzoom: 24 },
-] as const;
 
 // Until the manifest arrives: the UK
 const UK: [number, number, number, number] = [-8.7, 49.8, 1.8, 60.9];
@@ -39,11 +36,16 @@ const MIN_ZOOM = 4;
 
 let protocolAdded = false;
 
-function basemap(dark: boolean): string {
-  return `https://tiles.openfreemap.org/styles/${dark ? "dark" : "positron"}`;
-}
+// Where the last map was when it went, and the box it had flown to: a page of text takes the
+// map away, and the next one starts from there (#371)
+let left: { center: maplibregl.LngLat; zoom: number; bbox: unknown } | null = null;
 
-const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois"]);
+// What the map opens with: nothing under the areas until the basemap is here
+const NO_BASEMAP: maplibregl.StyleSpecification = { version: 8, sources: {}, layers: [] };
+
+// Where the dots of the areas are that are too small to have a shape at this zoom
+const DOTS = "dots";
+const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois", DOTS]);
 
 function ours(layerId: string): boolean {
   return layerId === "pois" || layerId.startsWith(LABEL_PREFIX) || LAYERS.some((l) => layerId.startsWith(`${l.id}-`));
@@ -71,7 +73,6 @@ function carryOverlay(
   return { ...next, sources, layers: [...next.layers.slice(0, slot), ...under, ...next.layers.slice(slot), ...over] };
 }
 
-/** Adds our sources and layers once per style, and (re)applies the theme's colours. */
 // The boundaries' own notices until the manifest says which sources drew them
 const FALLBACK_CREDITS = [
   "Contains OS data © Crown copyright and database right; ONS; NRS; Contains Ordnance Survey of Northern Ireland information licensed under the OGL v3.0; NISRA",
@@ -99,6 +100,28 @@ function collapseAttribution(container: HTMLElement | null): void {
   }
 }
 
+/** Does the work when the map comes to rest, and again as the shapes it shows arrive after
+ * that. "idle" alone waits for every request, and one that is refused can wait for long (#367). */
+function whenDrawn(map: maplibregl.Map, work: () => void): () => void {
+  let later: ReturnType<typeof setTimeout>;
+  const onTile = (e: maplibregl.MapSourceDataEvent) => {
+    if (!e.tile || !LAYERS.some(({ id }) => id === e.sourceId)) return;
+    clearTimeout(later);
+    // Several come at once, and they are drawn before they can be looked at
+    later = setTimeout(work, 100);
+  };
+  map.on("moveend", work);
+  map.on("idle", work);
+  map.on("sourcedata", onTile);
+  return () => {
+    clearTimeout(later);
+    map.off("moveend", work);
+    map.off("idle", work);
+    map.off("sourcedata", onTile);
+  };
+}
+
+/** Adds our sources and layers once per style, and (re)applies the theme's colours. */
 function addOverlay(map: maplibregl.Map, dark: boolean): void {
   const chrome = CHROME[dark ? "dark" : "light"];
   if (!map.getSource("lsoa")) addOverlayLayers(map, chrome);
@@ -106,54 +129,64 @@ function addOverlay(map: maplibregl.Map, dark: boolean): void {
     map.setPaintProperty(`${layer.id}-fill`, "fill-color", fillColorExpression(dark) as never);
     map.setPaintProperty(`${layer.id}-line`, "line-color", chrome.surface);
     map.setPaintProperty(`${layer.id}-highlight`, "line-color", chrome.accent);
+    map.setPaintProperty(`${layer.id}-dot`, "circle-color", chrome.accent);
+    map.setPaintProperty(`${layer.id}-dot`, "circle-stroke-color", chrome.surface);
   }
   map.setPaintProperty("pois", "circle-color", chrome.accent);
   map.setPaintProperty("pois", "circle-stroke-color", chrome.surface);
 }
 
 function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"]): void {
-  const layers = map.getStyle().layers ?? [];
-  const firstSymbol = layers[fillSlot(layers)]?.id;
   for (const layer of LAYERS) {
     map.addSource(layer.id, {
       type: "vector",
       url: `pmtiles://${absoluteDataUrl()}/tiles/${layer.id}.pmtiles`,
       promoteId: { [layer.id]: layer.key },
     });
-    map.addLayer(
-      {
-        id: `${layer.id}-fill`,
-        type: "fill",
-        source: layer.id,
-        "source-layer": layer.id,
-        minzoom: layer.minzoom,
-        maxzoom: layer.maxzoom,
-        paint: { "fill-opacity": FILL_OPACITY[layer.id] },
-      },
-      firstSymbol,
-    );
-    map.addLayer(
-      {
-        id: `${layer.id}-line`,
-        type: "line",
-        source: layer.id,
-        "source-layer": layer.id,
-        minzoom: layer.minzoom,
-        maxzoom: layer.maxzoom,
-        paint: { "line-color": chrome.surface, "line-width": 0.3, "line-opacity": 0.6 },
-      },
-      firstSymbol,
-    );
-    // Outlines stay visible when zoomed past the layer's own band (an MSOA picked from a
-    // ranking is still outlined once its LSOAs are showing)
+    map.addLayer({
+      id: `${layer.id}-fill`,
+      type: "fill",
+      source: layer.id,
+      "source-layer": layer.id,
+      minzoom: layer.minzoom,
+      maxzoom: layer.maxzoom,
+      paint: { "fill-opacity": FILL_OPACITY[layer.id] },
+    });
+    map.addLayer({
+      id: `${layer.id}-line`,
+      type: "line",
+      source: layer.id,
+      "source-layer": layer.id,
+      minzoom: layer.minzoom,
+      maxzoom: layer.maxzoom,
+      paint: { "line-color": chrome.surface, "line-width": 0.3, "line-opacity": 0.6 },
+    });
+  }
+  map.addSource(DOTS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // Over every tier's fill, whether or not a basemap comes between them (carryOverlay)
+  for (const layer of LAYERS) {
+    // Outlines are there from the first zoom that has the shapes, which a ranking's flight
+    // can land on before they are coloured (#362), and stay when zoomed past the layer's own
+    // band (an MSOA picked from a ranking is still outlined once its LSOAs are showing).
+    // Hidden while there is nothing to outline, or its tiles would load for nothing
     map.addLayer({
       id: `${layer.id}-highlight`,
       type: "line",
       source: layer.id,
       "source-layer": layer.id,
-      minzoom: layer.minzoom,
+      minzoom: layer.tiles,
       filter: ["in", ["get", layer.key], ["literal", []]],
+      layout: { visibility: "none" },
       paint: { "line-color": chrome.accent, "line-width": 2.5 },
+    });
+    // Below that zoom a dot stands for the shape
+    map.addLayer({
+      id: `${layer.id}-dot`,
+      type: "circle",
+      source: DOTS,
+      maxzoom: layer.tiles,
+      filter: ["==", ["get", "tier"], layer.id],
+      paint: { "circle-radius": 4, "circle-color": chrome.accent, "circle-stroke-width": 1.5, "circle-stroke-color": chrome.surface },
     });
   }
   map.addSource("pois", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -170,14 +203,36 @@ function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"])
   });
 }
 
+type Nation = "E" | "W" | "S" | "N" | "I";
+
+/** The area under the mouse, and where the mouse is on the map. */
+interface Pointed {
+  x: number;
+  y: number;
+  level: MapLevel;
+  code: string;
+  name: string;
+}
+
+// How long after a touch a mousemove is the browser's own, made for the tap (ms)
+const AFTER_TOUCH = 1000;
+
 export function LiveabilityMap() {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  // Bumped on every style load: re-adding sources clears feature-state, so the
-  // colouring effect must re-run even if "ready" flips false→true within one render
+  // Bumped whenever our sources are new to the map: they come without feature-state, so
+  // the colouring effect must re-run even if "ready" flips false→true within one render
   const [styleVersion, setStyleVersion] = useState(0);
   const ready = styleVersion > 0;
-  const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
+  // What the mouse is over, not what is said of it: the sentence is worded as the page
+  // draws, from the values, the base and the language of the moment (#360)
+  const [pointed, setPointed] = useState<Pointed | null>(null);
+  // The tier of areas in view, which the legend names
+  const [level, setLevel] = useState<MapLevel>("lad");
+  // Northern Ireland's neighbourhoods are its small areas, with figures of their own, and at
+  // the neighbourhoods' zoom the legend called them averages (#358). Which of those in view
+  // have their own: none, all of them, or those of one nation
+  const [own, setOwn] = useState<"none" | "all" | Nation>("none");
   const dark = useTheme().mode === "dark";
   const locale = useLocale();
   const { manifest, scores } = useData();
@@ -185,16 +240,6 @@ export function LiveabilityMap() {
   // Parents coloured by the last recolour, per source, so a parent without a value on
   // the next layer is cleared
   const paintedRef = useRef<{ msoa: Set<string>; lad: Set<string> }>({ msoa: new Set(), lad: new Set() });
-  // Read inside map event handlers, which outlive a render
-  const compareRef = useRef(state.compare_within);
-  useEffect(() => {
-    compareRef.current = state.compare_within;
-  }, [state.compare_within]);
-  // Nations whose headline compares within themselves (#147): the hover says "of Ireland"
-  const rulesRef = useRef<Record<string, "all" | "nation">>({});
-  useEffect(() => {
-    rulesRef.current = headlineWithin(manifest);
-  }, [manifest]);
   const tn = useTranslations("Nations");
   const td = useTranslations("Demo");
   const { setTab } = usePanel();
@@ -204,21 +249,13 @@ export function LiveabilityMap() {
   }, [setTab]);
   const t = useTranslations("Map");
   const tLegend = useTranslations("Legend");
-  // An indicator only some nations have (domestic rates) is compared among the areas of
-  // those nations, and the legend and hover say so (#136)
-  const layerNations = coverageNations(manifest, state.map.layer);
+  const values = useScores(state);
+  // A layer only some nations have (domestic rates, schools) is compared among the areas of
+  // those nations, and the legend and hover say so (#136, #357)
+  const layerNations = values?.nations ?? null;
   const coverageIn = useCoverageIn(layerNations ?? undefined);
   // Nations whose headline compares within themselves get a second line (#147)
-  // and only those the layer covers: England-only sewage spills said "Ireland: against
-  // areas in Ireland" over a grey Ireland (v0.7.0 release pass)
-  const ownNations = Object.entries(headlineWithin(manifest))
-    .filter(
-      ([code, rule]) =>
-        rule === "nation" &&
-        manifest?.geography?.active?.includes(code) &&
-        (!layerNations || layerNations.includes(code)),
-    )
-    .map(([code]) => code);
+  const apart = ownNations(manifest, layerNations);
   // The demo ranks its areas among themselves, not among every area of the countries
   // it is cut from, and its legend says so (#239)
   const everyArea = manifest?.demo
@@ -233,31 +270,55 @@ export function LiveabilityMap() {
       ? tLegend(manifest?.demo ? "eachNationDemo" : "eachNation")
       : base !== "uk"
         ? tLegend(`against.${base}`, { coverageIn })
-        : ownNations.length
+        : apart.length
           ? `${everyArea} · ${tLegend("ownNation", {
-              nations: ownNations.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
-              in: ownNations.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
+              nations: apart.map((c) => tn(c as Nation)).join(", "),
+              in: apart.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
             })}`
           : everyArea;
-  const whereIn = layerNations ? coverageIn : null;
-  const whereRef = useRef<string | null>(whereIn);
-  useEffect(() => {
-    whereRef.current = whereIn;
-  }, [whereIn]);
   // "of the UK and Ireland": what the headline percentile compares against
   const coverageOf = useCoverageOf();
-  const ofRef = useRef(coverageOf);
-  useEffect(() => {
-    ofRef.current = coverageOf;
-  }, [coverageOf]);
-  const values = useScores(state);
-  // What the hover needs to know of the layer: how its colours read, and its name
-  const layerRef = useRef({ reading, measure: values?.measure });
-  useEffect(() => {
-    layerRef.current = { reading, measure: values?.measure };
-  }, [reading, values?.measure]);
-  const appliedBbox = useRef<string>("");
-  const styleDark = useRef<boolean | null>(null);
+
+  /** What the hover says of an area, on the layer and the base of the legend. */
+  const hoverText = ({ level, code, name }: Pointed): string | null => {
+    if (!values || !scores) return null;
+    const { measure } = values;
+    const v = level === "lsoa" ? values.lsoa[scores.index.get(code) ?? -1] : values[level].get(code);
+    if (v === undefined || Number.isNaN(v)) {
+      return measure ? t("hoverNoData", { name, layer: measure }) : t("hoverNoScore", { name });
+    }
+    // The value is already within the nation or the urban/rural class when that is chosen
+    // (#113), and always within the nation for a measure that is ranked there (#335). An
+    // area's code starts with its nation's letter
+    const nation = code[0] as Nation;
+    const { key, pct, ownNation } = hoverWording(reading, v, state.compare_within, {
+      // Nations whose headline compares within themselves (#147): "of Ireland"
+      ownHeadline: headlineWithin(manifest)[nation] === "nation",
+      limited: layerNations !== null,
+      // Northern Ireland's neighbourhoods are its small areas: each has its own figure
+      average: level !== "lsoa" && !scores.index.has(code),
+    });
+    return t(key, {
+      name: [name, measure].filter(Boolean).join(" · "),
+      pct,
+      coverageIn,
+      of: !ownNation
+        ? coverageOf
+        : manifest?.demo
+          ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
+          : tn(`of_${nation}`),
+    });
+  };
+  const hover = pointed && hoverText(pointed);
+  const tier =
+    level !== "msoa" || own === "none"
+      ? tLegend(`level.${level}`)
+      : own === "all"
+        ? tLegend("level.msoaOwn")
+        : tLegend("level.msoaMixed", { coverageIn: tn(`in_${own}`) });
+  const appliedBbox = useRef<unknown>(null);
+  // The basemap's server did not answer: the legend says so, and it is asked again
+  const [basemapMissing, setBasemapMissing] = useState(false);
 
   const darkRef = useRef(dark);
   // The attribution control, rebuilt when the manifest's boundary credits arrive (#186)
@@ -267,6 +328,10 @@ export function LiveabilityMap() {
   }, [dark]);
   const localeRef = useRef(locale);
   const manifestRef = useRef(manifest);
+  const boxRef = useRef(state.map.bbox);
+  useEffect(() => {
+    boxRef.current = state.map.bbox;
+  }, [state.map.bbox]);
   // The build's nations decide the opening view; fit once the manifest is in, unless a
   // shared link or the assistant already set a view
   useEffect(() => {
@@ -278,25 +343,30 @@ export function LiveabilityMap() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [manifest]);
 
-  // Create the map; every time a basemap style loads, (re)add our sources and layers
+  // Create the map with our sources and layers; the basemap comes under them when it is
+  // here, and a style that had to be rebuilt for it is given them again
   useEffect(() => {
     if (!container.current) return;
     if (!protocolAdded) {
-      maplibregl.addProtocol("pmtiles", new Protocol().tile);
+      maplibregl.addProtocol("pmtiles", shapesReader());
       // Copied from node_modules by scripts/copy-maplibre-worker.mjs
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
       protocolAdded = true;
     }
+    // Unless the assistant or a link has asked for another place in the meantime
+    const back = left && left.bbox === (boxRef.current ?? null) ? left : null;
+    appliedBbox.current = back?.bbox ?? null;
     const map = new maplibregl.Map({
       container: container.current,
-      style: basemap(darkRef.current),
-      bounds: manifestRef.current ? activeBbox(manifestRef.current) : UK,
+      style: NO_BASEMAP,
+      ...(back
+        ? { center: back.center, zoom: back.zoom }
+        : { bounds: manifestRef.current ? activeBbox(manifestRef.current) : UK }),
       // The council tiles start at zoom 4: below it the map is a blank basemap, which is
       // where fitting the whole build into a phone's map landed
       minZoom: MIN_ZOOM,
       attributionControl: false, // added below, with the manifest's boundary credits
     });
-    styleDark.current = darkRef.current;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     // MapLibre logs every failed tile request, including the range requests the browser
     // cancels when the view moves on; those are not errors (#118)
@@ -305,20 +375,30 @@ export function LiveabilityMap() {
       if (err && (err.name === "AbortError" || /abort|cancel|Failed to fetch/i.test(err.message ?? ""))) return;
       console.error(err ?? e);
     });
-    // MapLibre opens the attribution on first paint; watch until the map has loaded, then
-    // leave it to the user
-    const attribWatch = new MutationObserver(() => collapseAttribution(container.current));
-    if (container.current) attribWatch.observe(container.current, { subtree: true, attributes: true, attributeFilter: ["class"] });
-    collapseAttribution(container.current);
-    map.once("load", () => {
-      collapseAttribution(container.current);
-      setTimeout(() => attribWatch.disconnect(), 1500);
-    });
+    // MapLibre opens the attribution on first paint: closed again until the visitor presses
+    // its button. Not until "load", which a refused request for shapes keeps away (#367)
+    const frame = container.current;
+    const attribWatch = new MutationObserver(() => collapseAttribution(frame));
+    attribWatch.observe(frame, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    collapseAttribution(frame);
+    const onPress = (e: MouseEvent) => {
+      if ((e.target as Element).closest(".maplibregl-ctrl-attrib-button")) attribWatch.disconnect();
+    };
+    frame.addEventListener("click", onPress, { capture: true });
+    let coloured: maplibregl.Source | undefined;
     map.on("style.load", () => {
       addOverlay(map, darkRef.current);
       placeLabels(map, darkRef.current ? "dark" : "light", localeRef.current);
+      // The areas' colours are kept by their source. MapLibre puts a basemap under the same
+      // sources when it can; when it has to build the style again they are new ones, bare
+      const source = map.getSource("lsoa");
+      if (source === coloured) return;
+      coloured = source;
       setStyleVersion((v) => v + 1);
     });
+    const onZoom = () => setLevel(levelAt(map.getZoom()));
+    onZoom();
+    map.on("zoom", onZoom);
     mapRef.current = map;
     // Exposed for end-to-end tests and debugging (not in production builds unless asked)
     if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_EXPOSE_MAP === "1") {
@@ -326,13 +406,19 @@ export function LiveabilityMap() {
     }
     return () => {
       setStyleVersion(0);
+      // Or it would go on closing the credits of the next map: this one never loads
+      attribWatch.disconnect();
+      frame.removeEventListener("click", onPress, { capture: true });
+      // On its way it is nowhere yet
+      left = map.isMoving() ? null : { center: map.getCenter(), zoom: map.getZoom(), bbox: appliedBbox.current };
       map.remove();
+      endRequests();
       mapRef.current = null;
       attribRef.current = null;
       // The view applied went with this map: a new one (StrictMode's remount in
       // development) must fly to the same area again. A shared link whose area was found
       // before the map's chunk loaded otherwise left the new map on the opening view
-      appliedBbox.current = "";
+      appliedBbox.current = null;
     };
   }, []);
 
@@ -350,17 +436,23 @@ export function LiveabilityMap() {
     map.addControl(control, "bottom-right");
     attribRef.current = control;
     collapseAttribution(container.current);
-    const later = setTimeout(() => collapseAttribution(container.current), 300);
-    return () => clearTimeout(later);
   }, [credits, ready]);
 
-  // Swap the basemap when the theme changes (the style.load handler re-adds the overlay)
+  // The basemap of the theme, laid under the areas. Their own colours change with the theme
+  // at once, as the legend's do, whether or not a basemap comes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || styleDark.current === dark) return;
-    styleDark.current = dark;
-    map.setStyle(basemap(dark), { transformStyle: carryOverlay });
-  }, [dark]);
+    if (!map || !ready) return;
+    addOverlay(map, dark);
+    return followBasemap(
+      dark,
+      (style) => {
+        setBasemapMissing(false);
+        map.setStyle(style, { transformStyle: carryOverlay });
+      },
+      () => setBasemapMissing(true),
+    );
+  }, [dark, ready]);
 
   // Place names follow the interface language
   useEffect(() => {
@@ -394,15 +486,26 @@ export function LiveabilityMap() {
     performance.measure("lix-recolour", "lix-recolour-start");
   }, [ready, styleVersion, values, scores]);
 
-  // Outline highlighted and selected areas
+  // Highlighted and selected areas, by tier (a Northern Irish area is in two)
+  const outlined = useMemo((): Record<MapLevel, string[]> => {
+    if (!scores) return { lad: [], msoa: [], lsoa: [] };
+    const codes = [...state.map.highlighted, ...(state.map.selected ? [state.map.selected] : [])];
+    const [lads, msoas] = [new Set(scores.lad), new Set(scores.msoa)];
+    return {
+      lad: codes.filter((c) => lads.has(c)),
+      msoa: codes.filter((c) => msoas.has(c)),
+      lsoa: codes.filter((c) => scores.index.has(c)),
+    };
+  }, [scores, state.map.highlighted, state.map.selected]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const codes = [...state.map.highlighted, ...(state.map.selected ? [state.map.selected] : [])];
     for (const layer of LAYERS) {
+      const codes = outlined[layer.id];
       map.setFilter(`${layer.id}-highlight`, ["in", ["get", layer.key], ["literal", codes]]);
+      map.setLayoutProperty(`${layer.id}-highlight`, "visibility", codes.length ? "visible" : "none");
     }
-  }, [ready, styleVersion, state.map.highlighted, state.map.selected]);
+  }, [ready, styleVersion, outlined]);
 
   // Markers for places the assistant found
   useEffect(() => {
@@ -419,24 +522,77 @@ export function LiveabilityMap() {
     });
   }, [ready, styleVersion, state.map.pois]);
 
-  // Fly to the area the assistant (or a list click) asked for
+  // Fly to the area the assistant (or a list click) asked for. By the box itself, not its
+  // corners: the same place asked for again is a new box, and the map may have been moved
+  // away from it since (#285); an answer that sets no box keeps the page's (withPageBox)
   useEffect(() => {
     const map = mapRef.current;
     const bbox = bboxOf(state.map.bbox);
-    if (!map || !bbox) return;
-    const key = bbox.join(",");
-    if (key === appliedBbox.current) return;
-    appliedBbox.current = key;
+    if (!map || !bbox || state.map.bbox === appliedBbox.current) return;
+    appliedBbox.current = state.map.bbox;
     map.fitBounds(
       [
         [bbox[0], bbox[1]],
         [bbox[2], bbox[3]],
       ],
-      { padding: 60, maxZoom: 14, duration: 800 },
+      { padding: flightPadding(map.getContainer().clientWidth, map.getContainer().clientHeight), maxZoom: 14, duration: 800 },
     );
   }, [state.map.bbox]);
 
-  // Click to select; hover for the value
+  // The dots, where the map comes to rest zoomed out past the shapes. After the flight
+  // above on purpose: on its way there the map is moving, and most flights land where the
+  // shapes are and need no centres looked up
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    let live = true;
+    const draw = () => {
+      const features = LAYERS.flatMap(({ id }) =>
+        outlined[id].flatMap((code) => {
+          const centre = centreOf(code);
+          return centre
+            ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [centre.lon, centre.lat] }, properties: { code, tier: id } }]
+            : [];
+        }),
+      );
+      (map.getSource(DOTS) as maplibregl.GeoJSONSource).setData({ type: "FeatureCollection", features });
+    };
+    const mark = async () => {
+      if (map.isMoving()) return;
+      const bare = LAYERS.filter((l) => map.getZoom() < l.tiles).flatMap((l) => outlined[l.id]);
+      if (!bare.some((code) => !centreOf(code))) return;
+      await findCentres(bare);
+      if (live) draw();
+    };
+    draw();
+    void mark();
+    map.on("moveend", mark);
+    return () => {
+      live = false;
+      map.off("moveend", mark);
+    };
+  }, [ready, styleVersion, outlined]);
+
+  // Looked up when the map is at rest: it takes the map some 20 ms
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !scores || !values) return;
+    const look = () => {
+      if (map.isMoving() || levelAt(map.getZoom()) !== "msoa") return;
+      // Those in grey have no figure of either kind: no data on the layer, or an area at the
+      // edge of the demo, which has shapes for more areas than it has scores
+      const codes = map
+        .queryRenderedFeatures({ layers: ["msoa-fill"] })
+        .map((f) => String(f.id))
+        .filter((code) => values.msoa.has(code));
+      const theirs = codes.filter((code) => scores.index.has(code));
+      setOwn(!theirs.length ? "none" : theirs.length === codes.length ? "all" : (theirs[0][0] as Nation));
+    };
+    look();
+    return whenDrawn(map, look);
+  }, [ready, styleVersion, scores, values]);
+
+  // Click to select; hover to see which area it is, and its value
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -453,62 +609,69 @@ export function LiveabilityMap() {
         map.easeTo({ center: e.lngLat, zoom: f.layer.id === "lad-fill" ? 8 : 10.5 });
       }
     };
-    const onMove = (e: maplibregl.MapMouseEvent) => {
-      const f = map.queryRenderedFeatures(e.point, { layers: fills })[0];
+    // Where the mouse is on the map, kept while the map moves under it
+    let mouse: maplibregl.Point | null = null;
+    let touched = -Infinity;
+    const look = () => {
+      const f = mouse && !map.isMoving() ? map.queryRenderedFeatures(mouse, { layers: fills })[0] : undefined;
       map.getCanvas().style.cursor = f ? "pointer" : "";
-      const v = f?.state?.v;
-      const name = f?.properties?.name;
-      if (!f || typeof v !== "number") {
-        setHover(null);
-        return;
-      }
-      // The wording follows "compare against": the value shown is already within the
-      // nation or the urban/rural class when that is chosen (#113), and always within the
-      // nation for a measure that is ranked there (#335)
-      // The feature id is the area's code, whose first letter is its nation
-      const nation = String(f.id ?? "")[0] as "E" | "W" | "S" | "N" | "I";
-      const { reading, measure } = layerRef.current;
-      const { key, pct, ownNation } = hoverWording(reading, v, compareRef.current, {
-        ownHeadline: rulesRef.current[nation] === "nation",
-        limited: whereRef.current !== null,
-      });
-      const args = {
-        pct,
-        coverageIn: whereRef.current ?? "",
-        of: !ownNation
-          ? ofRef.current
-          : manifestRef.current?.demo
-            ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
-            : tn(`of_${nation}`),
+      if (!mouse || !f) return setPointed(null);
+      const next: Pointed = {
+        x: mouse.x,
+        y: mouse.y,
+        level: f.source as MapLevel,
+        // The feature's id is the area's code (promoteId)
+        code: String(f.id),
+        name: String(f.properties.name ?? f.id),
       };
-      const text =
-        name || measure
-          ? t(key, { name: [name, measure].filter(Boolean).join(" · "), ...args })
-          : t(`${key as "hover" | "hoverIn" | "hoverNation" | "hoverUrbanRural"}NoName`, args);
-      setHover({ x: e.point.x, y: e.point.y, text });
+      setPointed((was) => (was && was.x === next.x && was.y === next.y && was.code === next.code && was.level === next.level ? was : next));
     };
+    const onMouseMove = (e: maplibregl.MapMouseEvent) => {
+      // A tap is followed by a mousemove of the browser's making, and by no mouseout: the
+      // text would stay on the map with no mouse there to take it away
+      if (e.originalEvent.timeStamp - touched < AFTER_TOUCH) return;
+      mouse = e.point;
+      look();
+    };
+    const onLeave = () => {
+      mouse = null;
+      look();
+    };
+    const onTouch = (e: maplibregl.MapTouchEvent) => {
+      touched = e.originalEvent.timeStamp;
+      onLeave();
+    };
+    // Gone while the map moves, and back for what is under the mouse once it has stopped
+    map.on("movestart", look);
+    const forget = whenDrawn(map, look);
+    const touches = ["touchstart", "touchend", "touchcancel"] as const;
     map.on("click", onClick);
-    map.on("mousemove", onMove);
-    map.on("mouseout", () => setHover(null));
+    map.on("mousemove", onMouseMove);
+    map.on("mouseout", onLeave);
+    for (const type of touches) map.on(type, onTouch);
     return () => {
       map.off("click", onClick);
-      map.off("mousemove", onMove);
+      map.off("mousemove", onMouseMove);
+      map.off("mouseout", onLeave);
+      map.off("movestart", look);
+      forget();
+      for (const type of touches) map.off(type, onTouch);
     };
-  }, [ready, update, t, tn, td]);
+  }, [ready, update]);
 
   return (
-    <div className="relative h-full w-full" data-testid="map">
+    <div className="map-frame relative h-full w-full" data-testid="map">
       <div ref={container} className="h-full w-full" />
-      {hover && (
+      {pointed && hover && (
         <div
           data-testid="map-hover"
           className="pointer-events-none absolute z-10 rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--text-primary)] shadow"
-          style={{ left: hover.x + 12, top: hover.y + 12 }}
+          style={{ left: pointed.x + 12, top: pointed.y + 12 }}
         >
-          {hover.text}
+          {hover}
         </div>
       )}
-      {values && <MapLegend label={values.notice ?? values.label} against={against} reading={reading} dark={dark} />}
+      {values && <MapLegend label={values.notice ?? values.label} against={against} tier={tier} reading={reading} dark={dark} basemapMissing={basemapMissing} />}
     </div>
   );
 }

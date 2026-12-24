@@ -13,11 +13,17 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, params?: URLSearchParams): Promise<T> {
+/** Whether a reply is what was asked for, by a field or two that every such reply has. */
+type Check = (body: Record<string, unknown>) => boolean;
+
+async function request<T>(path: string, check: Check, init: RequestInit = {}, params?: URLSearchParams): Promise<T> {
   const qs = params && params.size ? `?${params}` : "";
   const res = await fetch(`${API_URL}/api/v1${path}${qs}`, init);
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(errorText(body.detail) ?? `HTTP ${res.status}`, res.status);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(errorText(body?.detail) ?? `HTTP ${res.status}`, res.status);
+  // "OK" is no promise of an answer: a proxy, a sign-in page of a Wi-Fi network or a broken
+  // stream says it too, with nothing in the body that the page can draw (#365)
+  if (!body || typeof body !== "object" || !check(body)) throw new ApiError(`HTTP ${res.status}, unreadable`, res.status);
   return body as T;
 }
 
@@ -37,11 +43,11 @@ function query(params: Record<string, string | undefined>, repeated: [string, st
   return qs;
 }
 
-const get = <T>(path: string, params: Record<string, string | undefined> = {}, repeated: [string, string][] = []) =>
-  request<T>(path, {}, query(params, repeated));
+const get = <T>(path: string, check: Check, params: Record<string, string | undefined> = {}, repeated: [string, string][] = []) =>
+  request<T>(path, check, {}, query(params, repeated));
 
-const post = <T>(path: string, body: unknown) =>
-  request<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = <T>(path: string, check: Check, body: unknown) =>
+  request<T>(path, check, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 /** A weights map as the API's JSON query parameter, or nothing when it is empty. */
 const weightsParam = (weights?: Record<string, number>) =>
@@ -57,7 +63,7 @@ export const fetchProfile = (
   themeWeights?: Record<string, number>,
   indicatorWeights?: Record<string, number>,
 ) =>
-  get<AreaProfile>(`/areas/${encodeURIComponent(ref)}`, {
+  get<AreaProfile>(`/areas/${encodeURIComponent(ref)}`, (b) => typeof b.lsoa21cd === "string" && Array.isArray(b.themes), {
     preset,
     locale,
     theme_weights: weightsParam(themeWeights),
@@ -65,7 +71,7 @@ export const fetchProfile = (
   });
 
 /** `locale` picks the language of the names and councils in the results (#187). */
-export const searchPlaces = (q: string, locale?: string) => get<Place[]>("/search", { q, limit: "6", locale });
+export const searchPlaces = (q: string, locale?: string) => get<Place[]>("/search", Array.isArray, { q, limit: "6", locale });
 
 export const compareAreas = (
   codes: string[],
@@ -76,6 +82,7 @@ export const compareAreas = (
 ) =>
   get<Comparison>(
     "/compare",
+    (b) => Array.isArray(b.areas),
     { preset, locale, theme_weights: weightsParam(themeWeights), indicator_weights: weightsParam(indicatorWeights) },
     codes.map((c) => ["areas", c]),
   );
@@ -83,10 +90,10 @@ export const compareAreas = (
 /** A named weighting from a description of the user, in the interface language
  * (next-intl's "cy-GB" becomes the API's "cy"). */
 export const generateProfile = (description: string, locale: string) =>
-  post<WeightProfile>("/profile", { description, locale: locale.split("-")[0] });
+  post<WeightProfile>("/profile", (b) => Boolean(b.name) && typeof b.name === "string", { description, locale: locale.split("-")[0] });
 
 export const runSql = (query: string) =>
-  post<{ columns: string[]; rows: unknown[][]; truncated: boolean }>("/sql", { query });
+  post<{ columns: string[]; rows: unknown[][]; truncated: boolean }>("/sql", (b) => Array.isArray(b.columns) && Array.isArray(b.rows), { query });
 
 /** Whether the assistant is replaying recordings rather than asking a model: no working
  * model key (the API's /health says `recorded_only`), or the offline demo (the "replay"

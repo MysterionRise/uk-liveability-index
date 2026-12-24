@@ -1,15 +1,38 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
-import { useCoverageIn, useCoverageOf } from "@/lib/copy";
+import type { Searched } from "@/components/PanelContext";
+import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
 import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
-import type { AreaProfile, IndicatorValue } from "@/lib/contracts.gen";
+import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
-import { bboxOf } from "@/lib/state";
+import { bandOf } from "@/lib/scoring";
+import { bboxOf, effectiveWeights } from "@/lib/state";
+import { encodeHash } from "@/lib/urlState";
+import { extremes, weightingOf, wholeOf } from "@/lib/whole";
+
+/** What a button in the card's title row looks like: a pin, a star, a link, and the tick a
+ * copied link gets. The button's name is beside it for a screen reader, and its tooltip. */
+const ICONS = {
+  pin: "M8 14.5S3 9.6 3 6.4a5 5 0 0 1 10 0c0 3.2-5 8.1-5 8.1ZM8 8.1a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z",
+  star: "m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6Z",
+  link: "M6.7 9.3a2.7 2.7 0 0 0 3.8 0l2.3-2.3A2.7 2.7 0 0 0 9 3.2l-.9.9M9.3 6.7a2.7 2.7 0 0 0-3.8 0L3.2 9A2.7 2.7 0 0 0 7 12.8l.9-.9",
+  tick: "m3 8.5 3.2 3.2L13 4.8",
+};
+
+function Icon({ of, filled }: { of: keyof typeof ICONS; filled?: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICONS[of]} />
+    </svg>
+  );
+}
+
+const ICON_BUTTON = "btn grid h-8 w-8 place-items-center !p-0";
 
 function Facts({ items }: { items: IndicatorValue[] }) {
   const locale = useLocale();
@@ -49,23 +72,21 @@ function Facts({ items }: { items: IndicatorValue[] }) {
   );
 }
 
-/** Copies a link that opens this area with the current weights (the URL hash holds the view). */
+/** Copies a link that opens this area in the current view: made from the state, whatever the
+ * address happens to hold (#371). */
 function CopyLink({ code }: { code: string }) {
+  const { state } = useLiveability();
   const t = useTranslations("Profile");
   const [copied, setCopied] = useState(false);
+  const label = copied ? t("linkCopied") : t("copyLink");
   return (
+    <>
     <button
-      className="btn"
+      className={ICON_BUTTON}
+      title={label}
       onClick={async () => {
         const url = new URL(window.location.href);
-        try {
-          const view = JSON.parse(
-            decodeURIComponent(url.hash.slice(1) || "{}"),
-          );
-          url.hash = encodeURIComponent(JSON.stringify({ ...view, s: code }));
-        } catch {
-          /* keep the current hash */
-        }
+        url.hash = encodeHash({ ...state, map: { ...state.map, selected: code } });
         try {
           await navigator.clipboard.writeText(url.toString());
           setCopied(true);
@@ -75,15 +96,28 @@ function CopyLink({ code }: { code: string }) {
         }
       }}
     >
-      {copied ? t("linkCopied") : t("copyLink")}
+      <Icon of={copied ? "tick" : "link"} />
+      <span className="sr-only">{label}</span>
     </button>
+    <span className="sr-only" role="status">{copied ? label : ""}</span>
+    </>
   );
 }
 
-export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
+export function AreaProfileCard({
+  profile,
+  searched,
+}: {
+  profile: AreaProfile;
+  /** What the search box was asked for, when it is not this small area by name */
+  searched?: Searched | null;
+}) {
   const { state, update } = useLiveability();
-  const { manifest } = useData();
+  const { manifest, scores } = useData();
+  const locale = useLocale();
   const t = useTranslations("Profile");
+  const tb = useTranslations("Band");
+  const join = useListJoiner();
   const tw = useTranslations("Weights");
   const tn = useTranslations("Nations");
   // The card's benchmark follows "compare against": within the nation or within the
@@ -102,10 +136,86 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
   // "of the UK and Ireland", "in the UK and Ireland": what the build's percentiles span
   const coverageOf = useCoverageOf();
   const coverageIn = useCoverageIn();
+  // The second marker on the theme bars: the middle of what the card compares against. The
+  // API gives none for the areas of one urban/rural class, and the whole build's under that
+  // choice was named for a base the card does not use (#357): there the marker is left out
+  const median = withinUrbanRural
+    ? null
+    : withinNation
+      ? t("nationMedian", { nation: nationName })
+      : t("ukMedian", { in: coverageIn });
   // Themes this nation declares it cannot score (shown as limited data)
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
+  // "Sàbhailteachd agus Coimhearsnachd agus sunnd" are two: commas where a name has the "and"
+  // of its language in it
+  const names = (themes: string[]) => {
+    const words = themes.map(labels.theme);
+    return words.some((name) => / (a|ac|agus) /.test(name)) ? words.join(", ") : join(words);
+  };
   const presetName = usePresetLabel();
+  // The API's caveats are sentences in the language the page had when it asked. For a card that
+  // is older than the page's language there is the catalogue's line; of themes left out that
+  // line says "one theme", and Ireland has two (#412), so the card names them itself
+  const [askedIn] = useState(locale);
+  const caveat = (text: string, code: string | undefined) => {
+    // With commas alone, as the API has it: in three languages the names have an "and" of their own
+    if (code === "theme_gap" && gaps.size) return t("themeGap", { themes: [...gaps].map(labels.theme).join(", ") });
+    return (locale === askedIn && text) || labels.flag(code ?? text, text);
+  };
+  // Not on every move of the map, which changes the rest of the state
+  const { preset, theme_weights, indicator_weights } = state;
+  const whole = useMemo(
+    () => wholeOf(profile, { preset, theme_weights, indicator_weights }, manifest, scores),
+    [profile, preset, theme_weights, indicator_weights, manifest, scores],
+  );
+  // An API from before these two fields has none to give
+  const asked = profile.resolved_from as
+    | (Omit<ResolvedFrom, "median_price"> & { median_price?: number | null; asked_for?: string | null })
+    | null
+    | undefined;
+  // What the card is one small area of. The title is the neighbourhood's and the figures are
+  // this small area's, so every card says so and gives the neighbourhood's own score, which is
+  // the figure a ranking or a comparison shows for it (#228, #404)
+  const own = asked?.kind === (profile.neighbourhood ? "msoa" : "lad") ? asked : null;
+  const around = { name: own?.name ?? whole.name, overall: own?.overall ?? whole.overall };
+  // A card that something else was asked for (a council, a town, a postcode district) names
+  // that first. In the Area tab the page knows what that was, not the API, which was asked for
+  // the small area by its code (#353)
+  const town = asked?.asked_for ?? (!asked && searched && !searched.within ? searched.name : null);
+  const other =
+    asked && !own ? asked : town && !`${town}, `.startsWith(`${around.name}, `) ? { name: town, overall: null } : null;
+  const partOf = other ?? around;
+  const lines = [
+    partOf.overall == null
+      ? t("partOf", { name: partOf.name })
+      : // The digits a ranking and a comparison print for it
+        t("oneSmallArea", { name: partOf.name, overall: partOf.overall.toFixed(0) }),
+    other && around.overall != null && t("asAWhole", { name: around.name, overall: around.overall.toFixed(0) }),
+    // The small area's own price is among the facts below; a list and a comparison give the
+    // larger place's (#284)
+    asked?.median_price != null &&
+      t("oneSmallAreaPrice", { name: asked.name, price: formatValue(asked.median_price, "£", locale) }),
+    searched?.within && t("smallAreaWith", { name: searched.name }),
+  ].filter(Boolean);
+  // The percentile of the area, and of a theme, against what the card compares with
+  const rankOf = withinNation
+    ? { overall: profile.overall_percentile_nation, theme: (th: ThemeScore) => th.percentile_nation }
+    : withinUrbanRural
+      ? { overall: profile.overall_percentile_urban_rural, theme: (th: ThemeScore) => th.percentile_urban_rural }
+      : { overall: profile.overall_percentile, theme: (th: ThemeScore) => th.percentile };
+  // A theme far out is named in words: 65 and "Above average" stood over a Safety of 0 (#404)
+  const { best, lowest } = extremes(
+    profile.themes,
+    rankOf.theme,
+    manifest ? effectiveWeights(manifest, { ...state, ...weightingOf(profile, state) }).themes : {},
+  );
+  // The bars are scores and these are ranks: Environment can be among the lowest at 56 with
+  // Community at 23 and not named, since most areas do well on the one and badly on the other.
+  // So the sentence says what it compares with
+  const compared = [best.length && t("amongBest", { themes: names(best) }), lowest.length && t("amongLowest", { themes: names(lowest) })]
+    .filter(Boolean)
+    .join("; ");
   const saved = state.shortlist.some((i) => i.code === profile.lsoa21cd);
   // Without a separate neighbourhood (a nation whose small areas are their own mid
   // tier) the area itself heads the card beside its council
@@ -124,6 +234,44 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
           ? t("subtitle", { area: profile.lsoa_name, ruc: profile.urban_rural_label ?? profile.urban_rural, population: profile.population })
           : t("subtitleOwnTier", { ruc: profile.urban_rural_label ?? profile.urban_rural, population: profile.population })
       }`}
+      actions={
+        <>
+          <button
+            className={ICON_BUTTON}
+            title={t("showOnMap")}
+            onClick={() =>
+              update((s) => ({
+                ...s,
+                map: {
+                  ...s.map,
+                  selected: profile.lsoa21cd,
+                  bbox: bboxOf(profile.bbox),
+                },
+              }))
+            }
+          >
+            <Icon of="pin" />
+            <span className="sr-only">{t("showOnMap")}</span>
+          </button>
+          {/* It takes the area out again too, so it never goes out of use under the focus */}
+          <button
+            className={ICON_BUTTON}
+            title={saved ? t("inShortlist") : t("addToShortlist")}
+            onClick={() =>
+              update((s) => ({
+                ...s,
+                shortlist: s.shortlist.some((i) => i.code === profile.lsoa21cd)
+                  ? s.shortlist.filter((i) => i.code !== profile.lsoa21cd)
+                  : [...s.shortlist, { code: profile.lsoa21cd, name: title, centre: profile.centre }],
+              }))
+            }
+          >
+            <Icon of="star" filled={saved} />
+            <span className="sr-only">{saved ? t("inShortlist") : t("addToShortlist")}</span>
+          </button>
+          <CopyLink code={profile.lsoa21cd} />
+        </>
+      }
     >
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-3xl font-semibold tabular-nums">
@@ -133,34 +281,24 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
           {t("overallOf100", { preset: presetName(profile.preset) })}
         </span>
       </div>
-      {/* Asked about a town, a neighbourhood or a council, the card is one small area of
-          it: say so, with the larger place's own score, which is the figure a ranking or
-          a comparison shows for it (#228) */}
-      {profile.resolved_from && (
-        <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
-          {profile.resolved_from.overall == null
-            ? t("oneSmallAreaOnly", { name: profile.resolved_from.name })
-            : t("oneSmallArea", {
-                name: profile.resolved_from.name,
-                // The digits a ranking and a comparison print for it
-                overall: profile.resolved_from.overall.toFixed(0),
-              })}
-        </p>
-      )}
+      <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
+        {lines.join(" ")}
+      </p>
       <div className="mt-1">
         <Band
-          band={profile.band}
-          percentile={
-            withinNation
-              ? profile.overall_percentile_nation
-              : withinUrbanRural
-                ? profile.overall_percentile_urban_rural
-                : profile.overall_percentile
-          }
+          percentile={rankOf.overall}
           nationOf={withinNation ? nationOf : undefined}
           urbanRural={withinUrbanRural}
         />
       </div>
+      {rankOf.overall != null && compared && (
+        <p className="mt-1 text-xs text-[var(--text-secondary)]" data-testid="extremes">
+          {t("bandOverall", { band: tb(String(bandOf(rankOf.overall)) as "1") })}{" "}
+          {withinNation
+            ? t("comparedNation", { nationIn: tn(`in_${profile.nation as "E" | "W" | "S" | "N" | "I"}`), parts: compared })
+            : t(withinUrbanRural ? "comparedUrbanRural" : "comparedAll", { parts: compared })}
+        </p>
+      )}
       {/* The demo's percentiles are among its own six cities, the range is the full
           build's: side by side they contradicted each other ("34%", "60–81%") */}
       {!withinNation &&
@@ -207,11 +345,7 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
                 kind: "local",
                 label: t("localMedian", { area: profile.local_authority }),
               },
-              {
-                value: withinNation ? th.nation_median : th.country_median,
-                kind: "england",
-                label: withinNation ? t("nationMedian", { nation: nationName }) : t("ukMedian", { in: coverageIn }),
-              },
+              ...(median ? [{ value: withinNation ? th.nation_median : th.country_median, kind: "england" as const, label: median }] : []),
             ]}
           />
           {th.score == null && gaps.has(th.theme) && (
@@ -227,13 +361,15 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
             />{" "}
             {t("localMedian", { area: profile.local_authority })}
           </span>
-          <span className="inline-flex items-center gap-1">
-            <span
-              className="inline-block h-2.5 w-px bg-[var(--text-muted)]"
-              aria-hidden
-            />{" "}
-            {withinNation ? t("nationMedian", { nation: nationName }) : t("ukMedian", { in: coverageIn })}
-          </span>
+          {median && (
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-px bg-[var(--text-muted)]"
+                aria-hidden
+              />{" "}
+              {median}
+            </span>
+          )}
         </p>
       </div>
 
@@ -263,44 +399,11 @@ export function AreaProfileCard({ profile }: { profile: AreaProfile }) {
       {profile.flags && profile.flags.length > 0 && (
         <ul className="mt-2 list-disc pl-4 text-xs text-[var(--text-secondary)]">
           {profile.flags.map((f, i) => (
-            <li key={f}>{labels.flag(profile.flag_codes?.[i] ?? f, f)}</li>
+            <li key={f}>{caveat(f, profile.flag_codes?.[i])}</li>
           ))}
         </ul>
       )}
 
-      <div className="mt-3 flex gap-2">
-        <button
-          className="btn"
-          onClick={() =>
-            update((s) => ({
-              ...s,
-              map: {
-                ...s.map,
-                selected: profile.lsoa21cd,
-                bbox: bboxOf(profile.bbox),
-              },
-            }))
-          }
-        >
-          {t("showOnMap")}
-        </button>
-        <button
-          className="btn"
-          disabled={saved}
-          onClick={() =>
-            update((s) => ({
-              ...s,
-              shortlist: [
-                ...s.shortlist,
-                { code: profile.lsoa21cd, name: title, centre: profile.centre },
-              ],
-            }))
-          }
-        >
-          {saved ? t("inShortlist") : t("addToShortlist")}
-        </button>
-        <CopyLink code={profile.lsoa21cd} />
-      </div>
       <Muted>{t("note")}</Muted>
     </Card>
   );
