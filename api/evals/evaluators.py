@@ -206,6 +206,10 @@ def says_none_of(sentence: str, word: str) -> bool:
         rf"{_OPEN}{it}{_NOT_COMPARED}",
         rf"{it}(?: {_W}){{0,6}}? ?(?:n't|\bnot|\bnever)(?: \w+)?? {_THERE}\b",
         rf"{it}(?: {_W}){{0,6}}? only {_THERE}\b",
+        # "Schools have no scores in Ireland", but not "no scores below 60" or "no data gaps"
+        rf"{it}(?: {_W}){{0,6}}? (?:has|have|get|gets|with) no {_OPEN}"
+        rf"(?:scores?|figures?|data|ratings?|results?|measures?|values?)\b"
+        rf"(?! (?:gaps?|problems?|issues?|missing)){_NOT_COMPARED}",
         rf"\bnone of {_OPEN}{it}(?: {_W}){{0,3}}? (?:is |are )?{_THERE}",
         rf"{it}(?: {_W}){{0,6}}? {_EMPTY}\b",
         rf"{_TOO_LITTLE}(?: {_W}){{0,8}}? {it}",
