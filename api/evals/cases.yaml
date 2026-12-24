@@ -440,6 +440,18 @@ cases:
       on_the_card: true
       grounded: true
 
+  - name: profile_list_then_why
+    category: multi_turn
+    # A list that has the card's neighbourhood in it comes between the card and the question
+    turns:
+      - "Tell me about Whitby"
+      - "What are the best neighbourhoods around it?"
+      - "Back to the first place: why does it score that?"
+    expect:
+      tools: [rank_areas, explain_score]
+      on_the_card: true
+      grounded: true
+
   - name: profile_then_near
     category: multi_turn
     turns: ["Tell me about Whitby", "What pubs are near it?"]

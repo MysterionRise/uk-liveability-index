@@ -1309,6 +1309,74 @@ class TestWhatFollowsACard:
         found = self.call(ctx, "compare_areas", areas=[self.SMALL, "S01014476"]).areas
         assert [a.level for a in found] == ["lsoa", "lsoa"]
 
+    def test_a_list_since_then_does_not_turn_why_to_another_small_area(self, cities):
+        """A neighbourhood's code can only be explained by one of its small areas, and the one on
+        the card is the one that was read. What is saved from the list is the list's own row."""
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.REF, "radius_km": 3, "limit": 20}),
+        )
+        listed = json.loads(ctx.messages[-2].parts[0].content)["results"]
+        assert self.LARGER in [row["code"] for row in listed]
+        for tool in ("explain_score", "get_area_profile"):
+            assert self.call(ctx, tool, area=self.LARGER).lsoa21cd == self.SMALL
+        near = self.call(ctx, "nearest_pois", category="pub", near=self.LARGER)
+        assert near.origin == search.resolve_point(cities, self.REF)[0]
+        self.call(ctx, "add_to_shortlist", area=self.LARGER)
+        assert ctx.deps.state.shortlist[0].code == self.LARGER
+
+    def test_the_parts_of_the_neighbourhood_itself_are_ranked_by_its_code(self, card):
+        """ "Which part of it is the quietest?" was ranked over 436 small areas around
+        Headingley, not over its own five."""
+        found = self.call(card, "rank_areas", within=self.LARGER, level="lsoa")
+        assert (found.within, found.total) == ("The Calders", 5)
+        around = self.call(card, "rank_areas", within=self.LARGER, level="lsoa", radius_km=2)
+        assert around.within == "within 2 km of Wester Hailes"
+
+    def test_a_councils_card_and_then_its_middle_neighbourhoods(self, cities):
+        """One small area stands for Cardiff and for the neighbourhood at its centre: by its
+        code the second card was still "Cardiff, which was asked for"."""
+        council, middle, small = "W06000015", "W02000398", "W01002019"
+        assert [search.resolve_area(cities, x)[0] for x in (council, middle)] == [small, small]
+        ctx = self.after(("get_area_profile", {"area": "Cardiff"}))
+        assert self.call(ctx, "compare_areas", areas=[small, "Leeds"]).areas[0].code == council
+        ctx = self.after(
+            ("get_area_profile", {"area": "Cardiff"}), ("get_area_profile", {"area": middle})
+        )
+        assert self.call(ctx, "compare_areas", areas=[small, "Leith"]).areas[0].code == middle
+        assert f"({middle}), which was asked for" in assistant.current_state(ctx)
+
+    def test_two_cards_of_one_neighbourhood(self, cities):
+        """Hebden Bridge, then Heptonstall: "why the first?", by the one code they have, was of
+        the second, and "compare them" was refused as one area."""
+        one, two, both = "E01011297", "E01011309", "E02002359"
+        ctx = self.after(
+            ("get_area_profile", {"area": "Aberford, Leeds"}),
+            ("get_area_profile", {"area": "Barwick in Elmet, Leeds"}),
+        )
+        for tool, by in (("explain_score", "area"), ("get_area_profile", "area"),
+                         ("add_to_shortlist", "area")):  # fmt: skip
+            with pytest.raises(ModelRetry, match="is the code of 2 cards") as asks:
+                self.call(ctx, tool, **{by: both})
+            assert f"Aberford, Leeds ({one})" in str(asks.value) and two in str(asks.value)
+        assert self.call(ctx, "explain_score", area=one).lsoa21cd == one
+        found = self.call(ctx, "compare_areas", areas=[one, two]).areas
+        assert [(a.code, a.level) for a in found] == [(one, "lsoa"), (two, "lsoa")]
+        # With a third area it is the neighbourhood of either
+        found = self.call(ctx, "compare_areas", areas=[both, "Leith"]).areas
+        assert (found[0].code, found[0].level) == (both, "msoa")
+
+    def test_a_postcode_in_the_small_area_of_an_earlier_card_is_itself(self, cities):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}), ("get_area_profile", {"area": "EH11 4AR"})
+        )
+        assert ctx.deps.state.map.selected == self.SMALL
+        found = self.call(ctx, "compare_areas", areas=[self.SMALL, "LS6 3AE"]).areas
+        assert [a.level for a in found] == ["lsoa", "lsoa"]
+        assert "which was asked for" not in assistant.current_state(ctx)
+        # The neighbourhood's code is still the first card's
+        assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == self.SMALL
+
     def test_a_code_the_user_types_is_that_area(self, cities):
         ctx = self.after(
             ("get_area_profile", {"area": self.REF}), says=f"Compare {self.SMALL} with EH14 3BF"

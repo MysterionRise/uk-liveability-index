@@ -28,7 +28,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
 from lix_api.agent.brief import as_read
-from lix_api.agent.cards import Card, card_of, typed_now
+from lix_api.agent.cards import Card, card_of, cards_of, typed_now
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import (
@@ -286,7 +286,7 @@ def current_state(ctx: RunContext[Deps]) -> str:
         return _TURN_STATE[run_id]
     selected = ctx.deps.state.map.selected
     messages = getattr(ctx, "messages", ())
-    card = card_of(messages, selected, lists=False) if selected else None
+    card = card_of(messages, selected) if selected else None
     text = _state_lines(ctx.deps.state, card)
     if run_id:
         if len(_TURN_STATE) > 256:
@@ -333,7 +333,7 @@ def _open_area(store, code: str, card: Card | None, locale: str) -> str:
     conversation is the browser's to send."""
     line = f"Small area open on the page: {code}"
     row = store.features.row(store.lsoa_index[code], named=True)
-    if card and (asked := search.lookup_code(store, card.larger)):
+    if card and card.larger != code and (asked := search.lookup_code(store, card.larger)):
         return f"{line}, one small area of {asked.name} ({asked.code}), which was asked for"
     if row["msoa21cd"] == code:  # Northern Ireland's are neighbourhoods themselves
         return line
@@ -382,16 +382,34 @@ def _locale(ctx: RunContext[Deps]) -> dict:
     return {"locale": ctx.deps.state.locale}
 
 
-def _card(ctx: RunContext[Deps], ref: str) -> Card | None:
+def _card(ctx: RunContext[Deps], ref: str, *, lists: bool = False) -> Card | None:
     """The card of the conversation that a tool's argument points to (``cards``)."""
     messages = getattr(ctx, "messages", ())
-    return None if typed_now(messages, ref) else card_of(messages, ref)
+    return None if typed_now(messages, ref) else card_of(messages, ref, lists=lists)
 
 
-def _as_asked(ctx: RunContext[Deps], ref: str) -> str:
+def _as_asked(ctx: RunContext[Deps], ref: str, *, lists: bool = False) -> str:
     """A code taken from a card, as the words the card was asked by."""
-    card = _card(ctx, ref)
+    card = _card(ctx, ref, lists=lists)
     return card.asked if card else ref
+
+
+def _as_compared(ctx: RunContext[Deps], refs: list[str]) -> list[str]:
+    """What a comparison takes for each: of a card, the area it was asked for. Two cards of one
+    neighbourhood are compared as the small areas they are of."""
+    messages = getattr(ctx, "messages", ())
+    cards: dict[str, Card] = {}
+    for ref in refs:
+        if not typed_now(messages, ref) and (found := cards_of(messages, ref, lists=True)):
+            cards[ref] = found[0]
+    larger = {small: larger for small, larger in {(c.small_area, c.larger) for c in cards.values()}}
+    shared = {code for code in larger.values() if list(larger.values()).count(code) > 1}
+    return [
+        ref if (card := cards.get(ref)) is None
+        else card.small_area if card.larger in shared
+        else card.asked
+        for ref in refs
+    ]  # fmt: skip
 
 
 def _show_areas(ctx: RunContext[Deps], codes: list[str], bbox=None) -> None:
@@ -477,8 +495,12 @@ def rank_areas(
         direction: "best" (highest scores first) or "worst" (lowest first: the most
             polluted, the furthest from a hospital)
     """
+    # "Which part of it is the quietest?" is about the neighbourhood of the card itself; its
+    # neighbours are what is ranked around it
+    if within and not (level == "lsoa" and radius_km is None):
+        within = _as_asked(ctx, within, lists=True)
     result: RankResult = ranking.rank_areas(
-        get_store(), within=within and _as_asked(ctx, within), radius_km=radius_km, level=level,
+        get_store(), within=within, radius_km=radius_km, level=level,
         max_median_price=max_median_price, min_theme_scores=min_theme_scores, urban=urban,
         limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
         **_weights(ctx), **_locale(ctx),
@@ -497,8 +519,9 @@ def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
         areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
             or a postcode, place, neighbourhood or local authority
     """
-    asked = [_as_asked(ctx, area) for area in areas]
-    result: Comparison = compare.compare_areas(get_store(), asked, **_weights(ctx), **_locale(ctx))
+    result: Comparison = compare.compare_areas(
+        get_store(), _as_compared(ctx, areas), **_weights(ctx), **_locale(ctx)
+    )
     _show_areas(ctx, [a.code for a in result.areas])
     return _with_state(ctx, result)
 
@@ -714,7 +737,7 @@ def show_on_map(
 def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) -> ToolReturn:
     """Save an area to the user's shortlist."""
     store, s = get_store(), ctx.deps.state
-    card = _card(ctx, area)
+    card = _card(ctx, area, lists=True)
     place = (search.search_place(store, card.asked if card else area, limit=1) or [None])[0]
     if place is None:
         raise search.not_found(store, area)
