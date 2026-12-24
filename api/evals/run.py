@@ -51,6 +51,7 @@ def build_dataset(cases: list[dict]):
                 inputs=CaseInput(
                     turns=c["turns"],
                     state=c.get("state", {}),
+                    page=c.get("page", {}),
                     patch=c.get("patch"),
                     kind=c.get("kind", "chat"),
                 ),

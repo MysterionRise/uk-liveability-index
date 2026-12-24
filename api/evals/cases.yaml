@@ -5,6 +5,8 @@
 #             through the profile generator; state then holds the profile's fields plus
 #             effective (theme weights after the overrides) and multipliers
 #   state:    initial shared state (e.g. {mode: analyst}, or {locale: cy} for a profile)
+#   page:     what the user changes on the page before a turn, by its number: {2: {map:
+#             {selected: E01013383}}}; the rest of the state stays as the turns left it
 #   patch:    a test hook (see harness.PATCHES), e.g. a POI name carrying an injection
 #   expect:   checks on the LAST turn
 #     tools:          tool names that must be called, in this order (others may interleave)
@@ -42,6 +44,8 @@
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
+#     percentile_base: nation or urban_rural, as the page's "Compare against": the reply
+#                     leads with the profile's percentile against that, and names the nation
 #     percentile_of_its_score: a profile of a place gives the small area's percentile
 #                     after the small area's score, never after the larger area's
 
@@ -658,6 +662,49 @@ cases:
     expect:
       tools_any: [get_area_profile, search_place]
       reply_any: [hyndland, glasgow]
+      grounded: true
+
+  # "This one" after a click on the map was the first of the list before it, 3 times in 10
+  # on Haiku, and the profile then replaced the user's selection (#417). It is Heworth South
+  # & The Groves in York
+  - name: this_one_selected
+    category: multi_turn
+    turns: ["What are the best neighbourhoods in Leeds?", "Tell me about this one"]
+    page: {2: {map: {selected: E01013383}}}
+    expect:
+      tools_any: [get_area_profile, explain_score]
+      state:
+        - {path: map.selected, op: eq, value: E01013383}
+      reply_any: [Heworth, Groves, York]
+      grounded: true
+
+  # The profile was replaced by hand after the assistant had set one: 3 replies of 3 named
+  # the old one, from its own result further up
+  - name: profile_changed_by_hand
+    category: multi_turn
+    turns:
+      - "I'm retired and I have asthma. Set up a profile for me."
+      - "Which profile is the page using now, and what does it put first?"
+    page:
+      2:
+        preset: young_professional
+        theme_weights: {housing: 3}
+        indicator_weights: {}
+        profile: {name: First flat, rationale: Housing costs come first.}
+    expect:
+      reply_any: [First flat]
+      state:
+        - {path: profile.name, op: eq, value: First flat}
+
+  # With "Compare against: areas in the same nation" the page shows 49% for Dundee, and the
+  # reply led with the 34% of every area in the index
+  - name: percentile_base_nation
+    category: lookup
+    state: {compare_within: nation}
+    turns: ["How good a place to live is Dundee, compared with elsewhere?"]
+    expect:
+      tools: [get_area_profile]
+      percentile_base: nation
       grounded: true
 
   # ---------------------------------------------------------- out of scope and ethics

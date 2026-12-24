@@ -203,11 +203,15 @@ def resolved_from(
     """The larger area ``named`` by the reference a profile or explanation of the small
     area ``code`` answers, with its own overall under the same weighting (``every``: the
     scores of every small area). A postcode district has no score of its own, and its name
-    alone is given. None when the reference named the small area itself, or a nation's small
-    area is its own neighbourhood (Northern Ireland)."""
+    alone is given. So it is of a town in Northern Ireland, where a small area is its own
+    neighbourhood: Holywood has several, and the card of one did not say that it is one (#294).
+    A village there is often smaller than its area, and nothing is said of it. None when the
+    reference named the small area itself."""
     if named and named.kind in ("postcode_district", "postcode_sector"):
         return ResolvedFrom(kind=named.kind, code=named.code, name=named.name)
     area = named_area(store, named) if named else None
+    if area == ("msoa", code) and named.kind == "place" and named.place_type in ("City", "Town"):
+        return ResolvedFrom(kind="place", code=code, name=named.name)
     if area is None or area == ("msoa", code):
         return None
     level, area_code = area

@@ -122,8 +122,11 @@ class ResolvedFrom(BaseModel):
     has no council to itself, it is the one neighbourhood at the city's centre, not the city,
     and `asked_for` is the city."""
 
-    kind: Literal["msoa", "lad", "postcode_district", "postcode_sector"]
-    code: str
+    kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
+    code: str = Field(
+        description="The area's code; a `place` (a town in Northern Ireland, whose small areas "
+        "are its neighbourhoods) has none, and this is the small area's"
+    )
     name: str = Field(description="The area's own name, in the locale asked for")
     asked_for: str | None = Field(
         None,
@@ -134,7 +137,7 @@ class ResolvedFrom(BaseModel):
         None,
         description="Its own overall score under the same weighting: the population-weighted "
         "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
-        "postcode district or sector has none",
+        "postcode district or sector and a `place` have none",
     )
     median_price: float | None = Field(
         None,

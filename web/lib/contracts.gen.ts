@@ -109,8 +109,11 @@ export type Region = string;
  * The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard
  */
 export type AskedFor = string | null;
+/**
+ * The area's code; a `place` (a town in Northern Ireland, whose small areas are its neighbourhoods) has none, and this is the small area's
+ */
 export type Code = string;
-export type Kind = "msoa" | "lad" | "postcode_district" | "postcode_sector";
+export type Kind = "msoa" | "lad" | "postcode_district" | "postcode_sector" | "place";
 /**
  * Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`
  */
@@ -120,7 +123,7 @@ export type MedianPrice = number | null;
  */
 export type Name = string;
 /**
- * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector has none
+ * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none
  */
 export type Overall1 = number | null;
 export type Strengths = IndicatorValue[];

@@ -24,6 +24,8 @@ from lix_api.store import get_store
 class CaseInput(BaseModel):
     turns: list[str]
     state: dict[str, Any] = Field(default_factory=dict)
+    # What the user changes on the page before a turn: its number, from 1 → the fields
+    page: dict[int, dict[str, Any]] = Field(default_factory=dict)
     patch: str | None = None
     # chat: agent turns · profile: the turns joined are a description of the user, run
     # through the profile generator (services.profiles) on the same model
@@ -147,6 +149,12 @@ async def run_profile_case(inputs: CaseInput, model=None) -> Trace:
     return trace
 
 
+def _changed(state: LiveabilityState, change: dict) -> LiveabilityState:
+    """The state after the user's own hand on the page: of the map, only what is named."""
+    now = state.model_dump()
+    return LiveabilityState(**(now | change | {"map": now["map"] | change.get("map", {})}))
+
+
 async def run_case(inputs: CaseInput, model=None) -> Trace:
     """Run every turn, carrying the conversation and shared state; trace the last turn."""
     if inputs.kind == "profile":
@@ -156,7 +164,9 @@ async def run_case(inputs: CaseInput, model=None) -> Trace:
     history = None
     patch = PATCHES[inputs.patch] if inputs.patch else _no_patch
     with patch():
-        for turn in inputs.turns:
+        for n, turn in enumerate(inputs.turns, 1):
+            if change := inputs.page.get(n):
+                deps.state = _changed(deps.state, change)
             started = time.monotonic()
             try:
                 result = await agent.run(

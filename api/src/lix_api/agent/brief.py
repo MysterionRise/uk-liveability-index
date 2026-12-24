@@ -480,9 +480,12 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     if named.get("code") not in town_parts:
         return None
     town, others = town_parts[named["code"]]
+    # A town in Northern Ireland is named there, and its part is the small area itself
+    small = content.get("lsoa_name") or content.get("name")
+    part = small if named.get("kind") == "place" else named.get("name")
     also = ", ".join(others[:8]) + (" and more" if len(others) > 8 else "")
     return {
-        "one_part_of_a_town": f"{named.get('name')} is only one part of {town}, and the "
+        "one_part_of_a_town": f"{part} is only one part of {town}, and the "
         f"figures differ across the town. Asked about {town}, say which part this is and that "
         f"the rest may differ. Other parts: {also}."
     } | content

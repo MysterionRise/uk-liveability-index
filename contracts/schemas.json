@@ -1940,6 +1940,7 @@
           "title": "Asked For"
         },
         "code": {
+          "description": "The area's code; a `place` (a town in Northern Ireland, whose small areas are its neighbourhoods) has none, and this is the small area's",
           "title": "Code",
           "type": "string"
         },
@@ -1948,7 +1949,8 @@
             "msoa",
             "lad",
             "postcode_district",
-            "postcode_sector"
+            "postcode_sector",
+            "place"
           ],
           "title": "Kind",
           "type": "string"
@@ -1981,7 +1983,7 @@
             }
           ],
           "default": null,
-          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector has none",
+          "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none",
           "title": "Overall"
         }
       },

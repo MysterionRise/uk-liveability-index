@@ -1872,7 +1872,8 @@ class TestWhatFollowsACard:
         assert f"{self.SMALL}, in the neighbourhood " in line and f"({self.LARGER})" in line
         belfast = cities.features.filter(pl.col("nation") == "N")["lsoa21cd"][0]
         text = assistant.current_state(asked(map={"selected": belfast}))
-        assert f"Small area open on the page: {belfast}\n" in text  # a neighbourhood itself
+        line = next(x for x in text.splitlines() if "open on" in x)
+        assert belfast in line and "in the neighbourhood" not in line  # it is one itself
 
     def test_a_comparison_of_two_sizes_says_so(self, cities):
         note = compare.compare_areas(cities, [self.SMALL, "Leith"]).note

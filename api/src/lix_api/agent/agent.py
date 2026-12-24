@@ -88,12 +88,15 @@ How to work:
 - An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
   next tool by its `code`: its name can be another area's. A place the user names goes in
   the user's words.
+- "This one", "this area" and "here" are the small area open on the page, unless the message
+  points to another (a name, "the second one"). Say by its name which one you took.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
   belongs to, with that area's own overall score and typical house price (`median_price`),
-  the figures a ranking or a comparison shows for it; a postcode district ("LS6") has
-  neither. Its `asked_for` is the place the user named, where the neighbourhood has another
-  name: name both. The card says so, and a few words do in the reply. Everything else in
+  the figures a ranking or a comparison shows for it; a postcode district ("LS6") and a town
+  in Northern Ireland have neither. Its `asked_for` is the place the user named, where the
+  neighbourhood has another name: name both. The card says so, and a few words do in the
+  reply. Everything else in
   the result (the percentile and band, the themes, the residents) is the small area's: give
   the percentile with the small area's `overall`, never with `resolved_from`'s score, and
   don't say the profile covers the neighbourhood.
@@ -306,8 +309,9 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     lines = [coverage_note(), f"Current weighting: preset '{s.preset}'"]
     if language := language_instruction(s.locale):
         lines.insert(0, language)
+    # Whoever set them: a slider, a profile and the assistant's own call leave the same state
     if s.theme_weights:
-        lines.append(f"  theme weights adjusted by the user: {s.theme_weights}")
+        lines.append(f"  theme weights on top of it: {s.theme_weights}")
     if s.indicator_weights:
         lines.append(f"  indicator multipliers: {s.indicator_weights}")
     if s.profile:
@@ -317,33 +321,55 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
             else ""
         )
         if described or s.profile.rationale:
-            lines.append(f"  profile '{s.profile.name}': {s.profile.rationale}{described}")
+            name, why = s.profile.name, s.profile.rationale
+            lines.append(f"  the profile on the page now: '{name}': {why}{described}")
         else:
             lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))
+    if base := BASES.get(s.compare_within):
+        lines.append(f"The page's percentiles are within {base}")
+    if s.map.layer != "overall":
+        layer = ranking.sort_measure(store, s.map.layer)
+        lines.append(f"The map is coloured by: {layer.label} ({layer.sort_by})")
     if s.map.selected:
         lines.append(_open_area(store, s.map.selected, card, s.locale))
-    if saved := [n for i in s.shortlist if (n := _saved_area(store, i, s.locale))]:
-        lines.append("Shortlist: " + ", ".join(saved))
-    lines.append("(the page's state as this turn began; your own tool calls change it)")
+    saved = [n for i in s.shortlist if (n := _saved_area(store, i, s.locale))]
+    lines.append("Shortlist: " + (", ".join(saved) or "empty"))
+    lines.append(
+        "(the page's state as this turn began, later than every tool result of an earlier turn: "
+        "where they differ, this holds. Your own calls in this turn change it)"
+    )
     return "\n".join(lines)
+
+
+# "Compare against", where the user has chosen something else than every area, and the
+# percentiles that the page then shows. Told neither, a reply led with the other one (#417)
+BASES = {
+    "nation": "each area's own nation: give those that end in `_nation`, and name the nation",
+    "urban_rural": "areas of one urban/rural type: give those that end in `_urban_rural`, and "
+    "name the type",
+}
 
 
 def _open_area(store, code: str, card: Card | None, locale: str) -> str:
     """The line about the small area whose card is open. It names the area to compare it as:
     one opened by a click was set, 1,500 residents, against a neighbourhood of 8,000. That is
-    the one the card was asked for, or its neighbourhood. The name is the pack's: the
-    conversation is the browser's to send."""
+    the one the card was asked for, or its neighbourhood. The names are the pack's: the
+    conversation is the browser's to send. With no card of the conversation it was the user
+    who opened it, and "tell me about this one" was answered with the first of an earlier
+    list, 3 times in 10 (#417)."""
     line = f"Small area open on the page: {code}"
     row = store.features.row(store.lsoa_index[code], named=True)
     if card and card.larger != code and (asked := search.lookup_code(store, card.larger)):
         return f"{line}, one small area of {asked.name} ({asked.code}), which was asked for"
+    council = council_name(store, row["lad_nm"], locale)
+    whose = "" if card else f'. The user opened it: "this one" and "here" are {code}'
     if row["msoa21cd"] == code:  # Northern Ireland's are neighbourhoods themselves
-        return line
+        return f"{line}, {localised(row, 'lsoa21nm', locale)}, {council}{whose}"
     name = localised(row, "msoa_name", locale)
     return (
-        f"{line}, in the neighbourhood {name} ({row['msoa21cd']}): compare that one with "
-        "another town or neighbourhood"
+        f"{line}, in the neighbourhood {name} ({row['msoa21cd']}), {council}: compare that "
+        f"neighbourhood with another town or neighbourhood{whose}"
     )
 
 

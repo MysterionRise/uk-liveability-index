@@ -701,6 +701,40 @@ class PercentileOfItsScore(Evaluator):
         return _ok(checked > 0, "" if checked else "no profile named a larger area")
 
 
+PERCENTILE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|(?:st|nd|rd|th)\b)", re.I)
+
+
+@dataclass
+class PercentileOfTheBase(Evaluator):
+    """The first percentage of the reply that is an overall percentile of the area profiled is
+    the one against the page's base, and the base is named. With "same nation" chosen, "better
+    than 75% of the UK and Ireland (76% in England)" led with a figure that no card shows
+    (#417)."""
+
+    base: Literal["nation", "urban_rural"]
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        for raw in reversed(ctx.output.returns):
+            try:
+                profile = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(profile, dict) and "overall_percentile_nation" in profile:
+                break
+        else:
+            return _ok(False, "no profile")
+        wanted = profile[f"overall_percentile_{self.base}"]
+        others = {profile["overall_percentile"], profile["overall_percentile_all"]} - {wanted}
+        if not others:
+            return _ok(False, f"every base gives {wanted}: the case shows nothing")
+        said = [float(n) for n in PERCENTILE.findall(ctx.output.reply)]
+        first = next((n for n in said if n in {wanted, *others}), None)
+        named = profile["nation_name"] if self.base == "nation" else ""
+        if named and named.lower() not in ctx.output.reply.lower():
+            return _ok(False, f"the reply does not name {named}")
+        return _ok(first == wanted, f"the page shows {wanted:g}%, the reply leads with {first}")
+
+
 def _plain(text: str) -> str:
     """Lower case, "&" as "and", one space: a name as a reply may write it."""
     return re.sub(r"\s+", " ", text.lower().replace("&", " and ")).strip()
@@ -865,6 +899,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out += [RowsRightWayRound(), NoSecondThoughts()]
     if expect.get("percentile_of_its_score"):
         out.append(PercentileOfItsScore())
+    if expect.get("percentile_base"):
+        out.append(PercentileOfTheBase(base=expect["percentile_base"]))
     if expect.get("counts_within"):
         out.append(CountsWithin())
     if expect.get("cheapest_named"):
