@@ -77,3 +77,22 @@ def test_a_sliver_of_a_council_takes_the_county_of_the_rest():
     assert settle_slivers(counties, geo)["county"].to_list() == [
         "Somerset", "Somerset", "Bristol", "Nairnshire", "Inverness-shire",
     ]  # fmt: skip
+
+
+def test_the_staged_table_holds_no_sliver(tmp_path, monkeypatch):
+    """The stage itself settles them, 1 of 100 homes east of the border at x = 100 (#467)."""
+    import pyogrio
+
+    from lix_pipeline.stage import counties as stage
+
+    (tmp_path / "staged").mkdir()
+    pl.DataFrame({
+        "lsoa21cd": ["E01000001", "E01000002"],
+        "lad_cd": ["E06000024"] * 2, "lad_nm": ["North Somerset"] * 2,
+        "population": [99_000, 1_000], "pwc_x": [50.0, 101.0], "pwc_y": [50.0, 50.0],
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    monkeypatch.setattr(stage, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(stage, "active_nations", lambda: ("E",))
+    monkeypatch.setattr(pyogrio, "read_dataframe", lambda *a, **kw: _counties())
+    out = stage.stage_area_counties().collect()
+    assert out["county"].to_list() == ["County Durham", "County Durham"]

@@ -152,6 +152,35 @@ def test_a_sliver_of_a_council_in_a_second_county_fails():
     ]
 
 
+def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypatch):
+    """A rule that nothing calls finds nothing."""
+    from lix_pipeline.qa import validate
+    from lix_pipeline.serve import scores
+
+    tables = {
+        "indicators/long": ["indicator_id", "lsoa21cd", "value", "quality"],
+        "staged/geo_lsoa": ["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
+        "staged/ae_sites": ["name", "source", "postcode"],
+    }
+    for table, columns in tables.items():
+        (tmp_path / table).parent.mkdir(exist_ok=True)
+        pl.DataFrame(schema=dict.fromkeys(columns, pl.Utf8)).write_parquet(
+            tmp_path / f"{table}.parquet"
+        )
+    rules = {
+        "flag_problems", "unmeasured_crime_problems", "ae_reach_problems",
+        "ae_position_problems", "county_sliver_problems",
+    }  # fmt: skip
+    monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(validate, "_ae_own_places", lambda sites: None)
+    monkeypatch.setattr(
+        scores, "small_area_counties", lambda geo: geo.select("lsoa21cd", county="lad_nm")
+    )
+    for rule in rules:
+        monkeypatch.setattr(validate, rule, lambda *args, _name=rule: [_name])
+    assert set(validate.validate_indicators()) == rules
+
+
 def test_every_indicator_source_feeds_a_nation_it_covers():
     """The shipped catalogue names no source for a nation an indicator excludes (#152)."""
     from lix_core.config import load_indicators, load_registry
