@@ -1,5 +1,6 @@
 """What the assistant is told of the page: everything on it that the user can set (#417), and
-that a town in Northern Ireland is more than the one small area on its card (#294)."""
+that a town in Northern Ireland is more than the one small area on its card (#294). And what a
+recorded answer tells the page: each asking has calls of its own (#487)."""
 
 import json
 import sys
@@ -231,3 +232,40 @@ class TestTheEvals:
         same = dundee | {"overall_percentile_nation": 34.0}
         told = self.judge(check, reply="34% of Scotland", returns=[json.dumps(same)])
         assert not told.value and "shows nothing" in told.reason
+
+
+async def test_a_recorded_question_asked_twice_makes_calls_of_its_own_each_time(store, tmp_path):
+    """The page puts a result with the first call of its id, and both askings had the id that
+    was recorded: the second answer stood without its card."""
+    from pydantic_ai.messages import (  # fmt: skip
+        ModelMessagesTypeAdapter,
+        ModelResponse,
+        TextPart,
+        ToolCallPart,
+        ToolReturnPart,
+    )
+    from pydantic_ai.ui import StateDeps
+
+    from lix_api.agent.agent import agent
+    from lix_api.agent.replay import replay_model
+
+    turn = [
+        ModelResponse([ToolCallPart("set_weights", {"preset": "retiree"}, tool_call_id="c1"),
+                       ToolCallPart("get_area_profile", {"area": "LS6"}, tool_call_id="c2")]),
+        ModelResponse([TextPart("Recorded.")]),
+    ]  # fmt: skip
+    path = tmp_path / "cassettes.json"
+    kept = json.loads(ModelMessagesTypeAdapter.dump_json(turn))
+    path.write_text(json.dumps({"retirees": kept}))
+    model, deps = replay_model(path), StateDeps(LiveabilityState())
+    history = []
+    for _ in range(2):  # streamed, as the page asks
+        async with agent.run_stream(
+            "Retirees?", deps=deps, model=model, message_history=history
+        ) as run:
+            assert await run.get_output() == "Recorded."
+        history = run.all_messages()
+    parts = [p for m in history for p in m.parts]
+    called = [p.tool_call_id for p in parts if isinstance(p, ToolCallPart)]
+    assert len(set(called)) == len(called) == 4
+    assert [p.tool_call_id for p in parts if isinstance(p, ToolReturnPart)] == called
