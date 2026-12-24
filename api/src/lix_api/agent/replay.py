@@ -140,9 +140,7 @@ RECORDING = """This answer is kept and shown again later beside the same tool re
 a model. So set weights with set_weights, never with set_profile, and do not speak of a
 profile. Say only what the results of this turn show: no rating, order, figure, street or
 direction that is not in them, and call an area close, top, best or highest only where its
-place in the list or its own score says so. Scotland's food hygiene scheme passes a pub or
-does not, without a number, and Ireland publishes no ratings. Do not mention that you are
-recorded."""
+place in the list or its own score says so. Do not mention that you are recorded."""
 
 
 def needs_a_model(turn: list[ModelResponse]) -> bool:

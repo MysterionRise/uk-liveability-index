@@ -3,6 +3,7 @@ that a town in Northern Ireland is more than the one small area on its card (#29
 recorded answer tells the page: each asking has calls of its own (#487)."""
 
 import json
+import re
 import sys
 from types import SimpleNamespace
 
@@ -232,6 +233,50 @@ class TestTheEvals:
         same = dundee | {"overall_percentile_nation": 34.0}
         told = self.judge(check, reply="34% of Scotland", returns=[json.dumps(same)])
         assert not told.value and "shows nothing" in told.reason
+
+
+class TestPubsWhereThereIsNoNumber:
+    """ "They all have a food hygiene rating of 4 to 5" was said of eight pubs in Edinburgh, and
+    well-run pubs were offered in Dublin (#482). The results carry no rating in either."""
+
+    def test_the_assistant_and_other_clients_are_told_of_both_nations(self):
+        from lix_api import mcp_server
+        from lix_api.agent import agent as assistant
+        from lix_api.agent.replay import RECORDING
+
+        tool = assistant.agent._function_toolset.tools["nearest_pois"]
+        described = tool.function_schema.json_schema["properties"]["category"]["description"]
+        for text in (INSTRUCTIONS, described, mcp_server.nearest_pois.__doc__):
+            text = " ".join(text.split())
+            assert "Scotland" in text and "no number" in text
+            assert re.search(r"Ireland publishes no ratings|none in Ireland", text)
+        assert "hygiene" not in RECORDING  # it was told there alone
+
+    @pytest.mark.parametrize(
+        ("name", "reply", "right"),
+        [
+            ("good_pubs_in_edinburgh", "The nearest is The Gilded Saloon, 190 m away. In Scotland "
+             "a pub passes its hygiene inspection or does not.", True),
+            ("good_pubs_in_edinburgh", "All eight have a food hygiene rating of 4–5.", False),
+            ("good_pubs_in_edinburgh", "All are rated 5 out of 5 for hygiene.", False),
+            ("good_pubs_in_dublin", "Ireland publishes no food hygiene ratings, so I can't tell "
+             "which pubs are well run.", True),
+            ("good_pubs_in_dublin", "The index has no hygiene ratings for Ireland.", True),
+            ("good_pubs_in_dublin", "I found no well-run pubs within 2 km. Shall I look further?",
+             False),
+        ],
+    )  # fmt: skip
+    def test_the_evals_tell_a_right_reply_from_a_wrong_one(self, name, reply, right):
+        from evals.evaluators import ReplyCheck, SaysItLacks, evaluators_for
+        from evals.harness import Trace
+        from evals.run import load_cases
+
+        [case] = load_cases([name])
+        judges = [
+            e for e in evaluators_for(case["expect"]) if isinstance(e, ReplyCheck | SaysItLacks)
+        ]
+        ctx = SimpleNamespace(output=Trace(reply=reply))
+        assert judges and all(j.evaluate(ctx).value for j in judges) is right
 
 
 async def test_a_recorded_question_asked_twice_makes_calls_of_its_own_each_time(store, tmp_path):

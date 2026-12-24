@@ -303,6 +303,26 @@ cases:
         - {path: map.pois, op: truthy}
       grounded: true
 
+  # Scotland's scheme passes a pub or does not: "they all have a food hygiene rating of 4 to 5"
+  # was said of eight in Edinburgh. In Dublin well-run pubs were offered, and Ireland
+  # publishes no ratings (#482)
+  - name: good_pubs_in_edinburgh
+    category: lookup
+    turns: ["Where are some good pubs near EH8 9AA?"]
+    expect:
+      tools: [nearest_pois]
+      state:
+        - {path: map.pois, op: truthy}
+      reply_none: ["4–5", "4-5", "4 to 5", "4 or 5", "rating of 4", "rating of 5", "rated 4",
+                   "rated 5", "out of 5", "5/5", "4/5"]
+
+  - name: good_pubs_in_dublin
+    category: lookup
+    turns: ["Where are some good, well-run pubs near Ranelagh in Dublin?"]
+    expect:
+      tools: [nearest_pois]
+      says_it_lacks: [rating, hygiene, inspection]
+
   - name: nearest_gp
     category: lookup
     turns: ["Where's the nearest GP surgery to M1 1AE?"]

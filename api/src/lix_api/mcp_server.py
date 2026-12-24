@@ -152,6 +152,8 @@ def nearest_pois(
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
 ) -> PoiResult:
     """Nearest places of a category (well_run_pub, gp, primary_school, supermarket, ...).
+    A well-run pub has a food hygiene rating of 4 or 5; in Scotland it passed, and there is
+    no number; Ireland publishes no ratings, so there are none.
     `within` is how many there are in the radius; `pois` lists only the nearest of them."""
     return pois.nearest_pois(get_store(), category, near, max_km, limit)
 
