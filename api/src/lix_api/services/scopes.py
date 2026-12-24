@@ -8,8 +8,8 @@ without a border is the counties or councils that hold it, by name, and words th
 answers are refused with a reason, or said in the result's note where the rest is clear."""
 
 import re
-from dataclasses import dataclass
-from itertools import groupby
+from dataclasses import dataclass, field
+from itertools import groupby, pairwise
 
 import polars as pl
 from rapidfuzz.distance import OSA
@@ -36,6 +36,7 @@ from lix_api.services.search import (
     island_parts,
     listed,
     lookup_code,
+    named_counties,
     names_of,
     not_found,
     scope_councils,
@@ -52,7 +53,8 @@ _JOINED = re.compile(
 )
 _BETWEEN = re.compile(rf"({_JOINED.pattern}|\s*,\s*)", re.IGNORECASE)
 # Where they are, said without a comma: "Leeds and Bradford in Yorkshire", "(Yorkshire)"
-_AT_THE_END = re.compile(r"\s+in\s+((?:(?!\sin\s)[^,()])+)$|\s*\(([^()]+)\)$", re.IGNORECASE)
+_AT_THE_END = re.compile(r"\s+in\s+((?:(?!\sin\s)[^,;/()])+)$|\s*\(([^()]+)\)$", re.IGNORECASE)
+_BRACKETS = re.compile(r"\s*\(([^()]+)\)")
 # What can stand before or after an area's name and draws no border that the pack has
 PARTS = COMPASS | {"mid", "inner", "outer", "upper", "lower"}
 # Words about an area that are no part of a name: nothing is missed without them
@@ -64,6 +66,10 @@ _KINDS = frozenset(
 _NOT_HELD = frozenset(
     "airport central centre center greater international railway station train".split()
 )
+# How wide an area is, by its name: Yorkshire is several counties, and East Anglia as a region
+_COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
+# Counties that are gone, though today's counties hold them in parts
+_OLD_COUNTIES = frozenset({"caernarfonshire", "middlesex", "middx"})
 _POSTAL_DISTRICT = re.compile(r"^(\D+) \d{1,2}W?$", re.IGNORECASE)
 
 
@@ -171,11 +177,17 @@ def _title(words: str) -> str:
 #    "Cambridge and London" was Cambridge.
 # 4. Names with an "and" or an "or" in any of the four languages, "&", "+", ";", "/" or a comma
 #    between them (``several``), the longest name first ("Kensington and Chelsea and Leeds" is two):
-#    a. What stands last after a comma (or "in", or in brackets), and holds the others, is where
-#       they are, and adds nothing: "Leeds and Bradford, England".
-#    b. Commas alone are a place and its address, if there is such a place in it or next door to it:
-#       "Ashford, Surrey", "York, Yorkshire and The Humber". That is read as one name (5).
-#    c. Otherwise they are all ranked, each read by 2 and 3, and then by one of the names that a
+#    a. A wider area that stands after one of them with a comma, an "in" or in brackets, and holds
+#       it, is where that one is, and adds nothing: "Leeds, England and Cardiff, Wales". If it could
+#       as well be one more of the list, the note says how it was read ("Medway, Kent and Leeds"),
+#       or both lists are named in a refusal ("Medway, Kent and Essex": one of its own size).
+#       If it doesn't hold it, it is refused ("Kent, East Anglia"), except in the middle of a list,
+#       where it is one more ("London, Scotland and Wales").
+#    b. If one name is left, a county is all of the county ("Dorset, South West"), and others are
+#       read as one name (5).
+#    c. Two with commas alone are a place and its address, if there is such a place in the second
+#       or next door to it: "Ashford, Surrey", "Leeds, Bradford". That is one name too (5).
+#    d. Otherwise they are all ranked, each read by 2 and 3, and then by one of the names that a
 #       council joins ("Dagenham", "East Riding"). If one of them is no such area, all is refused.
 # 5. One name, with or without an address: a postal district's city, an island, or what the search
 #    has first. Then what is in the words and not in its name: a part without a border, a letter
@@ -247,9 +259,9 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
     """ "Leeds and Bradford", "Kent and Medway", "Hackney, Islington and Camden": all of them.
     None when the words are one name ("Brighton and Hove"), or a place and what it is in
     ("York, Yorkshire and The Humber")."""
+    words = _with_a_comma(store, words)
     if not _BETWEEN.search(words) or island_council(THE.sub("", fold(words))):
         return None
-    words = _with_a_comma(store, words)
     both = CITY_AND_COUNTY.match(words)
     # No county has the name. Cardiff and Swansea are each a "City and County" by themselves
     if both and not store.council_codes.get(fold(both[1]), "").startswith("W"):
@@ -264,86 +276,192 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
         return None
     if meant_by(store, words, found):
         return None
-    sides, joined = _sides(store, words)
-    if len(sides) < 2 or (not joined and found and _is_an_address(store, sides, found[0])):
+    sides = _sides(store, _reference(store, asked), lang)
+    if len(sides) < 2:
         return None
-    if _is_one(store, " ".join(w for w in words.split() if fold(w) not in PARTS)):
+    without = " ".join(w for w in words.split() if fold(w) not in PARTS)
+    if _is_one(store, without) and all(side.after in ("", "and") for side in sides):
         return None  # "East Perth and Kinross" is refused as a part
-    known = {side: _known(store, side, lang) or _by_one_name(store, side, lang) for side in sides}
-    _leave_out_where_they_are(store, asked, words, known)
-    if len(known) < 2:
-        return None
-    if all(known.values()):
-        if not joined and _is_wider(store, *list(known)[:2], known):
-            return None  # "Hull, Kent": there is no such Hull, and nobody asked for all of Kent
-        return _all(listed([a.label for a in known.values()]), list(known.values()))
-    if not joined:
-        return None
-    # "Yorkshire and The Humber York" is York, and "Headingley and Leeds" are two
-    if found and not any(called_so(side, found[:1]) for side in sides):
-        if _is_it_and_its_scope(store, words, found[0]):
+    first, *_ = members = _put_where_they_are(store, sides)
+    joined = any(side.after == "and" for side in sides)
+    is_found = bool(found and called_so(first.name, found[:1]))
+    if unknown := [side.name for side in members if not side.area]:
+        # "Yorkshire and The Humber York" is York, and "Headingley and Leeds" are two
+        if not joined or (
+            found
+            and not any(called_so(side.name, found[:1]) for side in sides)
+            and _is_it_and_its_scope(store, words, found[0])
+        ):
             return None
-    unknown = listed([side for side, area in known.items() if not area])
-    raise LookupError(
-        f"{asked!r} can't be ranked as one. Only councils, counties and regions can be joined, "
-        f"not {unknown}: rank within one at a time"
-    )
+        raise LookupError(
+            f"{asked!r} can't be ranked as one. Only councils, counties and regions can be joined, "
+            f"not {listed(unknown)}: rank within one at a time"
+        )
+    if not joined and len(members) > 1:
+        if _is_no_list(*members[:2], alone=len(members) == 2):
+            return None
+        if is_found and _is_an_address(store, found[0], members):
+            return None
+    _refuse_a_wrong_address(asked, members)
+    # By their rows: Caithness and Sutherland share a council, and "Cork City and Cork" a label
+    rows = [store.features.select(side.area.inside).to_series() for side in members]
+    if all(row.equals(rows[0]) for row in rows):
+        # "York, Yorkshire" is one name; "Dorset, South West" is the county, as "Dorset" is
+        return None if is_found and not joined and first.most == _COUNCIL else first.area
+    note = _which_are_addresses(store, asked, sides, members)
+    areas = [side.area for side in members]
+    return _all(listed(list(dict.fromkeys(a.label for a in areas))), areas, note)
 
 
-def _is_an_address(store: Store, sides: list[str], place: Place) -> bool:
-    """Whether names with commas alone between them are a place and what it is in, or is next
-    door to. The search has looked for the first in the others. A council of two names is no
-    address of a place outside it: "Shropshire, Telford and Wrekin" was Shropshire alone."""
-    first, *around = sides
-    if not called_so(first, [place]):
+@dataclass
+class _Side:
+    """One of the names in a list. ``after`` is what stands before it: "and", "in", a comma, or
+    nothing. ``least`` and ``most`` are what the name can be: Shropshire is a county, and a
+    council in it. ``around`` has the councils that it holds, for a name that may stand after
+    another; ``held_by`` the names after this one that say where it is."""
+
+    name: str
+    after: str
+    area: Area | None
+    least: int
+    most: int
+    around: set[str]
+    held_by: list["_Side"] = field(default_factory=list)
+
+
+def _side(store: Store, name: str, after: str, lang: str) -> _Side:
+    area = _known(store, name, lang) or _by_one_name(store, name, lang)
+    folded = THE.sub("", fold(bare_scope(store, name)))
+    part = folded
+    while not area and " " in part and part.split()[0] in PARTS:
+        part = part.split(" ", 1)[1]  # "Hackney and Islington, North London"
+    least = most = _COUNCIL
+    counties = [n for n in INFORMAL.get(part, ()) if fold(n) in store.county_names]
+    if part in store.scope_aliases:
+        least = most = _COUNTRY if len(store.scope_aliases[part]) > 1 else _NATION
+    elif part in store.region_councils or (len(counties) > 1 and part not in _OLD_COUNTIES):
+        least = most = _REGION
+    elif len(named_counties(store, part)) > 1:
+        least = most = _COUNTIES
+    elif part in store.county_names or (area and len(area.councils) > 1):
+        least, most = _COUNCIL if _is_a_council(store, part, area) else _COUNTY, _COUNTY
+    around = _councils_in(store, name) if after in (",", "in") and most else set()
+    return _Side(name, after, area, least, most, around)
+
+
+def _is_a_council(store: Store, name: str, area: Area | None) -> bool:
+    """Whether a county is a council too: Shropshire by its name, and Bristol as all of "Bristol,
+    City of". Caithness is a part of one."""
+    if name in store.council_codes or not area or len(area.councils) > 1:
+        return name in store.council_codes
+    council = store.features.filter(pl.col("lad_cd").is_in(list(area.councils)))
+    return council.height == store.features.filter(area.inside).height
+
+
+def _is_in(store: Store, side: _Side, outer: _Side) -> bool:
+    """Whether the second of two says where the first is: it is wider, and holds it. Most of it,
+    for Lincolnshire is in the East Midlands, though two of its councils are not."""
+    if not side.area:
         return False
-    return len(around) == 1 and not _BETWEEN.search(around[0])
-
-
-def _leave_out_where_they_are(
-    store: Store, asked: str, words: str, known: dict[str, Area | None]
-) -> None:
-    """Take the end off "Leeds and Bradford, England": it was a third area to rank, and the
-    ranking of all England. A nation or a region holds what stands right before it; a county
-    all the others, for "Herefordshire, Telford and Wrekin, Shropshire" are three."""
-    while len(known) > 1:
-        *others, last = known
-        if not re.search(rf",\s*{re.escape(last)}\s*$", words):
-            return
-        around = _councils_in(store, last)
-        wide = _widths(store, last, known[last])[0] > 1
-        held = [known[side] for side in (others[-1:] if wide else others)]
-        if around and all(area and area.councils <= around for area in held):
-            words = words[: words.rindex(last)].rstrip(" ,")
-            del known[last]
-        elif wide and len(others) > 1 and all(held) and _is_wider(store, others[-1], last, known):
-            raise LookupError(
-                f"Couldn't find {others[-1]!r} in {last!r}: leave {last} out of {asked!r}, or "
-                "rank within one at a time"
-            )
-        else:
-            return
-
-
-def _widths(store: Store, name: str, area: Area | None) -> tuple[int, int]:
-    """The least and the most that a name can be: a council, a county (or several), a region or
-    a nation, 0 to 3. Shropshire is a county, and a council in it."""
-    folded = THE.sub("", fold(name))
-    if folded in store.scope_aliases:
-        return 3, 3
-    if folded in store.region_councils:
-        return 2, 2
-    county = int(folded in store.county_names or bool(area and len(area.councils) > 1))
-    return 0 if folded in store.council_codes else county, county
-
-
-def _is_wider(store: Store, name: str, other: str, known: dict[str, Area | None]) -> bool:
-    """Whether the second of two is of a wider kind than the first ("Hull, Kent"), or lies in it
-    where the first is no council as well ("Yorkshire, Leeds")."""
-    one, two = known[name], known[other]
-    if one and two and two.councils < one.councils and fold(name) not in store.council_codes:
+    if outer.area and side.least == _COUNTY and outer.least == _COUNCIL:
+        return side.area.councils == outer.area.councils  # "Caithness, Highland", which has four
+    if not outer.around or outer.most <= side.least:
+        return False
+    if side.area.councils <= outer.around:
         return True
-    return _widths(store, other, two)[0] > _widths(store, name, one)[1]
+    inside = store.features.filter(side.area.inside)["lad_cd"].is_in(list(outer.around))
+    return bool(inside.mean() > 0.5)
+
+
+def _put_where_they_are(store: Store, sides: list[_Side]) -> list[_Side]:
+    """The sides without the outer area that stands after one of them: "Leeds, England and Cardiff,
+    Wales" are Leeds and Cardiff, and not all of England."""
+    members = []
+    for side in sides:
+        if members and side.after in (",", "in") and _is_in(store, members[-1], side):
+            members[-1].held_by.append(side)
+        else:
+            members.append(side)
+    return members
+
+
+def _is_an_address(store: Store, place: Place, members: list[_Side]) -> bool:
+    """Whether the first of two is a place that the search has found by the second, in it or next
+    door: "Leeds, Bradford" is Leeds, and the note says so. Two that are both said to be somewhere
+    are two ("Leeds, Bradford, West Yorkshire"), a council of two names is no address ("Shropshire,
+    Telford and Wrekin" was Shropshire alone), and nothing is next door to a region."""
+    first, second, *more = members
+    said = first.held_by or any(outer.least < _NATION for outer in second.held_by)
+    if more or said or _BETWEEN.search(second.name):
+        return False
+    its = councils_of(store, place)
+    if its & (second.around or second.area.councils):
+        return True
+    # Next door it has to be the first itself: a Leitrim in County Cork is none of the counties in
+    # "Leitrim, Limerick"
+    return its <= first.area.councils and second.least < _REGION
+
+
+def _is_no_list(one: _Side, two: _Side, alone: bool) -> bool:
+    """Whether commas alone don't join two: "Hull, Kent", where there is no such Hull and nobody
+    asked for all of Kent; and "Yorkshire, Leeds", with the wider one first."""
+    if two.area.councils <= one.area.councils and one.least > two.most:
+        return True
+    return alone and one.most == _COUNCIL and _COUNCIL < two.least < _REGION
+
+
+def _refuse_a_wrong_address(asked: str, members: list[_Side]) -> None:
+    """ "Kent, East Anglia" and "Leeds and York, Scotland": an outer area that doesn't hold what it
+    stands after. In the middle of a list it is one more of it: "Kent, Wales and Leeds"."""
+    for before, side in pairwise(members):
+        wider = side.after == "," and side.least > before.most
+        ends = side is members[-1] and side.least >= _REGION
+        if side.after == "in" or (wider and (before.after == "and" or ends)):
+            raise LookupError(
+                f"Couldn't find {before.name!r} in {side.name!r}: leave {side.name} out of "
+                f"{asked!r}, or rank within one at a time"
+            )
+
+
+def _which_are_addresses(
+    store: Store, asked: str, sides: list[_Side], members: list[_Side]
+) -> str | None:
+    """The note on an outer area that could be one more to rank, for "Medway, Kent and Leeds" is
+    written like any list of three; and the refusal where that is as likely ("Medway, Kent and
+    Essex"). None where nobody would list it: "Medway and Leeds, West Yorkshire", "Leeds, England
+    and Cardiff"."""
+    outers = [(side, outer) for side in members for outer in side.held_by]
+    names = [name for side in members for name in {fold(outer.name) for outer in side.held_by}]
+    last = max((i for i, side in enumerate(sides) if side.after == "and"), default=len(sides))
+    after_the_last = [side.name for side in sides[last:]]
+    each, notes = all(side.held_by for side in members), []
+    for side, outer in outers:
+        others = [other for other in members if other is not side]
+        holds_all = all(_is_in(store, other, outer) for other in others)
+        first = next(its for its in side.held_by if fold(its.name) == fold(outer.name))
+        clear = outer is first and (  # "Medway in Kent, Kent" may ask for all of Kent
+            outer.after == "in"
+            or outer.name in after_the_last
+            or names.count(fold(outer.name)) > 1  # "Leeds, England, Bradford, England"
+            # "Hastings, East Sussex and Worthing, West Sussex"
+            or any(not _is_in(store, side, its) for other in others for its in other.held_by)
+        )
+        if not clear and not holds_all and outer.least <= max(other.most for other in others):
+            only = " and ".join(member.name for member in members)
+            raise LookupError(
+                f"{asked!r} can be read in two ways, for {side.name} is in {outer.name}: rank "
+                f"within {only!r}, or within '{only} and {outer.name}' for all of it"
+            )
+        # Nobody lists a region with two areas in it, but "West Midlands" is a county too
+        too_wide = _REGION if holds_all and fold(outer.name) not in store.county_names else _NATION
+        if outer.least >= too_wide or (clear and (each or holds_all)):
+            continue
+        where = "they are" if holds_all else f"{side.name} is"
+        notes.append(f"{outer.name} is read as where {where}")
+    if not notes:
+        return None
+    these = listed([side.area.label for side in members])
+    return f"{', and '.join(dict.fromkeys(notes))}: this is {these}"
 
 
 def _is_it_and_its_scope(store: Store, words: str, place: Place) -> bool:
@@ -353,20 +471,40 @@ def _is_it_and_its_scope(store: Store, words: str, place: Place) -> bool:
     return not _missing(words, [*_own_names(store, place), *whole])
 
 
-def _sides(store: Store, words: str) -> tuple[list[str], bool]:
-    """The names that are joined, where a name can have an "and" or a comma itself: "Kensington
-    and Chelsea and the South East" is two; and whether more than commas are between them."""
+def _sides(store: Store, words: str, lang: str) -> list[_Side]:
+    """The names in a list, where a name can have an "and" or a comma itself: "Kensington and
+    Chelsea and the South East" is two."""
+    words = _BRACKETS.sub(
+        lambda found: f" in {found[1]}" if _councils_in(store, found[1]) else found[0], words
+    )
     parts = _BETWEEN.split(words)  # names, with what is between them at every second place
-    sides, between, i = [], [], 0
+    sides, after, i = [], "", 0
     while i < len(parts):
         for end in range(len(parts), i, -2):
-            side = "".join(parts[i:end]).strip()
-            if end == i + 1 or _is_one(store, side) or meant_by(store, side, []):
+            name, outer = "".join(parts[i:end]).strip(), None
+            if _is_name(store, name):
                 break
-        sides.append(side)
-        between += parts[end : end + 1]
+            around = _AT_THE_END.search(name)
+            if around and around[1] and _councils_in(store, around[1]):
+                name, outer = name[: around.start()], around[1]
+                if _is_name(store, name):  # "Perth and Kinross in Scotland"
+                    break
+        if name:
+            sides.append((name, after))
+        if outer:
+            sides.append((outer, "in"))
+        between = parts[end] if end < len(parts) else ""
+        after = "and" if _JOINED.fullmatch(between) else ","
         i = end + 1
-    return [side for side in sides if side], any(map(_JOINED.fullmatch, between))
+    return [_side(store, name, after if i else "", lang) for i, (name, after) in enumerate(sides)]
+
+
+def _is_name(store: Store, words: str) -> bool:
+    """Whether the words are one name, or nearly. "Newcastle, Tyne", before an "and Wear", is not
+    Newcastle upon Tyne with a letter wrong: a comma is no letter."""
+    if _is_one(store, words):
+        return True
+    return any(words.count(",") <= p.name.count(",") for p in meant_by(store, words, []))
 
 
 def _by_one_name(store: Store, words: str, lang: str) -> Area | None:
@@ -675,9 +813,18 @@ def note(
         return f"The data has nothing for {asked!r} by itself: this is {label}"
     if _misspelt(store, words.split(",")[0], place):
         return f"Nothing is called {asked!r}: this is {label}"
+    first, *scopes = _with_a_comma(store, words).split(",")
+    # A neighbourhood is printed as "Leitrim, Cork County", and that could be two counties
+    named = _known(store, first, "en") if scopes and place.detail else None
+    if named and not councils_of(store, place) & named.councils:
+        return f"{first} is read as the one in {place.detail}: this is {label}"
     # A town next door is what an address means ("Sutton, Surrey"), and not two places
-    for scope in words.split(",")[1:]:
+    for scope in scopes:
         codes = scope_councils(store, scope)
+        council = store.council_codes.get(fold(scope))
+        # "Rochdale, Manchester": Manchester alone, and not Greater Manchester
+        if place.kind == "lad" and council and fold(scope) not in store.county_names:
+            codes = {council}
         if codes and not councils_of(store, place) & codes:
             name = town_of(place.name)
             return f"{name} is beside {scope.strip()} and not in it: this is {label}"
