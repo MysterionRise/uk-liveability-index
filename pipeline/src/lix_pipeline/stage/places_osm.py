@@ -40,6 +40,12 @@ def _plain(name: str | None) -> str:
     return re.sub(r"[\W_]+", "", name or "").casefold()
 
 
+def _sound(name: str | None) -> str:
+    """A name without what two spellings of it differ in: "Killcullen" and "The Four Roads"
+    are "Kilcullen" and "Four Roads" to whoever types them."""
+    return re.sub(r"(.)\1+", r"\1", _plain(re.sub(r"^the\s+", "", name or "", flags=re.I)))
+
+
 def names_of(tags) -> tuple[str, str | None]:
     """The name a place is shown by and the other one it is found by. "Derry/Londonderry"
     is one node with both; elsewhere the second is OpenStreetMap's alternative name
@@ -48,18 +54,31 @@ def names_of(tags) -> tuple[str, str | None]:
     shown, _, second = (tags.get("name:en") or tags["name"]).partition("/")
     others = [second, *(tags.get("alt_name:en") or tags.get("alt_name") or "").split(";")]
     known = {_plain(shown), _plain(tags.get("name:ga")), ""}
-    # A house number has been tagged as a name, too
-    names = [n.strip() for n in others if not n.strip().isdigit()]
+    # A house number and a remark ("Known locally as 'Stanley's'") have been tagged as
+    # names, too
+    names = [n.strip() for n in others if not re.match(r"\s*(\d+\s*$|known )", n, re.I)]
     alt = next((n for n in names if _plain(n) not in known), None)
     return shown.strip(), alt
 
 
-def without_taken_names(df: pl.DataFrame) -> pl.DataFrame:
-    """The places without the other names that are another place's own: "Drumcondra" is a
-    suburb of Dublin before it is Drumconrath in Meath."""
-    taken = {_plain(n) for n in df["name"]}
-    kept = [None if _plain(n) in taken else n for n in df["name_alt"]]
-    return df.with_columns(name_alt=pl.Series(kept, dtype=pl.Utf8))
+def without_taken_names(places: pl.DataFrame) -> pl.DataFrame:
+    """The places without the other names from OpenStreetMap that are another place's own,
+    in any nation: "Drumcondra" is a suburb of Dublin before it is Drumconrath in Meath, and
+    "Downies" a village of Aberdeenshire before it is Downings in Donegal. A city or town
+    keeps its own: "Londonderry" is Derry before it is a suburb of Sandwell."""
+    holders: dict[str, set[str]] = {}
+    for place, name in places.select("place_id", "name").iter_rows():
+        holders.setdefault(_sound(name), set()).add(place)
+    kept = [
+        None
+        if alt
+        and place.startswith("osm:")
+        and kind not in ("City", "Town")
+        and holders.get(_sound(alt), set()) - {place}
+        else alt
+        for place, kind, alt in places.select("place_id", "place_type", "name_alt").iter_rows()
+    ]
+    return places.with_columns(name_alt=pl.Series(kept, dtype=pl.Utf8))
 
 
 class _PlaceNodes(osmium.SimpleHandler):
@@ -199,7 +218,7 @@ def osm_places(nation: str) -> pl.DataFrame:
     if not pbfs:
         raise FileNotFoundError(f"No OpenStreetMap extract fetched for nation {nation}")
     frames = [places_from_pbf(p) for p in pbfs]
-    df = without_taken_names(pl.concat(frames).unique("osm_id", keep="first"))
+    df = pl.concat(frames).unique("osm_id", keep="first")
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     country = load_nations().nations[nation].name

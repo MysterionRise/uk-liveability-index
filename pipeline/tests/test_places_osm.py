@@ -1,7 +1,8 @@
+import polars as pl
+
+
 def test_northern_irish_places_take_the_nearest_postcodes_district(monkeypatch):
     """Every Northern Irish place had an empty postcode_district (#211)."""
-    import polars as pl
-
     import lix_pipeline.geo.nspl as nspl_mod
     from lix_pipeline.stage.places_osm import nearest_district
 
@@ -21,7 +22,6 @@ def test_a_town_just_off_its_councils_outline_keeps_its_council(monkeypatch, cap
     """Carrickfergus, 28 m outside its council at the harbour, was no place at all; and a
     village over the border, as near to the council, still is not its (#415)."""
     import geopandas as gpd
-    import polars as pl
     from shapely.geometry import box
 
     import lix_pipeline.geo.boundaries as boundaries
@@ -92,15 +92,43 @@ def test_a_place_is_found_by_its_other_name_too():
     assert names("Rathangan", alt_name="Ráth Iomgháin", name__ga="Ráth Iomgháin")[1] is None
     assert names("Dingle / Daingean Uí Chúis", name__ga="Daingean Uí Chúis") == ("Dingle", None)
     assert names("Larne") == ("Larne", None)
+    # A remark
+    assert names("Inchinattin", alt_name="Known locally as 'Stanley's'")[1] is None
+
+
+def _places(rows: list[tuple]) -> pl.DataFrame:
+    columns = ["place_id", "name", "place_type", "name_alt", "local_authority", "country"]
+    return pl.DataFrame(rows, schema=dict.fromkeys(columns, pl.Utf8), orient="row")
 
 
 def test_another_places_own_name_is_not_an_other_name():
-    import polars as pl
-
+    """ "Downies" found a village of Donegal before the one in Aberdeenshire (#375)."""
     from lix_pipeline.stage.places_osm import without_taken_names
 
-    df = pl.DataFrame({
-        "name": ["Drumconrath", "Drumcondra", "Derry"],
-        "name_alt": ["Drumcondra", None, "Londonderry"],
-    })  # fmt: skip
-    assert without_taken_names(df)["name_alt"].to_list() == [None, None, "Londonderry"]
+    alts = {
+        "Drumconrath": "Drumcondra",  # a suburb of Dublin
+        "Downings": "Downies",
+        "Ballynonty": "The Four Roads",
+        "Ninemilehouse": "Killcullen",
+        "Tobercurry": "Tubbercurry",
+        "Neale": "The Neale",  # its own name
+    }
+    own = ["Drumcondra", "Four Roads", "Kilcullen"]
+    df = _places(
+        [(f"osm:{n}", n, "Village", alt, None, "Ireland") for n, alt in alts.items()]
+        + [(f"osm:{n}", n, "Suburban Area", None, None, "Ireland") for n in own]
+        + [("osgb1", "Downies", "Village", None, None, "Scotland")]
+        + [("osgb2", "Londonderry", "Suburban Area", None, None, "England")]
+        # A city keeps the name it shares; the Welsh form is no second name of OpenStreetMap's
+        + [("osm:1", "Derry", "City", "Londonderry", None, "Northern Ireland")]
+        + [("osgb3", "Bala", "Town", "Y Bala", None, "Wales")]
+        + [("osgb4", "Bridge", "Village", "Bala", None, "Wales")]
+    )
+    out = without_taken_names(df).filter(pl.col("name_alt").is_not_null())
+    assert dict(out.select("name", "name_alt").iter_rows()) == {
+        "Tobercurry": "Tubbercurry",
+        "Neale": "The Neale",
+        "Derry": "Londonderry",
+        "Bala": "Y Bala",
+        "Bridge": "Bala",
+    }

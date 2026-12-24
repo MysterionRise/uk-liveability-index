@@ -211,12 +211,15 @@ def stage_places() -> pl.LazyFrame:
     if from_os:
         frames.append(_os_open_names_places([cfg[n].places_country for n in from_os]))
     if from_osm:
-        from lix_pipeline.stage.places_osm import osm_places
+        from lix_pipeline.stage.places_osm import osm_places, without_taken_names
 
         frames.extend(osm_places(n) for n in from_osm)
     from lix_pipeline.stage.place_names import with_curated_names
 
-    places = with_curated_names(pl.concat(frames, how="diagonal_relaxed"))
+    places = pl.concat(frames, how="diagonal_relaxed")
+    if from_osm:
+        places = without_taken_names(places)
+    places = with_curated_names(places)
 
     from lix_pipeline.geo.joins import points_to_lsoa
 
