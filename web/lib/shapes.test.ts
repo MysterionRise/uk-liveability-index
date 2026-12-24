@@ -54,16 +54,19 @@ describe("a request for the map's shapes", () => {
     expect(shapesTrouble()).toBeNull();
   });
 
-  it("is forgotten when the map lets go of it, waiting or not", async () => {
-    for (const time of [500, 60_000]) {
+  it("is forgotten at once when the map lets go of it: between tries, waiting, or asked for again", async () => {
+    for (const [time, press] of [[500, false], [60_000, false], [60_000, true]] as const) {
       const map = new AbortController();
       const { ask, seen } = refusing(Infinity);
       const tile = untilItComes(ask, map.signal).catch(() => "gone");
       await vi.advanceTimersByTimeAsync(time);
+      if (press) askForShapesAgain();
+      await vi.advanceTimersByTimeAsync(500);
       const { asked } = seen;
       map.abort();
-      await vi.advanceTimersByTimeAsync(60_000);
       expect(await tile).toBe("gone");
+      expect(shapesTrouble()).toBeNull();
+      await vi.advanceTimersByTimeAsync(120_000);
       expect(seen.asked).toBe(asked);
       expect(shapesTrouble()).toBeNull();
     }

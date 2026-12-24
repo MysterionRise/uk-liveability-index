@@ -263,20 +263,37 @@ test("without two of the files of shapes the page says so, and another try bring
   await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
 });
 
-test("a message about shapes is not brought back from a page of text", async ({ page }) => {
-  await welcomed(page);
-  await refuse(page, tiles("lad"));
-  await open(page);
-  await expect(page.getByTestId("load-failure")).toBeVisible({ timeout: 40_000 });
-  await page.getByRole("link", { name: en.Header.howScoresWork }).click();
-  await page.unroute(tiles("lad"));
-  // The tests' way to the map leads to the last one made
-  await page.evaluate(() => delete (window as unknown as { __map?: unknown }).__map);
-  await page.getByRole("link", { name: en.Docs.backToMap }).click();
-  await page.waitForFunction(() => "__map" in window);
-  await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
-  await expect(page.getByTestId("load-failure")).toHaveCount(0);
-});
+// A request whose map was taken away was asked again on the page of text, and the message was
+// about a map that nobody had any more
+for (const [what, tier, zoom, up] of [
+  ["for the first view, with the message up", "lad", 5, true],
+  ["in the middle of a visit, with the message up", "lsoa", 12, true],
+  ["in the middle of a visit, before the message", "lsoa", 12, false],
+] as const) {
+  test(`shapes refused ${what} are not spoken of after a page of text`, async ({ page }) => {
+    await welcomed(page);
+    if (tier === "lad") await refuse(page, tiles(tier));
+    await open(page);
+    if (tier === "lsoa") {
+      const seen = await refuse(page, tiles(tier));
+      await areasAt(page, tier, zoom);
+      await expect.poll(() => seen.refused, { timeout: 15_000 }).toBeGreaterThan(0);
+    }
+    const failure = page.getByTestId("load-failure");
+    if (up) await expect(failure).toBeVisible({ timeout: 40_000 });
+    await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+    await expect(page).toHaveURL(/methodology/);
+    // As long as the tries that were left would take, with the server as it was
+    if (!up) await page.waitForTimeout(17_000);
+    await page.unroute(tiles(tier));
+    // The tests' way to the map leads to the last one made
+    await page.evaluate(() => delete (window as unknown as { __map?: unknown }).__map);
+    await page.getByRole("link", { name: en.Docs.backToMap }).click();
+    await page.waitForFunction(() => "__map" in window);
+    await expect.poll(await areasAt(page, tier, zoom), { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(failure).toHaveCount(0);
+  });
+}
 
 /** Whether two things on the page have a part in common. */
 async function overlap(a: Locator, b: Locator) {

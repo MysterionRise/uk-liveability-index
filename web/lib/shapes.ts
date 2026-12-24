@@ -7,15 +7,15 @@ export interface ShapesTrouble {
   message: string;
 }
 
-// The requests that have used up their tries, with what went wrong last, and those of them
+// The requests that have used up their tries: what went wrong last, and what sends those on
 // that wait for the visitor
-const failed = new Map<object, string>();
-let waiting: (() => void)[] = [];
+const failed = new Map<object, { message: string; again: (() => void) | null }>();
 let trouble: ShapesTrouble | null = null;
 const listeners = new Set<() => void>();
 
 function tell() {
-  trouble = failed.size ? { retrying: !waiting.length, message: [...failed.values()][0] } : null;
+  const all = [...failed.values()];
+  trouble = all.length ? { retrying: all.every(({ again }) => !again), message: all[0].message } : null;
   listeners.forEach((hear) => hear());
 }
 
@@ -27,42 +27,40 @@ export function onShapesTrouble(hear: () => void) {
 }
 
 export function askForShapesAgain() {
-  const all = waiting;
-  waiting = [];
+  for (const one of failed.values()) {
+    one.again?.();
+    one.again = null;
+  }
   tell();
-  all.forEach((go) => go());
 }
 
 /**
  * Asks until the answer comes, with the pauses of the scores file. After the last of them the
  * request waits until the visitor asks for another try, or the map lets go of it because it
- * has moved on. MapLibre does not ask for a tile again that has failed, so it is not told: to
- * it this is a request that takes long.
+ * has moved on or is gone. MapLibre does not ask for a tile again that has failed, so it is
+ * not told: to it this is a request that takes long.
  */
-export async function untilItComes<T>(ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
+export function untilItComes<T>(ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
   const me = {};
-  try {
+  const forget = () => {
+    if (failed.delete(me)) tell();
+  };
+  const work = async () => {
     for (;;) {
       try {
         return await persist(ask, PAUSES, signal);
       } catch (e) {
         if (signal.aborted) throw e;
-        failed.set(me, String((e as Error)?.message ?? e));
-        await new Promise<void>((go, stop) => {
-          waiting.push(go);
-          signal.addEventListener(
-            "abort",
-            () => {
-              waiting = waiting.filter((other) => other !== go);
-              stop(signal.reason);
-            },
-            { once: true },
-          );
+        await new Promise<void>((again) => {
+          failed.set(me, { message: String((e as Error)?.message ?? e), again });
           tell();
         });
       }
     }
-  } finally {
-    if (failed.delete(me)) tell();
-  }
+  };
+  return new Promise<T>((come, stop) => {
+    // At once, also in a pause between two tries: the message would stand until its end
+    signal.addEventListener("abort", () => (forget(), stop(signal.reason)), { once: true });
+    work().finally(forget).then(come, stop);
+  });
 }

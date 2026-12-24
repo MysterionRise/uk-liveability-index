@@ -14,7 +14,7 @@ import { useData, useLiveability, useScores } from "@/components/AppData";
 import { MapLegend } from "@/components/map/MapLegend";
 import { usePanel } from "@/components/PanelContext";
 import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/placeLabels";
-import { shapesReader } from "@/components/map/shapesReader";
+import { endRequests, shapesReader } from "@/components/map/shapesReader";
 import { useTheme } from "@/components/ThemeProvider";
 import { followBasemap } from "@/lib/basemap";
 import { centreOf, findCentres } from "@/lib/centres";
@@ -412,6 +412,7 @@ export function LiveabilityMap() {
       // On its way it is nowhere yet
       left = map.isMoving() ? null : { center: map.getCenter(), zoom: map.getZoom(), bbox: appliedBbox.current };
       map.remove();
+      endRequests();
       mapRef.current = null;
       attribRef.current = null;
       // The view applied went with this map: a new one (StrictMode's remount in
