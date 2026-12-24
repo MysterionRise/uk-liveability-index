@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "./tokens.gen.css";
 
+/* Where the welcome card is a sheet over the page (SHEET in Onboarding.tsx) */
+@custom-variant sheet {
+  @media (width < 48rem), (height < 500px) {
+    @slot;
+  }
+}
+
+/* A phone on its side */
+@custom-variant turned {
+  @media (width < 48rem) and (height < 500px) {
+    @slot;
+  }
+}
+
 /* Design tokens live in lib/palette.ts (generated into tokens.gen.css). This file holds the
    component CSS that uses them. */
 
@@ -239,6 +253,69 @@ input[type="checkbox"] {
   outline: none;
 }
 
+/* Below 768 px CopilotKit always gives the chat's box a second row, for its button alone, and
+   on a phone that was the room of two lines of the answer (#512). The button goes beside the
+   text, at the foot of it when it is long. The first cell is for a menu that we don't have.
+   In both of its layouts: it measures a line in the other one, before it changes to this. */
+@media (width < 48rem) {
+  [data-testid="copilot-chat-input"] > [data-layout] {
+    grid-template-rows: auto;
+    align-items: end;
+  }
+  [data-testid="copilot-chat-input"] > [data-layout] > * {
+    grid-area: 1 / 1 / auto / 3;
+  }
+  [data-testid="copilot-chat-input"] > [data-layout] > :last-child {
+    grid-area: 1 / 3;
+    min-height: 50px;
+  }
+  [data-testid="copilot-chat-input"] textarea {
+    padding-inline: 20px 0;
+  }
+  /* The box is as high as what is in it, and these words are cut rather than wrapped */
+  [data-testid="copilot-chat-input"] textarea::placeholder {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* A question's copy button shows under a mouse, and never on a touch screen, where its row was
+     an empty one between the question and the answer. At the question's side there is always
+     room: its bubble takes 80% of the width */
+  [data-testid="copilot-user-message"] {
+    position: relative;
+    padding-bottom: 0.5rem;
+  }
+  [data-testid="copilot-user-message"] > [data-testid="copilot-user-toolbar"] {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 0;
+    width: auto;
+  }
+  /* It lay on two of the four lines that a small phone shows, and a finger does what it does */
+  [data-testid="copilot-scroll-to-bottom"] {
+    display: none;
+  }
+  /* The answers and the box have a place each. CopilotKit lays the box over the foot of the
+     chat, and where the chat was lower than the box, with the map on show, it lay on the row
+     above the chat too: "Hide the map" could not be pressed. Now the chat is never lower than
+     the box, however much is typed, and the panel scrolls. The answers' height does not count
+     for that */
+  [data-testid="copilot-chat"]:has(> [data-testid="copilot-input-overlay"]) {
+    min-height: auto;
+  }
+  [data-testid="copilot-chat"] > [data-testid="copilot-input-overlay"] {
+    position: relative;
+    flex: none;
+  }
+  [data-testid="copilot-chat"]:has(> [data-testid="copilot-input-overlay"]) > :not([data-testid="copilot-input-overlay"]) {
+    flex: 1 1 0;
+    height: 0;
+  }
+  /* The room that it leaves under the answers for a box on top of them */
+  [data-testid="copilot-scroll-content"] {
+    padding-bottom: 1rem !important;
+  }
+}
+
 /* MapLibre's zoom buttons and attribution take the chrome's dark tokens */
 :root.dark .maplibregl-ctrl-group,
 :root.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {
@@ -265,6 +342,20 @@ input[type="checkbox"] {
 }
 .maplibregl-ctrl-bottom-right:has(.maplibregl-compact-show) {
   z-index: 11;
+}
+/* On the smallest phones the map is too low for the legend 5rem up and the message about the
+   data, whose button it covered (#367) */
+@container map (height < 17rem) {
+  [data-testid="legend"] {
+    bottom: 0.5rem;
+  }
+}
+/* In a wide or large font the two are higher than the map, and the message goes first. In rem,
+   so that a larger text counts as a smaller phone */
+@container map (width < 22rem) and (height < 17rem) {
+  [data-testid="load-failure"] ~ [data-testid="map"] [data-testid="legend"] {
+    display: none;
+  }
 }
 .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib.maplibregl-compact-show {
   --lift: min(8.5rem, 45cqh);

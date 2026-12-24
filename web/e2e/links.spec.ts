@@ -128,6 +128,41 @@ for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "
   });
 }
 
+for (const [path, link] of [["methodology", en.Header.howScoresWork], ["about", en.Header.sources]]) {
+  test(`Back and Forward go between the map and /${path}, and keep the view`, async ({ page }) => {
+    type Map = { jumpTo: (to: object) => void; getCenter: () => { lng: number } };
+    await page.addInitScript(() => localStorage.setItem("lix.welcomed", "1"));
+    // A first visit: the page writes the view into the entry that Next.js keeps its own notes in
+    await page.goto("/");
+    await drawn(page);
+    const [map, text] = [page.getByTestId("map"), page.locator(".doc").first()];
+    for (const view of [{ p: "balanced" }, { p: "family" }]) {
+      if (view.p === "family") {
+        await page.getByTestId("tab-weights").click();
+        await page.getByTestId("preset-select").selectOption("family");
+        await page.evaluate(() => (window as unknown as { __map: Map }).__map.jumpTo({ center: [-3.2, 55.9], zoom: 8.5 }));
+      }
+      await expect.poll(() => viewIn(page.url())).toEqual(view);
+      await page.getByRole("link", { name: link }).click();
+      for (const _again of [1, 2]) {
+        await expect(page).toHaveURL(new RegExp(`/${path}$`));
+        await expect(text).toBeVisible({ timeout: 15_000 });
+        await expect(map).toHaveCount(0);
+        await page.goBack();
+        await expect(map).toBeVisible({ timeout: 15_000 });
+        await expect(text).toHaveCount(0);
+        await expect.poll(() => viewIn(page.url())).toEqual(view);
+        await page.goForward();
+      }
+      await expect(text).toBeVisible({ timeout: 15_000 });
+      await page.goBack();
+      await drawn(page);
+    }
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __map: Map }).__map.getCenter().lng)).toBeCloseTo(-3.2, 2);
+    await expect(page.getByTestId("tab-weights")).toHaveAttribute("aria-selected", "true");
+  });
+}
+
 test("what is no view makes way for the view on show, and the page says so", async ({ browser }) => {
   const page = await visitor(browser, "en-GB");
   await page.goto(`/${hash(VIEW)}`);

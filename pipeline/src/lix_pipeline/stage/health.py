@@ -31,13 +31,54 @@ ODBL = "ODbL-1.0"
 # A clinic in OpenStreetMap is a GP practice when it says so; a doctors' surgery is one
 # unless its name or speciality says otherwise (Ireland has no open GP register)
 GP_NAME = (
-    r"(?i)\b(gp|g\.p\.|general practi|medical (centre|center|practice|hall)|"
-    r"family (practice|doctor|medicine)|surgery|health centre|doctors?|primary care)\b"
+    r"(?i)\b(gp|g\.p\.|general practi|medical (centre|center|practice|hall|(&|and) dental)|"
+    r"family (practice|doctor|medicine)|surgery|health ?(care)? (centre|center)|doctors?|"
+    r"primary care)\b"
 )
 NOT_GP_NAME = (
-    r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|dental|dentist|optic|optom|"
-    r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|hair|beauty|botox|"
-    r"fertility|ivf|maternity hospital|hospital\b|ultrasound|x-?ray|scan|audiolog|hearing)"
+    r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|optic|optom|"
+    r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|\bhair|beauty|botox|"
+    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing)"
+)
+# A dentist's or a hospital's own rooms, unless the name says it is a medical or health
+# centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
+DENTIST_OR_HOSPITAL = r"(?i)(dental|dentist|hospital\b)"
+MEDICAL_CENTRE = r"(?i)\b((medical|health ?(care)?) (centre|center)|medical (&|and) dental)\b"
+# GP practices that their name or speciality hides, each looked up in December 2026 in the
+# HSE's list of GPs (www2.hse.ie/services/find-a-gp) or on its own site (#517). The map gives
+# them a second speciality, such as physiotherapy, beside "general"
+GP_BY_NAME = (
+    "The Ashe Street Clinic", "Rathmines Clinic", "Carysfort Clinic",
+    "Tallow Family and Women’s Clinic", "Kilmoganny Health Centre", "Blackglen Medical Centre",
+    "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
+    "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",
+    "Inchicore Primary Care and Mental Health Centre",
+)  # fmt: skip
+# Doctors on the map who are no GP practice, and whose name or speciality no rule here sees:
+# by their own site, or, from Castle Orthodontics on, by a public listing (#517). The HSE's list
+# of GPs has three of them all the same (Cosmedics, the Mná and the Travel Health clinic), as
+# it has consultants' rooms and an ambulance service's occupational health
+NOT_GP_BY_NAME = (
+    "Affidea", "Cosmedics", "Decompression Ireland", "Glasnevin Orthodontics",
+    "Infinity Foot Clinic", "MHR Clinic", "MQI", "Mná Women's Health Clinic", "ObGyn Clinic",
+    "Roche Injury Clinic", "Scotia Clinic", "The Heart Clinic", "The Well Woman Centre",
+    "Thérapie Clinic", "Tom Flynn Eye Clinic", "Travel Health Clinic",
+    "Tropical Medical Bureau", "Wellington Eye Clinic", "Women's Health Group",
+    "Castle Orthodontics", "Community Mental Health Centre (CMHC)",
+    "Elite Sports Injury Clinic", "First Aid Centre", "Professor Aongus J. Curran",
+    "Sports Clinic West", "The Vision Clinic",
+    # Its site is gone, and it is on neither of the HSE's lists
+    "GP Afterhours",
+)  # fmt: skip
+# GP out-of-hours services see patients at night and at weekends, when their own practice is
+# closed: Caredoc, Ddoc, DL Doc, Dubdoc, Eastdoc, Edoc, KDoc, Lukedoc, Midoc, Nedoc, Nowdoc,
+# Shannondoc, Southdoc, TLC Doc and Westdoc are all the services on the HSE's page of them,
+# www2.hse.ie/services/find-urgent-emergency-care/?kind=GP+Out+of+Hours, and Limerick Doc is
+# "GP OO" in its list of GPs, www2.hse.ie/services/find-a-gp (both read on 24 December 2026).
+# By name, and at its start: Roc Doc, GPDoc and HelloDoc are practices, and so is Ayrfield
+# Medical Centre & Caredoc
+OUT_OF_HOURS = (
+    r"(?i)^(care|d|dl|dub|east|e|k|limerick|luke|mi|ne|now|shannon|south|tlc|west)[ -]?doc\b"
 )
 NOT_GP_SPECIALITY = (
     "podiatry", "chiropody", "dermatology", "physiotherapy", "psychiatry", "psychology",
@@ -107,10 +148,19 @@ def _osm_points(nations: tuple[str, ...], values: list[str], what: str) -> pl.Da
     return osm
 
 
+# Practices that have closed and are on the map yet, without a name to go by (#517)
+CLOSED_GP = {
+    # Newmarket-on-Fergus: its GP retired in 2019, and the clinic at a nursing home that
+    # followed goes to Clarecastle in January 2026 (clareherald.com, 9 December 2025)
+    "osm:n287457624",
+}
+
+
 def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
     """Which OpenStreetMap doctors and clinics are GP practices: a doctors' surgery unless
     its name or ``healthcare:speciality`` says it is something else (a chiropodist, a
-    skin clinic), a clinic only when its name says GP, surgery, medical or health centre.
+    skin clinic, an out-of-hours service), a clinic only when its name says GP, surgery,
+    medical or health centre. The places looked up one by one go before the rule.
     """
     name = pl.col("name").fill_null("")
     speciality = (
@@ -118,13 +168,17 @@ def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
         if "healthcare:speciality" in df.columns
         else pl.lit("")
     )
-    other = name.str.contains(NOT_GP_NAME) | pl.any_horizontal(
-        speciality.str.contains(s) for s in NOT_GP_SPECIALITY
+    other = (
+        name.str.contains(NOT_GP_NAME)
+        | name.str.contains(OUT_OF_HOURS)
+        | (name.str.contains(DENTIST_OR_HOSPITAL) & ~name.str.contains(MEDICAL_CENTRE))
+        | pl.any_horizontal(speciality.str.contains(s) for s in NOT_GP_SPECIALITY)
     )
     says_gp = name.str.contains(GP_NAME) | (speciality == "general")
     # A doctors' surgery is a GP practice unless it says otherwise; a clinic only when it
     # says it is one
-    return pl.when(pl.col("value") == "doctors").then(~other).otherwise(says_gp & ~other)
+    by_rule = pl.when(pl.col("value") == "doctors").then(~other).otherwise(says_gp & ~other)
+    return name.is_in(GP_BY_NAME) | (by_rule & ~name.is_in(NOT_GP_BY_NAME))
 
 
 def _osm_gp_practices(nations: tuple[str, ...]) -> pl.DataFrame:
@@ -132,12 +186,13 @@ def _osm_gp_practices(nations: tuple[str, ...]) -> pl.DataFrame:
     practices, see ``is_gp_practice``), without list sizes, opening dates or a
     commissioner."""
     osm = _osm_points(nations, ["doctors", "clinic"], "GP surgeries and clinics")
-    kept = osm.filter(is_gp_practice(osm))
+    code = pl.concat_str(pl.lit("osm:"), pl.col("osm_type"), pl.col("osm_id").cast(pl.Utf8))
+    kept = osm.with_columns(practice_code=code).filter(
+        is_gp_practice(osm) & ~pl.col("practice_code").is_in(list(CLOSED_GP))
+    )
     logger.info(f"{kept.height:,} of them read as GP practices")
     return kept.select(
-        pl.concat_str([pl.lit("osm:"), pl.col("osm_type"), pl.col("osm_id").cast(pl.Utf8)]).alias(
-            "practice_code"
-        ),
+        "practice_code",
         "name",
         pl.lit(None, pl.Utf8).alias("postcode"),
         pl.lit(None, pl.Utf8).alias("open_date"),

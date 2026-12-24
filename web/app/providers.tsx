@@ -6,6 +6,7 @@ import "@copilotkit/react-core/v2/styles.css";
 import { DataProvider, LiveabilityStateProvider } from "@/components/AppData";
 import { GenerativeUI } from "@/components/genui/registry";
 import { LocaleProvider } from "@/components/LocaleProvider";
+import { MapFoldProvider } from "@/components/MapFold";
 import { PanelProvider } from "@/components/PanelContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
@@ -29,7 +30,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <DataProvider>
             <LiveabilityStateProvider>
               <GenerativeUI />
-              <PanelProvider>{children}</PanelProvider>
+              <PanelProvider>
+                <MapFoldProvider>{children}</MapFoldProvider>
+              </PanelProvider>
             </LiveabilityStateProvider>
           </DataProvider>
         </CopilotKit>

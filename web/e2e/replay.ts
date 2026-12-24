@@ -25,6 +25,9 @@ export const say = (id: string, delta: string): Event[] => [
   { type: "TEXT_MESSAGE_END", messageId: id },
 ];
 
+/** The end of a reply that breaks off, with no word that the run is over. */
+export const CUT: Event = { type: "CUT" };
+
 /** A point in an answer that the test lets it past. */
 export function gate() {
   let open = () => {};
@@ -52,6 +55,7 @@ export async function replay(page: Page, answer: (n: number, run: Run) => Events
     write({ type: "RUN_STARTED", threadId, runId });
     let over = false;
     for await (const event of answer(runs.length, run)) {
+      if (event === CUT) return void res.end();
       over ||= event.type === "RUN_ERROR" || event.type === "RUN_FINISHED";
       write(event);
     }

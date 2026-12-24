@@ -68,9 +68,9 @@ page with `uv run lix qa places`. Checks marked ⚓ also run in `make validate`.
 | Creggan | The Moor D, Derry City and Strabane | 57 | 55 | 23 | 3 | – | 84 | 100 | 47 | 40 | 86 |
 | Portrush | Causeway B, Causeway Coast and Glens | 53 | 71 | 37 | 33 | – | 78 | 93 | 28 | 11 | 62 |
 | Ranelagh | Rathmines East D, Dublin City | 82 | 100 | 90 | 99 | – | 66 | 100 | – | 22 | 99 |
-| Bettystown | St. Mary's, Meath | 67 | 40 | 87 | 78 | – | 70 | 72 | – | 74 | 57 |
+| Bettystown | St. Mary's, Meath | 67 | 40 | 87 | 78 | – | 70 | 77 | – | 74 | 57 |
 | Ballymun | Ballymun D, Dublin City | 62 | 81 | 87 | 1 | – | 65 | 100 | – | 17 | 97 |
-| Clifden | Clifden, Galway County | 50 | 65 | 45 | 26 | – | 77 | 35 | – | 56 | 46 |
+| Clifden | Clifden, Galway County | 53 | 65 | 45 | 26 | – | 77 | 53 | – | 56 | 46 |
 | Kilkenny | Kilkenny No. 2 Urban, Kilkenny | 69 | 98 | 82 | 40 | – | 67 | 100 | – | 29 | 73 |
 | Dalkey | Dalkey-Bullock, Dún Laoghaire-Rathdown | 77 | 89 | 88 | 89 | – | 78 | 90 | – | 45 | 67 |
 | Letterkenny | Letterkenny Urban, Donegal | 61 | 97 | 53 | 19 | – | 73 | 100 | – | 29 | 49 |

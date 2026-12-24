@@ -94,5 +94,7 @@ export function readHash(): Partial<WireState> {
 
 export function writeHash(encoded: string): void {
   const next = `#${encoded}`;
-  if (window.location.hash !== next) window.history.replaceState(null, "", next);
+  // With what Next.js keeps in the entry: without it, Back changed the address and left the page
+  // as it was (#523). The first view is written before Next.js watches over that itself
+  if (window.location.hash !== next) window.history.replaceState(window.history.state, "", next);
 }

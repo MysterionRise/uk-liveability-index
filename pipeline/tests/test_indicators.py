@@ -11,7 +11,7 @@ from lix_pipeline.indicators import build_indicator
 from lix_pipeline.indicators.common import count_within, impute_by_proxy, nearest, share
 from lix_pipeline.indicators.community import claimant_rate
 from lix_pipeline.indicators.environment import flood_risk, optional_column, percent
-from lix_pipeline.indicators.health import patients_per_gp
+from lix_pipeline.indicators.health import nearest_gp, patients_per_gp
 from lix_pipeline.indicators.housing import PRIOR_SALES, council_tax, median_price
 from lix_pipeline.indicators.pubs import match_pubs, normalise_name
 from lix_pipeline.indicators.safety import GREATER_MANCHESTER, crime_rate
@@ -271,6 +271,41 @@ class TestPatientsPerGp:
         assert rows["E01000001"] == pytest.approx((1000 * 2000 + 3000 * 1500) / 4000)
         # E01000002: P1 (1,000 patients) usable, P3 (500) not → 67% coverage, use P1 only
         assert rows["E01000002"] == pytest.approx(2000)
+
+
+def test_an_irish_gp_distance_is_blank_where_the_map_misses_the_practice():
+    """Portlaoise read 12 km from a GP: OpenStreetMap has its pharmacies and none of its
+    practices. The same distances stand in England, whose practices are an official list."""
+    areas = ["E01000001", "I01000001", "I01000002", "I01000003", "I01000004"]
+    homes = pl.DataFrame({
+        "postcode": areas,
+        "lsoa21cd": areas,
+        "east1m": [500_000, 100_000, 200_000, 300_000, 400_000],
+        "north1m": [200_000] * 5,
+    })  # fmt: skip
+
+    def points(east: list[float], **columns) -> pl.DataFrame:
+        return pl.DataFrame({"x": east, "y": [200_000.0] * 5, "lsoa21cd": areas, **columns})
+
+    # 12 km in both nations with a pharmacy at 1 km; then 2.9 and 3.1 km farther than the
+    # pharmacy, either side of the limit; and 12 km with no pharmacy much nearer
+    practices = points(
+        [512_000.0, 112_000.0, 203_900.0, 304_100.0, 412_000.0],
+        source=["NHS England ODS"] + ["OpenStreetMap"] * 4,
+    )
+    pharmacies = points([501_000.0, 101_000.0, 201_000.0, 301_000.0, 410_000.0])
+    ctx = FakeContext(origins=homes, ods_gp=practices, pharmacies=pharmacies)
+    out = nearest_gp(ctx).sort("lsoa21cd")
+    assert out["value"].to_list() == [12_000.0, None, 3_900.0, None, 12_000.0]
+    # A Northern Irish pharmacy 1 km over the border says nothing about the map in Ireland
+    abroad = pl.DataFrame({"x": [401_000.0], "y": [200_000.0], "lsoa21cd": ["N20000001"]})
+    border = FakeContext(
+        origins=homes, ods_gp=practices, pharmacies=pl.concat([pharmacies, abroad])
+    )
+    assert nearest_gp(border).sort("lsoa21cd")["value"].to_list() == out["value"].to_list()
+    # Without a practice from the map there is nothing to compare
+    official = FakeContext(origins=homes, ods_gp=practices.head(1))
+    assert nearest_gp(official)["value"].null_count() == 0
 
 
 class TestPubMatching:

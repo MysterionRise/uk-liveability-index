@@ -92,7 +92,14 @@
       "explainTitle": "Mínigh scór",
       "explainMessage": "Cén fáth a bhfaigheann lár chathair Bhaile Átha Cliath scór íseal ar shábháilteacht?"
     },
-    "copyMessage": "Cóipeáil"
+    "copyMessage": "Cóipeáil",
+    "newConversation": "Comhrá nua",
+    "showMap": "Taispeáin an léarscáil",
+    "hideMap": "Folaigh an léarscáil",
+    "mapMoved": "Bhog an léarscáil.",
+    "chatFull": "Tá a theorainn de {turns} ceist sroichte ag an gcomhrá seo. Fanfaidh an léarscáil, do chuid ualaí agus do ghearrliosta mar atá siad i gceann nua.",
+    "stopped": "Stoptha.",
+    "chatNoAnswer": "Ní bhfuair do cheist dheireanach freagra. Cuir arís í, nó cuir ar bhealach eile í."
   },
   "Onboarding": {
     "title": "Aimsigh comharsanacht a oireann duit",

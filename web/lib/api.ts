@@ -95,11 +95,15 @@ export const generateProfile = (description: string, locale: string) =>
 export const runSql = (query: string) =>
   post<{ columns: string[]; rows: unknown[][]; truncated: boolean }>("/sql", (b) => Array.isArray(b.columns) && Array.isArray(b.rows), { query });
 
-/** Whether the assistant is replaying recordings rather than asking a model: no working
- * model key (the API's /health says `recorded_only`), or the offline demo (the "replay"
- * model). False when the API cannot say. */
-export const assistantIsRecorded = (): Promise<boolean> =>
+/** What the API says of its assistant. `recorded`: it replays recordings rather than ask a
+ * model, for want of a working model key (`recorded_only`) or in the offline demo (the
+ * "replay" model). `turns`: how many questions a conversation may have. Neither when the API
+ * cannot say. */
+export const assistantStatus = (): Promise<{ recorded: boolean; turns: number | null }> =>
   fetch(`${API_URL}/health`)
     .then((res) => res.json())
-    .then((health) => Boolean(health?.assistant?.recorded_only) || health?.assistant?.model === "replay")
-    .catch(() => false);
+    .then((health) => ({
+      recorded: Boolean(health?.assistant?.recorded_only) || health?.assistant?.model === "replay",
+      turns: Number(health?.assistant?.limits?.session_turns) || null,
+    }))
+    .catch(() => ({ recorded: false, turns: null }));
