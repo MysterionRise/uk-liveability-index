@@ -207,11 +207,11 @@ export function assertSchema(manifest: { schema_version?: number }): void {
 }
 
 /** Pauses before another try (ms). */
-const PAUSES = [1_000, 2_000, 4_000, 8_000];
+export const PAUSES = [1_000, 2_000, 4_000, 8_000];
 
 /** Does the work, and does it again after each pause while it fails. A pack of another layout
  * is no better the second time, nor is a file of another build. */
-async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
+export async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await work(attempt);
@@ -219,6 +219,7 @@ async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[
       if (signal?.aborted || attempt >= pauses.length || (e instanceof LoadError && ["schema", "mixed"].includes(e.reason))) throw e;
       console.warn(`${e}; asking again`);
       await new Promise((r) => setTimeout(r, pauses[attempt]));
+      if (signal?.aborted) throw e;
     }
   }
 }

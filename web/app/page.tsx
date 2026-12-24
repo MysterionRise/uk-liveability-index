@@ -67,7 +67,7 @@ export default function Home() {
         ) : (
           <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1">
             <div className="flex min-h-0 flex-col" data-testid="map-column">
-              {error && <LoadFailure />}
+              <LoadFailure />
               {/* There before its words are: a screen reader is told of a change */}
               <div role="status" data-testid="link-unread" className="text-sm">
                 {unread && <p className="border-b border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">{t("linkUnread")}</p>}

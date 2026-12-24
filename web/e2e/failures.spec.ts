@@ -196,6 +196,85 @@ test("without the scores the map has no colours, the rest works, and another try
   await expect(page.getByTestId("area-profile")).toBeVisible();
 });
 
+/** The areas drawn in the middle of the map, once it has come to rest there. */
+async function areasAt(page: Page, tier: string, zoom: number, [lng, lat] = [-1.55, 53.8]) {
+  await page.evaluate(([lng, lat, zoom]) => {
+    (window as unknown as { __map: { jumpTo: (to: object) => void } }).__map.jumpTo({ center: [lng, lat], zoom });
+  }, [lng, lat, zoom]);
+  return () =>
+    page.evaluate((layer) => {
+      const map = (window as unknown as { __map: { getCanvas: () => HTMLCanvasElement; queryRenderedFeatures: (at: number[][], o: object) => { state: { v?: number } }[] } }).__map;
+      const [x, y] = [map.getCanvas().clientWidth / 2, map.getCanvas().clientHeight / 2];
+      return map.queryRenderedFeatures([[x - 5, y - 5], [x + 5, y + 5]], { layers: [`${layer}-fill`] }).filter((f) => f.state.v != null).length;
+    }, tier);
+}
+const tiles = (tier: string) => `**/data/tiles/${tier}.pmtiles`;
+
+for (const [tier, zoom] of [["lad", 5], ["lsoa", 12]] as const) {
+  test(`the first request for the ${tier} shapes is refused, and they come without a word`, async ({ page }) => {
+    await welcomed(page);
+    // Two: see the manifest's test above
+    const seen = await refuse(page, tiles(tier), 502, 2);
+    await open(page);
+    await expect.poll(await areasAt(page, tier, zoom), { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(seen.refused).toBe(2);
+    await expect(page.getByTestId("load-failure")).toHaveCount(0);
+  });
+}
+
+test("shapes refused in the middle of a visit come after all", async ({ page }) => {
+  await welcomed(page);
+  await open(page);
+  await expect.poll(await areasAt(page, "lsoa", 12), { timeout: 20_000 }).toBeGreaterThan(0);
+  // All that the next view asks for, and then the server is well again
+  const seen = await refuse(page, tiles("lsoa"));
+  const areas = await areasAt(page, "lsoa", 12, [-0.14, 50.83]);
+  await expect.poll(() => seen.refused, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await page.unroute(tiles("lsoa"));
+  expect(await areas()).toBe(0);
+  await expect.poll(areas, { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId("load-failure")).toHaveCount(0);
+});
+
+test("without two of the files of shapes the page says so, and another try brings them", async ({ page }) => {
+  await welcomed(page);
+  await refuse(page, tiles("lad"));
+  await refuse(page, tiles("lsoa"));
+  await open(page);
+  const failure = page.getByTestId("load-failure");
+  await expect(failure).toContainText(en.Failure.noShapes, { timeout: 40_000 });
+  // The rest of the map, and of the page
+  await expect.poll(await areasAt(page, "msoa", 9), { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("preset-select")).toBeVisible();
+
+  await page.unroute(tiles("lad"));
+  await page.unroute(tiles("lsoa"));
+  const again = failure.getByRole("button", { name: en.Failure.retry });
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await expect(failure).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByTestId("search").locator("input")).toBeFocused();
+  await expect.poll(await areasAt(page, "lsoa", 12), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
+});
+
+test("a message about shapes is not brought back from a page of text", async ({ page }) => {
+  await welcomed(page);
+  await refuse(page, tiles("lad"));
+  await open(page);
+  await expect(page.getByTestId("load-failure")).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+  await page.unroute(tiles("lad"));
+  // The tests' way to the map leads to the last one made
+  await page.evaluate(() => delete (window as unknown as { __map?: unknown }).__map);
+  await page.getByRole("link", { name: en.Docs.backToMap }).click();
+  await page.waitForFunction(() => "__map" in window);
+  await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId("load-failure")).toHaveCount(0);
+});
+
 const input = (page: Page) => page.getByTestId("chat").locator("textarea");
 
 test("a card that cannot be drawn is one line in the chat, and the conversation goes on", async ({ page }) => {

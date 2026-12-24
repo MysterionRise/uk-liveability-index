@@ -506,6 +506,7 @@
   "Failure": {
     "noData": "The data couldn't be loaded, so there is no map to show yet.",
     "noScores": "The scores couldn't be loaded, so the map has no colours. Search, area cards and the assistant still work.",
+    "noShapes": "Some of the map's areas couldn't be loaded. Search, area cards and the assistant still work.",
     "mayPass": "If trying again doesn't help, check that the app is still running: <code>make up</code> starts it (in a development checkout, <code>make score tiles</code> and then <code>make api</code>).",
     "replaced": "The app is running but no longer finds its data: the data folder was replaced or emptied while it ran. Run <code>make down</code>, then <code>make up</code>.",
     "retry": "Try again",

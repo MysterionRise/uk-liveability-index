@@ -506,6 +506,7 @@
   "Failure": {
     "noData": "Cha b' urrainn dhuinn an dàta a luchdachadh, mar sin chan eil mapa ri shealltainn fhathast.",
     "noScores": "Cha b' urrainn dhuinn na sgòran a luchdachadh, mar sin chan eil dathan air a' mhapa. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
+    "noShapes": "Cha b' urrainn dhuinn cuid de sgìrean a' mhapa a luchdachadh. Tha an lorg, na cairtean sgìre agus an cuidiche fhathast ag obair.",
     "mayPass": "Mura cuidich e feuchainn a-rithist, dèan cinnteach gu bheil an aplacaid fhathast a' ruith: tòisichidh <code>make up</code> i (ann an lethbhreac leasachaidh, <code>make score tiles</code> agus an uair sin <code>make api</code>).",
     "replaced": "Tha an aplacaid a' ruith ach chan eil i a' lorg an dàta aice tuilleadh: chaidh pasgan an dàta a chur an àite no fhalamhachadh fhad 's a bha i a' ruith. Ruith <code>make down</code>, an uair sin <code>make up</code>.",
     "retry": "Feuch a-rithist",

@@ -8,13 +8,13 @@
  */
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Protocol } from "pmtiles";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useData, useLiveability, useScores } from "@/components/AppData";
 import { MapLegend } from "@/components/map/MapLegend";
 import { usePanel } from "@/components/PanelContext";
 import { LABEL_PREFIX, placeLabels, setLabelLanguage } from "@/components/map/placeLabels";
+import { shapesReader } from "@/components/map/shapesReader";
 import { useTheme } from "@/components/ThemeProvider";
 import { followBasemap } from "@/lib/basemap";
 import { centreOf, findCentres } from "@/lib/centres";
@@ -319,7 +319,7 @@ export function LiveabilityMap() {
   useEffect(() => {
     if (!container.current) return;
     if (!protocolAdded) {
-      maplibregl.addProtocol("pmtiles", new Protocol().tile);
+      maplibregl.addProtocol("pmtiles", shapesReader());
       // Copied from node_modules by scripts/copy-maplibre-worker.mjs
       maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
       protocolAdded = true;
