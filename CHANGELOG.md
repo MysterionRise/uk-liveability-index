@@ -44,7 +44,8 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
 - One failed request no longer ends a visit. A reply that cannot be read, a broken card or a
   refused file says so in its own place, with "Try again" where that helps; the map is drawn
   without its background if need be (#365, #366, #367, #383).
-- "Search is unavailable" can be read: it lay under the map.
+- "Search is unavailable" can be read: it lay under the map. The Area tab has "Try again" too,
+  and with the assistant out of reach the chat no longer says that search still works (#558).
 - In a private window the map could lose its colours, or some measures, from the second visit
   on (#500). First colours come sooner: 3.4 s, not 14, at phone size on a slowed processor.
 - A profile keeps to what was asked for in every nation that measures it (#369). "We have
@@ -67,6 +68,8 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
 
 - The release build waits up to a minute for the registry to show the images it has just taken,
   and one image that fails no longer cancels the other's job (#484).
+- `python -m evals.recordings` plays every recorded answer on the present data and names the
+  figures and places that its results do not have (#558).
 - The question set passes fewer wrong replies: it looks at which profile a reply names first, and
   takes both names of a measure (#301, #417, #482).
 
