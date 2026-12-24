@@ -120,6 +120,35 @@ def test_a_ranking_gives_each_row_what_its_score_is_without(no_gp, sort_by):
             assert area.left_out and rows[area.code] == area.left_out, area.name
 
 
+def test_a_ranking_names_what_each_theme_is_without(no_gp):
+    """One theme's gap doesn't take the place of another's, and a theme without any score is in
+    no overall."""
+    dalkey = pl.col("lsoa21cd") == "I01000003"
+
+    def blank(*columns: str) -> dict[str, float]:
+        no_gp.features = no_gp.features.with_columns(
+            pl.when(~dalkey).then(pl.col(c)).alias(c) for c in columns
+        )
+        no_gp.score_cache.clear()
+        return listed(rank_areas(no_gp, within="Ireland"))["I01000003"]
+
+    assert blank("n__no2") == {"gp_distance": 1.0, "no2": 1.0}
+    assert blank(*(f"n__{i.id}" for i in no_gp.scored if i.theme == "health")) == {"no2": 1.0}
+
+
+def test_a_tenth_of_the_residents_is_worth_a_line(no_gp):
+    """One in nine, and one in eleven."""
+    for others, share in ((8, {"gp_distance": 0.11}), (10, {})):
+        people = {"I01000001": others * 1000, "I01000002": 1000}
+        no_gp.features = no_gp.features.with_columns(
+            pl.col("lsoa21cd")
+            .replace_strict(people, default=pl.col("population"), return_dtype=pl.Int64)
+            .alias("population")
+        )
+        no_gp.score_cache.clear()
+        assert compare_areas(no_gp, ["Rathmines", "Headingley"]).areas[0].left_out == share
+
+
 def test_a_ranking_by_what_the_measure_is_no_part_of_does_not_name_it(no_gp):
     for asked in (
         {"sort_by": "theme:environment"},
@@ -148,6 +177,12 @@ def test_the_model_reads_once_how_many_rows_are_without_a_measure(no_gp, earlier
         f"Of the 2 areas listed, 2 are ranked without {GP} for the share of the residents in its "
         f"`left_out`{SAY_SO}"
     )
+
+
+def test_one_row_is_ranked_and_an_odd_one_hides_no_other(no_gp):
+    rows = [{"left_out": {"gp_distance": 1}}, {"left_out": [["gp_distance"]]}, {"left_out": {}}]
+    said = as_read("rank_areas", {"results": rows}, no_gp)["left_out"]
+    assert said == f"Of the 3 areas listed, 1 is ranked without {GP}{SAY_SO}"
 
 
 @pytest.mark.parametrize("earlier", [False, True])

@@ -14,7 +14,7 @@ from lix_api.services.scoring import (
     switched_off,
     weighted_mean,
 )
-from lix_api.services.search import _by_code, _landmark, distinct_name, named_area, resolve_area
+from lix_api.services.search import _by_code, distinct_name, landmark, named_area, resolve_area
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.scoring import band_of
@@ -166,14 +166,17 @@ def told_apart(store: Store, places: list[Place]) -> list[Place]:
     Waterford has two neighbourhoods called Kilmeadan, and the search box had only their codes to
     choose by (#375). A reader who names such a neighbourhood to the assistant is asked with the
     same words (``refuse_shared``)."""
-    for p in places:
+
+    def around(p: Place) -> str | None:
         if p.kind not in ("lsoa", "msoa") or not (found := _by_code(store, p.code or "")):
-            continue
+            return None
         row = store.features.row(found[1], named=True)
         name = row["lsoa21nm" if p.kind == "lsoa" else "msoa_name"]
-        if (p.kind, fold(name), row["lad_nm"]) in store.repeated_areas:
-            p.around = _landmark(store, row, fold(row["msoa_name"]))
-    return places
+        shared = (p.kind, fold(name), row["lad_nm"]) in store.repeated_areas
+        return landmark(store, p.kind, row) if shared else None
+
+    # Copies: the results are the search's own, kept for the next one who asks
+    return [p.model_copy(update={"around": place}) if (place := around(p)) else p for p in places]
 
 
 # The least share of a larger area's residents that a measure has to be missing for to be named.

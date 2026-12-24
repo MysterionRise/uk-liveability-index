@@ -146,6 +146,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     strategy:
+      # One image that fails does not cancel the other's job (#484)
+      fail-fast: false
       matrix:
         image: [api, web]
     permissions:
