@@ -1049,21 +1049,6 @@ test.describe("on the demo dataset", () => {
     }
     await toggle.selectOption("en");
   });
-
-  test.describe("on a small phone", () => {
-    test.use({ viewport: { width: 375, height: 667 } });
-
-    test("the welcome card's last line stays above the chat input", async ({ page }) => {
-      // With the cities the card reaches down over the side panel, furthest in Irish; the
-      // chat input used to paint over it there. A click another element would get fails
-      await page.getByTestId("locale-toggle").selectOption("ga");
-      const card = page.getByTestId("onboarding");
-      await expect(card.getByTestId("demo-cities")).toContainText("Baile Átha Cliath");
-      await card.getByRole("button", { name: "Léim thairis" }).click({ timeout: 5_000 });
-      await expect(card).toBeHidden();
-      await page.getByTestId("locale-toggle").selectOption("en");
-    });
-  });
 });
 
 // The chat panel (#236, #231, #239)

@@ -62,8 +62,12 @@ interface DataContext {
 
 const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: null, retrying: false, retry: () => {} });
 
-/** Fired when a link pasted into an open tab was followed; detail is the selected area. */
+/** Fired when a link pasted into an open tab was followed, or could not be read; detail is
+ * the area it names. */
 export const LINK_ARRIVED = "lix:link-arrived";
+
+/** Fired when the visitor, and not the assistant, sends the map somewhere. */
+export const MAP_ASKED = "lix:map-asked";
 
 // Only the map page needs the scores file, the largest download of the site: pages of
 // text (and the not-found page) need the manifest alone (#188). Only its address holds the
@@ -244,7 +248,10 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
       if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
       const hash = readHash();
       if (!Object.keys(hash).length) {
-        if (window.location.hash) setUnreadOver(viewOf(latest.current));
+        if (window.location.hash) {
+          setUnreadOver(viewOf(latest.current));
+          window.dispatchEvent(new CustomEvent(LINK_ARRIVED, { detail: null }));
+        }
         if (address.current !== null) writeHash(address.current);
         return;
       }
@@ -351,7 +358,12 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   }, []);
 
   const update = useCallback(
-    (fn: (s: LiveabilityState) => LiveabilityState) => commit(fn(latest.current)),
+    (fn: (s: LiveabilityState) => LiveabilityState) => {
+      const { bbox } = latest.current.map;
+      const next = fn(latest.current);
+      commit(next);
+      if (next.map.bbox && next.map.bbox !== bbox) window.dispatchEvent(new Event(MAP_ASKED));
+    },
     [commit],
   );
 

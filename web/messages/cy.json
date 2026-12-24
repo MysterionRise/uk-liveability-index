@@ -92,7 +92,14 @@
       "explainTitle": "Esbonio sgôr",
       "explainMessage": "Pam mae canol dinas Caerdydd yn sgorio'n isel ar ddiogelwch?"
     },
-    "copyMessage": "Copïo"
+    "copyMessage": "Copïo",
+    "newConversation": "Sgwrs newydd",
+    "showMap": "Dangos y map",
+    "hideMap": "Cuddio'r map",
+    "mapMoved": "Mae'r map wedi symud.",
+    "chatFull": "Mae'r sgwrs hon wedi cyrraedd ei therfyn o {turns} cwestiwn. Bydd y map, eich pwysau a'ch rhestr fer yn aros fel y maent mewn sgwrs newydd.",
+    "stopped": "Wedi'i stopio.",
+    "chatNoAnswer": "Ni chafodd eich cwestiwn diwethaf ateb. Gofynnwch ef eto, neu mewn ffordd arall."
   },
   "Onboarding": {
     "title": "Dewch o hyd i gymdogaeth sy'n addas i chi",

@@ -3,16 +3,23 @@ import { type ReactElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { Answering } from "@/components/Conversation";
 import en from "@/messages/en.json";
 
 import { GenerativeUI } from "./registry";
 
 interface Tool {
   name: string;
-  render: (call: { status: string; result?: string; parameters: object }) => ReactElement | null;
+  render: (call: { status: string; result?: string; parameters: object; toolCallId?: string }) => ReactElement | null;
 }
 const tools = vi.hoisted(() => [] as Tool[]);
-vi.mock("@copilotkit/react-core/v2", () => ({ useRenderTool: (tool: Tool) => tools.push(tool) }));
+const agent = vi.hoisted(() => ({ messages: [] as object[] }));
+vi.mock("@copilotkit/react-core/v2", () => ({
+  CopilotChatMessageView: { Cursor: () => null },
+  UseAgentUpdate: {},
+  useAgent: () => ({ agent }),
+  useRenderTool: (tool: Tool) => tools.push(tool),
+}));
 vi.mock("@/components/AppData", () => ({
   useData: () => ({ manifest: null, scores: null }),
   useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced", theme_weights: {}, indicator_weights: {}, shortlist: [], map: {} } }),
@@ -40,6 +47,19 @@ describe("a tool's card", () => {
     for (const { name, render } of tools) {
       if (result.startsWith("[") && (name === "search_place" || name === "list_indicators")) continue;
       expect(draw(render({ status: "complete", result, parameters: {} })), name).toContain(`${name}: no result`);
+    }
+  });
+
+  // The dot of a question that was stopped, or cut off, went on beating (#295)
+  it("beats while its own question is being answered, and is a line that says so after it", () => {
+    const [{ name, render }] = tools;
+    const line = (question: string | null) =>
+      draw(createElement(Answering, { value: question }, render({ status: "executing", parameters: {}, toolCallId: "c1" })));
+    agent.messages = [{ id: "q1", role: "user" }, { id: "a1", role: "assistant", toolCalls: [{ id: "c1" }] }, { id: "q2", role: "user" }];
+    expect(line("q1")).toContain("animate-pulse");
+    for (const now of ["q2", null]) {
+      expect(line(now)).toContain(`${name}: no result`);
+      expect(line(now)).not.toContain("animate-pulse");
     }
   });
 });
