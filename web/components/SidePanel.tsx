@@ -246,7 +246,8 @@ export function SidePanel() {
         </div>
         {tab !== "assistant" && (
           <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
-            <PartBoundary key={tab} what="panel" neighbour={`#tab-${tab}`}>
+            {/* A card that failed is not in the way of the next area's (#383) */}
+            <PartBoundary key={tab === "area" ? `area ${selected}` : tab} what="panel" neighbour={`#tab-${tab}`}>
               {tab === "weights" && <WeightPanel />}
               {tab === "area" && <AreaPanel />}
               {tab === "shortlist" && <ShortlistPanel />}

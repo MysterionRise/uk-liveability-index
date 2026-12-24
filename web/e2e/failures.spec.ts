@@ -333,6 +333,23 @@ test("a panel that cannot be drawn says so in its own place, and can be tried ag
   await expect(page.getByTestId("tab-weights")).toBeFocused();
 });
 
+test("an area whose card cannot be drawn does not stand in the way of the next one", async ({ page }) => {
+  await welcomed(page);
+  // A reply that has what a profile is recognised by, and a theme that is none
+  await page.route(`**/api/v1/areas/${LSOA}?**`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), themes: [null] } });
+  });
+  await open(page, hash({ s: LSOA }));
+  const failure = page.getByTestId("failure-panel");
+  await expect(failure).toBeVisible({ timeout: 15_000 });
+  // Chosen in the search box, which leaves the tab as it is
+  await page.getByTestId("search").locator("input").fill("E01011351");
+  await page.getByTestId("search").getByRole("option").first().click();
+  await expect(page.getByTestId("area-profile")).toContainText("Leeds 034B", { timeout: 15_000 });
+  await expect(failure).toHaveCount(0);
+});
+
 test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
   await welcomed(page);
   // No WebGL: an old graphics driver, or a browser that was told not to use it
