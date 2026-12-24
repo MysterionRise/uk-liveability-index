@@ -558,6 +558,14 @@ class TestWhereEachOfThemIs:
             ("Perth and Kinross in Scotland and Leeds", {"Perth and Kinross", "Leeds"}),
             ("Leeds, West Yorkshire, England and Cardiff, Wales, UK", {"Leeds", "Cardiff"}),
             ("York in North Yorkshire and Leeds in West Yorkshire", {"York", "Leeds"}),
+            # Northern Ireland is no place called Northern, in Ireland
+            ("Mid Ulster (Northern Ireland) and Leeds (England)", {"Mid Ulster", "Leeds"}),
+            ("Mid Ulster in Northern Ireland and Cavan", {"Mid Ulster", "Cavan"}),
+            ("Leeds and Mid and East Antrim in Northern Ireland",
+             {"Leeds", "Mid and East Antrim"}),
+            ("Newry, Mourne and Down (Northern Ireland) and Cavan (Republic of Ireland)",
+             {"Newry, Mourne and Down", "Cavan"}),
+            ("Moray (UK) and Mid Ulster in Northern Ireland, UK", {"Moray", "Mid Ulster"}),
             ("Medway, Kent and Leeds, West Yorkshire", {"Medway", "Leeds"}),
             ("Newcastle, Tyne and Wear; Leeds, West Yorkshire", {"Newcastle upon Tyne", "Leeds"}),
             ("Leeds, West Yorkshire, Bradford, West Yorkshire", {"Leeds", "Bradford"}),
@@ -630,6 +638,7 @@ class TestWhereEachOfThemIs:
             ("Cork and Dublin, Munster", "Dublin", "Munster"),
             ("Leeds in Kent and York", "Leeds", "Kent"),
             ("Leeds and York, Kent", "York", "Kent"),
+            ("Leeds and York in Northern Ireland", "York", "Northern Ireland"),
             ("Leeds, Cardiff, London", "Cardiff", "London"),
             (
                 "Lincolnshire, Yorkshire and The Humber",

@@ -582,10 +582,10 @@ def _names_in(store: Store, words: str) -> list[tuple[str, str]]:
 def _is_an_outer(store: Store, words: str) -> bool:
     """Whether the words can say where one of a list is. A town can't: no council is in one."""
     words = THE.sub("", fold(bare_scope(store, words)))
-    nations = [name for name in store.scope_aliases if words.endswith(f" {name}")]
-    words = words.removesuffix(f" {nations[0]}") if nations else words  # "Highland, UK"
+    # "Highland, UK"; and "Northern Ireland" is no place called Northern, in Ireland
+    names = {words, *(words.removesuffix(f" {name}") for name in store.scope_aliases)}
     tables = (store.scope_aliases, store.region_councils, store.council_codes, INFORMAL)
-    return any(words in table for table in tables) or bool(named_counties(store, words))
+    return any(named_counties(store, n) or any(n in table for table in tables) for n in names)
 
 
 def _sides(
