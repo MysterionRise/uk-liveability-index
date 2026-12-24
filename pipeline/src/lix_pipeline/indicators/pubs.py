@@ -81,7 +81,8 @@ def match_pubs(
     business, since an explicit fhrs:id link is trusted whatever the business type.
     ``spatial_fsa``: the subset eligible for name + distance matching (default ``fsa``).
     Returns ``osm`` with fsa_id, rating, rating_status, rating_date and match ("fhrs_id",
-    "spatial", None).
+    "spatial", None). Where several records fit a pub as well, the newest rating stands,
+    then the lowest id.
     """
     spatial_fsa = fsa if spatial_fsa is None else spatial_fsa
     # 1. Explicit links from OSM's fhrs:id tag
@@ -99,8 +100,10 @@ def match_pubs(
 
     # 2. Spatial + name match for the rest
     todo = matched.filter(pl.col("match").is_null() & pl.col("x").is_not_null())
-    cand = spatial_fsa.filter(pl.col("x").is_not_null()).with_columns(
-        normalise_name(pl.col("name")).alias("_norm")
+    cand = (
+        spatial_fsa.filter(pl.col("x").is_not_null())
+        .sort("rating_date", "fhrs_id", descending=[True, False], nulls_last=True)
+        .with_columns(normalise_name(pl.col("name")).alias("_norm"))
     )
     if todo.height and cand.height:
         tree = cKDTree(np.column_stack([cand["x"].to_numpy(), cand["y"].to_numpy()]))
@@ -113,8 +116,8 @@ def match_pubs(
         for osm_id, name, idx in zip(todo["osm_id"].to_list(), names, near):
             if not name or not idx:
                 continue
-            best = process.extractOne(
-                name, {i: cand_norm[i] for i in idx}, scorer=fuzz.token_set_ratio,
+            best = process.extractOne(  # the first of names that fit as well
+                name, {i: cand_norm[i] for i in sorted(idx)}, scorer=fuzz.token_set_ratio,
                 score_cutoff=NAME_SIMILARITY,
             )  # fmt: skip
             if best:

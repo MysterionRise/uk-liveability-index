@@ -200,6 +200,29 @@ def test_a_pub_with_two_records_of_one_day_takes_the_same_rating(seed):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
+def test_a_pub_matched_by_name_takes_the_newest_record_that_fits(seed):
+    """Near a pub can stand several records of one name: which one it took hung on the order
+    of the hygiene file, and with it "well run" for 42 pubs."""
+    from lix_pipeline.indicators.pubs import match_pubs
+
+    osm = pl.DataFrame({
+        "osm_id": [1], "name": ["The Kings Head"], "x": [0.0], "y": [0.0],
+        "fhrs_id": pl.Series([None], dtype=pl.Utf8),
+    })  # fmt: skip
+    fsa = pl.DataFrame({
+        "fhrs_id": [111, 222, 333, 444, 555],
+        "name": ["Kings Head", "The Kings Head", "Kings Head", "Kings Head", "Kings Headd"],
+        "x": [10.0, 0.0, 30.0, 5.0, 0.0], "y": [0.0] * 5, "rating": [1, 5, 4, None, 2],
+        "rating_status": ["1", "5", "4", "AwaitingInspection", "2"],
+        # The last is newer, and not quite the name
+        "rating_date": [date(2021, 5, 1), date(2025, 5, 1), date(2025, 5, 1), None,
+                        date(2026, 5, 1)],
+    })  # fmt: skip
+    out = match_pubs(osm, shuffled(fsa, seed))
+    assert out.select("match", "fsa_id", "rating").rows() == [("spatial", 222, 5)]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
 def test_a_practice_rated_at_two_addresses_has_one_rating_in_any_order(seed):
     """The mean of its locations' ratings, not any one of them."""
     from lix_pipeline.indicators.health import gp_quality
