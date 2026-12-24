@@ -1585,19 +1585,27 @@ def landmark(store: Store, kind: str, row: dict) -> str | None:
     """What tells a neighbourhood or a small area (``row`` of the features) from the others of
     its name in its council: the nearest named place that is nearer to it than to any of them.
     Both parts of Bealanageary are nearest to Ballingeary, and the name of it told them no
-    better apart. None where the twenty nearest places have none."""
+    better apart. Each is where its residents are, not its first small area: Ballingeary lies in
+    one of the two, and was said of the other. None where the twenty nearest places have none."""
     own, column = ("lsoa21nm", "lsoa21cd") if kind == "lsoa" else ("msoa_name", "msoa21cd")
-    others = store.features.filter(
-        pl.col(own) == row[own], pl.col("lad_nm") == row["lad_nm"], pl.col(column) != row[column]
-    ).unique(column, keep="first", maintain_order=True)
+    people = pl.col("population")
+    middle = [((pl.col(c) * people).sum() / people.sum()).alias(c) for c in ("pwc_lat", "pwc_lon")]
+    middles = (
+        store.features.filter(pl.col(own) == row[own], pl.col("lad_nm") == row["lad_nm"])
+        .group_by(column)
+        .agg(middle)
+        .rows()
+    )
+    [(lat, lon)] = [(lat, lon) for code, lat, lon in middles if code == row[column]]
 
     def away(lat: float, lon: float) -> pl.Expr:
         east = (pl.col("lon") - lon) * math.cos(math.radians(row["pwc_lat"]))
         return east**2 + (pl.col("lat") - lat) ** 2
 
-    nearest = store.places.sort(away(row["pwc_lat"], row["pwc_lon"]), "place_id").head(20)
-    for lat, lon in others.select("pwc_lat", "pwc_lon").iter_rows():
-        nearest = nearest.filter(away(row["pwc_lat"], row["pwc_lon"]) < away(lat, lon))
+    nearest = store.places.sort(away(lat, lon), "place_id").head(20)
+    for code, *other in middles:
+        if code != row[column]:
+            nearest = nearest.filter(away(lat, lon) < away(*other))
     called = {fold(row[k]) for k in ("msoa_name", "lsoa21nm") if row[k]}
     return next((name for name in nearest["name"] if fold(name) not in called), None)
 

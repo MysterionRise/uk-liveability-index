@@ -95,3 +95,29 @@ def test_the_assistant_asks_with_the_same_words(shared):
         rank_areas(shared, within="Kilmeadan, Leeds")
     for code in ("E02000001", "E02000002"):
         assert f"{code} around {around(shared, code)} in Leeds" in str(asked.value)
+
+
+def moved(store, code: str, **values) -> None:
+    here = pl.col("lsoa21cd") == code
+    store.features = store.features.with_columns(
+        pl.when(here).then(pl.lit(v)).otherwise(pl.col(c)).cast(store.features[c].dtype).alias(c)
+        for c, v in values.items()
+    )
+
+
+def test_a_neighbourhood_is_where_its_residents_are(shared):
+    """Not where its first small area is: a Bealanageary was "around" a village in the other."""
+    with_a_place(shared, "Fewhouses", at="E01000001")
+    with_a_place(shared, "Manyhouses", at="E01000002")
+    moved(shared, "E01000001", population=100)
+    moved(shared, "E01000002", population=100_000)
+    assert around(shared, "E02000001") == "Manyhouses"
+    assert around(shared, "E01000001") == "Fewhouses"
+
+
+def test_one_of_the_name_in_another_council_changes_nothing(shared):
+    """Its council tells it apart already."""
+    [place] = shared.places.filter(pl.col("name") == "Headingley").head(1).to_dicts()
+    there = {"pwc_lat": place["lat"], "pwc_lon": place["lon"]}
+    moved(shared, "I01000003", msoa_name="Kilmeadan", lsoa21nm="Kilmeadan 001", **there)
+    assert around(shared, "E02000001") == around(shared, "E01000001") == "Headingley"
