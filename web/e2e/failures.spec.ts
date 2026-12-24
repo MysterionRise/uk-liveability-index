@@ -124,7 +124,7 @@ test("a map that is drawn outlives a manifest refused on the way back from a pag
   const seen = await refuse(page, MANIFEST);
   await page.getByRole("link", { name: en.Docs.backToMap }).click();
   await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
-  // Until the page has given up on it: its tries take four seconds
+  // Until the page has given up on it: its tries take three seconds
   await expect.poll(() => seen.refused, { timeout: 15_000 }).toBeGreaterThan(0);
   await page.waitForTimeout(6_000);
   await expect(page.getByTestId("legend")).toBeVisible();
@@ -170,7 +170,7 @@ test("without the scores the map has no colours, the rest works, and another try
   const seen = await refuse(page, SCORES);
   await page.goto("/");
   const failure = page.getByTestId("load-failure");
-  // Four tries, 13 seconds of pauses (#500)
+  // Five tries, 15 seconds of pauses (#500)
   await expect(failure).toContainText(en.Failure.noScores, { timeout: 40_000 });
   await expect(page.getByTestId("map-loading")).toHaveCount(0);
   await expect(page.locator(".maplibregl-canvas")).toBeVisible();
@@ -184,7 +184,7 @@ test("without the scores the map has no colours, the rest works, and another try
   await again.focus();
   await page.keyboard.press("Enter");
   await expect(again).toHaveText(en.Failure.retrying);
-  await expect.poll(() => seen.refused, { timeout: 20_000 }).toBe(before + 4);
+  await expect.poll(() => seen.refused, { timeout: 20_000 }).toBe(before + 5);
   await expect(again).toHaveText(en.Failure.retry);
   await expect(again).toBeFocused();
 

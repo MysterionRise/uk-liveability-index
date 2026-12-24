@@ -173,8 +173,9 @@ export class LoadError extends Error {
   constructor(
     message: string,
     /** The pack is of another layout, and the message says what to run · the app does not see
-     * the data folder any more · anything else, which may pass */
-    public readonly reason: "schema" | "replaced" | "other" = "other",
+     * the data folder any more · the scores are whole and not the ones that the manifest is
+     * about · anything else, which may pass */
+    public readonly reason: "schema" | "replaced" | "mixed" | "other" = "other",
   ) {
     super(message);
     this.name = "LoadError";
@@ -206,16 +207,16 @@ export function assertSchema(manifest: { schema_version?: number }): void {
 }
 
 /** Pauses before another try (ms). */
-const PAUSES = [1_000, 3_000, 9_000];
+const PAUSES = [1_000, 2_000, 4_000, 8_000];
 
 /** Does the work, and does it again after each pause while it fails. A pack of another layout
- * is no better the second time. */
+ * is no better the second time, nor is a file of another build. */
 async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await work(attempt);
     } catch (e) {
-      if (signal?.aborted || attempt >= pauses.length || (e instanceof LoadError && e.reason === "schema")) throw e;
+      if (signal?.aborted || attempt >= pauses.length || (e instanceof LoadError && ["schema", "mixed"].includes(e.reason))) throw e;
       console.warn(`${e}; asking again`);
       await new Promise((r) => setTimeout(r, pauses[attempt]));
     }
@@ -242,6 +243,12 @@ export function loadManifest(signal?: AbortSignal): Promise<Manifest> {
   );
 }
 
+/** Whether a parquet file has both its ends: one that was cut short has lost the second. */
+function isWhole(file: ArrayBuffer): boolean {
+  const mark = (at: number) => String.fromCharCode(...new Uint8Array(file, at, 4));
+  return file.byteLength > 8 && mark(0) === "PAR1" && mark(file.byteLength - 4) === "PAR1";
+}
+
 /**
  * The scores file, whole. It used to be read in seven ranges at a time, a few bytes apart,
  * and Chromium's cache in a private window gave some of them back empty on every visit but
@@ -256,7 +263,11 @@ function fetchScores(url: string, bytes: number | undefined, signal?: AbortSigna
       const res = await fetch(url, { signal, cache: attempt ? "reload" : undefined });
       if (!res.ok) throw new LoadError(`scores.parquet: HTTP ${res.status}`);
       const file = await res.arrayBuffer();
-      if (bytes && file.byteLength !== bytes) throw new LoadError(`scores.parquet: ${file.byteLength} of ${bytes} bytes`);
+      if (!isWhole(file)) throw new LoadError(`scores.parquet: ${file.byteLength} of ${bytes ?? "?"} bytes`);
+      // Another download would bring the same 12 MB
+      if (bytes && file.byteLength !== bytes) {
+        throw new LoadError(`scores.parquet: ${file.byteLength} bytes, and the manifest is about one of ${bytes}`, "mixed");
+      }
       return file;
     },
     PAUSES,
@@ -319,6 +330,25 @@ export async function loadScores(manifest: Manifest, signal?: AbortSignal): Prom
     quality,
     index: new Map(codes.map((c, i) => [c, i])),
   };
+}
+
+/** The scores, with the manifest that they belong to: the one given, or a newer one when the
+ * pack was replaced after that one was read. */
+export async function loadBuild(manifest: Manifest, signal?: AbortSignal): Promise<{ manifest: Manifest; scores: ScoreData }> {
+  try {
+    return { manifest, scores: await loadScores(manifest, signal) };
+  } catch (e) {
+    if (!(e instanceof LoadError) || e.reason !== "mixed") throw e;
+    const newer = await loadManifest(signal);
+    if (sameScores(newer, manifest)) throw e;
+    return { manifest: newer, scores: await loadScores(newer, signal) };
+  }
+}
+
+/** Whether two manifests are about the same scores, by the file's checksum. */
+export function sameScores(a: Manifest | null, b: Manifest | null): boolean {
+  const sum = a?.files?.["scores.parquet"]?.sha256;
+  return Boolean(sum) && sum === b?.files?.["scores.parquet"]?.sha256;
 }
 
 /**

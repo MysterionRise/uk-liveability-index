@@ -26,9 +26,10 @@ import {
   type Manifest,
   type ScoreData,
   headlineWithin,
+  loadBuild,
   loadManifest,
-  loadScores,
   nationsWithValues,
+  sameScores,
   scoredIndicators,
   themeGaps,
 } from "@/lib/data";
@@ -69,8 +70,6 @@ export const LINK_ARRIVED = "lix:link-arrived";
 // view: theirs may name a heading (#371)
 const MAP_ROUTE = /^\/?$/;
 
-const scoresOf = (manifest: Manifest | null) => manifest?.files?.["scores.parquet"]?.sha256;
-
 /** The manifest and the scores of one build. Once they are here they stay until those of
  * another build are here too: a check that fails on the way back from a page of text used to
  * put an error in place of a map that worked (#367). */
@@ -96,14 +95,15 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       try {
         const manifest = await loadManifest(signal);
         if (docsOnly) return settle({ manifest });
-        if (drawn && scoresOf(manifest) && scoresOf(manifest) === scoresOf(old)) {
+        if (drawn && sameScores(manifest, old)) {
           return settle(manifest.generated_at === old?.generated_at ? {} : { manifest });
         }
         // Half of it is here, and the page with it; an old failure of the scores stands
         // until they come
         if (!drawn && !signal.aborted) setValue((v) => ({ ...v, manifest, error: v.manifest && v.error }));
-        settle({ manifest, scores: await loadScores(manifest, signal) });
+        settle(await loadBuild(manifest, signal));
       } catch (e) {
+        if (drawn) console.warn("The map stays as it was", e);
         // A page of text says nothing of it: the map asks again
         settle(drawn || docsOnly ? {} : { error: e instanceof LoadError ? e : new LoadError(String((e as Error)?.message ?? e)) });
       }

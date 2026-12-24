@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type Manifest, loadManifest, loadScores } from "./data";
+import { type Manifest, loadBuild, loadManifest, loadScores } from "./data";
 
 const serve = (name: string) => readFileSync(path.join(import.meta.dirname, "../../fixtures/demo/serve", name));
 const manifest = JSON.parse(serve("manifest.json").toString()) as Manifest;
@@ -60,10 +60,52 @@ describe("the scores file", () => {
   });
 
   it("is given up after some tries, with what was wrong", async () => {
-    const asked = server((whole) => whole.slice(0, 1000));
+    const start = Date.now();
+    const times: number[] = [];
+    server((whole) => {
+      times.push((Date.now() - start) / 1000);
+      return whole.slice(0, 1000);
+    });
     const { error } = await load();
     expect(error?.message).toBe(`scores.parquet: 1000 of ${file.length} bytes`);
-    expect(asked).toHaveLength(4);
+    // Soon after a hiccup, and still there when the app takes a quarter of a minute to restart
+    expect(times).toEqual([0, 1, 3, 7, 15]);
+  });
+
+  // A pack that is replaced between the two requests, or whose manifest is wrong: the file is
+  // whole, and four downloads of 12 MB made it no better
+  describe("of another build than the manifest", () => {
+    const of = (bytes: number, sha256: string) =>
+      ({ ...manifest, files: { ...manifest.files, "scores.parquet": { ...manifest.files!["scores.parquet"], bytes, sha256 } } }) as Manifest;
+    const old = of(file.length - 458, "a".repeat(64));
+    const build = async (served: Manifest) => {
+      const asked: string[] = [];
+      vi.stubGlobal("fetch", async (url: string) => {
+        asked.push(url.replace(/^.*\/|\?.*$/g, ""));
+        return new Response(url.includes("manifest.json") ? JSON.stringify(served) : (file as BodyInit));
+      });
+      const result = loadBuild(old).then(
+        (found) => ({ ...found, error: null }),
+        (error: Error) => ({ manifest: null, scores: null, error }),
+      );
+      await vi.runAllTimersAsync();
+      return { ...(await result), asked };
+    };
+
+    it("is taken with the manifest that is there now", async () => {
+      const now = of(file.length, "b".repeat(64));
+      const found = await build(now);
+      expect(found.error).toBeNull();
+      expect(found.manifest).toEqual(JSON.parse(JSON.stringify(now)));
+      expect(bare(found.scores!)).toEqual([]);
+      expect(found.asked).toEqual(["scores.parquet", "manifest.json", "scores.parquet"]);
+    });
+
+    it("is an error after one download when the manifest stays as it was", async () => {
+      const found = await build(old);
+      expect(found.error?.message).toBe(`scores.parquet: ${file.length} bytes, and the manifest is about one of ${file.length - 458}`);
+      expect(found.asked).toEqual(["scores.parquet", "manifest.json"]);
+    });
   });
 });
 
