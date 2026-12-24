@@ -177,10 +177,16 @@ def _said_to_be_one(store: Store, folded: str) -> str | None:
 
 def _as_one_council(store: Store, words: str) -> str:
     """ "Clare and Limerick City and County Council" with "Limerick Council" in it, so that it is
-    split in two. Of Cork, which has a council for the city and one for the county, it stays."""
-    return _CITY_AND_COUNTY_COUNCIL.sub(
-        lambda m: f"{m[1]} Council" if fold(m[1]) in store.council_codes else m[0], words
-    )
+    split in two. Not where the city and the county have a council each, as in Cork; nor
+    Nottingham, whose county goes by another name."""
+
+    def one(m: re.Match) -> str:
+        name = fold(m[1])
+        code = store.council_codes.get(name)
+        both = store.county_councils.get(name) == {code} or (code or "").startswith("W")
+        return f"{m[1]} Council" if code and both else m[0]
+
+    return _CITY_AND_COUNTY_COUNCIL.sub(one, words)
 
 
 def _by_the_search(store: Store, words: str, lang: str, near: bool = True) -> Area | None:
