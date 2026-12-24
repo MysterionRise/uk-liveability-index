@@ -71,3 +71,22 @@ describe("overall scores that rest on different themes", () => {
     expect(lines(card(same))).toEqual([]);
   });
 });
+
+describe("a row of figures", () => {
+  it("has the better one in bold, as the API says, and none where nobody judges it", () => {
+    const figures = (a: object, indicators: object) => ({ ...a, indicators });
+    const html = card({
+      ...ACROSS,
+      areas: [
+        figures(area("E02002331", "Headingley", 60, 40, 50), { house_price: 260000, students: 40 }),
+        figures(area("E02002332", "Roundhay", 60, 40, 50), { house_price: 390000, students: 5 }),
+      ],
+      rows: [row("indicator:house_price", ["E02002331"]), row("indicator:students", [])],
+      overall_excludes: {},
+      indicator_labels: { house_price: "Typical house price", students: "Full-time students" },
+    } as unknown as Comparison);
+    const cells = [...html.matchAll(/<td class="([^"]*)">(?!<span class="flex)(.*?)<\/td>/g)].filter((m) => m[1].includes("font-semibold"));
+    expect(cells).toHaveLength(1);
+    expect(cells[0][2]).toContain("260");
+  });
+});

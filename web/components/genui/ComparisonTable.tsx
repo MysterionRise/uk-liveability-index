@@ -81,7 +81,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
                   )}
                 </td>
                 {areas.map((a) => (
-                  <td key={a.code} className="py-1 pr-2">
+                  <td key={a.code} className={`py-1 pr-2 ${bold(`indicator:${id}`, a.code)}`}>
                     <ValueWithUnit value={(a.indicators as Record<string, number | null>)[id]} id={id} unit={units.get(id) ?? ""} />
                   </td>
                 ))}

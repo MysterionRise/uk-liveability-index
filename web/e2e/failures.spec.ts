@@ -82,7 +82,14 @@ for (const [name, { url, act, says }] of Object.entries(ROUTES)) {
       await open(page);
       await page.route(url, spoil);
       await act(page);
-      await expect(page.getByText(says).first()).toBeVisible({ timeout: 15_000 });
+      const said = page.getByText(says).first();
+      await expect(said).toBeVisible({ timeout: 15_000 });
+      // To be read, not only there: the search's lay under the map
+      await said.scrollIntoViewIfNeeded();
+      await expect.poll(() => said.evaluate((p) => {
+        const { left, top, width, height } = p.getBoundingClientRect();
+        return p.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      })).toBe(true);
       await expect(page.getByTestId("tab-assistant")).toBeVisible();
       await expect(page.getByTestId("legend")).toBeVisible();
       await page.unroute(url);

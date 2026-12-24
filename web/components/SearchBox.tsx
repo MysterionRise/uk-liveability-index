@@ -256,7 +256,8 @@ export function SearchBox() {
         </ul>
       )}
       {error && (
-        <p className="absolute top-full mt-1 text-xs text-[var(--critical)]">
+        // Over the map, as the results are: under it only the tops of the letters showed
+        <p className="absolute left-0 top-full z-30 mt-1 w-max max-w-[calc(100vw-2rem)] rounded-md border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs text-[var(--critical)] shadow-lg">
           {error}
         </p>
       )}
