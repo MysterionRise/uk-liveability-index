@@ -12,6 +12,7 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 from evals.harness import Trace
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
+from lix_api.store import get_store
 from lix_core.config import load_indicators
 
 
@@ -797,12 +798,38 @@ class ModelEngine(Evaluator):
         return _ok(engine == "model", f"engine={engine} ({reason})")
 
 
+@dataclass
+class MultipliersReach(Evaluator):
+    """No measure that a profile weighs leaves out a nation where another stands in for it: that
+    one is weighed too. One that a single nation has at all is named in the sentence. "Regular
+    buses" once weighed the bus measure of Ireland alone (#369)."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        store = get_store()
+        weighed = ctx.output.state.get("indicator_weights") or {}
+        translated = (store.manifest.get("i18n") or {}).get(ctx.output.state.get("locale")) or {}
+        for measure in (m for m, value in weighed.items() if value != 1):
+            replaced = set(store.indicators[measure].substitute_for) or {measure}
+            group = {measure} | {
+                i.id for i in store.scored if i.id in replaced or replaced & set(i.substitute_for)
+            }
+            have = {n for i in group for n in store.applicable[i]}
+            reached = {n for i in group & set(weighed) for n in store.applicable[i]}
+            if lacking := sorted(have - reached):
+                return _ok(False, f"{measure} weighs {weighed[measure]}, and nothing in {lacking}")
+            if len(have) == 1:
+                label = (translated.get("indicators") or {}).get(measure, {}).get("label")
+                if (label or store.indicators[measure].label) not in ctx.output.reply:
+                    return _ok(False, f"the sentence does not say that one nation has {measure}")
+        return _ok(True)
+
+
 def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     """The evaluators a case's ``expect`` block asks for (NoError always; a profile case
     also checks which engine built the profile)."""
     out: list[Evaluator] = [NoError()]
     if kind == "profile":
-        out.append(ModelEngine())
+        out += [ModelEngine(), MultipliersReach()]
     if expect.get("tools"):
         out.append(ToolsInOrder(tools=expect["tools"]))
     if expect.get("tools_any"):
