@@ -174,8 +174,8 @@ export class LoadError extends Error {
     message: string,
     /** The pack is of another layout, and the message says what to run · the app does not see
      * the data folder any more · the scores are whole and not the ones that the manifest is
-     * about · anything else, which may pass */
-    public readonly reason: "schema" | "replaced" | "mixed" | "other" = "other",
+     * about · they have the right length and cannot be read · anything else, which may pass */
+    public readonly reason: "schema" | "replaced" | "mixed" | "damaged" | "other" = "other",
   ) {
     super(message);
     this.name = "LoadError";
@@ -209,14 +209,18 @@ export function assertSchema(manifest: { schema_version?: number }): void {
 /** Pauses before another try (ms). */
 export const PAUSES = [1_000, 2_000, 4_000, 8_000];
 
-/** Does the work, and does it again after each pause while it fails. A pack of another layout
- * is no better the second time, nor is a file of another build. */
+/** Whether another try would bring the same: a pack of another layout, a file of another build,
+ * or a damaged one that did not come from the browser's cache, as the first may have. */
+const isFinal = (e: unknown, attempt: number) =>
+  e instanceof LoadError && (e.reason === "schema" || e.reason === "mixed" || (e.reason === "damaged" && attempt > 0));
+
+/** Does the work, and does it again after each pause while it fails. */
 export async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await work(attempt);
     } catch (e) {
-      if (signal?.aborted || attempt >= pauses.length || (e instanceof LoadError && ["schema", "mixed"].includes(e.reason))) throw e;
+      if (signal?.aborted || attempt >= pauses.length || isFinal(e, attempt)) throw e;
       console.warn(`${e}; asking again`);
       await new Promise((r) => setTimeout(r, pauses[attempt]));
       if (signal?.aborted) throw e;
@@ -257,10 +261,11 @@ function isWhole(file: ArrayBuffer): boolean {
  * an empty range for columns without rows, so the map had measures with no data, or nothing.
  * Every column is needed anyway, and one reply has a length that the manifest knows.
  */
-function fetchScores(url: string, bytes: number | undefined, signal?: AbortSignal): Promise<ArrayBuffer> {
+function fetchScores<T>(url: string, bytes: number | undefined, read: (file: ArrayBuffer) => Promise<T>, signal?: AbortSignal): Promise<T> {
   return persist(
     async (attempt) => {
-      // After a first copy that was no good, not from the cache it may have come from
+      // After a first copy that was no good, not from the cache it may have come from. A
+      // damaged one of the right length stayed there: "Try again" and a reload both found it
       const res = await fetch(url, { signal, cache: attempt ? "reload" : undefined });
       if (!res.ok) throw new LoadError(`scores.parquet: HTTP ${res.status}`);
       const file = await res.arrayBuffer();
@@ -269,7 +274,11 @@ function fetchScores(url: string, bytes: number | undefined, signal?: AbortSigna
       if (bytes && file.byteLength !== bytes) {
         throw new LoadError(`scores.parquet: ${file.byteLength} bytes, and the manifest is about one of ${bytes}`, "mixed");
       }
-      return file;
+      try {
+        return await read(file);
+      } catch (e) {
+        throw new LoadError(`scores.parquet can't be read: ${(e as Error)?.message ?? e}`, "damaged");
+      }
     },
     PAUSES,
     signal,
@@ -295,7 +304,10 @@ export async function loadScores(manifest: Manifest, signal?: AbortSignal): Prom
   // Each build's file has its own URL, so a copy kept from another build is never taken
   const { sha256, bytes } = manifest.files?.["scores.parquet"] ?? {};
   const url = `${DATA_URL}/scores.parquet${sha256 ? `?v=${sha256.slice(0, 16)}` : ""}`;
-  const file = await fetchScores(url, bytes, signal);
+  return fetchScores(url, bytes, (file) => readScores(file, manifest), signal);
+}
+
+async function readScores(file: ArrayBuffer, manifest: Manifest): Promise<ScoreData> {
   const columns = await readColumns(file);
   const text = (name: string) => Array.from(columns[name]) as string[];
   const codes = text("lsoa21cd");

@@ -72,6 +72,22 @@ describe("the scores file", () => {
     expect(times).toEqual([0, 1, 3, 7, 15]);
   });
 
+  // Its length and both its ends are right, and the middle is not: the browser kept that copy,
+  // and found it again on "Try again" and on a reload
+  it("is asked for once more, past the cache, when it cannot be read", async () => {
+    const spoilt = (whole: Uint8Array) => whole.fill(0xff, 4, whole.length - 8);
+    const asked = server((whole, n) => (n === 1 ? spoilt(whole) : whole));
+    const { data, error } = await load();
+    expect(error).toBeNull();
+    expect(bare(data!)).toEqual([]);
+    expect(asked.map((a) => a.cache)).toEqual([undefined, "reload"]);
+
+    // The server's own copy is damaged: that is no better for four more downloads
+    const again = server(spoilt);
+    expect((await load()).error).toMatchObject({ reason: "damaged", message: expect.stringContaining("scores.parquet can't be read") });
+    expect(again).toHaveLength(2);
+  });
+
   // A pack that is replaced between the two requests, or whose manifest is wrong: the file is
   // whole, and four downloads of 12 MB made it no better
   describe("of another build than the manifest", () => {
