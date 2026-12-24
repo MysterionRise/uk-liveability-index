@@ -45,7 +45,11 @@ from lix_api.services.search import (
 from lix_api.services.text import fold
 from lix_api.store import NAME_COLUMNS, Store
 
-_JOINED = re.compile(r" (?:and|or|&|\+) ", re.IGNORECASE)
+# "and" and "or" in the four languages, also after a comma. The longest name is read first, for a
+# name can have the word itself: "Siorrachd Àir a Deas" is South Ayrshire
+_JOINED = re.compile(
+    r"(?:\s*,\s*|\s+)(?:and/or|and|or|a|ac|neu|agus|is|n[oó]|&|\+)\s+|\s*[;/]\s*", re.IGNORECASE
+)
 _BETWEEN = re.compile(rf"({_JOINED.pattern}|\s*,\s*)", re.IGNORECASE)
 # Where they are, said without a comma: "Leeds and Bradford in Yorkshire", "(Yorkshire)"
 _AT_THE_END = re.compile(r"\s+in\s+((?:(?!\sin\s)[^,()])+)$|\s*\(([^()]+)\)$", re.IGNORECASE)
@@ -165,8 +169,8 @@ def _title(words: str) -> str:
 # 3. All of it, if its words are all in the name of the best result, or it is a name with a letter
 #    wrong. Not if one of the names in it is a council's, a county's or a region's by itself:
 #    "Cambridge and London" was Cambridge.
-# 4. Names with "and", "or", "&", "+" or a comma between them (``several``), the longest name first
-#    ("Kensington and Chelsea and Leeds" is two):
+# 4. Names with an "and" or an "or" in any of the four languages, "&", "+", ";", "/" or a comma
+#    between them (``several``), the longest name first ("Kensington and Chelsea and Leeds" is two):
 #    a. What stands last after a comma (or "in", or in brackets), and holds the others, is where
 #       they are, and adds nothing: "Leeds and Bradford, England".
 #    b. Commas alone are a place and its address, if there is such a place in it or next door to it:

@@ -704,6 +704,8 @@ _SHORT_COUNTIES = {
     "salop": "shropshire", "staffs": "staffordshire", "warks": "warwickshire",
     "wilts": "wiltshire", "worcs": "worcestershire", "yorks": "yorkshire",
 }  # fmt: skip
+# The counties of several councils in Irish; each of the others is one council, which has the name
+_IRISH_COUNTIES = {"baile atha cliath": "Dublin", "corcaigh": "Cork", "gaillimh": "Galway"}
 # The first word of "E. Sussex", "N Yorks" and "Gtr Manchester"
 _SHORT_FIRST = {"n": "north", "s": "south", "e": "east", "w": "west", "gtr": "greater"}
 # What those words make → the name it goes by here; "East Yorkshire" was East Ayrshire
@@ -731,7 +733,7 @@ def bare_county(store: Store, words: str) -> str:
     Hertfordshire, "E. Sussex" East Sussex and "Tyne & Wear" Tyne and Wear. Words that name
     something as they stand ("County Durham", the council "Cork County"), and those that
     name no county, are left as they are (#328)."""
-    if "," in words:
+    if set(words) & set(",;/("):
         return words  # "Ash & Wingham, Dover" lost its comma and was no name any more
     folded, full = fold(words), _in_full(words)
     both = CITY_AND_COUNTY.match(words.strip())
@@ -797,6 +799,7 @@ def county_scope(store: Store, words: str) -> WideScope | None:
     - Two that each name a county are both ("Devon and Cornwall").
     """
     words = _ARTICLE.sub("", bare_county(store, _reference(store, words)))
+    words = _IRISH_COUNTIES.get(fold(words), words)
     folded = fold(words)
     if not folded or folded in store.region_councils or folded in store.scope_aliases:
         return None

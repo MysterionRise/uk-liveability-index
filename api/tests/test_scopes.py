@@ -186,6 +186,7 @@ def country(serve_dir, tmp_path_factory) -> Store:
     ]  # fmt: skip
     called = {"Cardiff": "Caerdydd", "Na h-Eileanan Siar": "Na h-Eileanan an Iar",
               "Coll, Mull and Tiree": "Cola, Muile agus Tiriodh",
+              "North Ayrshire": "Siorrachd Àir a Tuath",
               "Tramore A": "An Trá Mhór A", "Tramore B": "An Trá Mhór B"}  # fmt: skip
     other = pl.col("name").replace_strict(called, default=None)
     pl.concat(levels, how="diagonal_relaxed").with_columns(
@@ -473,6 +474,51 @@ class TestSeveralAreas:
     def test_two_areas_are_no_place_to_measure_from(self, country):
         with pytest.raises(ValueError, match="Leeds and Bradford is not one place to measure 5"):
             ranked(country, "Leeds and Bradford", 5)
+
+
+JOINTS = (
+    " and ", ", and ", " or ", ", or ", " & ", ", & ", " + ", "; ", "/", " a ", ", a ", " ac ",
+    " agus ", ", agus ", " is ", " neu ", " nó ", " no ",
+)  # fmt: skip
+
+
+class TestTheWordThatJoins:
+    @pytest.mark.parametrize("joint", JOINTS)
+    def test_with_a_comma_before_it_or_in_another_language(self, country, joint):
+        """ "Limerick, Clare, and Cork" was only Cork City of the county, for its last name was
+        "and Cork", and "Kent, Surrey, and Sussex" was refused for "and Sussex"."""
+        cork = {"Cork City", "Cork County"}
+        for words, councils in (
+            (f"Kerry{joint}Cork", {"Kerry"} | cork),
+            (f"Limerick, Clare{joint}Cork", {"Limerick", "Clare"} | cork),
+            (f"Leeds{joint}the North East", {"Leeds"} | within_region("North East")),
+            (f"Newry, Mourne and Down{joint}York", {"Newry, Mourne and Down", "York"}),
+        ):
+            assert ranked(country, words)[1:] == (councils, None), words
+
+    def test_a_name_can_have_the_word_or_a_comma_before_it(self, country):
+        for words in ("Newry, Mourne, and Down", "Newry, Mourne, & Down"):
+            assert ranked(country, words)[1:] == ({"Newry, Mourne and Down"}, None)
+        name = "Siorrachd Àir a Tuath"  # North Ayrshire
+        assert ranked(country, name) == (name, {"North Ayrshire"}, None)
+        assert ranked(country, f"{name} agus Leeds")[1] == {"North Ayrshire", "Leeds"}
+
+    def test_a_county_of_several_councils_in_irish(self, country):
+        """ "Corcaigh agus Ciarraí" was the city of Cork, and Kerry."""
+        cork = {"Cork City", "Cork County"}
+        assert ranked(country, "Corcaigh")[1] == ranked(country, "Cork")[1] == cork
+        assert ranked(country, "Corcaigh agus Clare")[1] == cork | {"Clare"}
+        assert ranked(country, "Baile Átha Cliath nó Clare")[1] == {
+            "Dublin City",
+            "Fingal",
+            "Clare",
+        }
+
+    def test_brackets_and_semicolons_are_not_lost_with_an_ampersand(self, country):
+        """The "&" of a county's name is read as "and", and the rest of the words were folded."""
+        for words in ("Hackney & Leeds (UK)", "Medway; Hackney & Leeds", "Medway/Herts & Leeds"):
+            assert search.bare_county(country, words) == words
+        assert search.bare_county(country, "Tyne & Wear") == "Tyne and Wear"
 
 
 def is_itself(store: Store, name: str) -> bool:
