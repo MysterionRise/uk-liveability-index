@@ -234,6 +234,29 @@ async function talk(page: Page, options = {}) {
   await expect(map(page)).toBeHidden();
 }
 
+for (const [width, height, percent] of [[568, 320], [640, 360], [667, 375], [740, 360], [667, 375, 110], [740, 360, 110]]) {
+  test(`the open legend stays on the map at ${width}×${height}${percent ? `, in ${percent}% text` : ""}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    if (percent) await largeText(page, percent);
+    await open(page);
+    const [toggle, legend] = [page.getByTestId("legend-toggle"), page.getByTestId("legend")];
+    if (await toggle.isVisible()) await toggle.tap();
+    await expect(page.getByTestId("legend-body")).toBeVisible();
+    const header = page.locator("main header");
+    for (const link of await header.getByRole("link").all()) await link.click({ trial: true, timeout: 3_000 });
+    await page.getByTestId("locale-toggle").click({ trial: true, timeout: 3_000 });
+    await header.getByTestId("search").locator("input").click({ trial: true, timeout: 3_000 });
+    const [on, of] = [(await legend.boundingBox())!, (await map(page).boundingBox())!];
+    expect(on.y).toBeGreaterThanOrEqual(of.y);
+    expect(on.y + on.height).toBeLessThanOrEqual(of.y + of.height);
+    // Its last line can be scrolled to
+    const last = legend.getByText(en.Legend.noData);
+    await last.scrollIntoViewIfNeeded();
+    const line = (await last.boundingBox())!;
+    expect(line.y + line.height).toBeLessThanOrEqual(on.y + on.height);
+  });
+}
+
 test("on a phone on its side the header goes with the map, and comes back with it", async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await talk(page);
