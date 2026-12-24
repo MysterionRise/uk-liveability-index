@@ -292,12 +292,16 @@ test("a card that cannot be drawn is one line in the chat, and the conversation 
         ]
       : say("d", "Leeds is in Yorkshire."),
   );
+  const said: string[] = [];
+  page.on("console", (message) => said.push(message.text()));
   await open(page);
   await send(input(page), "Where is Leeds?");
   const chat = page.getByTestId("chat");
   for (const name of ["rank_areas", "get_area_profile", "nearest_pois"]) {
     await expect(chat.getByText(en.Registry.noResult.replace("{name}", name))).toBeVisible({ timeout: 15_000 });
   }
+  // For whoever looks into it
+  expect(said.join("\n")).toContain("rank_areas: there is no card for this result");
   await send(input(page), "And now?");
   await expect(chat).toContainText("Leeds is in Yorkshire.", { timeout: 15_000 });
   await expect(page.getByTestId("legend")).toBeVisible();

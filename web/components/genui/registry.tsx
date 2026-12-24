@@ -8,6 +8,7 @@
  */
 import { useRenderTool } from "@copilotkit/react-core/v2";
 import { useTranslations } from "next-intl";
+import { useEffect } from "react";
 import { catchError } from "next/error";
 import { z } from "zod";
 
@@ -48,8 +49,11 @@ function Chip({ children }: { children: React.ReactNode }) {
   );
 }
 
-function NoResult({ name }: { name: string }) {
+function NoResult({ name, result }: { name: string; result?: unknown }) {
   const t = useTranslations("Registry");
+  useEffect(() => {
+    if (result !== undefined) console.warn(`${name}: there is no card for this result`, result);
+  }, [name, result]);
   return <Chip>{t("noResult", { name })}</Chip>;
 }
 
@@ -77,7 +81,7 @@ function useToolCard<T>(
         // A tool that asked the model to retry returns plain text, not a result: the
         // model's next call carries the card, so nothing is shown for this one
         if (data == null) return typeof result === "string" && result.trim() ? null : <NoResult name={name} />;
-        if (!fits(data)) return <NoResult name={name} />;
+        if (!fits(data)) return <NoResult name={name} result={result} />;
         return <CardBoundary name={name}>{render(data, (parameters ?? {}) as Record<string, unknown>)}</CardBoundary>;
       },
     },
