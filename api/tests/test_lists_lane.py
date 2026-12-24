@@ -823,6 +823,26 @@ class TestOverallsOnDifferentThemes:
         assert "overall_excludes" in assistant.INSTRUCTIONS
 
 
+class TestTheIrishThemeGap:
+    LABELS = {"education": "Scoileanna", "climate": "Aeráid"}
+
+    @pytest.mark.parametrize(
+        ("gaps", "named"),
+        [(["education"], "Scoileanna"), (["education", "climate"], "Scoileanna, Aeráid")],
+    )
+    def test_the_sentence_fits_one_theme_and_two(self, store, gaps, named):
+        """It said that Ireland publishes "too cold" open data (rófhuar), and went on with a
+        singular "é" where two themes were named (#502)."""
+        irish = {"themes": {t: {"label": label} for t, label in self.LABELS.items()}}
+        some = SimpleNamespace(
+            manifest={"i18n": {"ga": irish}}, themes=store.themes, theme_gaps={"I": gaps}
+        )
+        assert areas.flag_texts(some, {"theme_gap"}, "I", "ga") == [
+            f"Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {named} a scóráil: "
+            "taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán."
+        ]
+
+
 class TestTheEvals:
     def judge(self, evaluator, **trace):
         from evals.harness import Trace

@@ -271,9 +271,10 @@ MESSAGES: dict[str, dict[str, str]] = {
         "flag_not_available": "Níl roinnt táscairí ar fáil sa náisiún seo go fóill; úsáideann an "
         "téama na "
         "cinn atá aige.",
-        "flag_theme_gap": "Foilsíonn an náisiún seo rófhuar sonraí oscailte chun {themes} a "
+        # "ina leith" is said of one theme and of several
+        "flag_theme_gap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a "
         "scóráil: "
-        "taispeántar é mar shonraí teoranta agus fágtar amach as an iomlán é.",
+        "taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán.",
         "usage_limit": "Theastaigh níos mó céimeanna uaidh sin ná mar atá ceadaithe dom d'aon "
         "cheist amháin, mar sin stop mé. Bain triail as rud amháin a iarraidh ag an am.",
         "conversation_limit": "Tá an comhrá seo ró-fhada anois le leanúint ar aghaidh leis. "
