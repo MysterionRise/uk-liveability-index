@@ -670,6 +670,17 @@ class TestEveryRowSaysWhichWayIsBetter:
                             house_price=(300_000.2, 200_000, 299_999.9))  # fmt: skip
         assert level["to_buy"].startswith("Headingley and Harehills South are the dearest to buy")
 
+    def test_a_rows_figures_have_the_digits_that_a_reply_gives(self, cities):
+        """ "£246,256.38" and "76.934 offences" were read out as they stood."""
+        read = self.reread(cities, *self.TWO, "Harehills, Leeds",
+                           house_price=(246_256.38, 198_655.6, 314_917.2),
+                           crime_violence=(76.934, 6.7281, 102.47))  # fmt: skip
+        price, crime = (
+            list(read["rows"][cities.indicators[i].label]["figures"].values())
+            for i in ("house_price", "crime_violence")
+        )
+        assert price == [246_256, 198_656, 314_917] and crime == [76.9, 6.73, 102]
+
     def test_the_cheapest_of_two_is_not_the_cheapest_of_three(self, cities):
         """Of Dublin, Manchester and Leeds, Leeds was "the cheapest to buy", and Dublin has no
         open price."""
@@ -739,8 +750,7 @@ class TestEveryRowSaysWhichWayIsBetter:
             a["themes"]["safety"], a["indicators"]["crime_violence"] = safety, crime
         read = as_read("compare_areas", figures, cities)
         assert read["on_crime"].endswith(
-            "(14.5 against 22.6). The crime figures of Headingley are estimates, not counts: "
-            "say so"
+            "(14.5 against 22.6). The crime figures of Headingley are estimates, not counts: say so"
         )
         assert read["note"] == page.note
 
@@ -2458,7 +2468,10 @@ class TestWhatWasAskedFor:
     @pytest.mark.parametrize("ask", [areas.area_profile, explain.explain_score])
     @pytest.mark.parametrize(
         "ref, kind, code, name",
-        [("LS7", "postcode_district", "LS7", "LS7"), ("ls7 4", "postcode_sector", "LS7 4", "LS7 4")],
+        [
+            ("LS7", "postcode_district", "LS7", "LS7"),
+            ("ls7 4", "postcode_sector", "LS7 4", "LS7 4"),
+        ],
     )
     def test_a_postcode_district_is_named_and_has_no_score(
         self, cities, ask, ref, kind, code, name
