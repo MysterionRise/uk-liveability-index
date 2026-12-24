@@ -889,6 +889,31 @@ class TestAListOfAnyLength:
             councils = ranked(country, words.format(council))[1]
             assert councils - {"Medway"} == {"Leeds", council}, words
 
+    @pytest.mark.parametrize(
+        "words, label",
+        [
+            # What the council is called, and no list
+            ("Limerick City and County Council", "Limerick"),
+            ("Limerick City & County Council and Leeds", "Limerick and Leeds"),
+            ("Kerry, Limerick City and County Council", "Kerry and Limerick"),
+            # Two councils of one name: it was the first alone
+            ("Cork City Council and Cork County Council", "Cork and Cork County"),
+            ("Cork County Council, Cork City Council and Leeds", "Cork County, Cork and Leeds"),
+        ],
+    )
+    def test_the_councils_of_a_city_and_of_its_county(self, country, words, label):
+        councils = {
+            "Limerick": {"Limerick"}, "Leeds": {"Leeds"}, "Kerry": {"Kerry"},
+            "Cork": {"Cork City"}, "Cork County": {"Cork County"},
+        }  # fmt: skip
+        found, its, note = ranked(country, words)
+        assert (found, note) == (label, None)
+        assert its == set().union(*(councils[n] for n in re.split(", | and ", label)))
+
+    def test_a_council_for_both_is_not_made_up_where_there_are_two(self, country):
+        with pytest.raises(LookupError):
+            ranked(country, "Cork City and County Council")
+
     def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
         with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):
             ranked(country, "Ambridge, Borchester, Ambridge and Leeds")
