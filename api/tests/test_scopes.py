@@ -77,6 +77,11 @@ COUNCILS = [
     ("Angus", "S12000041", "Perth and Kinross", "Scotland", ["Monifieth"]),
     ("Perth and Kinross", "S12000048", "Perth and Kinross", "Scotland", []),
     ("City of Edinburgh", "S12000036", "City of Edinburgh", "Scotland", []),
+    ("East Lothian", "S12000010", "East Lothian", "Scotland", []),
+    ("West Lothian", "S12000040", "West Lothian", "Scotland", []),
+    ("Midlothian", "S12000019", "Midlothian", "Scotland", []),
+    ("East Ayrshire", "S12000008", "Ayrshire and Arran", "Scotland", []),
+    ("South Ribble", "E07000126", "Lancashire", "North West", []),
     ("Moray", "S12000020", "Moray", "Scotland", []),
     ("Orkney Islands", "S12000023", "Orkney", "Scotland", []),
     ("Shetland Islands", "S12000027", "Shetland", "Scotland", []),
@@ -232,6 +237,7 @@ def within_region(*regions: str) -> set[str]:
 
 
 VALLEYS = {"Blaenau Gwent", "Caerphilly", "Merthyr Tydfil", "Rhondda Cynon Taf", "Torfaen"}
+LOTHIAN = {"City of Edinburgh", "East Lothian", "Midlothian", "West Lothian"}
 MUNSTER = {
     "Clare", "Cork City", "Cork County", "Kerry", "Limerick", "Tipperary", "Waterford",
 }  # fmt: skip
@@ -885,6 +891,10 @@ class TestAnAreaWithoutABorder:
              "Orkney Islands and Shetland Islands",
              {"Highland", "Argyll and Bute", "Moray", "Na h-Eileanan Siar", "Orkney Islands",
               "Shetland Islands"}),
+            # Was East Ayrshire alone, and two of the four, by the counties that end with the word
+            ("Ayrshire", "East Ayrshire and North Ayrshire", {"East Ayrshire", "North Ayrshire"}),
+            ("the Lothians", "Edinburgh, East Lothian, Midlothian and West Lothian", LOTHIAN),
+            ("Lothian", "Edinburgh, East Lothian, Midlothian and West Lothian", LOTHIAN),
             # Test Valley is nearly of the name, and Ledgemoor a hamlet a letter away
             ("Tees Valley", "Stockton-on-Tees", {"Stockton-on-Tees"}),
             ("Sedgemoor", "Somerset", {"Bath and North East Somerset", "North Somerset"}),
@@ -898,6 +908,22 @@ class TestAnAreaWithoutABorder:
         assert note == f"The data has no border for {words}: this is all of {held_by}"
         # The words as somebody types them
         assert fold(ranked(country, words.lower())[0]) == fold(label)
+
+    def test_two_counties_that_have_the_word_are_not_the_old_one(self, country):
+        assert search.county_scope(country, "Lothian") is None
+        assert ranked(country, "Lothian and Moray")[1] == LOTHIAN | {"Moray"}
+
+    def test_a_county_for_its_council(self, country):
+        """ "Kent County Council" was ten kilometres around a hamlet called Kent."""
+        kent = {"Maidstone", "Medway", "Swale"}
+        for words in ("Kent County Council", "the Kent County Council", "Kent council"):
+            note = f"The data has no border for {words}: this is all of the county of Kent"
+            assert ranked(country, words) == ("Kent", kent, note)
+        assert ranked(country, "Kent council and Leeds City Council")[1] == kent | {"Leeds"}
+        # These have a border, or are no English county
+        assert ranked(country, "Shropshire Council")[::2] == ("Shropshire", None)
+        assert ranked(country, "Cork County Council") == ("Cork County", {"Cork County"}, None)
+        assert scopes.without_a_border(country, "Dublin council", "en") is None
 
     def test_in_scotland_it_is_the_council_and_not_the_county_of_its_name(self, country):
         """The county Angus is without Monifieth, which the council has."""
@@ -1201,6 +1227,35 @@ class TestWordsThatNothingAnswers:
         ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
         with pytest.raises(ModelRetry, match=reason):
             assistant.rank_areas(ctx, within="South Leeds")
+
+
+class TestOnlyAPartOfTheName:
+    """What is ranked has more in its name than was asked, and nothing said so."""
+
+    @pytest.mark.parametrize(
+        "words, label",
+        [
+            ("Ribble", "South Ribble"),
+            ("Jericho", "Osney, Jericho & Port Meadow"),
+            ("Lochaber", "Lochaber"),
+        ],
+    )
+    def test_is_said(self, country, words, label):
+        note = f"Nothing is called {words!r} by itself: this is {label}"
+        assert ranked(country, words)[::2] == (label, None if words == label else note)
+
+    def test_not_of_a_council_or_a_town_that_goes_by_it(self, country):
+        for words in ("Westmorland", "Argyll", "Orkney", "Hull", "Anglesey", "Newark", "Scilly",
+                      "Shetland Isles"):  # fmt: skip
+            assert ranked(country, words)[2] is None, words
+
+    def test_a_region_around_a_city_and_the_middle_of_a_nation(self, country):
+        for words, label in (("Leeds City Region", "Leeds"), ("the Oxford region", "Oxford"),
+                             ("Central Scotland", "Scotland")):  # fmt: skip
+            note = f"The data has nothing for {words!r} by itself: this is {label}"
+            assert ranked(country, words)[::2] == (label, note)
+        for words in ("Scotland", "the Yorkshire and The Humber region", "South West region"):
+            assert ranked(country, words)[2] is None
 
 
 class TestAlsoInASearch:

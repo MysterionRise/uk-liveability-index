@@ -59,17 +59,19 @@ _BRACKETS = re.compile(r"\s*\(([^()]+)\)")
 PARTS = COMPASS | {"mid", "inner", "outer", "upper", "lower"}
 # Words about an area that are no part of a name: nothing is missed without them
 _KINDS = frozenset(
-    "a an and at borough by city council county district for in island isle municipal near of "
-    "on region royal metropolitan london spa the to town upon village".split()
+    "a an and at borough by city council county district for in island isle islands isles "
+    "municipal near of on royal metropolitan london spa the to town upon village".split()
 )
-# "Leeds station", "Glasgow city centre", "Greater Glasgow": the town is what can be ranked
+# "Leeds station", "Glasgow city centre", "Greater Glasgow", "Leeds City Region": the town is what
+# can be ranked
 _NOT_HELD = frozenset(
-    "airport central centre center greater international railway station train".split()
+    "airport central centre center greater international railway region station train".split()
 )
 # How wide an area is, by its name: Yorkshire is several counties, and East Anglia as a region
 _COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
 # Counties that are gone, though today's counties hold them in parts
 _OLD_COUNTIES = frozenset({"caernarfonshire", "middlesex", "middx"})
+_COUNTY_COUNCIL = re.compile(r"^(?:the )?(.+?)(?: county)? council$", re.IGNORECASE)
 _POSTAL_DISTRICT = re.compile(r"^(\D+) \d{1,2}W?$", re.IGNORECASE)
 
 
@@ -144,6 +146,8 @@ def without_a_border(store: Store, words: str, lang: str) -> Area | None:
     "Tayside (Dundee City, Angus and Perth and Kinross)". A name that is nearly a council's
     ("the Highlands", "the Cotswolds") or the first word of one ("Westmorland") is left to
     the council, which is closer to it than the counties around."""
+    if council := _COUNTY_COUNCIL.match(words):
+        return _of_a_county_council(store, words, council[1])
     folded = THE.sub("", fold(words))
     if folded not in INFORMAL or island_council(folded):
         return None
@@ -157,6 +161,20 @@ def without_a_border(store: Store, words: str, lang: str) -> Area | None:
     shown = words if words != words.lower() else _title(words)
     note = f"The data has no border for {shown}: this is all of {names}"
     return _all(f"{shown} ({names})", held, note)
+
+
+def _of_a_county_council(store: Store, words: str, name: str) -> Area | None:
+    """An English county for its council, which the pack doesn't have: "Kent County Council" was
+    ten kilometres around a hamlet called Kent. Medway is in the county, with a council of its
+    own, so the note says that it is all of the county. "Somerset council" has its own border."""
+    wide = county_scope(store, name)
+    one = wide and wide.column == "county" and len(wide.values) == 1
+    if not one or fold(name) in store.council_codes:
+        return None
+    if "E" not in store.county_nations.get(fold(wide.label), ()):
+        return None
+    note = f"The data has no border for {words}: this is all of the county of {wide.label}"
+    return Area(wide.label, pl.col("county") == wide.label, wide.councils, note)
 
 
 def _title(words: str) -> str:
@@ -712,8 +730,10 @@ def unread(store: Store, words: str, place: Place) -> list[str]:
     """The words, up to the first comma, that are neither in a result's name nor in its
     council's, its county's, its region's or its nation's. What follows a comma was read by
     the search."""
-    if place.kind == "nation" or place.kind.startswith("postcode"):
+    if place.kind.startswith("postcode"):
         return []  # exact, or not found
+    if place.kind == "nation":  # "Central Scotland" was all of Scotland, with no word on it
+        return [w for w in _words_of(words) if w in _NOT_HELD]
     words = words.split(",")[0]
     if fold(words) in store.region_councils:
         return []  # "South West, North Somerset"
@@ -802,6 +822,19 @@ def only_about_it(left: list[str]) -> bool:
     return set(left) <= _NOT_HELD
 
 
+def _has_more(store: Store, words: str, place: Place) -> bool:
+    """Whether a result's name has more in it than was asked: "Ribble" is South Ribble, and "Exmoor"
+    a neighbourhood called "Dunster, Dulverton & Exmoor". Of a council only if it is a part, by a
+    compass point: Westmorland and Furness is what people mean by "Westmorland". Whoever asks for
+    a part or a centre knows that it is one."""
+    if place.kind not in ("lad", "msoa", "place") or (PARTS | _NOT_HELD) & {*_words_of(words)}:
+        return False
+    if place.code and place.code.lower() in words.lower():
+        return False
+    more = [_missing(name, [words]) for name in _own_names(store, place) if name != place.code]
+    return all(more) and (place.kind != "lad" or all(PARTS & {*left} for left in more))
+
+
 def note(
     store: Store, asked: str, words: str, left: list[str], place: Place, label: str
 ) -> str | None:
@@ -813,6 +846,8 @@ def note(
         return f"The data has nothing for {asked!r} by itself: this is {label}"
     if _misspelt(store, words.split(",")[0], place):
         return f"Nothing is called {asked!r}: this is {label}"
+    if _has_more(store, words, place):
+        return f"Nothing is called {asked!r} by itself: this is {label}"
     first, *scopes = _with_a_comma(store, words).split(",")
     # A neighbourhood is printed as "Leitrim, Cork County", and that could be two counties
     named = _known(store, first, "en") if scopes and place.detail else None

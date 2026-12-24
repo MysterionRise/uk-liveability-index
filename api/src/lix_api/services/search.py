@@ -797,6 +797,7 @@ def county_scope(store: Store, words: str) -> WideScope | None:
       exactly a place or an area ("Durham" the city, "Manchester") stays that place: only
       "County Durham" and "Greater Manchester" are the counties.
     - Two that each name a county are both ("Devon and Cornwall").
+    - "Lothian" is more than the two counties whose names end with it: `INFORMAL` has them.
     """
     words = _ARTICLE.sub("", bare_county(store, _reference(store, words)))
     words = _IRISH_COUNTIES.get(fold(words), words)
@@ -815,6 +816,8 @@ def county_scope(store: Store, words: str) -> WideScope | None:
         if not english and folded in store.council_names_folded:
             return None
         return scope(counties, "county")
+    if folded in INFORMAL:
+        return None
     regions = _named(store.region_names, store.region_councils, words)
     found, column = (regions, "rgn_nm") if len(regions) >= 2 else (counties, "county")
     if not found:
@@ -941,6 +944,34 @@ INFORMAL = {
     "snowdonia": ("Gwynedd", "Clwyd"),
     "eryri": ("Gwynedd", "Clwyd"),
     "tayside": ("Dundee City", "Angus", "Perth and Kinross"),
+    # Counties that are gone, or whose name only parts of them have today: "Ayrshire" was East
+    # Ayrshire, "Lothian" East and West Lothian, and "Roxburghshire" ten kilometres around a hamlet
+    "argyllshire": ("Argyll and Bute",),
+    "ayrshire": ("East Ayrshire", "North Ayrshire", "South Ayrshire"),
+    "buteshire": ("Argyll and Bute", "North Ayrshire"),
+    "cromartyshire": ("Highland",),
+    "edinburghshire": ("City of Edinburgh", "Midlothian"),
+    "forfarshire": ("Angus",),
+    "haddingtonshire": ("East Lothian",),
+    "kesteven": ("North Kesteven", "South Kesteven"),
+    "kinross shire": ("Perth and Kinross",),
+    "kirkcudbrightshire": ("Dumfries and Galloway",),
+    "lindsey": ("East Lindsey", "West Lindsey"),
+    "linlithgowshire": ("West Lothian",),
+    "lothian": ("City of Edinburgh", "East Lothian", "Midlothian", "West Lothian"),
+    "lothians": ("City of Edinburgh", "East Lothian", "Midlothian", "West Lothian"),
+    "merioneth": ("Gwynedd",),
+    "morayshire": ("Moray",),
+    "peeblesshire": ("Scottish Borders",),
+    "perthshire": ("Perth and Kinross",),
+    "roxburghshire": ("Scottish Borders",),
+    "selkirkshire": ("Scottish Borders",),
+    "stirlingshire": ("Falkirk", "Stirling"),
+    # Whose nearest names are in other parts of the country (Craven Arms in Shropshire; the
+    # Fens in Hartlepool; Leigham Vale & Royal Circus in London)
+    "craven": ("North Yorkshire",),
+    "fens": ("Cambridgeshire", "Lincolnshire", "Norfolk"),
+    "vale royal": ("Cheshire West and Chester",),
     # One letter from a hamlet's name, or in two words what is another's in one
     "glanford": ("North Lincolnshire",),
     "monklands": ("North Lanarkshire",),
@@ -1123,7 +1154,14 @@ def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[s
     if nations:
         return {code for code in codes.values() if code[0] in nations}
     if folded in INFORMAL:
-        return set().union(*(_councils_named(store, name) for name in INFORMAL[folded]))
+        # Not one the data lacks: "West Lothian" would be looked for as a part of Lothian again
+        known = (codes, store.scope_aliases, store.region_councils)
+        names = [
+            name
+            for name in INFORMAL[folded]
+            if any(fold(name) in table for table in known) or named_counties(store, name)
+        ]
+        return set().union(*(_councils_named(store, name) for name in names))
     # Every council with a small area in the county: a place the county divides its
     # council from ("Yarm, North Yorkshire" in Stockton-on-Tees) is still found
     found = set(store.region_councils.get(folded, ()))
