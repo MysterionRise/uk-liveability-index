@@ -213,6 +213,25 @@ async function areasAt(page: Page, tier: string, zoom: number, [lng, lat] = [-1.
 }
 const tiles = (tier: string) => `**/data/tiles/${tier}.pmtiles`;
 
+test("with the scores and shapes refused one message is there, and its button asks for both", async ({ page }) => {
+  await welcomed(page);
+  await refuse(page, SCORES);
+  await refuse(page, tiles("lad"));
+  await page.goto("/");
+  const failure = page.getByTestId("load-failure");
+  await expect(failure).toContainText(en.Failure.noScores, { timeout: 40_000 });
+  // The shapes have been given up by then too, and are the smaller loss
+  await page.waitForTimeout(3_000);
+  await expect(failure).toHaveCount(1);
+  await expect(failure).toContainText(en.Failure.noScores);
+  await page.unroute(SCORES);
+  await page.unroute(tiles("lad"));
+  await failure.getByRole("button", { name: en.Failure.retry }).click();
+  await expect(failure).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
+});
+
+
 for (const [tier, zoom] of [["lad", 5], ["lsoa", 12]] as const) {
   test(`the first request for the ${tier} shapes is refused, and they come without a word`, async ({ page }) => {
     await welcomed(page);
