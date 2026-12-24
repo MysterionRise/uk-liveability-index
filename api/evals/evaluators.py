@@ -482,6 +482,26 @@ def _plain(text: str) -> str:
 
 
 @dataclass
+class CountsWithin(Evaluator):
+    """The reply gives how many places there are in the radius, which is the last result's
+    ``within`` and not the length of its list (#355)."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        for raw in reversed(ctx.output.returns):
+            try:
+                result = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(result, dict) and "pois" in result and "within" in result:
+                break
+        else:
+            return _ok(False, "no list of places to count")
+        numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*", ctx.output.reply)}
+        within = str(result["within"])
+        return _ok(within in numbers, f"{within} in the radius, {len(result['pois'])} listed")
+
+
+@dataclass
 class CheapestNamed(Evaluator):
     """Asked which of the areas just ranked is the most affordable, the reply names the
     one with the lowest typical price in that list, and names it first (#236: a reply once
@@ -586,6 +606,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(RowsRightWayRound())
     if expect.get("percentile_of_its_score"):
         out.append(PercentileOfItsScore())
+    if expect.get("counts_within"):
+        out.append(CountsWithin())
     if expect.get("cheapest_named"):
         out.append(CheapestNamed())
     if expect.get("ranked_within"):

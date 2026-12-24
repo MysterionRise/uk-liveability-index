@@ -19,7 +19,7 @@ vi.mock("@/components/AppData", () => ({
 const places = (shown: number, rest: Partial<PoiResult> = {}) =>
   ({
     category: "pub", origin: { lon: -1.57, lat: 53.82 }, origin_label: "LS6 3AA", max_km: 2, within: shown,
-    not_covered: null, note: null,
+    not_covered: [], note: null,
     pois: Array.from({ length: shown }, (_, i) => ({
       category: "pub", name: `Pub ${i}`, distance_m: 100 * i, point: { lon: -1.57, lat: 53.82 },
       source: "OpenStreetMap", licence: "ODbL-1.0", detail: {},
@@ -48,7 +48,7 @@ describe("how many places there are", () => {
 });
 
 describe("a nation the index has no such places for", () => {
-  const schools = { category: "primary_school", origin_label: "Ranelagh (Dublin City)", not_covered: "I" };
+  const schools = { category: "primary_school", origin_label: "Ranelagh (Dublin City)", not_covered: ["I"] };
 
   it("is named, in place of advice to search wider", () => {
     const said = card(places(0, schools));
@@ -57,15 +57,28 @@ describe("a nation the index has no such places for", () => {
     expect(said).not.toContain("larger radius");
   });
 
-  it("is named above the ones across its border", () => {
+  it("is named above a list of the others'", () => {
     const said = card(places(4, schools));
-    expect(said).toContain("in Ireland: those listed are across the border");
+    expect(said).toContain("in Ireland: the list leaves them out");
     expect(said).not.toContain("doesn't mean there are none");
+  });
+
+  it("has its pubs, and only their ratings are missing", () => {
+    for (const shown of [0, 3]) {
+      const said = card(places(shown, { category: "well_run_pub", not_covered: ["I"] }));
+      expect(said).toContain("no food hygiene ratings for pubs in Ireland, so it can't tell which of them are well run");
+      expect(said).not.toContain("no data on places");
+      expect(said).not.toContain("larger radius");
+    }
   });
 
   it("is not named where the places are only further away", () => {
     expect(card(places(0))).toContain("try a larger radius");
     expect(card(places(0))).not.toContain("no data");
+    // There is no larger one to try
+    const widest = card(places(0, { max_km: 20 }));
+    expect(widest).toContain("None within 20 km.");
+    expect(widest).not.toContain("larger radius");
   });
 
   it.each([

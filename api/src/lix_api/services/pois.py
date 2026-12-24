@@ -2,7 +2,10 @@
 
 import json
 
+import polars as pl
+
 from lix_api.models import Poi, Point, PoiResult
+from lix_api.services.names import main_nations
 from lix_api.services.search import resolve_point
 from lix_api.store import Store, to_bng
 
@@ -18,18 +21,31 @@ def categories(store: Store) -> list[str]:
     return sorted({*store.poi_trees, "well_run_pub"})
 
 
-def _not_covered_note(store: Store, category: str, nation: str, across: bool) -> str:
-    """What the model needs to know of a category that the origin's nation has no source for."""
-    where = store.nation_names.get(nation, nation)
+def _not_covered(store: Store, category: str, at, radius_m: float, origin: str) -> list[str]:
+    """The nations inside the circle that the index has no source of the category for. A nation
+    with next to nobody in the circle is not worth a word; the origin's own always is."""
+    held = store.poi_nations[category]
+    inside = store.features[store.lsoa_tree.query_ball_point(at, radius_m)]
+    people = dict(inside.group_by("nation").agg(pl.col("population").sum()).iter_rows())
+    return sorted(nation for nation in {origin, *main_nations(people)} if nation not in held)
+
+
+def _not_covered_note(store: Store, category: str, nations: list[str], within: int) -> str:
+    """What the model needs to know of a category that a nation in the circle has no source for."""
+    where = " and ".join(store.nation_names.get(n, n) for n in nations)
     if category == "well_run_pub":
+        # It has the pubs themselves: five thousand in Ireland
         held = f"no food hygiene ratings of pubs for {where}, so it cannot tell which are well run"
+        instead = "that there are no ratings, not that there are no such pubs"
     else:
         held = f"no {category.replace('_', ' ')} locations for {where}"
-    listed = "Those listed are across the border. " if across else ""
-    return (
-        f"The index holds {held}. {listed}Say that, not that there are none, and don't "
-        "suggest a larger radius"
-    )
+        instead = "that, not that there are none"
+    if within:
+        return (
+            f"The index holds {held}. `within` and `pois` count none there: say {instead}, and "
+            "don't give the number as all there are"
+        )
+    return f"The index holds {held}. Say {instead}, and don't suggest a larger radius"
 
 
 def nearest_pois(
@@ -42,8 +58,8 @@ def nearest_pois(
         raise ValueError(f"max_km is a radius of up to {MAX_KM} km, and more than 0")
     origin, label, nation = resolve_point(store, near)
     pois, within = [], 0
+    at = to_bng(origin.lon, origin.lat)
     if base in store.poi_trees:
-        at = to_bng(origin.lon, origin.lat)
         tree, df = store.poi_trees[base]
         within = int(tree.query_ball_point(at, max_km * 1000, return_length=True))
         if nearest := range(1, min(within, limit) + 1):
@@ -60,14 +76,14 @@ def nearest_pois(
                         detail=json.loads(row["detail"]) if row["detail"] else {},
                     )
                 )
-    missing = nation not in store.poi_nations[base]
+    missing = _not_covered(store, base, at, max_km * 1000, nation)
     return PoiResult(
         category=category,
         origin=origin,
         origin_label=label,
         max_km=max_km,
         within=within,
-        not_covered=nation if missing else None,
-        note=_not_covered_note(store, base, nation, across=within > 0) if missing else None,
+        not_covered=missing,
+        note=_not_covered_note(store, base, missing, within) if missing else None,
         pois=pois,
     )

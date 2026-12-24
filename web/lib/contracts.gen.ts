@@ -368,9 +368,9 @@ export type Category1 = string;
  */
 export type MaxKm = number;
 /**
- * The origin's nation (E, W, S, N or I) when the index holds no places of this category there: an empty list is then missing data, and a place listed is across the border
+ * The nations (E, W, S, N, I) that the radius takes in and the index holds no places of this category for: neither `pois` nor `within` counts any there
  */
-export type NotCovered = string | null;
+export type NotCovered = string[];
 /**
  * How to speak of not_covered (English)
  */

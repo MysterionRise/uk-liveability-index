@@ -7,6 +7,9 @@ import { Card, Muted, formatValue } from "@/components/ui";
 import type { PoiResult } from "@/lib/contracts.gen";
 import { useCoverageIn } from "@/lib/copy";
 
+// The widest search the API makes (pois.MAX_KM): from here "a larger radius" is no advice
+const WIDEST_KM = 20;
+
 export function PoiList({ result }: { result: PoiResult }) {
   const { update } = useLiveability();
   const t = useTranslations("Poi");
@@ -21,11 +24,14 @@ export function PoiList({ result }: { result: PoiResult }) {
     result.within > shown
       ? t("foundOf", { count: shown, total: result.within, km: result.max_km })
       : t("found", { count: shown });
-  // A nation the index has no such places for, in place of advice to search wider
-  const where = useCoverageIn(result.not_covered ? [result.not_covered] : undefined);
-  const said = result.not_covered
-    ? t(shown ? "notCoveredAcross" : "notCovered", { where })
-    : shown === 0 && t("none");
+  // The nations in the circle that the index has no such places for, in place of advice to
+  // search wider. Of pubs it lacks only the ratings
+  const lacking = result.not_covered ?? [];
+  const where = useCoverageIn(lacking.length ? lacking : undefined);
+  const kind = result.category === "well_run_pub" ? "notRated" : shown ? "notCoveredPart" : "notCovered";
+  const said = lacking.length
+    ? t(kind, { where })
+    : shown === 0 && (result.max_km < WIDEST_KM ? t("none") : t("noneAtAll", { km: result.max_km }));
   const sources = [...new Set(result.pois.map((p) => `${p.source} (${p.licence})`))];
 
   // A school's phase is an English key in the data; the catalogue words it

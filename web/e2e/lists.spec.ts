@@ -47,11 +47,11 @@ test("a list of the nearest places says how many there are", async ({ page }) =>
   await expect(card.getByRole("listitem")).toHaveCount(8);
 });
 
-test("places the index has none of in Ireland are said to be missing", async ({ page }) => {
+test("well-run pubs in Ireland are said to have no ratings", async ({ page }) => {
   await ask(page, "Show me well-run pubs near Ranelagh");
   const card = page.getByTestId("poi-list").first();
   await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card).toContainText("The index has no data on places of this kind in Ireland");
+  await expect(card).toContainText("The index has no food hygiene ratings for pubs in Ireland");
   await expect(card).not.toContainText("larger radius");
 });
 

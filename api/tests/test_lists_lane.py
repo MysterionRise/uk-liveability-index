@@ -15,6 +15,7 @@ from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
 from lix_api.services import areas, compare, explain, pois, ranking, search
 from lix_api.services.scoring import figure
+from lix_api.store import to_bng
 from lix_core.paths import get_project_root
 
 ROOT = get_project_root()
@@ -304,36 +305,79 @@ class TestPlacesTheIndexDoesNotHold:
     @pytest.mark.parametrize("near", ["Rathmines", "Dalkey", "Dublin City", "I01000001"])
     def test_the_result_names_the_nation_it_has_none_of(self, store, near):
         r = pois.nearest_pois(store, "primary_school", near, max_km=5)
-        assert (r.pois, r.within, r.not_covered) == ([], 0, "I")
+        assert (r.pois, r.within, r.not_covered) == ([], 0, ["I"])
         assert "no primary school locations for Ireland" in r.note
         assert "larger radius" in r.note
 
     def test_an_empty_list_where_the_places_are_held_is_an_empty_list(self, store):
         r = pois.nearest_pois(store, "pub", "Brighton", max_km=5)
-        assert (r.pois, r.within, r.not_covered, r.note) == ([], 0, None, None)
+        assert (r.pois, r.within, r.not_covered, r.note) == ([], 0, [], None)
 
     def test_a_few_across_a_border_are_not_a_nations_own(self, store):
         """The nearest small area to 19 of Northern Ireland's schools is an Irish one."""
         store = with_pois(store, "nursery", (100, *LEEDS_AT), (1, *RATHMINES_AT))
         r = pois.nearest_pois(store, "nursery", "Rathmines", max_km=5)
-        assert (r.within, r.not_covered) == (1, "I") and r.note
+        assert (r.within, r.not_covered) == (1, ["I"]) and r.note
 
     def test_a_nation_with_its_own_is_covered(self, store):
         store = with_pois(store, "nursery", (100, *LEEDS_AT), (30, *RATHMINES_AT))
         r = pois.nearest_pois(store, "nursery", "Rathmines", max_km=5)
-        assert (r.within, r.not_covered, r.note) == (30, None, None)
+        assert (r.within, r.not_covered, r.note) == (30, [], None)
 
     def test_the_nation_is_the_places_and_not_the_nearest_small_areas(self, store):
         """The fixture's Derry is an English small area's, and Dublin's are the nearest: a
         place just inside a border is not the nation's across it."""
-        assert pois.nearest_pois(store, "pub", "Derry").not_covered is None
+        assert pois.nearest_pois(store, "pub", "Derry").not_covered == []
 
     def test_well_run_pubs_where_no_pub_is_known_to_be(self, store):
         import polars as pl
 
         store.pois = store.pois.filter(~pl.col("detail").str.contains('"well_run": true'))
         r = pois.nearest_pois(store, "well_run_pub", "LS6 3HN")
-        assert (r.pois, r.within, r.not_covered) == ([], 0, "E")
+        assert (r.pois, r.within, r.not_covered) == ([], 0, ["E"])
+
+    def circle(self, store, *people: tuple[str, int]):
+        """The store with small areas of these nations, so many residents each, within a
+        kilometre of the LS6 fixture and nobody else near."""
+        rows = store.features.filter(store.features["nation"] == "E")[:1]
+        x, y = to_bng(*reversed(LEEDS_AT))
+        away = store.features.with_columns(pwc_x=pl.lit(x + 500_000.0))
+        near = [
+            rows.with_columns(
+                nation=pl.lit(nation), population=pl.lit(count, rows["population"].dtype),
+                pwc_x=pl.lit(x + 100.0 * i), pwc_y=pl.lit(y),
+            )
+            for i, (nation, count) in enumerate(people)
+        ]  # fmt: skip
+        store.features = pl.concat([away, *near])
+        store.__dict__.pop("lsoa_tree", None)
+        return store
+
+    @pytest.mark.parametrize(
+        "people, named",
+        [
+            # Belleek, 10 km: "3 primary schools", with 51% of the residents in Ireland
+            ((("N", 4_900), ("I", 5_100)), ["I"]),
+            ((("N", 18_919), ("I", 9)), []),
+            ((("N", 9_400), ("I", 600)), ["I"]),
+        ],
+    )
+    def test_a_nation_over_the_border_is_named_as_well(self, store, people, named):
+        store = with_pois(store, "nursery", (100, *LEEDS_AT))
+        store.poi_nations = store.poi_nations | {"nursery": {"E", "N"}}
+        r = pois.nearest_pois(self.circle(store, *people), "nursery", "LS6 3HN", max_km=5)
+        assert (r.within, r.not_covered) == (100, named)
+        if named:
+            assert "no nursery locations for Ireland" in r.note
+            assert "don't give the number as all there are" in r.note
+        else:
+            assert r.note is None
+
+    def test_irish_pubs_lack_ratings_and_not_places(self, store):
+        store.poi_nations = store.poi_nations | {"well_run_pub": {"E"}}
+        r = pois.nearest_pois(store, "well_run_pub", "Rathmines")
+        assert "no ratings, not that there are no such pubs" in r.note
+        assert "no well run pub locations" not in r.note
 
     def test_on_the_demos_places(self):
         """Six cities' real places: Ireland's schools and hygiene ratings are the only gaps."""
@@ -604,6 +648,22 @@ class TestTheEvals:
         twice = self.judge(once, calls=[capped, capped])
         assert not twice.value and "2 calls, at most 1" in twice.reason
         assert not self.judge(MostCalls("rank_areas", 2), calls=[capped, open_, open_]).value
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("There are 39 pubs within 2 km of LS6 3AA; the nearest is 210 m away.", True),
+            ("There are 8 pubs within 2 km of LS6 3AA.", False),
+            ("There are plenty of pubs around LS6 3AA.", False),
+        ],
+    )
+    def test_a_count_of_places_is_the_radiuss(self, reply, right):
+        from evals.evaluators import evaluators_for
+
+        [_, counts] = evaluators_for({"counts_within": True})
+        returns = [json.dumps({"pois": [{}] * 8, "within": 39}), json.dumps({"status": "ok"})]
+        assert self.judge(counts, reply=reply, returns=returns).value is right
+        assert not self.judge(counts, reply=reply, returns=[]).value
 
     @pytest.mark.parametrize("price", [316_213.379, 318_250.0])
     def test_two_prices_for_one_area_fail_the_consistent_check(self, price):

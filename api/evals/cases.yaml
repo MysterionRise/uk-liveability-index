@@ -26,6 +26,8 @@
 #                     that keeps one weighting)
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
 #                     lower or under the price limit where it is the other that is
+#     counts_within:  the reply gives the number of places in the radius that the last
+#                     nearest_pois returned as `within`
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -298,7 +300,7 @@ cases:
       grounded: true
 
   # "There are 25 pubs within 2 km" was the length of the list, whose limit is 8 to 25;
-  # the count is the result's `within` (39 in data-2026-11.1) (#355)
+  # the count is the result's `within` (#355)
   - name: how_many_pubs
     category: lookup
     turns: ["How many pubs are there within 2 km of LS6 3AA?"]
@@ -306,7 +308,7 @@ cases:
       tools: [nearest_pois]
       args:
         - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
-      reply_none: ["8 pubs", "10 pubs", "20 pubs", "25 pubs", "eight pubs"]
+      counts_within: true
       grounded: true
 
   - name: explain_safety_gmp
