@@ -910,9 +910,11 @@ class TestAListOfAnyLength:
         assert (found, note) == (label, None)
         assert its == set().union(*(councils[n] for n in re.split(", | and ", label)))
 
-    def test_a_council_for_both_is_not_made_up_where_there_are_two(self, country):
+    @pytest.mark.parametrize("city", ["Cork", "Nottingham", "York"])
+    def test_a_council_for_both_is_not_made_up(self, country, city):
+        """ "Nottingham City and County Council" was the city alone, with no word of the county."""
         with pytest.raises(LookupError):
-            ranked(country, "Cork City and County Council")
+            ranked(country, f"{city} City and County Council")
 
     def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
         with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):

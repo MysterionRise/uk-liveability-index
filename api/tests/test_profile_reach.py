@@ -631,7 +631,10 @@ class TestAWishThatIsDenied:
         ("gd", "Tha {} an Lunnainn ro dhaor"), ("ga", "Tá {} éirithe ródhaor"),
         ("ga", "Tá {} i mBaile Átha Cliath ródhaor"), ("ga", "{} nach bhfuil ag teastáil uaim"),
         ("en", "We can't afford {} but would love to"),
-        # Whatever else stands in the clause
+        # Whatever else stands in the clause, a concession before it too
+        ("en", "although {} is too expensive"), ("en", "even if {} is out of reach"),
+        ("cy", "hyd yn oed os yw {} yn rhy ddrud"),
+        ("en", "{} here isn't for us"), ("en", "{} nowadays is not for me"),
         ("en", "{} here is too expensive"), ("en", "{} these days is unaffordable"),
         ("en", "{} anywhere near London is too expensive"), ("en", "{} in London we can't afford"),
         ("en", "{} is sadly something we can't afford"), ("en", "{} is over our budget"),

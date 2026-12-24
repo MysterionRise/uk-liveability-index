@@ -350,7 +350,8 @@ DENIED_BEFORE: dict[str, re.Pattern[str]] = {
 # want", "that puts me off". It says nothing of it in "where a car is not needed", or in Irish
 # "nach bhfuil torannach", which isn't noisy
 _ADVERB = (
-    r"(?:just|still|always|far|way|much|a bit|now|already|often|quite|rather|well"
+    r"(?:just|still|always|far|way|much|a bit|now|already|often|quite|rather|well|here|there"
+    r"|nowadays|these days|right now|at the moment"
     r"|(?!hardly|barely|scarcely|rarely)\w+ly)"
 )
 _IS = (
@@ -729,7 +730,9 @@ def _wish_negation(
     after = written[end:].split(CLAUSE, 1)[0].strip()
     if SOON_ENOUGH.search(after) or (STILL_WANTED.search(after) and not CANNOT.search(before)):
         return None
-    clause = EVEN_IF.sub("", f"{before}{written[start:end]} {after}")
+    # "Even if we can't afford a house there" after it; "although a wealthy area is too expensive"
+    # says so of the wish itself
+    clause = f"{before}{written[start:end]} {EVEN_IF.sub('', after)}"
     for language in ("en",) if locale == "en" else ("en", locale):
         refused = [clause[: m.start()] for m in TOO_MUCH[language].finditer(clause)]
         if refused and IS_NOT.search(before):  # "Nid yw ardal gefnog yn rhy ddrud"
