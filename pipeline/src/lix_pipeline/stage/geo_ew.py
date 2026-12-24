@@ -59,12 +59,13 @@ def region_columns(nations: Nations) -> list[pl.Expr]:
 
 
 def _lsoa_pfa_from_nspl(nspl: pl.LazyFrame, nations: Nations) -> pl.DataFrame:
-    """Police force area per LSOA (majority of its postcodes), with the force's name."""
+    """Police force area per LSOA (majority of its postcodes, the lowest code of a tie),
+    with the force's name."""
     pfa = (
         nspl.filter(in_scope("lsoa21cd", nations=nations))
         .group_by("lsoa21cd", "pfa_cd")
         .agg(pl.len().alias("n"))
-        .sort("n", descending=True)
+        .sort("n", "pfa_cd", descending=[True, False], nulls_last=True)
         .collect()
         .unique("lsoa21cd", keep="first")
         .drop("n")
@@ -78,7 +79,8 @@ def _lsoa_pfa_from_nspl(nspl: pl.LazyFrame, nations: Nations) -> pl.DataFrame:
 
 
 def _lsoa_lad_from_nspl(nspl: pl.LazyFrame, nations: Nations) -> pl.DataFrame:
-    """Current local authority and region per LSOA: the most common among its postcodes.
+    """Current local authority and region per LSOA: the most common among its postcodes,
+    the lowest code of a tie.
 
     The ONS OA→LAD lookup is frozen at 2022 boundaries; NSPL carries the latest ones.
     """
@@ -95,7 +97,8 @@ def _lsoa_lad_from_nspl(nspl: pl.LazyFrame, nations: Nations) -> pl.DataFrame:
     )
     if split.height:
         logger.warning(f"{split.height} LSOAs span more than one local authority; using majority")
-    return counts.sort("n", descending=True).unique("lsoa21cd", keep="first").drop("n")
+    by_most = counts.sort("n", "lad_cd", "rgn_cd", descending=[True, False, False], nulls_last=True)
+    return by_most.unique("lsoa21cd", keep="first").drop("n")
 
 
 def _other_language(other: pl.Expr, english: pl.Expr) -> pl.Expr:

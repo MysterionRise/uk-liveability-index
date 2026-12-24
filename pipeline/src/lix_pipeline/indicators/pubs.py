@@ -90,7 +90,7 @@ def match_pubs(
         .explode("fhrs_id")
         .with_columns(pl.col("fhrs_id").str.strip_chars().cast(pl.Int64, strict=False))
         .join(fsa.select(pl.col("fhrs_id"), "rating", "rating_status", "rating_date"), on="fhrs_id")
-        .sort("rating_date", descending=True, nulls_last=True)
+        .sort("rating_date", "fhrs_id", descending=[True, False], nulls_last=True)
         .unique("osm_id", keep="first")
         .rename({"fhrs_id": "fsa_id"})
         .with_columns(pl.lit("fhrs_id").alias("match"))
