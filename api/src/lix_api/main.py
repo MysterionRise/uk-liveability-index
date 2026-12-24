@@ -252,7 +252,8 @@ ThemeScore = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 def search_place(
     q: Ref, limit: Annotated[int, Query(ge=1, le=20)] = 8, locale: QueryLocale = None
 ) -> list[Place]:
-    return search.search_place(get_store(), q, limit=limit, locale=locale)
+    store = get_store()
+    return areas.told_apart(store, search.search_place(store, q, limit=limit, locale=locale))
 
 
 _WEIGHTS = {

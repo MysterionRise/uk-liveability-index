@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useLiveability } from "@/components/AppData";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
-import { coversWords, rankBars, rowCouncil, tieAtTheCut } from "@/lib/cards";
+import { coversWords, rankBars, rowCouncil, tieAtTheCut, withoutOnTheList } from "@/lib/cards";
 import type { RankFilter, RankResult } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { unitSuffix } from "@/lib/format";
@@ -96,6 +96,8 @@ export function RankedList({ result }: { result: RankResult }) {
     ...filters.map((f): [string, number] => [words.name(f), f.missing]),
     ...(measureLabel ? [[measureLabel, result.sort_missing ?? 0] as [string, number]] : []),
   ].filter(([, missing]) => missing > 0);
+  // The measures that the scores of listed areas are without
+  const without = withoutOnTheList(result.results);
   const matched = [
     filters.length > 0 || result.candidates !== result.total
       ? t("matchedOf", { count: result.candidates, total: result.total })
@@ -154,6 +156,11 @@ export function RankedList({ result }: { result: RankResult }) {
               <span className="min-w-0">
                 <span className="flex items-baseline gap-1.5">
                   <span className="truncate font-medium">{r.name}</span>
+                  {without.some((w) => r.left_out?.[w.id]) && (
+                    <span className="-ml-1 shrink-0" data-testid="without-mark">
+                      {without.filter((w) => r.left_out?.[w.id]).map((w) => w.mark).join(" ")}
+                    </span>
+                  )}
                   {r.stability != null && r.stability < CLOSE_CALL && (
                     <span
                       className="shrink-0 rounded border border-[var(--border)] px-1 text-[10px] text-[var(--text-muted)]"
@@ -223,6 +230,15 @@ export function RankedList({ result }: { result: RankResult }) {
           </li>
         ))}
       </ol>}
+      {without.map((w) => (
+        <p key={w.id} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="without">
+          {t(w.least < 100 ? "withoutPart" : "without", {
+            mark: w.mark,
+            measure: labels.indicator(w.id),
+            share: w.least < w.most ? `${w.least}–${w.most}%` : `${w.most}%`,
+          })}
+        </p>
+      ))}
       {leftOut.map(([label, missing]) => (
         <p key={label} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="left-out">
           {t("missing", { count: missing, label })}

@@ -14,7 +14,7 @@ from lix_api.services.scoring import (
     switched_off,
     weighted_mean,
 )
-from lix_api.services.search import distinct_name, named_area, resolve_area
+from lix_api.services.search import _by_code, distinct_name, landmark, named_area, resolve_area
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.scoring import band_of
@@ -161,9 +161,50 @@ def nation_name_in(store: Store, nation: str, locale: str | None) -> str:
     return names.get(lang) or store.nation_names.get(nation, nation)
 
 
+def told_apart(store: Store, places: list[Place]) -> list[Place]:
+    """Search results, with what each area lies around where its council has two of the name:
+    Waterford has two neighbourhoods called Kilmeadan, and the search box had only their codes to
+    choose by (#375). A reader who names such a neighbourhood to the assistant is asked with the
+    same words (``refuse_shared``)."""
+
+    def around(p: Place) -> str | None:
+        if p.kind not in ("lsoa", "msoa") or not (found := _by_code(store, p.code or "")):
+            return None
+        row = store.features.row(found[1], named=True)
+        name = row["lsoa21nm" if p.kind == "lsoa" else "msoa_name"]
+        shared = (p.kind, fold(name), row["lad_nm"]) in store.repeated_areas
+        return landmark(store, p.kind, row) if shared else None
+
+    # Copies: the results are the search's own, kept for the next one who asks
+    return [p.model_copy(update={"around": place}) if (place := around(p)) else p for p in places]
+
+
 # The least share of a larger area's residents that a measure has to be missing for to be named.
 # With the few of a city's small areas that have no GP rating, its health is scored as it was
 MIN_LEFT_OUT = 0.1
+
+
+def _shares_without(store: Store, multipliers: dict[str, float]) -> dict[str, pl.Expr]:
+    """For each scored measure with a weight: the share of the residents of some small areas
+    whose nation has the measure and who have no figure for it."""
+    found = {}
+    people = pl.col("population")
+    for spec in store.scored:
+        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
+            continue
+        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
+            store.applicable[spec.id]
+        )
+        found[spec.id] = people.filter(without).sum() / people.sum()
+    return found
+
+
+def _by_theme(store: Store, shares: dict[str, float]) -> dict[str, dict[str, float]]:
+    out: dict[str, dict[str, float]] = {}
+    for spec in store.scored:
+        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
+            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
+    return out
 
 
 def left_out(
@@ -176,21 +217,17 @@ def left_out(
     Portlaoise, and its health was 100 with nothing beside it to say what of (#524). Only a
     measure that the area's nation has is left out in this sense: what a whole nation lacks is
     in none of its scores, and the flags say it (``not_available``, ``theme_gap``)."""
-    found = {}
-    people = pl.col("population")
-    for spec in store.scored:
-        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
-            continue
-        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
-            store.applicable[spec.id]
-        )
-        found[spec.id] = (people.filter(without).sum() / people.sum()).alias(spec.id)
-    shares = rows.select(**found).row(0, named=True)
-    out: dict[str, dict[str, float]] = {}
-    for spec in store.scored:
-        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
-            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
-    return out
+    return _by_theme(store, rows.select(**_shares_without(store, multipliers)).row(0, named=True))
+
+
+def left_out_of_each(
+    store: Store, column: str, codes: list[str], multipliers: dict[str, float]
+) -> dict[str, dict[str, dict[str, float]]]:
+    """`left_out` of each of many areas, by its code in ``column``, in one pass over the small
+    areas: a list has up to a hundred."""
+    rows = store.features.filter(pl.col(column).is_in(codes))
+    shares = rows.group_by(column).agg(**_shares_without(store, multipliers))
+    return {row[column]: _by_theme(store, row) for row in shares.iter_rows(named=True)}
 
 
 def _round(v: float | None, digits: int = 1) -> float | None:

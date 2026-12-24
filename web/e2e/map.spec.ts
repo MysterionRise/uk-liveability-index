@@ -242,6 +242,33 @@ test("a council chosen in the search box leaves no other area's card open", asyn
   await expect(panel).not.toContainText(en.AreaPanel.emptyFor.split(": ")[1]);
 });
 
+test("a county chosen in the search box leaves neither a card nor an outline behind", async ({ page }) => {
+  await open(page);
+  const panel = page.locator("#panel-area");
+  const outlined = () =>
+    page.evaluate(() => JSON.stringify(["lad", "msoa", "lsoa"].map((tier) => (window as any).__map.getFilter(`${tier}-highlight`))));
+  // The list says "County", in the page's language, and not the API's word for it
+  const input = page.getByTestId("search").locator("input");
+  await input.fill("West Yorkshire");
+  await expect(page.getByRole("option").first()).toHaveText(`West Yorkshire${en.Search.kinds.county}`, { timeout: 15_000 });
+  // After a small area's card, and after a council, which the map outlines
+  await choose(page, "LS6 3AA", en.Search.kinds.postcode);
+  await expect(panel.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  await choose(page, "Edinburgh", "Council area");
+  await expect.poll(outlined).toContain("S12000036");
+  await choose(page, "West Yorkshire", en.Search.kinds.county);
+  await expect(panel).toHaveText(en.AreaPanel.emptyFor.replace("{name}", "West Yorkshire"));
+  await expect.poll(outlined).not.toMatch(/[ESWNI]\d{8}/);
+  // It has no code to outline, but the map goes there
+  await expect
+    .poll(() => page.evaluate(() => { const at = (window as any).__map.getCenter(); return Math.abs(at.lng + 1.6) < 0.6 && Math.abs(at.lat - 53.7) < 0.4; }), { timeout: 15_000 })
+    .toBe(true);
+  // A region is said and outlined by its name, and has no card either
+  await choose(page, "Yorkshire", en.Search.kinds.region);
+  await expect(panel).toHaveText(en.AreaPanel.emptyFor.replace("{name}", "Yorkshire and The Humber"));
+  await expect(panel.getByTestId("area-profile")).toHaveCount(0);
+});
+
 test("a card opened by a district or a place says what was searched for", async ({ page }) => {
   await open(page);
   const line = page.locator("#panel-area").getByTestId("resolved-from");

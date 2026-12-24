@@ -3,7 +3,7 @@ import { type ReactElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import type { AreaProfile, Comparison, Explanation } from "@/lib/contracts.gen";
+import type { AreaProfile, Comparison, Explanation, RankResult } from "@/lib/contracts.gen";
 import cy from "@/messages/cy.json";
 import en from "@/messages/en.json";
 import ga from "@/messages/ga.json";
@@ -12,6 +12,7 @@ import gd from "@/messages/gd.json";
 import { AreaProfileCard } from "./AreaProfileCard";
 import { ComparisonTable } from "./ComparisonTable";
 import { MethodExplainer } from "./MethodExplainer";
+import { RankedList } from "./RankedList";
 
 vi.mock("@/components/AppData", () => ({
   useData: () => ({
@@ -64,6 +65,53 @@ const comparison = (areas: object[]) =>
   createElement(ComparisonTable, {
     comparison: { preset: "balanced", areas, rows: [], indicator_labels: {}, theme_labels: { safety: "Safety", health: "Health services" } } as unknown as Comparison,
   });
+
+const ranking = (rows: (Record<string, number> | undefined)[]) =>
+  createElement(RankedList, {
+    result: {
+      level: "lsoa", within: "Laois", place: "Laois", preset: "balanced", theme_weights: {}, sort_by: "theme:health", direction: "best", filters: [], total: 300, candidates: 300,
+      results: rows.map((left_out, i) => ({
+        rank: i + 1, level: "lsoa", code: `I0100710${i}`, name: `Area ${i}`, local_authority: "Laois", overall: 50, overall_percentile: null, themes: {}, sort_value: 100 - i, population: 300, centre: { lon: -7.3, lat: 53 }, left_out,
+      })),
+    } as unknown as RankResult,
+  });
+/** The marks beside the names, row by row, and the lines under the list. */
+const marks = (html: string) => [...html.matchAll(/<li>.*?<\/li>/gs)].map(([row]) => row.match(/data-testid="without-mark">([^<]*)</)?.[1] ?? "");
+const under = (html: string) => [...html.matchAll(/data-testid="without">([^<]*)</g)].map((m) => m[1]);
+
+describe("a ranking by scores that are without a measure (#536)", () => {
+  it("marks the rows and names the measure once, under the list", () => {
+    const html = render(ranking([{ gp_distance: 1 }, {}, { gp_distance: 1 }]));
+    expect(marks(html)).toEqual(["*", "", "*"]);
+    expect(under(html)).toEqual(["* without Distance to nearest GP practice: no data there"]);
+    expect(html.indexOf('data-testid="without"')).toBeGreaterThan(html.indexOf("</ol>"));
+  });
+
+  it("gives larger areas' shares, and each of several measures a mark of its own", () => {
+    const html = render(ranking([{ gp_distance: 0.48 }, { gp_quality: 0.3 }, { gp_distance: 1, gp_quality: 0.3 }]));
+    expect(marks(html)).toEqual(["*1", "*2", "*1 *2"]);
+    expect(under(html)).toEqual([
+      "*1 without Distance to nearest GP practice: no data for 48–100% of the residents there",
+      "*2 without GP practice ratings: no data for 30% of the residents there",
+    ]);
+  });
+
+  it("says nothing where no row has a gap, nor on a list from before the field", () => {
+    for (const rows of [[{}, {}], [undefined, undefined]]) {
+      const html = render(ranking(rows));
+      expect([marks(html), under(html)]).toEqual([["", ""], []]);
+    }
+  });
+
+  it("is said in every language in its own words", () => {
+    const seen = LANGUAGES.map((l) => [{ gp_distance: 1 }, { gp_distance: 0.48 }].map((row) => under(render(ranking([row]), l))[0]));
+    for (const [all, some] of seen) {
+      for (const line of [all, some]) expect(line).toMatch(/^\* .*Distance to nearest GP practice/);
+      expect(some).toContain("48%");
+    }
+    for (const i of [0, 1]) expect(new Set(seen.map((said) => said[i])).size).toBe(4);
+  });
+});
 
 describe("a theme's score that is without one of the theme's measures", () => {
   it("has a line under it on the area's card", () => {

@@ -48,7 +48,7 @@ export function AreaPanel() {
 
   if (!code) {
     // The search box outlines what it found; once something else is, this is no longer about it
-    const [outlined, ...others] = state.map.highlighted;
+    const [outlined = null, ...others] = state.map.highlighted;
     const chosen = searched && !others.length && searched.code === outlined ? searched.name : null;
     return (
       <p className="p-4 text-sm text-[var(--text-secondary)]">{chosen ? t("emptyFor", { name: chosen }) : t("empty")}</p>

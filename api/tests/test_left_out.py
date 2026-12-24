@@ -10,6 +10,7 @@ from lix_api.agent.brief import as_read
 from lix_api.services.areas import area_profile
 from lix_api.services.compare import compare_areas
 from lix_api.services.explain import explain_score
+from lix_api.services.ranking import rank_areas
 from lix_api.store import Store
 from lix_core.paths import get_project_root
 
@@ -99,6 +100,91 @@ def test_a_few_streets_of_a_council_are_not_worth_a_line(no_gp):
     assert gaps(area_profile(no_gp, "I01000002")) == {"health": ["gp_distance"]}
 
 
+def listed(result) -> dict[str, dict[str, float]]:
+    return {r.code: r.left_out for r in result.results}
+
+
+@pytest.mark.parametrize("sort_by", ["overall", "theme:health"])
+def test_a_ranking_gives_each_row_what_its_score_is_without(no_gp, sort_by):
+    """All ten best small areas of Laois for health had no distance to a GP (#536)."""
+    rows = listed(rank_areas(no_gp, within="Ireland", sort_by=sort_by))
+    assert rows == {
+        "I01000001": {},
+        "I01000002": {"gp_distance": 1.0},
+        "I01000003": {"gp_distance": 1.0},
+    }
+    # A neighbourhood and a council have the share that a comparison gives
+    for level, names in (("msoa", ["Dalkey", "Rathmines"]), ("lad", ["Dublin City"])):
+        rows = listed(rank_areas(no_gp, within="Ireland", level=level, sort_by=sort_by))
+        for area in compare_areas(no_gp, [*names, "Leeds"]).areas[:-1]:
+            assert area.left_out and rows[area.code] == area.left_out, area.name
+
+
+def test_a_ranking_names_what_each_theme_is_without(no_gp):
+    """One theme's gap doesn't take the place of another's, and a theme without any score is in
+    no overall."""
+    dalkey = pl.col("lsoa21cd") == "I01000003"
+
+    def blank(*columns: str) -> dict[str, float]:
+        no_gp.features = no_gp.features.with_columns(
+            pl.when(~dalkey).then(pl.col(c)).alias(c) for c in columns
+        )
+        no_gp.score_cache.clear()
+        return listed(rank_areas(no_gp, within="Ireland"))["I01000003"]
+
+    assert blank("n__no2") == {"gp_distance": 1.0, "no2": 1.0}
+    assert blank(*(f"n__{i.id}" for i in no_gp.scored if i.theme == "health")) == {"no2": 1.0}
+
+
+def test_a_tenth_of_the_residents_is_worth_a_line(no_gp):
+    """One in nine, and one in eleven."""
+    for others, share in ((8, {"gp_distance": 0.11}), (10, {})):
+        people = {"I01000001": others * 1000, "I01000002": 1000}
+        no_gp.features = no_gp.features.with_columns(
+            pl.col("lsoa21cd")
+            .replace_strict(people, default=pl.col("population"), return_dtype=pl.Int64)
+            .alias("population")
+        )
+        no_gp.score_cache.clear()
+        assert compare_areas(no_gp, ["Rathmines", "Headingley"]).areas[0].left_out == share
+
+
+def test_a_ranking_by_what_the_measure_is_no_part_of_does_not_name_it(no_gp):
+    for asked in (
+        {"sort_by": "theme:environment"},
+        {"sort_by": "indicator:pharmacy_distance"},
+        {"indicator_weights": {"gp_distance": 0}},
+        {"indicator_weights": {"gp_distance": 0}, "sort_by": "theme:health"},
+        {"theme_weights": {"health": 0}},
+    ):
+        result = rank_areas(no_gp, within="Ireland", **asked)
+        assert len(result.results) == 3
+        assert not any(listed(result).values()), asked
+        assert as_read("rank_areas", result, no_gp) is result, asked
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_the_model_reads_once_how_many_rows_are_without_a_measure(no_gp, earlier):
+    def read(**asked):
+        result = rank_areas(no_gp, within="Ireland", sort_by="theme:health", **asked)
+        content = result.model_dump_json() if earlier else result
+        out = as_read("rank_areas", content, no_gp, earlier=earlier)
+        assert list(out)[-1] == "left_out"
+        return out["left_out"]
+
+    assert read() == f"Of the 3 areas listed, 2 are ranked without {GP}{SAY_SO}"
+    assert read(level="msoa") == (
+        f"Of the 2 areas listed, 2 are ranked without {GP} for the share of the residents in its "
+        f"`left_out`{SAY_SO}"
+    )
+
+
+def test_one_row_is_ranked_and_an_odd_one_hides_no_other(no_gp):
+    rows = [{"left_out": {"gp_distance": 1}}, {"left_out": [["gp_distance"]]}, {"left_out": {}}]
+    said = as_read("rank_areas", {"results": rows}, no_gp)["left_out"]
+    assert said == f"Of the 3 areas listed, 1 is ranked without {GP}{SAY_SO}"
+
+
 @pytest.mark.parametrize("earlier", [False, True])
 def test_the_model_reads_which_score_is_without_which_measure(no_gp, earlier):
     def read(tool, result):
@@ -143,9 +229,13 @@ def test_where_every_score_has_its_measures_the_model_reads_nothing_of_it(no_gp)
         '{"areas": [{"left_out": {"gp_distance": "half"}}], "theme_labels": {}}',
         '{"areas": [{"left_out": {"gp_distance": 0.5}}], "theme_labels": [1]}',
         '{"areas": [{"left_out": {"no_such_measure": 1}}], "theme_labels": {}}',
+        '{"results": [1, {"left_out": {"gp_distance": "half"}}, {"left_out": {"gp_distance": 1}}]}',
+        '{"results": [{"left_out": [["gp_distance"]]}, {"left_out": {"no_such_measure": 1}}]}',
     ],
 )
-@pytest.mark.parametrize("tool", ["get_area_profile", "explain_score", "compare_areas"])
+@pytest.mark.parametrize(
+    "tool", ["get_area_profile", "explain_score", "compare_areas", "rank_areas"]
+)
 def test_what_the_page_sends_back_can_be_anything(store, tool, content):
     assert as_read(tool, content, store) is content
 

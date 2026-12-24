@@ -140,6 +140,7 @@
       "suburb": "Ardal faestrefol",
       "other": "Anheddiad"
     },
+    "around": "o gwmpas {place}",
     "eircode": "Dim canlyniadau. Nid yw codau Eircode yn ddata agored, felly ni ellir chwilio amdanynt: rhowch gynnig ar enw'r dref."
   },
   "BuildInfo": {
@@ -404,6 +405,8 @@
     "urbanOnly": "trefi a dinasoedd yn unig",
     "ruralOnly": "ardaloedd gwledig yn unig",
     "missing": "Ni ddangosir {count, number} ardal am nad oes ffigur ar gyfer “{label}”.",
+    "without": "{mark} gadawyd allan, dim data yno: {measure}",
+    "withoutPart": "{mark} gadawyd allan, dim data ar gyfer {share} o'r trigolion yno: {measure}",
     "titleNone": "{tier} {where}: dim yn cyfateb",
     "none": "Nid oes ardal yma sy'n bodloni pob amod uchod: rhowch gynnig ar un llai llym.",
     "overallScore": "cyfanswm {score}",

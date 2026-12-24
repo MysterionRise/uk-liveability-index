@@ -22,13 +22,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "message_too_long": "That message is longer than the assistant reads ({limit} "
         "characters); please shorten it and ask again.",
         "budget_short": "This conversation has grown too long for what is left of today's "
-        "budget. Reload the page to start a new conversation and ask there: it will be "
-        "answered. {still_works}",
+        "budget. Press “New conversation” and ask there: it will be answered. {still_works}",
         "budget_nearly": "The assistant has nearly used today's budget; please ask again "
         "tomorrow (midnight UTC). {still_works}",
-        "session_limit": "This conversation has reached its limit of {turns} questions. Reload "
-        "the page "
-        "to start a new one. {still_works}",
+        "session_limit": "This conversation has reached its limit of {turns} questions. Press "
+        "“New conversation” to go on. {still_works}",
         "flag_imputed": "Crime figures here are estimated: Greater Manchester Police publishes no "
         "street-level data.",
         "flag_low_n": "Few observations behind some values here (home sales, or a small Garda "
@@ -46,8 +44,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "in these weights; no data is missing.",
         "usage_limit": "That needed more steps than I'm allowed for one question, so I stopped. "
         "Try asking for one thing at a time.",
-        "conversation_limit": "This conversation has grown too long for me to carry on. Reload "
-        "the page to start a new one and ask there. {still_works}",
+        "conversation_limit": "This conversation has grown too long for me to carry on. Press "
+        "“New conversation” and ask there. {still_works}",
         "tool_retry": "I couldn't get the data I needed for that. Try rephrasing, or name a town "
         "or postcode.",
         "key_rejected": "The assistant's API key was rejected; check it in .env. {still_works}",
@@ -109,13 +107,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "message_too_long": "Mae'r neges honno'n hirach nag y mae'r cynorthwyydd yn ei darllen "
         "({limit} nod); byrhewch hi a gofynnwch eto.",
         "budget_short": "Mae'r sgwrs hon wedi mynd yn rhy hir i'r hyn sydd ar ôl o gyllideb "
-        "heddiw. Ail-lwythwch y dudalen i ddechrau sgwrs newydd a gofynnwch yno: fe gaiff "
-        "ateb. {still_works}",
+        "heddiw. Cliciwch ar “Sgwrs newydd” a gofynnwch yno: fe gaiff ateb. {still_works}",
         "budget_nearly": "Mae'r cynorthwyydd bron â defnyddio cyllideb heddiw; gofynnwch eto "
         "yfory (hanner nos UTC). {still_works}",
         "session_limit": "Mae'r sgwrs hon wedi cyrraedd ei therfyn o {turns} cwestiwn. "
-        "Ail-lwythwch y "
-        "dudalen i ddechrau un newydd. {still_works}",
+        "Cliciwch ar “Sgwrs newydd” i barhau. {still_works}",
         "flag_imputed": "Amcangyfrif yw'r ffigurau trosedd yma: nid yw Heddlu Manceinion Fwyaf yn "
         "cyhoeddi data lefel stryd.",
         "flag_low_n": "Ychydig o arsylwadau sydd y tu ôl i rai gwerthoedd yma (gwerthiannau tai, "
@@ -133,8 +129,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "hyn; nid oes data ar goll.",
         "usage_limit": "Roedd angen mwy o gamau ar hynny nag a ganiateir i mi ar gyfer un "
         "cwestiwn, felly rhoddais y gorau iddi. Ceisiwch ofyn am un peth ar y tro.",
-        "conversation_limit": "Mae'r sgwrs hon wedi mynd yn rhy hir i mi barhau. Ail-lwythwch y "
-        "dudalen i ddechrau un newydd a gofynnwch yno. {still_works}",
+        "conversation_limit": "Mae'r sgwrs hon wedi mynd yn rhy hir i mi barhau. Cliciwch ar "
+        "“Sgwrs newydd” a gofynnwch yno. {still_works}",
         "tool_retry": "Methais gael y data roedd ei angen arnaf ar gyfer hynny. Ceisiwch ei "
         "aralleirio, neu enwch dref neu god post.",
         "key_rejected": "Gwrthodwyd allwedd API y cynorthwyydd; gwiriwch hi yn .env. {still_works}",
@@ -186,12 +182,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "message_too_long": "Tha an teachdaireachd sin nas fhaide na leughas an cuidiche "
         "({limit} caractaran); dèan nas giorra i is faighnich a-rithist.",
         "budget_short": "Dh'fhàs an còmhradh seo ro fhada airson na tha air fhàgail de "
-        "bhuidseat an latha. Ath-luchdaich an duilleag airson còmhradh ùr a thòiseachadh "
-        "agus faighnich an sin: gheibh i freagairt. {still_works}",
+        "bhuidseat an latha. Briog air “Còmhradh ùr” agus faighnich an sin: gheibh i freagairt. "
+        "{still_works}",
         "budget_nearly": "Chleachd an cuidiche cha mhòr buidseat an latha an-diugh; faighnich "
         "a-rithist a-màireach (meadhan-oidhche UTC). {still_works}",
-        "session_limit": "Ràinig an còmhradh seo a chrìoch de {turns} ceistean. Ath-luchdaich an "
-        "duilleag airson fear ùr a thòiseachadh. {still_works}",
+        "session_limit": "Ràinig an còmhradh seo a chrìoch de {turns} ceistean. Briog air "
+        "“Còmhradh ùr” airson leantainn air adhart. {still_works}",
         "flag_imputed": "Tha na figearan eucoir an seo nan tuairmse: chan fhoillsich Poileas "
         "Manchester "
         "Mhòr dàta aig ìre sràide.",
@@ -213,8 +209,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "usage_limit": "Bha feum air barrachd cheumannan na tha ceadaichte dhomh airson aon "
         "cheist, mar sin stad mi. Feuch ri aon rud iarraidh aig an aon àm.",
         "conversation_limit": "Dh'fhàs an còmhradh seo ro fhada airson leantainn air adhart. "
-        "Ath-luchdaich an duilleag airson fear ùr a thòiseachadh agus faighnich an sin. "
-        "{still_works}",
+        "Briog air “Còmhradh ùr” agus faighnich an sin. {still_works}",
         "tool_retry": "Cha b' urrainn dhomh an dàta a bha a dhìth orm fhaighinn airson sin. "
         "Feuch ri a chur ann an dòigh eile, no ainmich baile no còd-puist.",
         "key_rejected": "Chaidh iuchair API a' chuidiche a dhiùltadh; thoir sùil oirre ann an "
@@ -269,13 +264,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "message_too_long": "Tá an teachtaireacht sin níos faide ná mar a léann an cúntóir "
         "({limit} carachtar); giorraigh í agus fiafraigh arís.",
         "budget_short": "Tá an comhrá seo ró-fhada anois don mhéid atá fágtha de bhuiséad an "
-        "lae. Athlódáil an leathanach chun comhrá nua a thosú agus cuir an cheist ansin: "
-        "freagrófar í. {still_works}",
+        "lae. Cliceáil ar “Comhrá nua” agus cuir an cheist ansin: freagrófar í. {still_works}",
         "budget_nearly": "Tá buiséad an lae inniu beagnach ídithe ag an gcúntóir; cuir an "
         "cheist arís amárach (meán oíche UTC). {still_works}",
-        "session_limit": "Tá teorainn {turns} ceist an chomhrá seo sroichte. Athlódáil an "
-        "leathanach "
-        "chun ceann nua a thosú. {still_works}",
+        "session_limit": "Tá teorainn {turns} ceist an chomhrá seo sroichte. Cliceáil ar "
+        "“Comhrá nua” le leanúint ar aghaidh. {still_works}",
         "flag_imputed": "Is meastacháin iad na figiúirí coireachta anseo: ní fhoilsíonn Póilíní "
         "Mhanchain Mhóir sonraí ar leibhéal na sráide.",
         "flag_low_n": "Is beag breathnóireacht atá taobh thiar de roinnt luachanna anseo "
@@ -298,8 +291,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "usage_limit": "Theastaigh níos mó céimeanna uaidh sin ná mar atá ceadaithe dom d'aon "
         "cheist amháin, mar sin stop mé. Bain triail as rud amháin a iarraidh ag an am.",
         "conversation_limit": "Tá an comhrá seo ró-fhada anois le leanúint ar aghaidh leis. "
-        "Athlódáil an leathanach chun ceann nua a thosú agus cuir an cheist ansin. "
-        "{still_works}",
+        "Cliceáil ar “Comhrá nua” agus cuir an cheist ansin. {still_works}",
         "tool_retry": "Níorbh fhéidir liom na sonraí a bhí uaim a fháil chuige sin. Bain triail "
         "as é a chur i bhfocail eile, nó ainmnigh baile nó postchód.",
         "key_rejected": "Diúltaíodh eochair API an chúntóra; seiceáil in .env í. {still_works}",

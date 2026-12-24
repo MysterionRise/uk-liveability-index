@@ -358,6 +358,10 @@ export type Name6 = string;
 export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
+ * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
+ */
+export type Around = string | null;
+/**
  * west, south, east, north
  */
 export type Bbox2 = [unknown, unknown, unknown, unknown] | null;
@@ -939,6 +943,7 @@ export interface ThemeWeights {
  * via the `definition` "Place".
  */
 export interface Place {
+  around?: Around;
   bbox?: Bbox2;
   centre?: Point | null;
   code?: Code3;
@@ -1020,6 +1025,7 @@ export interface OverallExcludes1 {
 export interface RankedArea {
   centre: Point;
   code: Code4;
+  left_out?: LeftOut3;
   level: Level2;
   local_authority: LocalAuthority1;
   median_price?: MedianPrice1;
@@ -1034,6 +1040,12 @@ export interface RankedArea {
   sort_value?: SortValue;
   stability?: Stability;
   themes: Themes2;
+}
+/**
+ * Ranked by the overall or by a theme: the scored measures that this score is without, as in ComparedArea. A small area has 1 for each
+ */
+export interface LeftOut3 {
+  [k: string]: number;
 }
 export interface Themes2 {
   [k: string]: number | null;

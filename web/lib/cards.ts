@@ -26,6 +26,17 @@ export function leftOutOf(
   );
 }
 
+/** The measures that scores on a ranking are without, each with the mark that its rows have
+ * and, in per cent, the least and the most of a row's residents it is missing for. One
+ * measure has an asterisk; of several, each has a number as well (#536). */
+export function withoutOnTheList(results: Pick<RankedArea, "left_out">[]): { id: string; mark: string; least: number; most: number }[] {
+  const ids = [...new Set(results.flatMap((r) => Object.keys(r.left_out ?? {})))];
+  return ids.map((id, i) => {
+    const shares = results.flatMap((r) => r.left_out?.[id] ?? []).map((share) => Math.round(share * 100));
+    return { id, mark: ids.length > 1 ? `*${i + 1}` : "*", least: Math.min(...shares), most: Math.max(...shares) };
+  });
+}
+
 /** A ranking by one measure that leaves areas off with exactly the last row's figure: how
  * many have it and how many of them are listed; null when it leaves none off. Both are the
  * API's: the rows show rounded figures, which cannot tell a tie from a near miss (#334). */

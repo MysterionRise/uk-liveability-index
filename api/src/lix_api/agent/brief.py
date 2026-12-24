@@ -26,9 +26,11 @@ from lix_api.models import (
     ResolvedFrom,
 )
 from lix_api.services.measures import compared_rows
+from lix_api.services.scoring import resolve_weights
 from lix_core.config import IndicatorSpec
 
 if TYPE_CHECKING:
+    from lix_api.agent.state import LiveabilityState
     from lix_api.store import Store
 
 NOTE = (
@@ -493,6 +495,46 @@ def as_object(content: object) -> dict | None:
     return content if isinstance(content, dict) else None
 
 
+def weights_set(content: object) -> dict | None:
+    """A result that set the weights, as a dictionary; None for a call that was refused."""
+    try:
+        return as_object(content)
+    except RecursionError:  # the page sends the conversation, and that can be anything
+        return None
+
+
+def weights_changed(was: dict, state: "LiveabilityState", store: "Store") -> bool:
+    """Whether the page has other weights now than the result ``was`` set."""
+
+    def weights(preset, themes, measures) -> tuple[dict, dict]:
+        _, by_theme, by_measure = resolve_weights(store, preset, themes, measures)
+        return by_theme, {i: m for i, m in by_measure.items() if m != 1}
+
+    try:
+        # `set_weights` names a preset with changes on it "family (adjusted)", and gives them all
+        preset = str(was["preset"]).removesuffix(" (adjusted)")
+        then = weights(preset, was.get("theme_weights"), was.get("indicator_weights"))
+        return then != weights(state.preset, state.theme_weights, state.indicator_weights)
+    except (LookupError, ValueError, TypeError, AttributeError, RecursionError):
+        return False
+
+
+def with_the_change(content: object, since: str | None) -> object:
+    """A result that set the weights with what to say ``since`` they were changed, and without
+    what a history kept of an earlier turn."""
+    try:
+        said = as_object(content)
+        if said is None or not (since or "since_then" in said):
+            return content
+        said = {k: v for k, v in said.items() if k != "since_then"}
+        if since:
+            said["since_then"] = since  # last, where a reply still has it in mind
+        to_json(said)  # as in `as_read`
+    except (TypeError, ValueError, RecursionError):
+        return content
+    return said
+
+
 def with_its_code(content: object) -> dict | None:
     """A profile or an explanation with one ``code`` to go on with, the one of the area that
     was asked for, and its small area's named for what it is.
@@ -519,13 +561,14 @@ def _as_returned(content: object) -> object:
     return content
 
 
-# The tools whose results have a small number of areas with a score for each theme
-THEME_SCORES = ("get_area_profile", "explain_score", "compare_areas")
+# The tools whose results have the scores of themes, or are ranked by them
+THEME_SCORES = ("get_area_profile", "explain_score", "compare_areas", "rank_areas")
 
 
 def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str | None:
     """What to say of a theme's score that is without one of the theme's measures, in a
-    profile, an explanation or a comparison; None where every score has all of its own.
+    profile, an explanation, a comparison or a ranking; None where every score has all of its
+    own. Of a ranking it is one line for each measure, with the number of rows (#536).
 
     Health is 100 in Portlaoise, where no GP practice is on the map: the score is the mean of
     the distances to a pharmacy, a dentist and an emergency department, and a model that reads
@@ -550,6 +593,15 @@ def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str
         for of, gone, some in without
         if isinstance(gone, list) and (labels := [specs[i].label for i in gone if i in specs])
     ]
+    ranked = [r["left_out"] for r in dicts(content.get("results")) if "left_out" in r]
+    ranked = [gone if isinstance(gone, dict) else {} for gone in ranked]
+    for i in dict.fromkeys(i for gone in ranked for i in gone if i in specs):
+        shares = [gone[i] for gone in ranked if i in gone]
+        part = "" if min(shares) >= 1 else " for the share of the residents in its `left_out`"
+        said.append(
+            f"Of the {len(ranked)} areas listed, {len(shares)} "
+            f"{'is' if len(shares) == 1 else 'are'} ranked without {specs[i].label}{part}"
+        )
     return f"{'; '.join(said)}: no figure there. Say so where you give it." if said else None
 
 

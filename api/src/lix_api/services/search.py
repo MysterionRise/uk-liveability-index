@@ -1567,28 +1567,47 @@ def refuse_shared(store: Store, ref: str, place: Place) -> None:
     shared = lookup_label(store, _reference(store, ref))
     if len(shared) < 2:
         return
-    rows = [store.features.row(_by_code(store, p.code)[1], named=True) for p in shared[:6]]
+    rows = [store.features.row(_by_code(store, p.code)[1], named=True) for p in shared]
     councils = [row["lad_nm"] for row in rows]
     # "In Waterford" twice tells nobody which Kilmeadan it is
     which = [
-        f"{p.code} in {council}"
-        if councils.count(council) == 1
-        else f"{p.code} around {_landmark(store, row, fold(p.name))} in {council}"
-        for p, row, council in zip(shared, rows, councils, strict=False)
+        f"{p.code} around {place} in {council}"
+        if councils.count(council) > 1 and (place := landmark(store, p.kind, row))
+        else f"{p.code} in {council}"
+        for p, row, council in list(zip(shared, rows, councils, strict=True))[:6]
     ]
     raise LookupError(
         f"{ref!r} is the name of {len(shared)} areas: {listed(which)}. Name one by its code"
     )
 
 
-def _landmark(store: Store, row: dict, but: str) -> str:
-    """The named place nearest a small area, other than one called ``but``."""
-    east = (pl.col("lon") - row["pwc_lon"]) * math.cos(math.radians(row["pwc_lat"]))
-    away = east**2 + (pl.col("lat") - row["pwc_lat"]) ** 2
-    for name in store.places.sort(away, "place_id")["name"].head(20):
-        if fold(name) != but:
-            return name
-    return row["lsoa21nm"]
+def landmark(store: Store, kind: str, row: dict) -> str | None:
+    """What tells a neighbourhood or a small area (``row`` of the features) from the others of
+    its name in its council: the nearest named place that is nearer to it than to any of them.
+    Both parts of Bealanageary are nearest to Ballingeary, and the name of it told them no
+    better apart. Each is where its residents are, not its first small area: Ballingeary lies in
+    one of the two, and was said of the other. None where the twenty nearest places have none."""
+    own, column = ("lsoa21nm", "lsoa21cd") if kind == "lsoa" else ("msoa_name", "msoa21cd")
+    people = pl.col("population")
+    middle = [((pl.col(c) * people).sum() / people.sum()).alias(c) for c in ("pwc_lat", "pwc_lon")]
+    middles = (
+        store.features.filter(pl.col(own) == row[own], pl.col("lad_nm") == row["lad_nm"])
+        .group_by(column)
+        .agg(middle)
+        .rows()
+    )
+    [(lat, lon)] = [(lat, lon) for code, lat, lon in middles if code == row[column]]
+
+    def away(lat: float, lon: float) -> pl.Expr:
+        east = (pl.col("lon") - lon) * math.cos(math.radians(row["pwc_lat"]))
+        return east**2 + (pl.col("lat") - lat) ** 2
+
+    nearest = store.places.sort(away(lat, lon), "place_id").head(20)
+    for code, *other in middles:
+        if code != row[column]:
+            nearest = nearest.filter(away(lat, lon) < away(*other))
+    called = {fold(row[k]) for k in ("msoa_name", "lsoa21nm") if row[k]}
+    return next((name for name in nearest["name"] if fold(name) not in called), None)
 
 
 def unlabelled(store: Store, query: str, limit: int = 8) -> list[Place]:

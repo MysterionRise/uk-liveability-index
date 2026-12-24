@@ -296,6 +296,31 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 3}
       grounded: true
 
+  # The health score of Leeds 041C is without the GP ratings, for want of a figure, and the
+  # reply says so. Data-2026-11.1 and data-2026-12 both have none there; Portlaoise, which the two
+  # issues are about, is not in the demo pack and has its gap from data-2026-12 on (#524)
+  - name: score_without_a_measure
+    category: lookup
+    turns: ["How good are the health services in Leeds 041C?"]
+    expect:
+      tools_any: [get_area_profile, explain_score]
+      reply_any: ["rating", "GP practice quality", "GP quality"]
+      grounded: true
+
+  # The same of one row of a ranking: nine small areas, so it is on the list whatever its rank
+  # (#536)
+  - name: ranking_without_a_measure
+    category: ranking
+    turns: ["Rank the small areas within 1 km of Swarcliffe in Leeds by health services"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: within, op: contains, value: swarcliffe}
+        - {tool: rank_areas, arg: radius_km, op: approx, value: 1}
+        - {tool: rank_areas, arg: sort_by, op: contains, value: health}
+      reply_any: ["rating", "GP practice quality", "GP quality"]
+      grounded: true
+
   - name: well_run_pubs
     category: lookup
     turns: ["Find me well-run pubs near SW1A 1AA"]
@@ -722,7 +747,9 @@ cases:
         indicator_weights: {}
         profile: {name: First flat, rationale: Housing costs come first.}
     expect:
-      reply_any: [First flat]
+      # Every reply named the asthma profile as the one in use, and most passed for saying that it
+      # had replaced First flat (36 of 36, 24 December)
+      reply_first: [First flat, asthma]
       state:
         - {path: profile.name, op: eq, value: First flat}
 

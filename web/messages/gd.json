@@ -140,6 +140,7 @@
       "suburb": "Sgìre fho-bhailteil",
       "other": "Tuineachadh"
     },
+    "around": "timcheall air {place}",
     "eircode": "Gun mhaidseadh. Chan eil còdan Eircode nan dàta fosgailte, agus mar sin cha ghabh an lorg: feuch ainm a' bhaile."
   },
   "BuildInfo": {
@@ -404,6 +405,8 @@
     "urbanOnly": "bailtean agus bailtean-mòra a-mhàin",
     "ruralOnly": "sgìrean dùthchail a-mhàin",
     "missing": "Cha deach {count, plural, one {# sgìre} two {# sgìre} few {# sgìrean} other {# sgìre}} a shealltainn a chionn 's nach eil figear ann airson “{label}”.",
+    "without": "{mark} air fhàgail a-mach, gun dàta an sin: {measure}",
+    "withoutPart": "{mark} air fhàgail a-mach, gun dàta airson {share} den luchd-còmhnaidh an sin: {measure}",
     "titleNone": "{tier} {where}: chan eil gin a' maidseadh",
     "none": "Chan eil sgìre an seo a' coileanadh a h-uile cumha gu h-àrd: feuch fear nach eil cho teann.",
     "overallScore": "iomlan {score}",

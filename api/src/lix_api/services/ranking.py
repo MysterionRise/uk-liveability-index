@@ -17,6 +17,7 @@ from lix_api.models import (
     RankResult,
 )
 from lix_api.services import scopes
+from lix_api.services.areas import left_out_of_each
 from lix_api.services.measures import measured
 from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
@@ -669,6 +670,7 @@ def rank_areas(
     else:
         shares = np.ones(df.height)
     top = df.head(limit).with_columns(pl.Series("stability", shares[:limit]))
+    without = _without(store, measure, level, top, present, multipliers)
     results = [
         RankedArea(
             rank=i + 1,
@@ -695,6 +697,7 @@ def rank_areas(
             if measure.sort_by == "overall" or r[measure.score_column] is None
             else round(r[measure.score_column], 1),
             stability=None if np.isnan(r["stability"]) else round(float(r["stability"]), 2),
+            left_out=without.get(r["code"], {}),
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
@@ -717,6 +720,33 @@ def rank_areas(
         note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,
     )  # fmt: skip
+
+
+def _without(
+    store: Store,
+    measure: Measure,
+    level: str,
+    top: pl.DataFrame,
+    present: list[str],
+    multipliers: dict[str, float],
+) -> dict[str, dict[str, float]]:
+    """Each listed area → the measures that the score it is ranked by is without (as in a
+    comparison). A blank raises a score as a rule, and all ten best of Laois for health had one
+    (#536). Ranked by the overall, that is any theme with a weight (``present``); ranked by one
+    measure, no area on the list is without it."""
+    kind, _, theme = measure.sort_by.partition(":")
+    themes = {"overall": present, "theme": [theme]}.get(kind)
+    if not themes:
+        return {}
+    column = AGGREGATE_LEVELS[level][0] if level in AGGREGATE_LEVELS else "lsoa21cd"
+    gaps = left_out_of_each(store, column, top["code"].to_list(), multipliers)
+    out: dict[str, dict[str, float]] = {}
+    for row in top.iter_rows(named=True):
+        for t, gone in gaps[row["code"]].items():
+            # A theme without a score is said to be one, and is in no overall
+            if t in themes and row[f"theme__{t}"] is not None:
+                out.setdefault(row["code"], {}).update(gone)
+    return out
 
 
 def _ranked_name(store, level: str, r: dict) -> str:

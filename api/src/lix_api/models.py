@@ -53,6 +53,11 @@ class Place(BaseModel):
         None,
         description="A place's settlement type as the gazetteer words it (City, Town, Village…)",
     )
+    around: str | None = Field(
+        None,
+        description="From /search, for a neighbourhood or a small area whose council has another "
+        "of its name: the named place nearest to it (English)",
+    )
     code: str | None = None
     lsoa21cd: str | None = None
     centre: Point | None = None
@@ -249,6 +254,11 @@ class RankedArea(BaseModel):
         None,
         description="Share of plausible weightings (each theme weight nudged by about a "
         "quarter) under which this area stays in these top results, 0–1",
+    )
+    left_out: dict[str, float] = Field(
+        default_factory=dict,
+        description="Ranked by the overall or by a theme: the scored measures that this score is "
+        "without, as in ComparedArea. A small area has 1 for each",
     )
 
 

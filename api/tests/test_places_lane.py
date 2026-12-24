@@ -984,6 +984,10 @@ def quickly(call, *args):
     return result
 
 
+# The least that a time counts for: a few steps of the clock, which goes in millionths of a second
+CLOCK_STEPS = 5e-6
+
+
 def reads_again(pattern: re.Pattern, short: str, eight_times: str) -> bool:
     """Whether a text eight times as long takes a pattern far more than eight times as long:
     read again from every character, it takes 64 times. Two lengths are compared and no seconds
@@ -995,9 +999,34 @@ def reads_again(pattern: re.Pattern, short: str, eight_times: str) -> bool:
             start = time.process_time()
             pattern.match(text), pattern.search(text), pattern.sub("", text)
             best[text] = min(best[text], time.process_time() - start)
-        if best[eight_times] <= 24 * best[short]:
+        if best[eight_times] <= 24 * max(best[short], CLOCK_STEPS):
             return False
     return True
+
+
+@pytest.mark.parametrize(
+    ("short", "eight_times", "again"),
+    [
+        (0.3e-6, 2.4e-6, False),  # less than a step of the clock, and two or three of them
+        (80e-6, 640e-6, False),
+        (0.9e-3, 55e-3, True),  # as "(?:the )*x" takes on 1,000 and 8,000 characters
+    ],
+)
+def test_the_clocks_own_step_is_not_taken_for_reading_again(monkeypatch, short, eight_times, again):
+    """A clock that goes in millionths of a second had a short text at 0, and any time at all is
+    far more than eight times that: 2 good patterns failed in one run of the tests."""
+    now = [0.0]
+    monkeypatch.setattr(time, "process_time", lambda: math.floor(now[0] * 1e6) / 1e6)
+
+    class Pattern:
+        def match(self, text):
+            now[0] += short if text == "a" else eight_times
+
+        def search(self, text): ...
+
+        def sub(self, new, text): ...
+
+    assert reads_again(Pattern(), "a", "a" * 8) is again
 
 
 class TestVeryLongNames:
