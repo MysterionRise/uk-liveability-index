@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useLiveability } from "@/components/AppData";
-import { EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
+import { Answering, EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
 import { useLocaleChoice } from "@/components/LocaleProvider";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
@@ -83,7 +83,7 @@ export function SidePanel() {
   }, []);
 
   // Only a reload began a conversation again, and the API ends one at `turns` questions (#368)
-  const conversation = useConversation();
+  const conversation = useConversation(t("stopped"));
   const full = turns !== null && conversation.questions >= turns && !conversation.running;
   const startAgain = () => {
     conversation.startAgain();
@@ -200,13 +200,13 @@ export function SidePanel() {
               </button>
             </div>
           )}
-          {unreachable && (
+          {(unreachable || conversation.unanswered) && (
             <p
               role="status"
               data-testid="chat-unreachable"
               className="border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--text-secondary)]"
             >
-              {t("chatUnreachable")}
+              {t(unreachable ? "chatUnreachable" : "chatNoAnswer")}
             </p>
           )}
           {recorded && (
@@ -219,45 +219,48 @@ export function SidePanel() {
             </p>
           )}
           <PartBoundary key={conversation.number} what="panel" neighbour="#tab-assistant">
-            <CopilotChat
-              className="min-h-0 flex-1"
-              // A reply opens at its start: the question is pinned to the top of the panel
-              // and the answer grows below it. Following the bottom, as the default does,
-              // left only the tail of a tall card on show, most of all on a phone (#231)
-              autoScroll="pin-to-send"
-              messageView={{ children: EveryMessage }}
-              onError={(event) => {
-                // A stopped run (a second Enter, leaving the page) is not a failure
-                const error = "error" in event ? event.error : undefined;
-                if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
-                  return;
+            <Answering value={conversation.answering}>
+              <CopilotChat
+                className="min-h-0 flex-1"
+                // A reply opens at its start: the question is pinned to the top of the panel
+                // and the answer grows below it. Following the bottom, as the default does,
+                // left only the tail of a tall card on show, most of all on a phone (#231)
+                autoScroll="pin-to-send"
+                messageView={{ children: EveryMessage }}
+                onStop={conversation.running ? conversation.stop : undefined}
+                onError={(event) => {
+                  // A stopped run (a second Enter, leaving the page) is not a failure
+                  const error = "error" in event ? event.error : undefined;
+                  if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
+                    return;
+                  }
+                  setUnreachable(true);
+                }}
+                labels={{
+                  assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
+                  userMessageToolbarCopyMessageLabel: t("copyMessage"),
+                  chatInputPlaceholder: t("chatPlaceholder"),
+                  welcomeMessageText: t("chatWelcome"),
+                  chatDisclaimerText: t("chatDisclaimer"),
+                  // One button, two jobs: it sends, and while a reply is on its way it stops.
+                  // Named through the labels, CopilotKit switches the name with the job; an
+                  // aria-label on the slot said "Send" on the Stop button too (#236)
+                  chatInputToolbarSendButtonLabel: t("send"),
+                  chatInputToolbarStopButtonLabel: t("stop"),
+                }}
+                // The box stops at the longest message the assistant reads
+                // (MAX_USER_MESSAGE_CHARS, #214)
+                input={
+                  full
+                    ? NoBox
+                    : {
+                        autoFocus: refocus,
+                        textArea: { maxLength: 4000 },
+                        addMenuButton: NoAddMenu,
+                      }
                 }
-                setUnreachable(true);
-              }}
-              labels={{
-                assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
-                userMessageToolbarCopyMessageLabel: t("copyMessage"),
-                chatInputPlaceholder: t("chatPlaceholder"),
-                welcomeMessageText: t("chatWelcome"),
-                chatDisclaimerText: t("chatDisclaimer"),
-                // One button, two jobs: it sends, and while a reply is on its way it stops.
-                // Named through the labels, CopilotKit switches the name with the job; an
-                // aria-label on the slot said "Send" on the Stop button too (#236)
-                chatInputToolbarSendButtonLabel: t("send"),
-                chatInputToolbarStopButtonLabel: t("stop"),
-              }}
-              // The box stops at the longest message the assistant reads
-              // (MAX_USER_MESSAGE_CHARS, #214)
-              input={
-                full
-                  ? NoBox
-                  : {
-                      autoFocus: refocus,
-                      textArea: { maxLength: 4000 },
-                      addMenuButton: NoAddMenu,
-                    }
-              }
-            />
+              />
+            </Answering>
           </PartBoundary>
           {full && (
             <div className="border-t border-[var(--border)] px-4 py-3 text-sm" data-testid="chat-full">

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
-import { gate, replay, say, toolCall } from "./replay";
+import { CUT, gate, replay, say, toolCall } from "./replay";
 import { send } from "./send";
 
 /**
@@ -161,3 +161,102 @@ test("at its last question a conversation gives way to a new one", async ({ page
   await ask(page, "Another matter?", runs);
   expect(runs[2].messages.map((m) => m.content)).toEqual(["Another matter?"]);
 });
+
+for (const [when, begun] of [
+  ["before anything had come", []],
+  ["in the middle of a tool", toolCall("c1", "set_profile", { description: "young, nightlife" })],
+] as const) {
+  test(`a question that was stopped ${when} is not answered with the next one`, async ({ page }) => {
+    const stop = gate();
+    const runs = await replay(page, async function* (n, { messages, state }) {
+      if (n === 1) {
+        yield* begun;
+        await stop.passed;
+        // How CopilotKit's runtime ends a run that was stopped
+        yield { type: "RUN_ERROR", message: "This operation was aborted", code: "abort" };
+        return;
+      }
+      // Claude Haiku answered both questions when it found the first without an answer, and its
+      // tools set the weights of the stopped one
+      if (messages.at(-2)?.role !== "assistant" || messages.at(-2)?.toolCalls?.length) {
+        yield { type: "STATE_SNAPSHOT", snapshot: { ...state, preset: "young_professional" } };
+      }
+      yield* say(`a${n}`, "The nearest one is 300 m away.");
+    });
+    await page.route("**/api/copilotkit/agent/default/stop/**", async (route) => {
+      stop.open();
+      await route.fulfill({ json: { stopped: true } });
+    });
+    await open(page, hash({ p: "family" }));
+    const chat = page.getByTestId("chat");
+    await send(box(page), "I'm young and like nightlife. Where?");
+    if (begun.length) await expect(chat).toContainText(en.Registry.working.set_profile);
+    await expect(button(page)).toHaveAttribute("aria-label", en.SidePanel.stop);
+    await button(page).click();
+    await expect(chat).toContainText(en.SidePanel.stopped);
+    await expect(page.getByTestId("chat-unreachable")).toBeHidden();
+    await expect(chat.locator(".animate-pulse")).toHaveCount(0);
+
+    await ask(page, "Where is the nearest GP?", runs);
+    await expect(chat).toContainText("The nearest one is 300 m away.");
+    expect(runs[1].messages.map(({ role, content }) => [role, content])).toEqual([
+      ["user", "I'm young and like nightlife. Where?"],
+      ["assistant", en.SidePanel.stopped],
+      ["user", "Where is the nearest GP?"],
+    ]);
+    expect(decodeURIComponent(page.url())).toContain('"p":"family"');
+  });
+}
+
+test("a question sent before the stopped one has let go finds its turn closed", async ({ page }) => {
+  const stop = gate();
+  const runs = await replay(page, async function* (n) {
+    if (n === 1) {
+      await stop.passed;
+      yield { type: "RUN_ERROR", message: "This operation was aborted", code: "abort" };
+      return;
+    }
+    yield* say(`a${n}`, "The nearest one is 300 m away.");
+  });
+  await page.route("**/api/copilotkit/agent/default/stop/**", (route) => route.fulfill({ json: { stopped: true } }));
+  await open(page);
+  await send(box(page), "I'm young and like nightlife. Where?");
+  await expect(button(page)).toHaveAttribute("aria-label", en.SidePanel.stop);
+  await button(page).click();
+  await send(box(page), "Where is the nearest GP?");
+  expect(runs).toHaveLength(1);
+  stop.open();
+  await expect(page.getByTestId("chat")).toContainText("The nearest one is 300 m away.", { timeout: 15_000 });
+  expect(runs[1].messages.map(({ role }) => role)).toEqual(["user", "assistant", "user"]);
+  // In the order in which they were said
+  await expect(page.getByTestId("chat")).toContainText(new RegExp(`Where\\?${en.SidePanel.stopped}.*nearest GP\\?The nearest one`));
+});
+
+for (const [how, events] of [
+  ["ends without a word", []],
+  ["breaks off in the middle of a tool", [...toolCall("c1", "rank_areas", {}), ...toolCall("c2", "set_profile", {}), CUT]],
+] as const) {
+  test(`a question whose reply ${how} is said to have no answer, and no tool goes on beating`, async ({ page }) => {
+    const later = gate();
+    const runs = await replay(page, async function* (n) {
+      if (n > 1) return yield* say(`a${n}`, "Leeds is in Yorkshire.");
+      for (const event of events) {
+        if (event === CUT) await later.passed;
+        yield event;
+      }
+    });
+    await open(page);
+    const chat = page.getByTestId("chat");
+    await send(box(page), "Where is Leeds?");
+    if (events.length) await expect(chat.locator(".animate-pulse")).toHaveCount(2);
+    later.open();
+    await expect(page.getByTestId("chat-unreachable")).toBeVisible({ timeout: 15_000 });
+    await expect(chat.locator(".animate-pulse")).toHaveCount(0);
+    if (events.length) await expect(chat).toContainText(en.Registry.noResult.replace("{name}", "rank_areas"));
+
+    await ask(page, "And now?", runs);
+    await expect(chat).toContainText("Leeds is in Yorkshire.");
+    await expect(page.getByTestId("chat-unreachable")).toBeHidden();
+    await expect(chat.locator(".animate-pulse")).toHaveCount(0);
+  });
+}

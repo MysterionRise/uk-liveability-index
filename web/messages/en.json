@@ -94,7 +94,9 @@
     },
     "copyMessage": "Copy",
     "newConversation": "New conversation",
-    "chatFull": "This conversation has reached its limit of {turns} questions. The map, your weights and your shortlist stay as they are in a new one."
+    "chatFull": "This conversation has reached its limit of {turns} questions. The map, your weights and your shortlist stay as they are in a new one.",
+    "stopped": "Stopped.",
+    "chatNoAnswer": "Your last question got no answer. Ask it again, or put it another way."
   },
   "Onboarding": {
     "title": "Find a neighbourhood that suits you",

@@ -94,7 +94,9 @@
     },
     "copyMessage": "Dèan lethbhreac",
     "newConversation": "Còmhradh ùr",
-    "chatFull": "Ràinig an còmhradh seo a chrìoch de {turns} ceist. Fuirichidh am mapa, na cuideaman agus an geàrr-liosta agad mar a tha iad ann am fear ùr."
+    "chatFull": "Ràinig an còmhradh seo a chrìoch de {turns} ceist. Fuirichidh am mapa, na cuideaman agus an geàrr-liosta agad mar a tha iad ann am fear ùr.",
+    "stopped": "Air a stad.",
+    "chatNoAnswer": "Cha d' fhuair a' cheist mu dheireadh agad freagairt. Faighnich i a-rithist, no ann an dòigh eile."
   },
   "Onboarding": {
     "title": "Lorg nàbachd a fhreagras ort",

@@ -12,6 +12,7 @@ import { useEffect } from "react";
 import { catchError } from "next/error";
 import { z } from "zod";
 
+import { useIsOnItsWay } from "@/components/Conversation";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
 import { ComparisonTable } from "@/components/genui/ComparisonTable";
 import { MethodExplainer } from "@/components/genui/MethodExplainer";
@@ -30,8 +31,12 @@ const TOOLS = [
   "set_profile",
 ] as const;
 
-function Pending({ name }: { name: string }) {
+/** A call without a result. Once the run it belongs to is over, none will come: the dot of a
+ * question that was stopped or cut off went on beating for the rest of the conversation (#295). */
+function Pending({ name, call }: { name: string; call: string }) {
   const t = useTranslations("Registry");
+  const onItsWay = useIsOnItsWay(call);
+  if (!onItsWay) return <NoResult name={name} />;
   const known = (TOOLS as readonly string[]).includes(name);
   return (
     <div className="my-1 inline-flex items-center gap-2 rounded-full border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--text-secondary)]">
@@ -75,8 +80,8 @@ function useToolCard<T>(
     {
       name,
       parameters: anyArgs,
-      render: ({ status, result, parameters }) => {
-        if (status !== "complete") return <Pending name={name} />;
+      render: ({ status, result, parameters, toolCallId }) => {
+        if (status !== "complete") return <Pending name={name} call={toolCallId} />;
         const data = parseResult<T>(result);
         // A tool that asked the model to retry returns plain text, not a result: the
         // model's next call carries the card, so nothing is shown for this one
