@@ -476,16 +476,30 @@ test("an area whose card cannot be drawn does not stand in the way of the next o
   await expect(failure).toHaveCount(0);
 });
 
-test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
-  await welcomed(page);
-  // No WebGL: an old graphics driver, or a browser that was told not to use it
-  await page.addInitScript(() => {
+/** No WebGL: an old graphics driver, or a browser that was told not to use it. */
+const noWebGL = (page: Page) =>
+  page.addInitScript(() => {
     const real = HTMLCanvasElement.prototype.getContext;
     Object.assign(window, { mend: () => (HTMLCanvasElement.prototype.getContext = real) });
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
       return kind.startsWith("webgl") ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
     } as typeof real;
   });
+
+test("on a phone without a map and without the scores both are said, one above the other", async ({ page }) => {
+  await welcomed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noWebGL(page);
+  await refuse(page, SCORES);
+  await page.goto("/");
+  await expect(page.getByTestId("load-failure")).toContainText(en.Failure.noScores, { timeout: 40_000 });
+  await expect(page.getByTestId("failure-map")).toContainText(en.Failure.map);
+  expect(await overlap(page.getByTestId("load-failure"), page.getByTestId("failure-map"))).toBe(false);
+});
+
+test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
+  await welcomed(page);
+  await noWebGL(page);
   await page.goto("/");
   const failure = page.getByTestId("failure-map");
   await expect(failure).toContainText(en.Failure.map, { timeout: 30_000 });

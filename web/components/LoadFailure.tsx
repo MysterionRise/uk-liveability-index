@@ -11,7 +11,8 @@ import { askForShapesAgain, onShapesTrouble, shapesTrouble } from "@/lib/shapes"
  * it, and another try. Beside a map it lies over it, clear of the zoom buttons and under the
  * legend, the hover's text and the open credits. In a row of its own it took the map a third
  * of its height on a phone. The tile at the edge was no longer wanted then, so the message
- * went, the map grew, the tile was asked for again: that went round for good. */
+ * went, the map grew, the tile was asked for again: that went round for good. Where the map
+ * itself could not be drawn there is none to lie over, and its own message comes below. */
 export function LoadFailure() {
   const { error } = useData();
   const shapes = useSyncExternalStore(onShapesTrouble, shapesTrouble, () => null);
@@ -36,7 +37,7 @@ function Message({ shapes }: { shapes: ReturnType<typeof shapesTrouble> }) {
     <div
       className={`text-sm text-[var(--text-secondary)] ${
         manifest
-          ? "absolute right-12 top-3 z-[5] w-[min(20rem,calc(100%-3.75rem))] flex flex-wrap items-baseline gap-x-3 gap-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 shadow-sm"
+          ? "absolute right-12 top-3 z-[5] w-[min(20rem,calc(100%-3.75rem))] flex flex-wrap items-baseline gap-x-3 gap-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 shadow-sm has-[+[data-testid=failure-map]]:static has-[+[data-testid=failure-map]]:m-3"
           : "max-w-prose space-y-2 p-6"
       }`}
       role="alert"
