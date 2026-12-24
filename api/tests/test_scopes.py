@@ -109,6 +109,7 @@ COUNCILS = [
     ("City of London", "E09000001", "Greater London", "London", []),
     ("Barking and Dagenham", "E09000002", "Greater London", "London", []),
     ("Wrexham", "W06000006", "Clwyd", "Wales", ["Town North, University & Rhos-ddu"]),
+    ("Gwynedd", "W06000002", "Gwynedd", "Wales", []),
     ("Newark and Sherwood", "E07000175", "Nottinghamshire", "East Midlands", []),
     ("Isles of Scilly", "E06000053", "Cornwall", "South West", []),
     ("Mid Ulster", "N09000009", None, "Northern Ireland", ["Mid Tyrone A"]),
@@ -556,7 +557,8 @@ class TestWhereEachOfThemIs:
             ("Leeds in England and Cardiff in Wales", {"Leeds", "Cardiff"}),
             ("Perth and Kinross in Scotland and Leeds", {"Perth and Kinross", "Leeds"}),
             ("Leeds, West Yorkshire, England and Cardiff, Wales, UK", {"Leeds", "Cardiff"}),
-            ("York, North Yorkshire and Leeds, West Yorkshire", {"York", "Leeds"}),
+            ("York in North Yorkshire and Leeds in West Yorkshire", {"York", "Leeds"}),
+            ("Medway, Kent and Leeds, West Yorkshire", {"Medway", "Leeds"}),
             ("Newcastle, Tyne and Wear; Leeds, West Yorkshire", {"Newcastle upon Tyne", "Leeds"}),
             ("Leeds, West Yorkshire, Bradford, West Yorkshire", {"Leeds", "Bradford"}),
             # Two counties of one council, and neither says where the other is
@@ -584,6 +586,11 @@ class TestWhereEachOfThemIs:
              "Avon is read as where Bristol is"),
             ("Leeds, West Yorkshire, West Yorkshire and Bradford", {"Leeds", "Bradford"},
              "West Yorkshire is read as where they are"),  # and says it once
+            # Each has its county, and that of the first is a council as well
+            ("Isle of Anglesey, Gwynedd and Wrexham, Clwyd", {"Isle of Anglesey", "Wrexham"},
+             "Gwynedd is read as where Isle of Anglesey is"),
+            ("York, North Yorkshire and Leeds, West Yorkshire", {"York", "Leeds"},
+             "North Yorkshire is read as where York is"),
             # A county, and a region that holds the other two
             ("Shropshire, West Midlands and Herefordshire",
              {"Shropshire", "Telford and Wrekin", "Herefordshire, County of"},

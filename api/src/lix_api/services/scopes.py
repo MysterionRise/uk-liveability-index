@@ -483,8 +483,8 @@ def _which_are_addresses(
 ) -> str | None:
     """The note on an outer area that could be one more to rank, for "Medway, Kent and Leeds" is
     written like any list of three; and the refusal where that is as likely ("Medway, Kent and
-    Essex"). None where nobody would list it: "Medway and Leeds, West Yorkshire", "Leeds, England
-    and Cardiff". A town that is read as its council is in the note too."""
+    Essex"). None where nobody would list it: "Hastings, East Sussex and Worthing, West Sussex",
+    "Leeds, England and Cardiff". A town that is read as its council is in the note too."""
     outers = [(side, outer) for side in members for outer in side.held_by]
     names = [name for side in members for name in {fold(outer.name) for outer in side.held_by}]
     last = max((i for i, side in enumerate(sides) if side.after == "and"), default=len(sides))
@@ -513,7 +513,10 @@ def _which_are_addresses(
             )
         # Nobody lists a region with two areas in it, but "West Midlands" is a county too
         too_wide = _REGION if holds_all and fold(outer.name) not in store.county_names else _NATION
-        if outer.least >= too_wide or (clear and (each or holds_all)):
+        # "Isle of Anglesey, Gwynedd and Monmouthshire, Gwent": Gwynedd is a council too, beside it
+        a_council = fold(outer.name) in store.council_codes and outer.most > _COUNCIL
+        beside = a_council and outer.after != "in"
+        if outer.least >= too_wide or (clear and (each or holds_all) and not beside):
             continue
         where = "they are" if holds_all else f"{side.name} is"
         notes.append(f"{outer.name} is read as where {where}")
