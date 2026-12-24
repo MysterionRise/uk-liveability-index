@@ -481,23 +481,19 @@ def _orr_sheet(reader, sheet: str, first_col: str) -> pl.DataFrame:
     return df.rename({c: " ".join(c.split()) for c in df.columns})
 
 
-def stage_orr_stations() -> pl.LazyFrame:
-    """Mainline stations with a year's passenger entries and exits (ORR Table 1410), placed
-    by the grid reference in ORR's station attributes (Table 6329); joined on the national
-    location code. ``entries_exits_m`` is in millions, the weight the rail service
-    indicator uses."""
-    import fastexcel
-
-    usage = pl.read_csv(
-        data_dir("raw") / "orr_station_usage" / "orr_station_usage.csv",
-        skip_rows=3,
-        infer_schema_length=0,
-        encoding="utf8-lossy",
-    )
-    usage = usage.rename({c: " ".join(c.split()) for c in usage.columns})
+def _orr_usage(path) -> pl.DataFrame:
+    """ORR's usage table: ``station``, ``nlc`` and ``entries_exits``. The headings are looked
+    for, because the edition of December 2026 came without the three lines of title and notes
+    that stood above them until then."""
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        above = next((i for i, line in enumerate(f) if line.startswith("Station name,")), None)
+    if above is None:
+        raise ValueError(f"{path}: no line of headings that begins with 'Station name'")
+    usage = pl.read_csv(path, skip_rows=above, infer_schema_length=0, encoding="utf8-lossy")
+    usage = usage.rename({c: " ".join(c.lstrip("\ufeff").split()) for c in usage.columns})
     total = next(c for c in usage.columns if c.startswith("Entries and exits: All"))
     nlc = next(c for c in usage.columns if c.startswith("National Location Code"))
-    usage = usage.select(
+    return usage.select(
         pl.col("Station name").alias("station"),
         pl.col(nlc).str.strip_chars().alias("nlc"),
         pl.col(total)
@@ -505,6 +501,16 @@ def stage_orr_stations() -> pl.LazyFrame:
         .cast(pl.Float64, strict=False)
         .alias("entries_exits"),
     ).filter(pl.col("nlc").is_not_null() & pl.col("entries_exits").is_not_null())
+
+
+def stage_orr_stations() -> pl.LazyFrame:
+    """Mainline stations with a year's passenger entries and exits (ORR Table 1410), placed
+    by the grid reference in ORR's station attributes (Table 6329); joined on the national
+    location code. ``entries_exits_m`` is in millions, the weight the rail service
+    indicator uses."""
+    import fastexcel
+
+    usage = _orr_usage(data_dir("raw") / "orr_station_usage" / "orr_station_usage.csv")
     reader = fastexcel.read_excel(
         data_dir("raw") / "orr_station_attributes" / "orr_station_attributes.ods"
     )
