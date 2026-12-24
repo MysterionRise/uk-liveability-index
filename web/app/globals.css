@@ -348,6 +348,7 @@ input[type="checkbox"] {
 @container map (height < 17rem) {
   [data-testid="legend"] {
     bottom: 0.5rem;
+    max-height: calc(100cqh - 1rem);
   }
 }
 /* In a wide or large font the two are higher than the map, and the message goes first. In rem,

@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { LeftOut } from "@/components/genui/LeftOut";
 import { Card, Muted, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { explainerScore } from "@/lib/cards";
 import type { Explanation } from "@/lib/contracts.gen";
@@ -62,6 +63,8 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
                 {c.score?.toFixed(0) ?? "–"} × {(c.weight_share * 100).toFixed(0)}%
               </span>
             </button>
+            {/* The nation has the measure and this area has no figure: the score is without it */}
+            <LeftOut measures={c.left_out} />
             {open === c.theme && (
               <table className="mb-2 w-full text-xs">
                 <thead>

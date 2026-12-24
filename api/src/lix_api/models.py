@@ -80,6 +80,11 @@ class ThemeScore(BaseModel):
         description="Better than this % of every neighbourhood in the build, whatever the "
         "nation's headline rule (equals `percentile` unless the nation compares within itself)",
     )
+    left_out: list[str] = Field(
+        default_factory=list,
+        description="The scored measures of the theme that the score is without: the area has no "
+        "figure for them, though its nation has the measure. The score is the mean of the others",
+    )
     country_median: float | None = Field(None, description="Median score across the build")
     nation_median: float | None = Field(None, description="Median score across the nation")
     local_median: float | None = Field(None, description="Median score in the local authority")
@@ -371,6 +376,12 @@ class ComparedArea(BaseModel):
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
     themes: dict[str, float | None]
+    left_out: dict[str, float] = Field(
+        default_factory=dict,
+        description="The scored measures that the theme scores are without, though the area's "
+        "nation has them (indicator id → the share of its residents, 0–1, whose small area has "
+        "no figure); under a tenth is not said",
+    )
     indicators: dict[str, float | None] = Field(
         description="Raw indicator values, to the digits a profile and a ranking give"
     )
@@ -453,6 +464,9 @@ class Contribution(BaseModel):
     weight_share: float = Field(description="Share of the overall weight, 0–1")
     score: float | None
     contribution: float | None = Field(None, description="weight_share × score")
+    left_out: list[str] = Field(
+        default_factory=list, description="As in ThemeScore: the measures the score is without"
+    )
     indicators: list[IndicatorValue]
 
 

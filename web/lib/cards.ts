@@ -12,6 +12,20 @@ export function acrossNations(comparison: Pick<Comparison, "indicator_labels" | 
     .map((id) => ({ id, note: notes[id] }));
 }
 
+/** The measures that a theme's score of an area in a comparison is without, for want of a
+ * figure there, each with the share of the area's residents, 0–1, that it is missing for. */
+export function leftOutOf(
+  comparison: Pick<Comparison, "areas">,
+  themeOf: (indicator: string) => string | undefined,
+): { code: string; area: string; theme: string; id: string; share: number }[] {
+  return comparison.areas.flatMap((a) =>
+    Object.entries(a.left_out ?? {}).flatMap(([id, share]) => {
+      const theme = themeOf(id);
+      return theme ? [{ code: a.code, area: a.name, theme, id, share }] : [];
+    }),
+  );
+}
+
 /** A ranking by one measure that leaves areas off with exactly the last row's figure: how
  * many have it and how many of them are listed; null when it leaves none off. Both are the
  * API's: the rows show rounded figures, which cannot tell a tie from a near miss (#334). */

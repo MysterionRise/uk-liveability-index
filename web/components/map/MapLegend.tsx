@@ -45,7 +45,7 @@ export function MapLegend({
   const phone = usePhone();
   return (
     <div
-      className="absolute bottom-20 left-3 z-10 w-56 rounded-lg border sm:bottom-8 sm:w-[17rem] border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs shadow-sm"
+      className="absolute bottom-20 left-3 z-10 max-h-[calc(100cqh-5.5rem)] w-56 overflow-y-auto rounded-lg border sm:bottom-8 sm:max-h-[calc(100cqh-2.5rem)] sm:w-[17rem] border-[var(--border)] bg-[var(--surface-1)] p-3 text-xs shadow-sm"
       data-testid="legend"
     >
       {/* The fold is a phone thing: on a wider screen the title is plain text, so no

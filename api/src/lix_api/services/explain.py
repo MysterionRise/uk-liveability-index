@@ -1,7 +1,7 @@
 """Why an area scores what it does: each theme's share of the score and its indicators."""
 
 from lix_api.models import Contribution, Explanation, SourceRef
-from lix_api.services.areas import indicator_value, resolved_from, with_substitutes
+from lix_api.services.areas import indicator_value, left_out, resolved_from, with_substitutes
 from lix_api.services.names import indicator_caveats, localised
 from lix_api.services.scoring import (
     ThemeWeights,
@@ -38,6 +38,7 @@ def explain_score(
         theme = matched
     available = {t: w for t, w in themes.items() if scores.get(f"theme__{t}") is not None}
     total = sum(w for w in available.values() if w > 0) or 1.0
+    gaps = left_out(store, store.features[i], multipliers)
     contributions = []
     for t, spec in store.themes.items():
         if theme and t != theme:
@@ -60,6 +61,7 @@ def explain_score(
                 weight_share=round(share, 3),
                 score=None if score is None else round(score, 1),
                 contribution=None if score is None else round(share * score, 1),
+                left_out=[] if score is None else list(gaps.get(t, [])),
                 indicators=indicators,
             )  # fmt: skip
         )

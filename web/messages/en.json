@@ -316,6 +316,7 @@
     "betterThanNation": "Better than {pct, number}% {nationOf}",
     "nationMedian": "{nation} median",
     "limitedData": "Limited data: this nation publishes too little for this theme, so it is left out of the overall",
+    "leftOut": "Left out, no data here: {measures}",
     "subtitleOwnTier": "{ruc} · {population, number} residents",
     "betterThanUrbanRural": "Better than {pct, number}% of similar urban/rural areas",
     "smallAreaWith": "The centre of {name} is in this small area.",
@@ -426,6 +427,8 @@
     "overall": "Overall",
     "acrossNations": "The nations measure these rows differently: read each figure within its own nation.",
     "overallExcludes": "{nation}: the overall leaves out {themes}.",
+    "leftOut": "{area}, {theme}: left out, no data: {measure}",
+    "leftOutPart": "{area}, {theme}: left out for {share, number}% of residents, no data: {measure}",
     "note": "Bold marks the best score in each row. Larger areas and councils are population-weighted averages."
   },
   "Explainer": {

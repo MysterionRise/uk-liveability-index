@@ -316,6 +316,7 @@
     "betterThanNation": "Níos fearr ná {pct, number}% {nationOf}",
     "nationMedian": "airmheán {nation}",
     "limitedData": "Sonraí teoranta: ní fhoilsíonn an náisiún seo a dhóthain don téama seo, mar sin fágtar as an iomlán é",
+    "leftOut": "Fágadh as an áireamh, gan sonraí anseo: {measures}",
     "subtitleOwnTier": "{ruc} · {population, number} cónaitheoir",
     "betterThanUrbanRural": "Níos fearr ná {pct, number}% de cheantair uirbeacha/tuaithe comhchosúla",
     "smallAreaWith": "Tá lár {name} sa cheantar beag seo.",
@@ -426,6 +427,8 @@
     "overall": "Iomlán",
     "acrossNations": "Tomhaiseann na náisiúin na sraitheanna seo ar bhealaí éagsúla: léigh gach figiúr laistigh dá náisiún féin.",
     "overallExcludes": "{nation}: ní chuimsíonn an scór iomlán {themes}.",
+    "leftOut": "{area}, {theme}: fágadh as an áireamh, gan sonraí: {measure}",
+    "leftOutPart": "{area}, {theme}: fágadh as an áireamh do {share, number}% de na cónaitheoirí, gan sonraí: {measure}",
     "note": "Marcálann cló trom an scór is fearr i ngach sraith. Is meáin ualaithe de réir daonra iad ceantair níos mó agus comhairlí."
   },
   "Explainer": {
