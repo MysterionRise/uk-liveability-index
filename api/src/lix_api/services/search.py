@@ -619,7 +619,7 @@ def _candidates(
     return out
 
 
-def _councils_of(store: Store, place: Place) -> set[str]:
+def councils_of(store: Store, place: Place) -> set[str]:
     """The codes of the councils a result lies in: its own, the one its small area is in and
     the one the gazetteer has for it (the two differ for a village on a border), or every one
     in a region or a nation."""
@@ -657,7 +657,7 @@ def _named(names: dict[str, str], councils: dict[str, set[str]], words: str) -> 
 
 
 # "County Cork", "Co. Dublin", "county of Kent", "Contae Mayo"; "Kent county"
-_COUNTY_WORDS = re.compile(
+COUNTY_WORDS = re.compile(
     r"^(?:the )?(?:county|contae|co)\b\.?(?: of)? (.+)$|^(.+) county$", re.IGNORECASE
 )
 # The short names of counties that the post used, and people still write after a town
@@ -676,7 +676,11 @@ _SHORT_COUNTIES = {
 # The first word of "E. Sussex", "N Yorks" and "Gtr Manchester"
 _SHORT_FIRST = {"n": "north", "s": "south", "e": "east", "w": "west", "gtr": "greater"}
 # What those words make → the name it goes by here; "East Yorkshire" was East Ayrshire
-_SAME_AS = {"north ireland": "northern ireland", "east yorkshire": "east riding of yorkshire"}
+_SAME_AS = {
+    "north ireland": "northern ireland", "east yorkshire": "east riding of yorkshire",
+    # The regions as an address or a railway has them ("Brighton, SE")
+    "ne": "north east", "nw": "north west", "se": "south east", "sw": "south west",
+}  # fmt: skip
 
 
 def _in_full(words: str) -> str:
@@ -696,8 +700,10 @@ def bare_county(store: Store, words: str) -> str:
     Hertfordshire, "E. Sussex" East Sussex and "Tyne & Wear" Tyne and Wear. Words that name
     something as they stand ("County Durham", the council "Cork County"), and those that
     name no county, are left as they are (#328)."""
+    if "," in words:
+        return words  # "Ash & Wingham, Dover" lost its comma and was no name any more
     folded, full = fold(words), _in_full(words)
-    written = _COUNTY_WORDS.match(words.strip())
+    written = COUNTY_WORDS.match(words.strip())
     if not (written or full != folded):
         return words
     if folded in store.county_names or folded in store.whole_names:
@@ -719,7 +725,7 @@ def named_counties(store: Store, words: str) -> dict[str, set[str]]:
     return _named(store.county_names, store.county_councils, words)
 
 
-def _listed(names: list[str]) -> str:
+def listed(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
@@ -764,7 +770,7 @@ def county_scope(store: Store, words: str) -> WideScope | None:
 
     def scope(found: dict[str, set[str]], column: str) -> WideScope:
         return WideScope(
-            _listed(list(found)), column, tuple(found), frozenset().union(*found.values())
+            listed(list(found)), column, tuple(found), frozenset().union(*found.values())
         )
 
     counties = named_counties(store, words)
@@ -825,21 +831,32 @@ def bare_scope(store: Store, words: str) -> str:
 
 # Northern Ireland's counties, which the pack does not hold (#315): a town written with one
 # ("Portrush, Co. Antrim") is at least in Northern Ireland
-_NI_COUNTIES = frozenset(
-    {"antrim", "armagh", "derry", "down", "fermanagh", "londonderry", "tyrone"}
-)
+NI_COUNTIES = frozenset({"antrim", "armagh", "derry", "down", "fermanagh", "londonderry", "tyrone"})
 # What follows a town's name and is no county, council or region of the pack → the
 # counties, councils or nations that hold it: counties that are gone, and areas with no
 # border of their own
-_INFORMAL = {
+INFORMAL = {
     "middlesex": ("Greater London", "Surrey", "Hertfordshire"),
     "middx": ("Greater London", "Surrey", "Hertfordshire"),
-    "avon": ("Bristol", "Somerset", "Gloucestershire"),
-    "humberside": ("East Riding of Yorkshire", "Lincolnshire"),
-    "cleveland": ("North Yorkshire", "County Durham"),
-    "teesside": ("North Yorkshire", "County Durham"),
-    "tyneside": ("Tyne and Wear", "Northumberland"),
+    "avon": ("Bath and North East Somerset", "Bristol, City of", "North Somerset",
+             "South Gloucestershire"),
+    "humberside": ("East Riding of Yorkshire", "North East Lincolnshire", "North Lincolnshire"),
+    "cleveland": ("Hartlepool", "Middlesbrough", "Redcar and Cleveland", "Stockton-on-Tees"),
+    "teesside": ("Hartlepool", "Middlesbrough", "Redcar and Cleveland", "Stockton-on-Tees"),
+    "tees valley": ("Darlington", "Hartlepool", "Middlesbrough", "Redcar and Cleveland",
+                    "Stockton-on-Tees"),
+    "tyneside": ("Gateshead", "Newcastle upon Tyne", "North Tyneside", "South Tyneside"),
+    "black country": ("Dudley", "Sandwell", "Walsall", "Wolverhampton"),
     "westmorland": ("Cumbria",),
+    "purbeck": ("Dorset",),
+    "isle of purbeck": ("Dorset",),
+    "pennines": ("Northumberland", "County Durham", "Cumbria", "North Yorkshire",
+                 "West Yorkshire", "South Yorkshire", "Lancashire", "Greater Manchester",
+                 "Derbyshire"),
+    "home counties": ("Berkshire", "Buckinghamshire", "Essex", "Hertfordshire", "Kent",
+                      "Surrey"),
+    "west country": ("Bristol", "Cornwall", "Devon", "Dorset", "Gloucestershire", "Somerset",
+                     "Wiltshire"),
     "lake district": ("Cumbria",),
     "yorkshire dales": ("North Yorkshire", "Cumbria"),
     "north york moors": ("North Yorkshire",),
@@ -854,6 +871,9 @@ _INFORMAL = {
     "mid wales": ("Powys", "Ceredigion", "Gwynedd"),
     "west wales": ("Dyfed", "West Glamorgan"),
     "south wales": ("Gwent", "Mid Glamorgan", "South Glamorgan", "West Glamorgan", "Dyfed"),
+    "valleys": ("Blaenau Gwent", "Caerphilly", "Merthyr Tydfil", "Rhondda Cynon Taf", "Torfaen"),
+    "south wales valleys": ("Blaenau Gwent", "Caerphilly", "Merthyr Tydfil",
+                            "Rhondda Cynon Taf", "Torfaen"),
     "brecknockshire": ("Powys",),
     "breconshire": ("Powys",),
     "caernarfonshire": ("Gwynedd", "Clwyd"),
@@ -866,17 +886,24 @@ _INFORMAL = {
     "outer hebrides": ("Na h-Eileanan an Iar",),
     "western isles": ("Na h-Eileanan an Iar",),
     "hebrides": ("Na h-Eileanan an Iar", "Highland", "Argyll and Bute"),
+    "cairngorms": ("Highland", "Moray", "Aberdeenshire", "Angus", "Perth and Kinross"),
     "connemara": ("Galway",),
+    "connacht": ("Galway", "Leitrim", "Mayo", "Roscommon", "Sligo"),
+    "connaught": ("Galway", "Leitrim", "Mayo", "Roscommon", "Sligo"),
+    "leinster": ("Carlow", "Dublin", "Kildare", "Kilkenny", "Laois", "Longford", "Louth",
+                 "Meath", "Offaly", "Westmeath", "Wexford", "Wicklow"),
+    "munster": ("Clare", "Cork", "Kerry", "Limerick", "Tipperary", "Waterford"),
+    "ulster": ("Cavan", "Donegal", "Monaghan", "Northern Ireland"),
     "snowdonia": ("Gwynedd", "Clwyd"),
     "eryri": ("Gwynedd", "Clwyd"),
     "tayside": ("Dundee City", "Angus", "Perth and Kinross"),
     "grampian": ("Aberdeen City", "Aberdeenshire", "Moray"),
-    "strathclyde": ("Glasgow City", "Lanarkshire", "Renfrewshire", "Ayrshire",
+    "strathclyde": ("Glasgow City", "Lanarkshire", "Renfrewshire", "Ayrshire and Arran",
                     "Dunbartonshire", "Inverclyde", "Argyll and Bute"),
 }  # fmt: skip
-# Islands that are part of a council. Only after a town's name: alone, "Isle of Lewis" would
-# be Lewisham, and "Isle of Skye" one neighbourhood of Skye's three
-_ISLANDS = {
+# Islands that are part of a council, for after a town's name. Alone they are no scope that the
+# pack has a border for (scopes.py): "Lewis" was Lewisham, and "Skye" one neighbourhood of three
+ISLANDS = {
     "Highland": ("skye", "raasay"),
     "North Ayrshire": ("arran", "cumbrae"),
     "Kent": ("sheppey", "thanet"),
@@ -884,20 +911,20 @@ _ISLANDS = {
     "Na h-Eileanan an Iar": ("barra", "benbecula", "harris", "lewis", "lewis and harris",
                              "north uist", "south uist"),
 }  # fmt: skip
-_INFORMAL |= {
+INFORMAL |= {
     words: (council,)
-    for council, islands in _ISLANDS.items()
+    for council, islands in ISLANDS.items()
     for island in islands
     for words in (island, f"isle of {island}")
 }
 # Words that many names have and that are no scope on their own
 _COMMON_WORDS = COMPASS | {"and", "centre", "city", "county", "of", "the", "town", "upon"}
 # "City of Leeds", "Leeds city centre", "Leeds City Council", "central Leeds", "Leeds
-# station": Leeds
+# station", "Leeds airport": Leeds
 _KIND_WORDS = re.compile(
     r"^(?:the )?(?:(?:royal|london|metropolitan) )*(?:city|borough|town|district) of "
     r"|^central | (?:(?:city|town|village) )?cent(?:re|er|ral)$| spa$"
-    r"| (?:(?:railway|train) )?station$"
+    r"| (?:(?:railway|train) )?station$| (?:international )?airport$"
     # At most two before it ("Caerphilly County Borough Council"), each written out: a
     # repeat would be read again from every "city" of "city city city"
     r"| (?:(?:city|town|borough|district|county) )?(?:(?:city|town|borough|district|county) )?"
@@ -972,7 +999,7 @@ def _in_postcode(store: Store, query: str, locale: str | None) -> list[Place] | 
         if inside and fold(words) not in store.region_councils:
             return inside
         # A town's postcodes reach into the councils around it ("Bristol BS31")
-        if any(_councils_of(store, p) & councils or _post_area(store, p) == letters for p in named):
+        if any(councils_of(store, p) & councils or _post_area(store, p) == letters for p in named):
             return [exact]
     return None
 
@@ -1014,12 +1041,15 @@ def _called(name: str, places: list[Place]) -> list[Place]:
     return _so_named(name, places) or [p for p in places if _is_named(name, p)]
 
 
+_PARTS = re.compile(r"^(?:(?:north|south|east|west|mid) )+")
+
+
 def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[str]:
     """The councils that a whole name means: a nation's or a country's, a region's, those
     of the county or counties of the name, those with the words in their own name, else
     those with a place of the name ("Saltaire, Shipley"). ``unfinished``: see
     ``scope_councils``."""
-    county = _COUNTY_WORDS.match(words)
+    county = COUNTY_WORDS.match(words)
     words = _ARTICLE.sub("", bare_county(store, words))
     folded = fold(words)
     asked = set(folded.split())
@@ -1027,14 +1057,14 @@ def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[s
         return set()
     codes = store.council_codes
     nations = store.scope_aliases.get(folded, ())
-    if folded in _NI_COUNTIES or (
-        county and fold(county[1] or county[2]) in _NI_COUNTIES | {"derry"}
+    if folded in NI_COUNTIES or (
+        county and fold(county[1] or county[2]) in NI_COUNTIES | {"derry"}
     ):
         nations = ("N",)
     if nations:
         return {code for code in codes.values() if code[0] in nations}
-    if folded in _INFORMAL:
-        return set().union(*(_councils_named(store, name) for name in _INFORMAL[folded]))
+    if folded in INFORMAL:
+        return set().union(*(_councils_named(store, name) for name in INFORMAL[folded]))
     # Every council with a small area in the county: a place the county divides its
     # council from ("Yarm, North Yorkshire" in Stockton-on-Tees) is still found
     found = set(store.region_councils.get(folded, ()))
@@ -1046,9 +1076,9 @@ def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[s
     ):
         return found
     # A part of a county, a region or a nation: "South Devon", "East Kent", "West Cork"
-    part, _, whole = folded.partition(" ")
-    if part in COMPASS | {"mid"} and (
-        whole in store.scope_aliases or whole in _INFORMAL or named_counties(store, whole)
+    whole = _PARTS.sub("", folded)  # and "South East Cornwall"
+    if whole != folded and (
+        whole in store.scope_aliases or whole in INFORMAL or named_counties(store, whole)
     ):
         return _councils_named(store, whole)
     places = _candidates(store, words, limit=None)
@@ -1056,20 +1086,20 @@ def _councils_named(store: Store, words: str, unfinished: bool = False) -> set[s
         towns = [p for p in places if p.place_type in ("City", "Town")]
         towns = _so_named(words, towns)  # Chester, and only where there is none Chester-le-Street
         towns = [p for p in towns if fold(p.name) == folded] or towns
-        return found.union(*(_councils_of(store, p) for p in towns))
+        return found.union(*(councils_of(store, p) for p in towns))
     places = [
         p
         for p in places
         if (p.kind != "place" or p.place_type in _SCOPE_PLACES) and _is_named(words, p)
     ]
     same = [p for p in places if fold(p.name) == fold(places[0].name)]
-    found = found.union(*(_councils_of(store, p) for p in same))
+    found = found.union(*(councils_of(store, p) for p in same))
     if unfinished:
         for names in (store.council_codes, store.region_councils, store.county_councils):
             for name, code in names.items():
                 if name.startswith(folded):
                     found |= {code} if isinstance(code, str) else code
-        for name in (*store.scope_aliases, *_INFORMAL):
+        for name in (*store.scope_aliases, *INFORMAL):
             if name.startswith(folded):
                 found |= _councils_named(store, name)
     return found
@@ -1146,7 +1176,7 @@ def _within_scopes(
         inside = [
             p
             for p in keep
-            if (councils := _councils_of(store, p)) & codes
+            if (councils := councils_of(store, p)) & codes
             and (councils <= codes or p.kind not in ("region", "nation"))
         ]
         whole = _so_named(name, keep)
@@ -1182,7 +1212,7 @@ def _in_region(store: Store, name: str, region: str, locale: str | None) -> list
     """The places of a name inside a region, when ``region`` is one."""
     councils = store.region_councils.get(fold(region), set())
     named = _so_named(name, _candidates(store, name, limit=None, locale=locale)) if councils else []
-    return [p for p in named if _councils_of(store, p) <= set(councils)]
+    return [p for p in named if councils_of(store, p) <= set(councils)]
 
 
 def _split(store: Store, query: str, locale: str | None, near: bool = True) -> list[Place] | None:
@@ -1212,7 +1242,7 @@ def _split(store: Store, query: str, locale: str | None, near: bool = True) -> l
         scoped = _within_scopes(store, name, named, [scope]) if named else None
         if scoped and not near:  # "Stoke Newigton" is not Stoke near a Newington
             codes = scope_councils(store, scope)
-            scoped = [p for p in scoped if _councils_of(store, p) & codes]
+            scoped = [p for p in scoped if councils_of(store, p) & codes]
         if scoped:
             return scoped
         if scoped is not None and whole:
@@ -1275,13 +1305,19 @@ def _meant(store: Store, query: str, limit: int, locale: str | None) -> list[Pla
         # has the name itself, unless that is all of it (the county Bristol is the city)
         name = fold(county.name)
         first = found[:1] if name in store.town_names or name in store.council_codes else []
-        if not first or _councils_of(store, first[0]) != store.county_councils[name]:
+        if not first or councils_of(store, first[0]) != store.county_councils[name]:
             return [*first, county, *(p for p in found if p not in first)][:limit]
         return found
     printed = lookup_label(store, query, locale)
     own = [(p.kind, p.code) for p in printed]
-    if found and ((found[0].kind, found[0].code) in own or named_area(store, found[0]) in own):
+    if found and (found[0].kind, found[0].code) in own:
         return found
+    # The suburb is meant by the name of the neighbourhood it is in ("Headingley, Leeds"; Crookes
+    # in Sheffield is not in the one called Crookes), and Croy is not by
+    # "Croy, Dullatar and Banton, North Lanarkshire"
+    if found and named_area(store, found[0]) in own:
+        if fold(found[0].name) in {fold(p.name) for p in printed}:
+            return found
     return [*printed, *(p for p in found if (p.kind, p.code) not in own)][:limit]
 
 
@@ -1296,13 +1332,17 @@ def refuse_shared(store: Store, ref: str, place: Place) -> None:
     rows = [store.features.row(_by_code(store, p.code)[1], named=True) for p in shared[:6]]
     which = [f"{p.code} in {row['lad_nm']}" for p, row in zip(shared, rows, strict=False)]
     raise LookupError(
-        f"{ref!r} is the name of {len(shared)} areas: {_listed(which)}. Name one by its code"
+        f"{ref!r} is the name of {len(shared)} areas: {listed(which)}. Name one by its code"
     )
 
 
 def unlabelled(store: Store, query: str, limit: int = 8) -> list[Place]:
     """What the search has for a text, whether or not a result is printed so."""
     return _search(store, _reference(query), limit, None)
+
+
+# What follows the comma in "Bristol, City of" and "Herefordshire, County of"
+_AFTER_COUNCIL = ("city of", "county of")
 
 
 def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Place]:
@@ -1338,7 +1378,7 @@ def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Pl
     code = _CODE_AT_START.match(query)  # "SE22 London" is "SE22, London"
     parts = [p.strip() for p in (code.groups() if code else query.split(",")) if p.strip()]
     # A ranking prints councils as "Bristol, City of" and "Herefordshire, County of"
-    parts = [p for p in parts if fold(p) not in ("city of", "county of")]
+    parts = [p for p in parts if fold(p) not in _AFTER_COUNCIL]
     if len(parts) >= 2:
         # "London, Hackney" is Hackney
         if inside := _in_region(store, parts[1], parts[0], locale):
@@ -1381,19 +1421,22 @@ def _search(store: Store, query: str, limit: int, locale: str | None) -> list[Pl
     plain = _plain(store, query)
     if plain != query and (named := _search(store, plain, limit, locale)):
         # "Newcastle upon Tyne city centre" is the neighbourhood Newcastle City Centre
-        asked, town = set(_words(fold(query))), _councils_of(store, named[0])
+        asked, town = set(_words(fold(query))), councils_of(store, named[0])
         centre = [
             p
             for p in found
             if "centre" in (words := set(_words(fold(p.name)))) <= asked
             and words - _COMMON_WORDS
-            and _councils_of(store, p) & town
+            and councils_of(store, p) & town
         ]
         return (centre + named)[:limit]
+    if plain != query:  # "Heathrow Airport" is no neighbourhood called Airport, in Dublin
+        own = set(_words(fold(plain)))
+        found = [p for p in found if own & set(_words(fold(p.name)))]
     scoped = _split(store, query, locale)
     if scoped is not None:
         return scoped[:limit]
-    if _COUNTY_WORDS.match(query):
+    if COUNTY_WORDS.match(query):
         # A county that the pack does not hold is not a town that shares its name
         county = bare_county(store, query)
         return _search(store, county, limit, locale) if county != query else []
@@ -1409,7 +1452,8 @@ def not_found(store: Store, ref: str, what: str = "") -> LookupError:
     the part that was not understood, or that has no such place, and says where there is
     one: "Couldn't find 'Isle of Skye'. There is a Portree in Highland."."""
     ref = _reference(ref, what)
-    name, *scopes = [part.strip() for part in ref.split(",") if part.strip()] or [ref]
+    parts = [part.strip() for part in ref.split(",") if part.strip()]
+    name, *scopes = [p for p in parts if fold(p) not in _AFTER_COUNCIL] or [ref]
     scopes = scopes[:MAX_SCOPES]
     if not scopes:
         return LookupError(f"Couldn't find {what}{ref!r}")
@@ -1425,7 +1469,7 @@ def not_found(store: Store, ref: str, what: str = "") -> LookupError:
     where = [f"in {council}" for council in councils[:3]] + ["elsewhere"] * (len(councils) > 3)
     article = "an" if found[0].name[0] in "AEIOU" else "a"
     return LookupError(
-        f"Couldn't find {missing}. There is {article} {found[0].name} {_listed(where)}."
+        f"Couldn't find {missing}. There is {article} {found[0].name} {listed(where)}."
     )
 
 

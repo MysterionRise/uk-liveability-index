@@ -795,7 +795,7 @@ class TestRepeatedAreaNames:
         assert search._area_place(rows[2], store=store).detail == "Carlow"
         # The council scope still reads through the suffix
         place = search._area_place(rows[0], store=store)
-        assert search._councils_of(store, place) == {"I06000028"}
+        assert search.councils_of(store, place) == {"I06000028"}
 
 
 class TestSearchRemainder:

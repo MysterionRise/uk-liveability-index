@@ -523,13 +523,9 @@ class TestAScopeThatNamesNothing:
     @pytest.mark.parametrize(
         "words",
         [
-            "East Anglia",
             "County Down",
             "County Tyrone",
             "County Londonderry",
-            "Home Counties",
-            "North Wales",
-            "West Country",
             "Great Britain",
             "Outer Hebrides",
             "Isle of Skye",
