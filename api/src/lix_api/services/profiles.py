@@ -346,11 +346,9 @@ DENIED_BEFORE: dict[str, re.Pattern[str]] = {
         r"|maireachtail))* $"
     ),
 }
-# ...or after it, and says it of the wish: "is unfortunately too expensive", "that we can't afford",
-# "near London has become too expensive". It says nothing of it in "where a car is not needed",
-# "that isn't out of reach", "even if we can't afford a house there", or Irish "nach bhfuil
-# torannach", which isn't noisy. Of "near a station that is too expensive" nobody can say which of
-# the two is, and it stays a wish
+# ...or after it, and says it of the wish: "is unfortunately not for us", "in Surrey isn't what I
+# want", "that puts me off". It says nothing of it in "where a car is not needed", or in Irish
+# "nach bhfuil torannach", which isn't noisy
 _ADVERB = (
     r"(?:just|still|always|far|way|much|a bit|now|already|often|quite|rather|well"
     r"|(?!hardly|barely|scarcely|rarely)\w+ly)"
@@ -361,63 +359,59 @@ _IS = (
 )
 
 
-def _where(prepositions: str, others: str) -> str:
-    """A pattern for a few words that say where or what the wished area is, up to a word that
-    begins to tell of something else."""
-    return rf"(?:(?:{prepositions}) (?:(?!(?:{others}) )\w+ ){{1,8}}?)"
-
-
-_WHERE = {
-    "en": _where(
-        "in|near|like|such as|by|with|of|on|at|around|outside|inside|within|close to|next to"
-        "|beside|for",
-        r"that|which|who|whose|where|when|while|if|even|case|because|as|since|but|so|though"
-        r"|although|until|unless|than|now|once|after|before|not|never|can|(?:is|are|wo|do|does)n"
-        rf"|i|we|and (?:my|our|it|this)|{_IS}",
-    ),
-    "cy": _where(
-        "yn|ym|yng|ger|wrth|fel|gyda|ar|mewn|o|i|efo",
-        "sy|sydd|lle|os|ond|achos|oherwydd|gan|pan|nad|na|nid|ddim|mae|ma|yw|ydy|heb|wedi",
-    ),
-    "gd": _where(
-        "an|am|ann an|ann am|anns|faisg air|mar|ri|le|aig|air|gu",
-        "tha|bheil|eil|nach|far|ma|oir|ach|bho|seach|gun|bha|chan|cha",
-    ),
-    "ga": _where(
-        "i|in|sa|san|gar do|cosuil le|le|ag|ar|cois|mar",
-        "ata|ta|nach|ach|mura|ma|mar|nil|ni|bhfuil|gan|go|bhi",
-    ),
-}
+# A few words that say where or what the wished area is, up to one that begins to tell of something
+# else
+_WHERE = (
+    r"(?:(?:in|near|like|such as|by|with|of|on|at|around|outside|inside|within|close to|next to"
+    r"|beside|for) (?:(?!(?:that|which|who|whose|where|when|while|if|even|case|because|as|since"
+    r"|but|so|though|although|until|unless|than|now|once|after|before|not|never|can"
+    rf"|(?:is|are|wo|do|does)n|i|we|and (?:my|our|it|this)|{_IS}) )\w+ ){{1,8}}?)"
+)
 DENIED_AFTER: dict[str, re.Pattern[str]] = {
     "en": re.compile(
-        rf"^(?:{_WHERE['en']}(?=(?:{_IS}|s|puts?|(?:is|are|wo)n) )|(?:that|which) )?"
+        rf"^(?:{_WHERE}(?=(?:{_IS}|s|puts?|(?:is|are|wo)n) )|(?:that|which) )?"
         rf"(?:(?:{_IS}|s|{_ADVERB}) )*"
-        rf"(?:{_TOO_DEAR}|unaffordable|out of (?:\w+ )?reach|beyond (?:my|our|me|us)"
-        r"|puts? (?:me|us) off|wasted on (?:me|us)"
+        r"(?:puts? (?:me|us) off|wasted on (?:me|us)"
         rf"|{_NOT} (?:(?:be|really) )*(?:for (?:me|us)|affordable|(?:necessary|needed|required)"
         r"(?! but (?:\w+ )?(?:would|nice|welcome)))"
         rf"|(?:(?:is|are|s) (?:{_ADVERB} )?not|(?:is|are)n ?t) (?:really )?"
         r"(?:what|where|something(?!(?: \w+)+ without)))\b"
-        rf"|^(?:{_WHERE['en']}(?=(?:is|are) some))?(?:(?:is|are) )?(?:something |somewhere )?"
-        rf"(?:that |which )?(?:i|we) (?:\w+ )?{_NOT}(?: (?!and|but|so)\w+){{0,3}} afford\b"
     ),
-    "cy": re.compile(
-        rf"^(?:{_WHERE['cy']}|(?:sy|sydd) )?(?:(?:yn|n|y|llawer|wedi|mynd|dod) )*"
-        r"(?:rhy ddrud|tu hwnt i|ddim i (?:mi|ni)$)(?!\w)"
-        r"|^(?:(?:dw|dydw|dydyn|rydyn|alla|allwn|i|n|ni|yn) )*(?:ddim|methu|na (?:all|fed)\w+)"
-        r"(?: \w+){0,3} f?fforddio\b"
-    ),
-    "gd": re.compile(
-        rf"^(?:{_WHERE['gd']}|(?:a )?tha )?(?:(?:a fas|fada) )*ro (?:dhaor|chosgail)\b"
-        r"|^(?:chan|nach) urrainn (?:dhomh|dhuinn)\b"
-    ),
+    "cy": re.compile(r"^(?:(?:yn|n) )?ddim i (?:mi|ni)$"),
+    "gd": re.compile(r"^(?:chan|nach) urrainn (?:dhomh|dhuinn)\b"),
     "ga": re.compile(
-        rf"^(?:{_WHERE['ga']}|ata )?(?:(?:eirithe|i bhfad|anois|faraor) )*"
-        r"(?:ro ?dhaor|thar (?:m|ar n) acmhainn)\b"
-        r"|^nach (?:feidir (?:liom|linn)|bhfuil (?:(?:me|muid|se|ag teastail) )?"
+        r"^nach (?:feidir (?:liom|linn)|bhfuil (?:(?:me|muid|se|ag teastail) )?"
         r"(?:(?:in|d) )?(?:acmhainn|uaim|uainn))\b"
     ),
 }
+# Money that is refused anywhere in the clause denies the wish, whatever stands between them:
+# "anywhere near London is too expensive", "is sadly something we can't afford". It may be said of
+# something else ("near a station that is too expensive"). A wish passed over is a hint less; a
+# refusal read as a wish favours the opposite of what was meant. Not where it is itself denied
+# ("isn't too expensive") or doesn't matter ("even if we can't afford a house there")
+TOO_MUCH: dict[str, re.Pattern[str]] = {
+    "en": re.compile(
+        rf"\b(?:{_TOO_DEAR}|unaffordable|priced out|out of (?:\w+ ){{0,2}}reach"
+        r"|beyond (?:\w+ )?(?:my|our|me|us)|(?:outside|over|above) (?:my|our) (?:\w+ )?budget"
+        rf"|{_NOT}(?! unable)(?: (?!and |but |so )\w+){{0,3}} afford)\b"
+    ),
+    "cy": re.compile(
+        r"\brhy ddrud\b|\btu hwnt i (?:n|m|fy|ein) "
+        r"|\b(?:ddim|methu|na (?:all|fed)\w+)(?: \w+){0,3} f?fforddio\b"
+    ),
+    "gd": re.compile(r"\bro (?:dhaor|chosgail)\b"),
+    "ga": re.compile(r"\bro ?dhaor\b|\bthar (?:m|ar n) acmhainn\b"),
+}
+NOT_TOO_MUCH: dict[str, re.Pattern[str]] = {
+    "en": re.compile(
+        rf"\b(?:{_NOT}|(?:was|were)n ?t|hardly)"
+        r"(?: (?:be|being|been|get|far|so|really|always|quite|want))* $"
+    ),
+    "cy": re.compile(r"\b(?:ni[dn]? (?:yw|ydy)|nad (?:yw|ydy)|ddim|heb fod)(?: \w+){0,2} $"),
+    "gd": re.compile(r"\b(?:chan eil|nach eil|gun a bhith)(?: \w+){0,2} $"),
+    "ga": re.compile(r"\b(?:nil|nach bhfuil|gan a bheith)(?: \w+){0,2} $"),
+}
+EVEN_IF = re.compile(r"\b(?:even (?:if|though)|although|though|hyd yn oed os|fiu ma|fiu mas?) .*$")
 # What makes it a wish all the same: "not only a posh area", "we can't move to a wealthy area soon
 # enough", "nid yw ardal gefnog yn rhy ddrud", and "I don't live in a wealthy area but want to",
 # though not "I can't afford a wealthy area but would love to"
@@ -735,7 +729,13 @@ def _wish_negation(
     after = written[end:].split(CLAUSE, 1)[0].strip()
     if SOON_ENOUGH.search(after) or (STILL_WANTED.search(after) and not CANNOT.search(before)):
         return None
+    clause = EVEN_IF.sub("", f"{before}{written[start:end]} {after}")
     for language in ("en",) if locale == "en" else ("en", locale):
+        refused = [clause[: m.start()] for m in TOO_MUCH[language].finditer(clause)]
+        if refused and IS_NOT.search(before):  # "Nid yw ardal gefnog yn rhy ddrud"
+            return None
+        if any(not NOT_TOO_MUCH[language].search(up_to) for up_to in refused):
+            return "denied"
         if DENIED_AFTER[language].search(after):
             return None if IS_NOT.search(before) else "denied"
         denied = DENIED_BEFORE[language].search(before)

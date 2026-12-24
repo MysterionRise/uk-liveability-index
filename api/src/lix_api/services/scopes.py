@@ -77,6 +77,8 @@ _COUNCIL_OF = re.compile(r"^(?:(?:royal|london|metropolitan) )?(?:city|borough|d
 _ITS_COUNCIL = re.compile(
     r" (?:(?:city|borough|district|county) ){0,2}council$| (?:city|borough|district)$"
 )
+# What the councils of Limerick and Waterford are called: one council, and no list
+_CITY_AND_COUNTY_COUNCIL = re.compile(r"\b(\w+) city (?:and|&) county council\b", re.IGNORECASE)
 # How wide an area is, by its name: Yorkshire is several counties, and East Anglia as a region
 _COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
 # So many names has the longest name of a council: "Armagh City, Banbridge and Craigavon"
@@ -166,9 +168,19 @@ def _in_the_tables(store: Store, words: str, lang: str) -> Area | None:
 
 def _said_to_be_one(store: Store, folded: str) -> str | None:
     """The code of the council in "Leeds City Council" or "London Borough of Camden". What is said
-    after the name goes first: "City of London council" has none of a council called London."""
+    after the name goes first: "City of London council" has none of a council called London. And
+    of that, no more than need be: "Cork City Council" and "Cork County Council" are two."""
     name = _ITS_COUNCIL.sub("", folded)
-    return store.council_codes.get(name) or store.council_codes.get(_COUNCIL_OF.sub("", name))
+    names = (folded.removesuffix(" council"), name, _COUNCIL_OF.sub("", name))
+    return next((store.council_codes[n] for n in names if n in store.council_codes), None)
+
+
+def _as_one_council(store: Store, words: str) -> str:
+    """ "Clare and Limerick City and County Council" with "Limerick Council" in it, so that it is
+    split in two. Of Cork, which has a council for the city and one for the county, it stays."""
+    return _CITY_AND_COUNTY_COUNCIL.sub(
+        lambda m: f"{m[1]} Council" if fold(m[1]) in store.council_codes else m[0], words
+    )
 
 
 def _by_the_search(store: Store, words: str, lang: str, near: bool = True) -> Area | None:
@@ -326,7 +338,7 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
     """ "Leeds and Bradford", "Kent and Medway", "Hackney, Islington and Camden": all of them.
     None when the words are one name ("Brighton and Hove"), or a place and what it is in
     ("York, Yorkshire and The Humber")."""
-    words = _with_a_comma(store, words)
+    words = _as_one_council(store, _with_a_comma(store, words))
     if not _BETWEEN.search(words) or island_council(THE.sub("", fold(words))):
         return None
     both = CITY_AND_COUNTY.match(words)
@@ -346,7 +358,7 @@ def several(store: Store, asked: str, words: str, lang: str) -> Area | None:
             return None
         if meant_by(store, words, found):
             return None
-    names = _names_in(store, _reference(store, asked))
+    names = _names_in(store, _as_one_council(store, _reference(store, asked)))
     if len(names) < 2:
         return None
     without = " ".join(w for w in words.split() if fold(w) not in PARTS)
