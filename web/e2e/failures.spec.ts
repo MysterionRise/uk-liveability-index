@@ -122,6 +122,7 @@ test("the Area card is asked for again, unless there is no such area", async ({ 
   await page.unroute(AREA);
   await again.click();
   await expect(panel.getByTestId("area-profile")).toBeVisible();
+  await expect(page.getByTestId("tab-area")).toBeFocused();
 });
 
 test("the search's error closes as its list does, and the search runs again on the way back", async ({ page }) => {

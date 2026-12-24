@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
@@ -30,6 +30,14 @@ export function AreaPanel() {
   // How often "Try again" was pressed, and which press has had its answer
   const [asked, setAsked] = useState(0);
   const [answered, setAnswered] = useState(0);
+  // The button goes with the message when a try succeeds, and whoever was on it was left on
+  // nothing (as #372): the tab has the focus then
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current || !loaded?.profile) return;
+    pressed.current = false;
+    if (document.activeElement === document.body) document.getElementById("tab-area")?.focus();
+  }, [loaded]);
   const code = state.map.selected;
   const weightsKey = JSON.stringify(state.theme_weights ?? {});
   const multipliersKey = JSON.stringify(state.indicator_weights ?? {});
@@ -74,7 +82,11 @@ export function AreaPanel() {
       <div className="space-y-2 p-4 text-sm text-[var(--text-secondary)]">
         <p role="alert">{t("error", { error: loaded.error })}</p>
         {!loaded.final && (
-          <Button busy={asked !== answered} onClick={() => setAsked((n) => n + 1)}>
+          <Button busy={asked !== answered} onClick={() => {
+              pressed.current = true;
+              setAsked((n) => n + 1);
+            }}
+          >
             {tf(asked !== answered ? "retrying" : "retry")}
           </Button>
         )}

@@ -7,7 +7,8 @@ new way to work out a price, the reply spoke of a price "right at your limit" of
 beside a card with £289,502, and recommended places that its list did not have (v0.7.4 pass).
 This plays every recording on the present pack and names
 
-- the figures of the reply that no result of it has (as the evals' ``Grounded`` does), and
+- the figures of the reply that no result of it has, a difference of two included: a reply
+  that gives one is looked at by hand, and
 - the areas, places, pubs, shops and so on that it names and no result of it does.
 
 It cannot see a wrong order or a wrong "about the same": read the replies too (``--show``).
@@ -25,7 +26,7 @@ import yaml
 
 from evals.evaluators import figures_by_row, grounded_numbers
 from evals.harness import CaseInput, Trace, run_case
-from lix_api.agent.replay import CASSETTES, PROMPTS, replay_model
+from lix_api.agent.replay import CASSETTES, PROMPTS, load_cassettes, normalise, replay_model
 from lix_api.store import get_store
 
 # Shorter names, and names of one plain word such as "Centre", are words of a sentence too
@@ -39,6 +40,7 @@ INFLECTED = {"Nghymru", "Gymru", "Chymru", "Nghaerdydd", "Gaerdydd", "Chaerdydd"
     "Átha",
     "Cliath",
     "Chathair",
+    "Chomhairle",
 }
 NAME_COLUMNS = ("name", "name_cy", "name_gd", "name_ga", "name_alt")
 
@@ -50,8 +52,14 @@ class Played:
     figures: list[str] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
     words: list[str] = field(default_factory=list)
-    # The pack lacks the place: the six-city demo has no York
+    # No answer at all: no recording of the prompt, an empty one, or a tool that failed
+    fault: str = ""
+    # The six-city demo lacks the place: it has no York
     missing: bool = False
+
+    @property
+    def wrong(self) -> bool:
+        return bool(self.fault or self.figures or self.names or self.words) and not self.missing
 
 
 def known_names(serve: Path) -> set[str]:
@@ -104,16 +112,20 @@ def unknown_words(reply: str, sources: str) -> list[str]:
     return sorted(out)
 
 
-def problems(trace: Trace, prompt: str, names: set[str]) -> Played:
+def problems(trace: Trace, prompt: str, names: set[str], demo: bool = False) -> Played:
     arguments = [json.dumps(c.args, ensure_ascii=False) for c in trace.calls]
     sources = [*trace.returns, trace.prompt, trace.instructions, *arguments]
+    failed = any(r.startswith('{"error"') for r in trace.returns)
     return Played(
         prompt=prompt,
         reply=trace.reply,
-        figures=grounded_numbers(trace.reply, sources, figures_by_row(trace.returns)),
+        figures=grounded_numbers(
+            trace.reply, sources, figures_by_row(trace.returns), differences=False
+        ),
         names=names_without_a_result(trace.reply, "\n".join([*trace.returns, prompt]), names),
         words=unknown_words(trace.reply, "\n".join(sources)),
-        missing=bool(trace.returns) and trace.returns[-1].startswith('{"error"'),
+        fault="" if trace.reply.strip() and not failed else "a tool failed" if failed else "empty",
+        missing=failed and demo,
     )
 
 
@@ -122,14 +134,18 @@ async def play(path: Path = CASSETTES) -> list[Played]:
 
     get_store()
     names = known_names(data_dir("serve"))
-    model = replay_model(path)
+    demo = bool(json.loads((data_dir("serve") / "manifest.json").read_text()).get("demo"))
+    model, recorded = replay_model(path), load_cassettes(path)
     out = []
     for item in yaml.safe_load(PROMPTS.read_text())["prompts"]:
+        if normalise(item["text"]) not in recorded:
+            out.append(Played(item["text"], "", fault="not recorded"))
+            continue
         case = CaseInput(turns=[item["text"]], state=item.get("state", {}))
         trace = await run_case(case, model)
         if trace.error:
             raise SystemExit(f"{item['text']!r}: {trace.error}")
-        out.append(problems(trace, item["text"], names))
+        out.append(problems(trace, item["text"], names, demo))
     return out
 
 
@@ -140,17 +156,16 @@ def main() -> None:
     args = parser.parse_args()
     os.environ["LIX_MODEL"] = "replay"
     played = asyncio.run(play(args.path))
-    wrong = 0
+    wrong = sum(p.wrong for p in played)
     for p in played:
-        bad = not p.missing and (p.figures or p.names or p.words)
-        wrong += bool(bad)
-        if args.show or bad:
-            print(f"\n{'WRONG' if bad else 'not in this pack' if p.missing else 'ok'}: {p.prompt}")
-            if bad:
-                print(f"  figures {p.figures}, names {p.names}, words {p.words}")
+        if args.show or p.wrong:
+            state = "WRONG" if p.wrong else "not in the demo" if p.missing else "ok"
+            print(f"\n{state}: {p.prompt}")
+            if p.wrong:
+                print(f"  {p.fault} figures {p.figures}, names {p.names}, words {p.words}")
             print(f"  {p.reply}")
     away = sum(p.missing for p in played)
-    print(f"\n{len(played)} recordings: {wrong} wrong, {away} of places that this pack lacks")
+    print(f"\n{len(played)} recordings: {wrong} wrong, {away} of places that the demo lacks")
     raise SystemExit(1 if wrong else 0)
 
 

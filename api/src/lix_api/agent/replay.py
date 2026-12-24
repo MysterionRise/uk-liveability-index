@@ -163,7 +163,8 @@ async def record(model_name: str, path: Path = CASSETTES, only: str | None = Non
     from lix_api.agent.state import LiveabilityState
 
     prompts = yaml.safe_load(PROMPTS.read_text())["prompts"]
-    cassettes = json.loads(path.read_text()) if only else {}
+    beside = path if path.exists() else CASSETTES
+    cassettes = json.loads(beside.read_text()) if only else {}
     for item in prompts:
         if only and only.lower() not in item["text"].lower():
             continue
