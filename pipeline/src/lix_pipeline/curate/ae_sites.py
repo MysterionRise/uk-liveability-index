@@ -16,9 +16,12 @@ A run replaces the rows that came from Public Health Scotland's site list with t
 it is now and keeps every other row as it stands. With NHS England's monthly return it also
 replaces the rows compiled from an earlier one: the sites with attendances of type 3, which
 is any urgent treatment centre, minor injury unit or walk-in centre, each at the postcode
-the NHS directory has for its code (#491). It adds no row from OpenStreetMap: it
-names the hospitals tagged with an emergency department that the list has no row for, for
-a person to check against an official page.
+the NHS directory has for its code (#491). A row whose code the new month lacks goes, and
+the run names it: the centre has closed, or its return is late. The directory can call a
+code active at an old address, so check a new row against the page of its trust or
+integrated care board. It adds no row from OpenStreetMap: it names the hospitals tagged
+with an emergency department that the list has no row for, for a person to check against an
+official page.
 """
 
 import argparse
@@ -50,14 +53,16 @@ NHSE_SOURCE = "NHS England A&E attendances by site"
 DIRECTORY = "https://directory.spineservices.nhs.uk/ORD/2-0-0/organisations/{}?_format=json"
 COMPILED = "urgent care only; position: its postcode"
 # Codes of the return that no row is compiled for: what an official page says of them
-# stands against the return or its directory address (checked 23 December 2026)
+# stands against the return or its directory address (checked 24 December 2026)
 NOT_COMPILED = {
     "NCE01": "Mastercall: the code is its head office's in Stockport",
     "DCX01": "Greenwich Health: the code is its office's at Eltham, not the hospital's",
     "8J094": "Badger, Birmingham: the code is the out-of-hours GP service's head office",
     "NX101": "The Practice (Amersham): a closed code, at an office",
-    "RJ613": "Purley GP hub: booked through NHS 111 (Croydon Health Services)",
-    "RJ615": "Parkway GP hub: booked through NHS 111 (Croydon Health Services)",
+    "RYJ03": "Hammersmith: sees booked patients only (Imperial College Healthcare)",
+    "RWX86": "West Berkshire, Thatcham: by appointment only (Berkshire Healthcare)",
+    "ANH28": "City Hospital, Birmingham: on neither the trust's list nor the NHS's for the "
+    "Black Country, and its emergency department closed in November 2024",
 }
 # A tagged hospital this close to a row of the list is taken to be that row's
 SAME_SITE_KM = 1.0
@@ -133,13 +138,18 @@ def from_directory(code: str) -> dict:
     }
 
 
+def _codes(row: dict) -> list[str]:
+    """The organisation codes that a row's source cites."""
+    return re.findall(r"\((\w{5})\)", row["source"])
+
+
 def england_rows(
     path: Path, listed: list[dict], today: str, look_up=from_directory
 ) -> tuple[list[dict], list[str]]:
     """The rows of the return's urgent-care sites that the list doesn't have by hand, and
     what could not be compiled, for a person to check."""
     month, sites = urgent_sites(path)
-    by_hand = {c for r in listed for c in re.findall(r"\((\w{5})\)", r["source"])}
+    by_hand = {c for r in listed for c in _codes(r)}
     rows, left = [], []
     for code, name in sites:
         if code in by_hand:
@@ -222,6 +232,16 @@ def merge(rows: list[dict], scotland: list[dict]) -> list[dict]:
     return kept[:at] + sorted(scotland, key=lambda r: r["name"]) + kept[at:]
 
 
+def dropped(old: list[dict], new: list[dict]) -> list[str]:
+    """The compiled rows of ``old`` whose code ``new`` has on no row, for a person to check."""
+    codes = {c for r in new for c in _codes(r)}
+    return [
+        f"{r['name']}, {r['postcode']} ({', '.join(_codes(r))})"
+        for r in old
+        if r["source"].endswith(COMPILED) and codes.isdisjoint(_codes(r))
+    ]
+
+
 def _by_name(row: dict) -> str:
     return row["name"].casefold()
 
@@ -235,7 +255,10 @@ def update_list(path: Path | None = None, nhs_england: Path | None = None) -> Pa
         kept = [r for r in rows if not r["source"].endswith(COMPILED)]
         compiled, left = england_rows(nhs_england, kept, today)
         english = sorted([r for r in kept if r["nation"] == "E"] + compiled, key=_by_name)
+        gone = dropped(rows, english)
         rows = english + [r for r in kept if r["nation"] != "E"]
+        for site in gone:
+            logger.warning(f"No longer compiled, check by hand: {site}")
         for site in left:
             logger.warning(f"Not compiled, check by hand: {site}")
     with open(path, "w", encoding="utf-8", newline="") as f:

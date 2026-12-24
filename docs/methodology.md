@@ -80,9 +80,12 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   be across a border.
 - **Distance to urgent care** (context) adds the urgent treatment centres, minor injury
   units and walk-in centres to that list: England's sites with type 3 attendances in the
-  same return, each at its postcode in the NHS directory, those the Welsh health boards
-  and NHS 111 Wales name, and Public Health Scotland's other sites. It takes no account of
-  opening hours.
+  same return, each at its postcode in the NHS directory unless its trust or integrated care
+  board gives another, and the units in no return that they name; those the Welsh health
+  boards and NHS 111 Wales name; Public Health Scotland's other sites; nidirect's five units
+  in Northern Ireland; and the HSE's injury units. A site that sees booked patients only is
+  left out. It takes no account of opening hours, and an injury unit can turn away an illness
+  or a young child. It can miss a small unit at a GP practice.
 - **Distance to the coast** (context) is the straight-line kilometres from each home to
   the nearest point of the mapped coastline (OS Boundary-Line's high water mark in Great
   Britain, Tailte Éireann's high water mark in Ireland, the OSNI outline in Northern

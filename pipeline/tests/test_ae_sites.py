@@ -51,6 +51,30 @@ NHS_ENGLAND_URGENT = """
     RYJ03 RYX01 RYX02 RYX11 RYX23 RYX24 RYYCH RYYCW U3P3E U4H8W V3G5N V3M0G W5R9N W8J8H
     W8S2X Y4W1S Z4L8T
 """.split()
+# Of them, the one that sees children only, by the NHS's list for Cheshire and Merseyside
+SMITHDOWN = "RW43E"
+# Units that people can walk into and that the return has no line for, each on the page of its
+# trust, its health board or its provider (24 December 2026)
+WALK_IN_ELSEWHERE = {
+    "Blandford Hospital",
+    "Cardigan Integrated Care Centre",
+    "Edenbridge Memorial Health Centre",
+    "Miriam Medical Centre, Birkenhead",
+    "Rossendale Minor Injuries Unit",
+    "Rutland Memorial Hospital, Oakham",
+    "Stennack Surgery, St Ives",
+    "Victoria Central Walk-in Centre, Wallasey",
+    "Winchcombe Medical Centre",
+}
+# nidirect's list, 24 December 2026: "Minor Injury Units / Urgent Care services" and the
+# emergency departments, of which the children's hospital is one
+NIDIRECT_UNITS = {
+    "Downe Hospital",
+    "Lagan Valley Hospital",
+    "Mid Ulster Hospital, Magherafelt",
+    "Omagh Hospital and Primary Care Complex",
+    "South Tyrone Hospital, Dungannon",
+}
 RETURN = r"NHS England A&E attendances by site, [A-Z][a-z]+ 20\d\d \((\w{5})\)"
 # A nation's furthest south, north, west and east, in degrees, rounded outwards
 BOUNDS = {
@@ -90,8 +114,8 @@ def test_every_type_1_department_of_england_is_on_the_list(sites):
             code = re.match(RETURN, row["source"])
             assert code, f"{row['name']} is a department without an official source"
             cited[row["type"]].add(code[1])
-    assert cited["type1"] | cited["children"] == set(NHS_ENGLAND_SITES)
-    assert cited["children"] == CHILDREN_ONLY
+    assert cited["type1"] | cited["children"] == set(NHS_ENGLAND_SITES) | {SMITHDOWN}
+    assert cited["children"] == CHILDREN_ONLY | {SMITHDOWN}
     # Every other site has a row that an adult can go to
     assert cited["type1"] == set(NHS_ENGLAND_SITES) - CHILDREN_ONLY | {"RJ122"}
 
@@ -101,9 +125,52 @@ def test_every_urgent_care_site_of_england_is_on_the_list(sites):
     from lix_pipeline.curate.ae_sites import NOT_COMPILED
 
     cited = {c[1] for r in sites if r["type"] == "other" and (c := re.match(RETURN, r["source"]))}
-    assert set(NHS_ENGLAND_URGENT) - cited == set(NOT_COMPILED)
+    assert set(NHS_ENGLAND_URGENT) - cited == set(NOT_COMPILED) | {SMITHDOWN}
     # Rotherham's urgent care has a row beside the one of its emergency department
     assert cited - set(NHS_ENGLAND_URGENT) == {"RFRPA"}
+
+
+def test_a_walk_in_unit_that_no_return_counts_is_on_the_list(sites):
+    """Rossendale read the way to Accrington, and Omagh the way to Enniskillen (#491)."""
+    names = {
+        n: {r["name"] for r in sites if r["nation"] == n and r["type"] == "other"} for n in "EWN"
+    }
+    assert WALK_IN_ELSEWHERE - (names["E"] | names["W"]) == set()
+    assert names["N"] == NIDIRECT_UNITS
+
+
+def test_a_centre_the_new_month_lacks_is_named(tmp_path, monkeypatch, caplog):
+    """With November's return ten centres left the list without a word, Derby and Woking
+    among them (#491)."""
+    from lix_pipeline.curate import ae_sites
+
+    path = tmp_path / "sites.csv"
+    source = f"{ae_sites.NHSE_SOURCE}, October 2026 ({{}}), {ae_sites.COMPILED}"
+    old = [
+        _row("Derby", "E", source.format("U4H8W"), kind="other"),
+        _row("Redcar", "E", source.format("RTR18"), kind="other"),
+        _row("The Beat", "E", source.format("RW45A"), kind="other"),
+        _row("Linda McCartney Centre", "E", "its own page (RW45A)", kind="other"),
+        _row("Beaumont", "I", "HSE"),
+    ]
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=ae_sites.COLUMNS)
+        writer.writeheader()
+        writer.writerows(old)
+    redcar = {**old[1], "source": source.format("RTR18").replace("October", "November")}
+    monkeypatch.setattr(ae_sites, "scotland_rows", lambda today: [])
+    monkeypatch.setattr(ae_sites, "osm_hospitals", list)
+    monkeypatch.setattr(ae_sites, "england_rows", lambda *a: ([redcar], []))
+    with caplog.at_level("WARNING"):
+        ae_sites.update_list(path, nhs_england=tmp_path / "november.xlsx")
+    with open(path, encoding="utf-8", newline="") as f:
+        assert [r["name"] for r in csv.DictReader(f)] == [
+            "Linda McCartney Centre",
+            "Redcar",
+            "Beaumont",
+        ]
+    named = [r.message for r in caplog.records if "No longer compiled" in r.message]
+    assert len(named) == 1 and "Derby" in named[0] and "U4H8W" in named[0]
 
 
 def test_a_compiled_site_is_open_and_not_an_office(monkeypatch):
