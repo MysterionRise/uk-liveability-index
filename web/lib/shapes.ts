@@ -11,6 +11,8 @@ export interface ShapesTrouble {
 // that wait for the visitor
 const failed = new Map<object, { message: string; again: (() => void) | null }>();
 let trouble: ShapesTrouble | null = null;
+// Between two tries that nobody asked for (ms)
+const QUIET = 60_000;
 const listeners = new Set<() => void>();
 
 function tell() {
@@ -36,8 +38,9 @@ export function askForShapesAgain() {
 
 /**
  * Asks until the answer comes, with the pauses of the scores file. After the last of them the
- * request waits until the visitor asks for another try, or the map lets go of it because it
- * has moved on or is gone. MapLibre does not ask for a tile again that has failed, so it is
+ * request waits until the visitor asks for another try, and is made once a minute without a
+ * word, or the message would outlive the trouble. The map can let go of it, because it has
+ * moved on or is gone. MapLibre does not ask for a tile again that has failed, so it is
  * not told: to it this is a request that takes long.
  */
 export function untilItComes<T>(ask: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -51,10 +54,18 @@ export function untilItComes<T>(ask: () => Promise<T>, signal: AbortSignal): Pro
         return await persist(ask, PAUSES, signal);
       } catch (e) {
         if (signal.aborted) throw e;
-        await new Promise<void>((again) => {
-          failed.set(me, { message: String((e as Error)?.message ?? e), again });
+        const pressed = new Promise<true>((go) => {
+          failed.set(me, { message: String((e as Error)?.message ?? e), again: () => go(true) });
           tell();
         });
+        while (!(await Promise.race([pressed, new Promise<false>((go) => setTimeout(go, QUIET, false))]))) {
+          if (signal.aborted) throw e;
+          try {
+            return await ask();
+          } catch {
+            // As before
+          }
+        }
       }
     }
   };

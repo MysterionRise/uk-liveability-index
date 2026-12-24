@@ -52,11 +52,11 @@ describe("the reader of the map's shapes", () => {
   });
 
   it("ends the requests of a map that is gone, between two tries and after the last", async () => {
-    for (const time of [500, 60_000]) {
+    for (const time of [500, 30_000]) {
       const asked = server(Infinity);
       const tile = ask(shapesReader());
       await vi.advanceTimersByTimeAsync(time);
-      expect(shapesTrouble() !== null).toBe(time === 60_000);
+      expect(shapesTrouble() !== null).toBe(time === 30_000);
       const before = asked.length;
       endRequests();
       expect(await tile).toBe("ended");
