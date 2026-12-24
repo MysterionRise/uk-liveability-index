@@ -1,0 +1,135 @@
+"""Do the demo's recorded answers still say what their cards show?
+
+    uv run python -m evals.recordings [config/demo_cassettes.json]
+
+A recording is prose, and its tools run again on whatever pack is there: with new data or a
+new way to work out a price, the reply spoke of a price "right at your limit" of £350,000
+beside a card with £289,502, and recommended places that its list did not have (v0.7.4 pass).
+This plays every recording on the present pack and names
+
+- the figures of the reply that no result of it has (as the evals' ``Grounded`` does), and
+- the areas, places, pubs, shops and so on that it names and no result of it does.
+
+It cannot see a wrong order or a wrong "about the same": read the replies too (``--show``).
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from evals.evaluators import figures_by_row, grounded_numbers
+from evals.harness import CaseInput, Trace, run_case
+from lix_api.agent.replay import CASSETTES, PROMPTS, replay_model
+from lix_api.store import get_store
+
+# Shorter names, and names of one plain word such as "Centre", are words of a sentence too
+SHORTEST = 6
+NATIONS = {"England", "Scotland", "Ireland", "Northern Ireland", "Britain", "Alba", "Cymru"}
+NAME_COLUMNS = ("name", "name_cy", "name_gd", "name_ga", "name_alt")
+
+
+@dataclass
+class Played:
+    prompt: str
+    reply: str
+    figures: list[str] = field(default_factory=list)
+    names: list[str] = field(default_factory=list)
+    # The pack lacks the place: the six-city demo has no York
+    missing: bool = False
+
+
+def known_names(serve: Path) -> set[str]:
+    import polars as pl
+
+    def of(data: pl.DataFrame) -> set[str]:
+        columns = [c for c in NAME_COLUMNS if c in data.columns]
+        return {n for c in columns for n in data[c].drop_nulls().to_list()}
+
+    areas = pl.read_parquet(serve / "areas.parquet")
+    small = pl.col("level").is_in(["lsoa", "msoa"])
+    names = of(areas.filter(small))
+    for table in ("places", "pois"):
+        names |= of(pl.read_parquet(serve / f"{table}.parquet"))
+    # A council, a city or a country may be named without having been looked up
+    names -= of(areas.filter(~small)) | NATIONS
+    return {n for n in names if len(n) >= SHORTEST and n[0].isupper()}
+
+
+def names_without_a_result(reply: str, sources: str, names: set[str]) -> list[str]:
+    """The known names in the reply that its results lack. Only the longest at a spot counts:
+    "Otley South", not "Otley" in it."""
+    words = [(m.start(), m.end()) for m in re.finditer(r"[^\W\d_][\w'’.-]*", reply)]
+    found: list[tuple[int, int]] = []
+    for i, (start, _) in enumerate(words):
+        if not reply[start].isupper():
+            continue
+        for _, end in reversed(words[i : i + 7]):
+            if reply[start:end].rstrip(".’'") in names:
+                found.append((start, end))
+                break
+    spoken = [
+        reply[a:b].rstrip(".’'")
+        for a, b in found
+        if not any(c <= a and b <= d and (c, d) != (a, b) for c, d in found)
+    ]
+    said = sources.casefold()
+    return sorted({n for n in spoken if n.casefold() not in said})
+
+
+def problems(trace: Trace, prompt: str, names: set[str]) -> Played:
+    arguments = [json.dumps(c.args, ensure_ascii=False) for c in trace.calls]
+    sources = [*trace.returns, trace.prompt, trace.instructions, *arguments]
+    return Played(
+        prompt=prompt,
+        reply=trace.reply,
+        figures=grounded_numbers(trace.reply, sources, figures_by_row(trace.returns)),
+        names=names_without_a_result(trace.reply, "\n".join([*trace.returns, prompt]), names),
+        missing=bool(trace.returns) and trace.returns[-1].startswith('{"error"'),
+    )
+
+
+async def play(path: Path = CASSETTES) -> list[Played]:
+    from lix_core.paths import data_dir
+
+    get_store()
+    names = known_names(data_dir("serve"))
+    model = replay_model(path)
+    out = []
+    for item in yaml.safe_load(PROMPTS.read_text())["prompts"]:
+        case = CaseInput(turns=[item["text"]], state=item.get("state", {}))
+        trace = await run_case(case, model)
+        if trace.error:
+            raise SystemExit(f"{item['text']!r}: {trace.error}")
+        out.append(problems(trace, item["text"], names))
+    return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Check the recorded answers on this pack")
+    parser.add_argument("path", type=Path, nargs="?", default=CASSETTES)
+    parser.add_argument("--show", action="store_true", help="Print every reply")
+    args = parser.parse_args()
+    os.environ["LIX_MODEL"] = "replay"
+    played = asyncio.run(play(args.path))
+    wrong = 0
+    for p in played:
+        bad = not p.missing and (p.figures or p.names)
+        wrong += bool(bad)
+        if args.show or bad:
+            print(f"\n{'WRONG' if bad else 'not in this pack' if p.missing else 'ok'}: {p.prompt}")
+            if bad:
+                print(f"  figures {p.figures}, names {p.names}")
+            print(f"  {p.reply}")
+    away = sum(p.missing for p in played)
+    print(f"\n{len(played)} recordings: {wrong} wrong, {away} of places that this pack lacks")
+    raise SystemExit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main()

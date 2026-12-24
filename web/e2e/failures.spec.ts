@@ -99,6 +99,31 @@ for (const [name, { url, act, says }] of Object.entries(ROUTES)) {
   });
 }
 
+test("the Area card is asked for again, unless there is no such area", async ({ page }) => {
+  const AREA = "**/api/v1/areas/**";
+  let status = 502;
+  await page.route(AREA, (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ detail: "No area 'X'" }) }));
+  await open(page, hash({ s: LSOA }));
+  await page.getByTestId("tab-area").click();
+  const panel = page.locator("#panel-area");
+  const again = panel.getByRole("button", { name: en.Failure.retry });
+  await expect(panel).toContainText(start(en.AreaPanel.error));
+  await again.click();
+  await expect(again).toBeEnabled(); // refused again: it can be pressed again
+  status = 404;
+  await again.click();
+  await expect(panel).toContainText("No area 'X'");
+  await expect(again).toHaveCount(0);
+
+  status = 502;
+  await page.reload();
+  await page.getByTestId("tab-area").click();
+  await expect(again).toBeVisible({ timeout: 30_000 });
+  await page.unroute(AREA);
+  await again.click();
+  await expect(panel.getByTestId("area-profile-card")).toBeVisible();
+});
+
 test("the search's error closes as its list does, and the search runs again on the way back", async ({ page }) => {
   await open(page);
   const SEARCH = "**/api/v1/search?**";

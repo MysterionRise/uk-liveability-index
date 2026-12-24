@@ -6,13 +6,16 @@ import { useEffect, useState } from "react";
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
-import { fetchProfile } from "@/lib/api";
+import { Button } from "@/components/ui";
+import { ApiError, fetchProfile } from "@/lib/api";
 import type { AreaProfile } from "@/lib/contracts.gen";
 
 interface Loaded {
   key: string;
   profile?: AreaProfile;
   error?: string;
+  /** The API's own "there is no such area" is the same the next time */
+  final?: boolean;
 }
 
 /** The area selected on the map (or by the assistant), fetched for the current preset. */
@@ -21,8 +24,12 @@ export function AreaPanel() {
   const { manifest } = useData();
   const { searched } = usePanel();
   const t = useTranslations("AreaPanel");
+  const tf = useTranslations("Failure");
   const locale = useLocale();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // How often "Try again" was pressed, and which press has had its answer
+  const [asked, setAsked] = useState(0);
+  const [answered, setAnswered] = useState(0);
   const code = state.map.selected;
   const weightsKey = JSON.stringify(state.theme_weights ?? {});
   const multipliersKey = JSON.stringify(state.indicator_weights ?? {});
@@ -39,12 +46,15 @@ export function AreaPanel() {
     fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights)
       .then((profile) => !cancelled && setLoaded({ key, profile }))
       .catch(
-        (e) => !cancelled && setLoaded({ key, error: String(e.message ?? e) }),
-      );
+        (e) =>
+          !cancelled &&
+          setLoaded({ key, error: String(e.message ?? e), final: e instanceof ApiError && e.status >= 400 && e.status < 500 }),
+      )
+      .finally(() => !cancelled && setAnswered(asked));
     return () => {
       cancelled = true;
     };
-  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey]);
+  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, asked]);
 
   if (!code) {
     // The search box outlines what it found; once something else is, this is no longer about it
@@ -61,9 +71,14 @@ export function AreaPanel() {
     );
   if (loaded.error)
     return (
-      <p className="p-4 text-sm text-[var(--text-secondary)]">
-        {t("error", { error: loaded.error })}
-      </p>
+      <div className="space-y-2 p-4 text-sm text-[var(--text-secondary)]">
+        <p role="alert">{t("error", { error: loaded.error })}</p>
+        {!loaded.final && (
+          <Button busy={asked !== answered} onClick={() => setAsked((n) => n + 1)}>
+            {tf(asked !== answered ? "retrying" : "retry")}
+          </Button>
+        )}
+      </div>
     );
   return (
     <div className="p-2">

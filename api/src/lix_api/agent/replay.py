@@ -194,13 +194,14 @@ def main() -> None:
     rec = sub.add_parser("record", help="Record the demo prompts with a real model")
     rec.add_argument("--model", required=True)
     rec.add_argument("--only", help="Only the prompts that contain this text")
+    rec.add_argument("--out", type=Path, default=CASSETTES, help="Where to save them")
     args = parser.parse_args()
     if args.cmd == "record":
         os.environ["LIX_MODEL"] = args.model  # model_settings() follows the model
         os.environ["LIX_RUN_SOURCE"] = "record"  # not the app's spend
         os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
-        asyncio.run(record(args.model, only=args.only))
-        print(f"Wrote {CASSETTES}")
+        asyncio.run(record(args.model, args.out, only=args.only))
+        print(f"Wrote {args.out}")
 
 
 if __name__ == "__main__":
