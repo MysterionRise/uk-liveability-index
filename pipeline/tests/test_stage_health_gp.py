@@ -3,6 +3,7 @@
 import polars as pl
 import pytest
 
+from lix_pipeline.stage import health
 from lix_pipeline.stage.health import is_gp_practice
 
 
@@ -110,3 +111,17 @@ def test_other_specialists_mapped_as_doctors_are_not_practices():
     ):
         assert not reads_as_gp(name, value, speciality), name
     assert reads_as_gp("Crescent Court Medical Practice", "doctors", "paediatrics;gynaecology")
+
+
+def test_a_practice_that_has_closed_goes_by_its_id_on_the_map(monkeypatch):
+    """Newmarket-on-Fergus's surgery has no name, and was 173 m from people whose GP is in
+    another village now (#517)."""
+    points = pl.DataFrame({
+        "osm_type": ["n", "n", "w"], "osm_id": [287457624, 287457625, 287457624],
+        "name": [None, None, None], "value": ["doctors"] * 3,
+        "healthcare:speciality": [None, None, None], "lsoa21cd": ["I01000953"] * 3,
+        "x": [0.0] * 3, "y": [0.0] * 3,
+    }, schema_overrides={"name": pl.Utf8, "healthcare:speciality": pl.Utf8})  # fmt: skip
+    monkeypatch.setattr(health, "_osm_points", lambda *_: points)
+    kept = health._osm_gp_practices(("I",))
+    assert kept["practice_code"].to_list() == ["osm:n287457625", "osm:w287457624"]

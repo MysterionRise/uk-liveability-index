@@ -148,6 +148,14 @@ def _osm_points(nations: tuple[str, ...], values: list[str], what: str) -> pl.Da
     return osm
 
 
+# Practices that have closed and are on the map yet, without a name to go by (#517)
+CLOSED_GP = {
+    # Newmarket-on-Fergus: its GP retired in 2019, and the clinic at a nursing home that
+    # followed goes to Clarecastle in January 2026 (clareherald.com, 9 December 2025)
+    "osm:n287457624",
+}
+
+
 def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
     """Which OpenStreetMap doctors and clinics are GP practices: a doctors' surgery unless
     its name or ``healthcare:speciality`` says it is something else (a chiropodist, a
@@ -178,12 +186,13 @@ def _osm_gp_practices(nations: tuple[str, ...]) -> pl.DataFrame:
     practices, see ``is_gp_practice``), without list sizes, opening dates or a
     commissioner."""
     osm = _osm_points(nations, ["doctors", "clinic"], "GP surgeries and clinics")
-    kept = osm.filter(is_gp_practice(osm))
+    code = pl.concat_str(pl.lit("osm:"), pl.col("osm_type"), pl.col("osm_id").cast(pl.Utf8))
+    kept = osm.with_columns(practice_code=code).filter(
+        is_gp_practice(osm) & ~pl.col("practice_code").is_in(list(CLOSED_GP))
+    )
     logger.info(f"{kept.height:,} of them read as GP practices")
     return kept.select(
-        pl.concat_str([pl.lit("osm:"), pl.col("osm_type"), pl.col("osm_id").cast(pl.Utf8)]).alias(
-            "practice_code"
-        ),
+        "practice_code",
         "name",
         pl.lit(None, pl.Utf8).alias("postcode"),
         pl.lit(None, pl.Utf8).alias("open_date"),
