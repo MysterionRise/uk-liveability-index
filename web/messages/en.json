@@ -140,6 +140,7 @@
       "suburb": "Suburban area",
       "other": "Settlement"
     },
+    "around": "around {place}",
     "eircode": "No matches. Eircodes are not open data, so they cannot be searched: try the name of the town."
   },
   "BuildInfo": {

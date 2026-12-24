@@ -14,7 +14,7 @@ from lix_api.services.scoring import (
     switched_off,
     weighted_mean,
 )
-from lix_api.services.search import distinct_name, named_area, resolve_area
+from lix_api.services.search import _by_code, _landmark, distinct_name, named_area, resolve_area
 from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.scoring import band_of
@@ -159,6 +159,21 @@ def nation_name_in(store: Store, nation: str, locale: str | None) -> str:
     lang = base_locale(locale)
     names = (store.geography["nations"].get(nation) or {}).get("names") or {}
     return names.get(lang) or store.nation_names.get(nation, nation)
+
+
+def told_apart(store: Store, places: list[Place]) -> list[Place]:
+    """Search results, with what each area lies around where its council has two of the name:
+    Waterford has two neighbourhoods called Kilmeadan, and the search box had only their codes to
+    choose by (#375). A reader who names such a neighbourhood to the assistant is asked with the
+    same words (``refuse_shared``)."""
+    for p in places:
+        if p.kind not in ("lsoa", "msoa") or not (found := _by_code(store, p.code or "")):
+            continue
+        row = store.features.row(found[1], named=True)
+        name = row["lsoa21nm" if p.kind == "lsoa" else "msoa_name"]
+        if (p.kind, fold(name), row["lad_nm"]) in store.repeated_areas:
+            p.around = _landmark(store, row, fold(row["msoa_name"]))
+    return places
 
 
 # The least share of a larger area's residents that a measure has to be missing for to be named.

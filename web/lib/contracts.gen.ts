@@ -358,6 +358,10 @@ export type Name6 = string;
 export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
+ * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
+ */
+export type Around = string | null;
+/**
  * west, south, east, north
  */
 export type Bbox2 = [unknown, unknown, unknown, unknown] | null;
@@ -939,6 +943,7 @@ export interface ThemeWeights {
  * via the `definition` "Place".
  */
 export interface Place {
+  around?: Around;
   bbox?: Bbox2;
   centre?: Point | null;
   code?: Code3;

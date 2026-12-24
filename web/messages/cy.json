@@ -140,6 +140,7 @@
       "suburb": "Ardal faestrefol",
       "other": "Anheddiad"
     },
+    "around": "o gwmpas {place}",
     "eircode": "Dim canlyniadau. Nid yw codau Eircode yn ddata agored, felly ni ellir chwilio amdanynt: rhowch gynnig ar enw'r dref."
   },
   "BuildInfo": {

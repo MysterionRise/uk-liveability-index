@@ -78,6 +78,25 @@ test("the search list is there for who is searching, and goes away", async ({ pa
   await expect(list).toBeHidden();
 });
 
+test("areas of one name in one council are listed with what each lies around", async ({ page }) => {
+  // Waterford's two Kilmeadans, as the API gives them: no council of the demo repeats a name
+  const [lon, lat] = [-7.2, 52.2];
+  const area = (code: string, around: string | null, kind = "msoa") => ({
+    kind, name: "Kilmeadan", name_en: null, detail: around ? `Waterford (${code})` : "Waterford", place_type: around ? null : "Village", around, code, lsoa21cd: null,
+    centre: { lat, lon }, bbox: [lon - 0.1, lat - 0.1, lon + 0.1, lat + 0.1],
+  });
+  await page.route(/\/search\?/, (route) =>
+    route.fulfill({ json: [area("I02002702", "Ballyduff"), area("I02002703", "Portlaw"), area("osm:52268255", null, "place")] }),
+  );
+  await open(page);
+  await page.getByTestId("search").locator("input").pressSequentially("Kilmeadan");
+  const rows = page.getByRole("listbox").getByRole("option");
+  await expect(rows).toHaveCount(3, { timeout: 15_000 });
+  await expect(rows.nth(0)).toContainText("around Ballyduff · Waterford");
+  await expect(rows.nth(1)).toContainText("around Portlaw · Waterford");
+  await expect(rows.nth(2)).not.toContainText("around");
+});
+
 test("a change of language leaves the search list closed", async ({ page }) => {
   await open(page);
   await search(page, "Leeds");

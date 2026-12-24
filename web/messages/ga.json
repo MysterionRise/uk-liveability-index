@@ -140,6 +140,7 @@
       "suburb": "Ceantar bruachbhailteach",
       "other": "Lonnaíocht"
     },
+    "around": "timpeall ar {place}",
     "eircode": "Gan aon mheaitseáil. Ní sonraí oscailte iad na hÉirchóid, mar sin ní féidir iad a chuardach: bain triail as ainm an bhaile."
   },
   "BuildInfo": {

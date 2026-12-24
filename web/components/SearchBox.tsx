@@ -247,6 +247,8 @@ export function SearchBox() {
                     ? t(`kinds.${p.kind as (typeof KINDS)[number]}`)
                     : p.kind}
                 {p.name_en ? ` · ${p.name_en}` : ""}
+                {/* Before the council, whose end the row may cut */}
+                {p.around ? ` · ${t("around", { place: p.around })}` : ""}
                 {detailOf(p)}
               </span>
             </li>

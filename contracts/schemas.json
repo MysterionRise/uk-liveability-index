@@ -1171,6 +1171,19 @@
     "Place": {
       "description": "A search result: something a user might mean by a name, postcode or code.",
       "properties": {
+        "around": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)",
+          "title": "Around"
+        },
         "bbox": {
           "anyOf": [
             {

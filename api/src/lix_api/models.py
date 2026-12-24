@@ -53,6 +53,11 @@ class Place(BaseModel):
         None,
         description="A place's settlement type as the gazetteer words it (City, Town, Village…)",
     )
+    around: str | None = Field(
+        None,
+        description="From /search, for a neighbourhood or a small area whose council has another "
+        "of its name: the named place nearest to it (English)",
+    )
     code: str | None = None
     lsoa21cd: str | None = None
     centre: Point | None = None
