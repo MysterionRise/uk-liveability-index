@@ -118,8 +118,31 @@ test("the search's error closes as its list does, and the search runs again on t
 
   await box.fill("Leeds");
   await expect(error).toBeVisible();
-  await page.getByTestId("tab-weights").click();
+  // A press elsewhere; the legend is the one thing that the list never covers
+  await page.getByTestId("legend").click();
   await expect(error).toHaveCount(0);
+
+  // Emptied while the search is still on its way
+  await page.unroute(SEARCH);
+  let refuse = () => {};
+  const held = new Promise<void>((resolve) => (refuse = resolve));
+  await page.route(SEARCH, async (route) => {
+    await held;
+    await route.fulfill({ status: 503, body: "" });
+  });
+  const asked = page.waitForRequest(SEARCH);
+  await box.fill("Leed");
+  await asked;
+  await box.fill("");
+  const answered = page.waitForResponse(SEARCH);
+  refuse();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("search").getByRole("listbox")).toHaveCount(0);
+  await box.fill("Leeds");
+  await expect(error).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("legend").click();
 
   await page.unroute(SEARCH);
   await box.click();

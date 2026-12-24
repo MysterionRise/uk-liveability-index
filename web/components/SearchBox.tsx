@@ -72,8 +72,8 @@ export function SearchBox() {
 
   useEffect(() => {
     const q = query.trim();
+    latest.current = q; // of an emptied box too: the answer to what stood in it opened the list
     if (q.length < 2) return;
-    latest.current = q;
     // Only what was typed is answered with a list, whatever the answer
     const show = () => typed.current && document.activeElement === inputRef.current && setOpen(true);
     const timer = setTimeout(() => {
