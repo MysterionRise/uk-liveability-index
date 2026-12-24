@@ -9,6 +9,7 @@ import pytest
 
 from lix_api.agent.messages import MESSAGES
 from lix_api.models import ProfileDraft
+from lix_api.services.mutations import variants
 from lix_api.services.profiles import (
     FRIENDLY_WORDS,
     INCOME_MEASURES,
@@ -23,6 +24,7 @@ from lix_api.services.profiles import (
     profile_by_rules,
 )
 from lix_api.services.scoring import resolve_weights, scores_for
+from lix_api.services.text import fold
 from lix_api.store import Store
 from lix_core.paths import get_project_root
 
@@ -615,12 +617,17 @@ class TestAWishThatIsDenied:
         ("gd", "Chan eil mi ag iarraidh fuireach ann an {}"),
         ("ga", "Níl mé in acmhainn {}"), ("ga", "Tá {} ró-dhaor dúinn"),
         ("ga", "Tá {} ródhaor dom"), ("ga", "Níl mé ag iarraidh cónaí i {}"),
+        ("en", "{} we will never be able to afford"), ("en", "{} would be way beyond our budget"),
+        ("en", "{} is not something I need"), ("en", "{} is not needed"),
+        ("cy", "{} na allaf ei fforddio"), ("gd", "{} nach urrainn dhomh a phàigheadh"),
+        ("ga", "{} nach féidir liom a íoc"),
     ]  # fmt: skip
 
     @pytest.mark.parametrize("locale, words", DENIED)
     def test_moves_nothing(self, cities, locale, words):
+        """In any form of its first word: "i gceantar saibhir" is a "ceantar saibhir"."""
         for table in (INCOME_WISHES, FRIENDLY_WORDS):
-            for wish in table[locale]:
+            for wish in (form for w in table[locale] for form in variants(fold(w), locale)):
                 said = words.format(wish)
                 matches = match_rules(cities, said, locale)
                 assert "income_deprivation" not in matches.indicators, said
@@ -643,6 +650,43 @@ class TestAWishThatIsDenied:
             ("en", "a wealthy area as the rent is too expensive here"),
             ("en", "not too expensive a flat in a posh area"),
             ("en", "not a deprived area"), ("en", "away from deprived areas"),
+            # What is denied after it is something else...
+            ("en", "a wealthy area where a car is not needed"),
+            ("en", "a wealthy area with parking not needed"),
+            ("en", "a wealthy area near friends who can't afford a car"),
+            ("en", "a wealthy area and a garden that we can't afford here"),
+            ("en", "a wealthy area I don't know but can afford"),
+            ("en", "a wealthy area even if we can't afford a house there yet"),
+            ("en", "a wealthy area instead of here where it is too expensive"),
+            ("en", "a wealthy area with cheap rent not what we pay now"),
+            ("gd", "sgìre bheairteach far nach urrainn càraichean a dhol"),
+            # ...or that it is out of reach
+            ("en", "a wealthy area that isn't out of reach"),
+            ("en", "a wealthy area not beyond my budget"),
+            ("en", "a wealthy area that is not unaffordable"),
+            ("cy", "ardal gefnog sydd ddim yn rhy ddrud"),
+            ("cy", "ardal gefnog heb fod yn rhy ddrud"),
+            ("cy", "Nid yw ardal gefnog yn rhy ddrud i ni"),
+            ("gd", "sgìre bheairteach nach eil ro dhaor"),
+            ("gd", "Chan eil sgìre bheairteach ro dhaor dhuinn"),
+            ("ga", "ceantar saibhir nach bhfuil ródhaor"),
+            ("ga", "ceantar saibhir nach bhfuil torannach"),
+            ("ga", "Níl ceantar saibhir ródhaor dúinn"),
+            # Two that deny each other
+            ("en", "we're not priced out of wealthy areas"),
+            ("en", "I'm not unable to afford a wealthy area"),
+            ("en", "I can't live without a wealthy area"),
+            ("en", "I don't want too expensive a wealthy area"),
+            ("en", "a wealthy area is not something I can live without"),
+            ("cy", "Alla i ddim byw heb ardal gefnog"),
+            ("ga", "Ní féidir liom maireachtáil gan cheantar saibhir"),
+            # ...and one that is taken back
+            ("en", "a wealthy area is not necessary but would be nice"),
+            ("en", "I don't live in a wealthy area but want to"),
+            ("en", "not a flat in a wealthy area but a house in one"),
+            ("en", "We can't move to a wealthy area soon enough"),
+            ("en", "not only a wealthy area"), ("cy", "nid yn unig ardal gefnog"),
+            ("gd", "chan e a-mhàin sgìre bheairteach"), ("ga", "ní hamháin ceantar saibhir"),
             ("cy", "Rydyn ni eisiau ardal gefnog heb drosedd"),  # "ni" is "we" here
             ("gd", "sgìre bheairteach gun eucoir"), ("ga", "ceantar saibhir gan coireacht"),
         ],

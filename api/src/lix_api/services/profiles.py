@@ -315,21 +315,22 @@ AVERSION: dict[str, tuple[str, ...]] = {
 # A wish for a well-off area or for friendly neighbours is none when it is denied: "I can't afford
 # a wealthy area" and "I don't want to live in a posh area" raised the incomes (#511). What denies
 # it stands before it, with nothing between them but words of wanting, having and living: in "I
-# can't stand noise in a wealthy area" and "not near a main road, ..." it is about something else...
+# can't stand noise in a wealthy area" and "not near a main road, ..." it is about something else.
+# Two of them make a wish again: "not priced out of", "I can't live without"
 _NOT = r"(?:not|never|unable|cannot|can ?t|(?:is|are|do|does|did|could|would|wo|have|has|need)n ?t)"
-_TOO_DEAR = r"(?<!not )(?<!n t )too (?:expensive|dear|pricey)"
+_TOO_DEAR = r"too (?:expensive|dear|pricey)"
 DENIED_BEFORE: dict[str, re.Pattern[str]] = {
     "en": re.compile(
-        rf"\b(?:{_NOT}|priced out|{_TOO_DEAR})"
+        rf"\b(?:{_NOT}|priced out|{_TOO_DEAR}|without|against)"
         r"(?: (?:a|an|the|to|in|into|of|for|on|at|up|it|that|this|such|any|me|us|my|our|be|been"
         r"|have|has|having|get|getting|go|going|end|live|living|move|moving|settle|stay|buy|buying"
         r"|rent|renting|afford|want|wanting|wish|need|expect|expecting|ask|asking|look|looking"
         r"|hoping|planning|try|trying|fancy|like|care|interested|keen|able|allowed|really|even|ever"
         r"|necessarily|particularly|possibly|actually|currently|very|too|anything|anywhere"
-        r"|somewhere|home|house|flat|place|property))* $"
+        r"|somewhere|home|house|flat|place|property|do))* $"
     ),
     "cy": re.compile(
-        r"\b(?:ddim|nid|nad|does dim|methu|ni (?:all|fed)\w+)"
+        r"\b(?:ddim|nid|nad|does dim|methu|ni (?:all|fed)\w+|heb)"
         r"(?: (?:yn|i|mi|fi|ni|am|mewn|y|r|w|dw|o|gallu|medru|fforddio|eisiau|angen|byw|fyw|symud"
         r"|chwilio|edrych|hoffi|disgwyl|cael|prynu|rhentu|ty|cartref|wir))* $"
     ),
@@ -339,25 +340,52 @@ DENIED_BEFORE: dict[str, re.Pattern[str]] = {
         r"|fuireach|sireadh|lorg|dol|gluasad|dhith|orm|oirnn|bhith|toil|leam|leinn|taigh))* $"
     ),
     "ga": re.compile(
-        r"\b(?:ni|nil|nach)"
+        r"\b(?:ni|nil|nach|gan)"
         r"(?: (?:me|muid|se|ag|a|i|in|sa|ar|d|do|le|feidir|liom|linn|acmhainn|againn|agam|iarraidh"
-        r"|ga|dom|duinn|conai|cuardach|lorg|bheith|bogadh|theastaionn|uaim|uainn|teach))* $"
+        r"|ga|dom|duinn|conai|cuardach|lorg|bheith|bogadh|theastaionn|uaim|uainn|teach"
+        r"|maireachtail))* $"
     ),
 }
-# ...or after it, in the same clause
+# ...or straight after it, and says it of the wish: "is too expensive", "that we can't afford". It
+# says nothing of it in "where a car is not needed", "that isn't out of reach", "even if we can't
+# afford a house there" or Irish "nach bhfuil torannach", which isn't noisy
+_JUST = r"(?:just|really|simply|still|probably|definitely|always|far|way|much|a bit)"
 DENIED_AFTER: dict[str, re.Pattern[str]] = {
     "en": re.compile(
-        rf"\b(?:{_NOT}(?: \w+){{0,2}} afford(?:able)?|unaffordable|{_TOO_DEAR}"
-        r"|out of (?:\w+ )?reach|beyond (?:my|our|me|us)|puts? (?:me|us) off|wasted on (?:me|us)"
-        rf"|{_NOT} (?:for (?:me|us)|what|where|something|necessary|needed|required))\b"
+        rf"^(?:(?:that|which|is|are|s|would|will|may|might|be|seems?|{_JUST}) )*"
+        rf"(?:{_TOO_DEAR}|unaffordable|out of (?:\w+ )?reach|beyond (?:my|our|me|us)"
+        r"|puts? (?:me|us) off|wasted on (?:me|us)"
+        rf"|{_NOT} (?:(?:be|really) )*(?:for (?:me|us)|affordable|(?:necessary|needed|required)"
+        r"(?! but (?:\w+ )?(?:would|nice|welcome)))"
+        rf"|(?:(?:is|are|s) (?:{_JUST} )?not|(?:is|are)n ?t) (?:really )?"
+        r"(?:what|where|something(?!(?: \w+)+ without)))\b"
+        r"|^(?:(?:is|are) )?(?:something |somewhere )?(?:that |which )?"
+        rf"(?:i|we) (?:\w+ )?{_NOT}(?: (?!and|but|so)\w+){{0,3}} afford\b"
     ),
     "cy": re.compile(
-        r"\b(?:rhy ddrud|tu hwnt i|ddim i (?:mi|ni)|(?:ddim|methu|na (?:all|fed)\w+)(?: \w+){0,3}"
-        r" f?fforddio)\b"
+        r"^(?:(?:yn|n|llawer|sy|sydd) )*(?:rhy ddrud|tu hwnt i|ddim i (?:mi|ni)$)(?!\w)"
+        r"|^(?:(?:dw|dydw|dydyn|rydyn|alla|allwn|i|n|ni|yn) )*(?:ddim|methu|na (?:all|fed)\w+)"
+        r"(?: \w+){0,3} f?fforddio\b"
     ),
-    "gd": re.compile(r"\b(?:ro (?:dhaor|chosgail)|(?:chan|nach) urrainn)\b"),
-    "ga": re.compile(r"\b(?:ro ?dhaor|thar (?:m|ar n) acmhainn|nach (?:feidir|bhfuil))\b"),
+    "gd": re.compile(
+        r"^(?:(?:a|tha|fada) )*ro (?:dhaor|chosgail)\b|^(?:chan|nach) urrainn (?:dhomh|dhuinn)\b"
+    ),
+    "ga": re.compile(
+        r"^(?:(?:ata|i bhfad) )*(?:ro ?dhaor|thar (?:m|ar n) acmhainn)\b"
+        r"|^nach (?:feidir (?:liom|linn)"
+        r"|bhfuil (?:(?:me|muid|se) )?(?:(?:in|d) )?(?:acmhainn|uaim|uainn))\b"
+    ),
 }
+# What makes it a wish all the same: "not only a posh area", "I don't live in a wealthy area but
+# want to", "we can't move to a wealthy area soon enough", "nid yw ardal gefnog yn rhy ddrud"
+NOT_ONLY = re.compile(
+    r"\b(?:not (?:only|just)|nid yn unig|chan e a mhain|ni hamhain)(?: \w+){0,3} $"
+)
+STILL_WANTED = re.compile(
+    r"^(?:soon|fast|quickly) enough\b|\b(?:and|but) (?:(?:i|we) )?(?:(?:would|d) )?"
+    r"(?:want|need|like|love|hope) (?:to|one|it|them)$|\bbut (?:\w+ )+in one$"
+)
+IS_NOT = re.compile(r"\b(?:nid (?:yw|ydy)|chan eil|nil) (?:(?:yr|an|na) )?$")
 # Whoever hasn't the means for it has no wish for less of it either
 MEANS = re.compile(r"\b(?:afford|priced|expensive|dear|fforddio|urrainn|feidir|acmhainn)\b")
 WISHES = frozenset(
@@ -376,8 +404,6 @@ CONJUNCTIONS: dict[str, tuple[str, ...]] = {
     "gd": ("agus", "ach", "ged"),
     "ga": ("agus", "ach", "ce"),
 }  # fmt: skip
-# "A wealthy area, because it is too expensive here"
-REASONS = ("so", "because", "as", "since")
 # How far a negator reaches, in words, before (both kinds) or after (indifference) a word
 NEGATION_WINDOW = 4
 # Plain words whose thing is a problem ("crime": less of it is wanted) or an asset
@@ -653,20 +679,25 @@ def _negation(written: str, start: int, end: int, locale: str) -> str | None:
     return None
 
 
-def _denied(written: str, start: int, end: int, locale: str, negation: str | None) -> bool:
-    """Whether a wish at ``start``–``end`` is denied in its own clause. One that a negator near it
-    turns around ("I don't want a posh area") is a wish for less, and is left to `_effect`."""
+def _wish_negation(
+    written: str, start: int, end: int, locale: str, negation: str | None
+) -> str | None:
+    """What negates a wish at ``start``–``end`` in its own clause: "denied" where nothing is wished
+    for, None where it is, and otherwise the ``negation`` of any word. "I don't want a posh area",
+    with a negator near it, is a wish for less, and is left to `_effect`."""
     before = written[:start].rsplit(CLAUSE, 1)[-1].lstrip()
-    after = written[end:].split(CLAUSE, 1)[0].split()
+    after = written[end:].split(CLAUSE, 1)[0].strip()
+    if STILL_WANTED.search(after):
+        return None
     for language in ("en",) if locale == "en" else ("en", locale):
-        stops = {*CONJUNCTIONS["en"], *CONJUNCTIONS[language], *REASONS}
-        reach = next((i for i, word in enumerate(after) if word in stops), len(after))
-        if DENIED_AFTER[language].search(" ".join(after[:reach])):
-            return True
+        if DENIED_AFTER[language].search(after):
+            return None if IS_NOT.search(before) else "denied"
         denied = DENIED_BEFORE[language].search(before)
+        if denied and DENIED_BEFORE[language].search(before[: denied.start()]):
+            return None
         if denied and (not negation or MEANS.search(denied[0])):
-            return True
-    return False
+            return "denied"
+    return None if NOT_ONLY.search(before) else negation
 
 
 @lru_cache(maxsize=8)
@@ -713,7 +744,8 @@ def match_rules(store: Store, description: str, locale: str = "en") -> Matches:
         for m in re.finditer(rf"\b{re.escape(phrase)}\b", text):
             negation = _negation(written, m.start(), m.end(), locale)
             if phrase in _word_forms(WISHES, locale):
-                if _denied(written, m.start(), m.end(), locale, negation):
+                negation = _wish_negation(written, m.start(), m.end(), locale, negation)
+                if negation == "denied":
                     meanings = []
             names_measure = any(kind == "indicator" for kind, _ in meanings)
             for kind, payload in meanings:
