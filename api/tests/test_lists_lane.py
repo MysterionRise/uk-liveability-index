@@ -1325,7 +1325,14 @@ class TestAPrintedNameComesBackAsItself:
     @pytest.mark.parametrize(
         "label, codes",
         [
-            ("Kilmeadan, Leeds", ("E02002363 in Leeds", "E02002373 in Leeds")),
+            # "In Leeds" for both told nobody which one it is
+            (
+                "Kilmeadan, Leeds",
+                (
+                    "E02002363 around Chapel Allerton in Leeds",
+                    "E02002373 around Headingley in Leeds",
+                ),
+            ),
             ("Church Hill 001 (Church Hill)", ("E01011358 in Leeds", "W01001880 in Cardiff")),
         ],
     )

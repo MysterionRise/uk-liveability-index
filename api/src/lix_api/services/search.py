@@ -1,5 +1,6 @@
 """Find what a user means: a postcode, an LSOA/MSOA/LAD code, a place or an area name."""
 
+import math
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -1368,10 +1369,27 @@ def refuse_shared(store: Store, ref: str, place: Place) -> None:
     if len(shared) < 2:
         return
     rows = [store.features.row(_by_code(store, p.code)[1], named=True) for p in shared[:6]]
-    which = [f"{p.code} in {row['lad_nm']}" for p, row in zip(shared, rows, strict=False)]
+    councils = [row["lad_nm"] for row in rows]
+    # "In Waterford" twice tells nobody which Kilmeadan it is
+    which = [
+        f"{p.code} in {council}"
+        if councils.count(council) == 1
+        else f"{p.code} around {_landmark(store, row, fold(p.name))} in {council}"
+        for p, row, council in zip(shared, rows, councils, strict=False)
+    ]
     raise LookupError(
         f"{ref!r} is the name of {len(shared)} areas: {listed(which)}. Name one by its code"
     )
+
+
+def _landmark(store: Store, row: dict, but: str) -> str:
+    """The named place nearest a small area, other than one called ``but``."""
+    east = (pl.col("lon") - row["pwc_lon"]) * math.cos(math.radians(row["pwc_lat"]))
+    away = east**2 + (pl.col("lat") - row["pwc_lat"]) ** 2
+    for name in store.places.sort(away, "place_id")["name"].head(20):
+        if fold(name) != but:
+            return name
+    return row["lsoa21nm"]
 
 
 def unlabelled(store: Store, query: str, limit: int = 8) -> list[Place]:
