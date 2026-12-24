@@ -621,6 +621,16 @@ class TestAWishThatIsDenied:
         ("en", "{} is not something I need"), ("en", "{} is not needed"),
         ("cy", "{} na allaf ei fforddio"), ("gd", "{} nach urrainn dhomh a phàigheadh"),
         ("ga", "{} nach féidir liom a íoc"),
+        # With an adverb between them, or where it is
+        ("en", "{} is unfortunately out of reach"), ("en", "{} has become too expensive"),
+        ("en", "{} in London is too expensive for us"), ("en", "{} near work isn't affordable"),
+        ("en", "{} with a garden is not something we can afford"),
+        ("en", "{} near London is something we can't afford"),
+        ("cy", "Mae {} yn anffodus yn rhy ddrud"), ("cy", "Mae {} yn Llundain yn rhy ddrud"),
+        ("cy", "Mae {} y tu hwnt i'n cyllideb"), ("gd", "Tha {} air fàs ro dhaor"),
+        ("gd", "Tha {} an Lunnainn ro dhaor"), ("ga", "Tá {} éirithe ródhaor"),
+        ("ga", "Tá {} i mBaile Átha Cliath ródhaor"), ("ga", "{} nach bhfuil ag teastáil uaim"),
+        ("en", "We can't afford {} but would love to"),
     ]  # fmt: skip
 
     @pytest.mark.parametrize("locale, words", DENIED)
@@ -659,10 +669,21 @@ class TestAWishThatIsDenied:
             ("en", "a wealthy area even if we can't afford a house there yet"),
             ("en", "a wealthy area instead of here where it is too expensive"),
             ("en", "a wealthy area with cheap rent not what we pay now"),
+            ("en", "a wealthy area near a station that is too expensive"),
+            ("en", "a wealthy area in Leeds as London has become too expensive"),
+            ("en", "a wealthy area in Leeds now London is too expensive"),
+            ("en", "a wealthy area in Leeds is ideal and Surrey is too expensive"),
+            ("cy", "ardal gefnog ger gorsaf sy'n rhy ddrud"),
+            ("cy", "ardal gefnog yn y de ond mae Llundain yn rhy ddrud"),
+            ("gd", "sgìre bheairteach faisg air stèisean a tha ro dhaor"),
+            ("ga", "ceantar saibhir gar do stáisiún atá ródhaor"),
             ("gd", "sgìre bheairteach far nach urrainn càraichean a dhol"),
             # ...or that it is out of reach
             ("en", "a wealthy area that isn't out of reach"),
             ("en", "a wealthy area not beyond my budget"),
+            ("en", "a wealthy area in Leeds is not out of reach"),
+            ("en", "a wealthy area is hardly too expensive for us"),
+            ("cy", "Nid yw ardal gefnog yng Nghaerdydd yn rhy ddrud"),
             ("en", "a wealthy area that is not unaffordable"),
             ("cy", "ardal gefnog sydd ddim yn rhy ddrud"),
             ("cy", "ardal gefnog heb fod yn rhy ddrud"),
@@ -695,8 +716,11 @@ class TestAWishThatIsDenied:
         assert match_rules(cities, words, locale).indicators["income_deprivation"] == 2
 
     def test_whoever_does_not_want_it_has_a_wish_for_less(self, cities):
-        found = match_rules(cities, "I don't want a wealthy area").indicators
-        assert found["income_deprivation"] == 0.5
+        for words in (
+            "I don't want a wealthy area",
+            "I not only dislike a posh area, I hate it",
+        ):
+            assert match_rules(cities, words).indicators["income_deprivation"] == 0.5, words
 
     def test_a_plain_word_keeps_its_own_negators(self, cities):
         """Somebody who can't get to a supermarket wants one."""
