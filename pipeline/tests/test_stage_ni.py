@@ -140,3 +140,16 @@ def test_places_from_pbf_reads_named_place_nodes(tmp_path):
         and row["name_ga"] == "Béal Feirste"
         and row["place_type"] == "City"
     )
+
+
+def test_a_councils_irish_name_starts_with_a_capital(tmp_path, monkeypatch):
+    """The curated list writes the article as inside a sentence (#348)."""
+    from lix_pipeline.stage import geo_ni
+
+    path = tmp_path / "council_names_ga.csv"
+    path.write_text("lad_cd,name_ga\nN09000003,Béal Feirste\nN09000010,an tIúr agus an Dún\n")
+    monkeypatch.setattr(geo_ni, "raw_file", lambda slug, ext: path)
+    assert geo_ni.irish_council_names().rows() == [
+        ("N09000003", "Béal Feirste"),
+        ("N09000010", "An tIúr agus an Dún"),
+    ]

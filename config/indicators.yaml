@@ -46,7 +46,7 @@ indicators:
   - id: crime_violence
     theme: safety
     label: Violent and sexual offences
-    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, statistics under reservation, spread over the station's 2011 sub-district).
+    description: Recorded violence and sexual offences per 1,000 residents a year (36-month average from police.uk and the PSNI; in Ireland the latest year's Garda station counts, spread over the station's 2011 sub-district).
     unit: per 1,000 residents a year
     direction: lower_better
     benchmark: nation
@@ -260,7 +260,7 @@ indicators:
     good: 0
     bad: 25
     overlap_group: flooding
-    caveats: Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
+    caveats: In England some newer homes and flats are missing from the file, so the true share can be higher, and the figure for rivers and the sea alone, from another file, can stand above it. Each home is rated by the higher of the rivers-and-sea and surface-water assessments, which allow for flood defences; groundwater and sewer flooding are not included. England's counts are addresses, so shops on a flood-prone high street count too. In Wales, NRW publishes risk areas rather than counts, so homes at risk are estimated from the share of an area's property points inside the high and medium areas. Scotland's SEPA maps are read the same way, with the medium band at 1 in 200 a year (looser than the EA's 1 in 100).
 
   - id: flood_rivers_sea
     theme: environment
@@ -277,7 +277,7 @@ indicators:
     bad: 25
     role: context
     overlap_group: flooding
-    caveats: The part of flood risk that comes from rivers and the sea; surface water is the rest. Flood defences are taken into account.
+    caveats: Flood defences are taken into account. In England this share comes from another file than the one for all sources, which misses some newer homes and flats; this one counts some holiday park pitches and rooms in halls as homes. So it can be the higher of the two, and either can be nearer the truth.
 
   - id: noise_exposure
     theme: environment
@@ -543,12 +543,12 @@ indicators:
     builder: common:nearest
     params: {slug: ae_sites, column: type, values: [type1, other], beyond_cap: 50000}
     role: context
-    caveats: Departments for children only are not counted. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Many of England's urgent treatment centres and minor injury units are missing from the list, so the nearest can be closer than this. Departments for children only are not counted. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: gp_distance
     theme: health
     label: Distance to nearest GP practice
-    description: Average straight-line distance from homes to the nearest GP practice.
+    description: Average straight-line distance from homes to the nearest GP practice (official lists in the UK, OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
@@ -558,6 +558,7 @@ indicators:
     good: 1000
     bad: 8000
     log1p: true
+    caveats: Irish GP practices come from OpenStreetMap, where whole towns have none mapped; there the figure is the distance to another town's practice, and the nearest one can be much closer.
 
   - id: patients_per_gp
     theme: health
@@ -616,7 +617,7 @@ indicators:
   - id: pharmacy_distance
     theme: health
     label: Distance to nearest pharmacy
-    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in Great Britain and Northern Ireland, OpenStreetMap in Wales and Ireland).
+    description: Average straight-line distance from homes to the nearest community pharmacy (NHS lists in England, Scotland and Northern Ireland, OpenStreetMap in Wales and Ireland).
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]  # NHSBSA in England, OpenStreetMap in Wales, PHS dispenser list in Scotland
@@ -632,7 +633,7 @@ indicators:
 
   - id: dentist_distance
     theme: health
-    label: Distance to nearest NHS dentist
+    label: Distance to nearest dentist
     description: Average straight-line distance from homes to the nearest dental practice (with an NHS contract in the UK; OpenStreetMap in Ireland).
     unit: metres
     direction: lower_better
@@ -680,7 +681,7 @@ indicators:
     good: 0.8
     bad: 0.4
     weight: 1.5
-    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (flagged broadcast_lad). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
+    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
 
   - id: school_choice
     theme: education
@@ -1161,7 +1162,7 @@ indicators:
     sources: [price_paid, nspl, ros_house_prices, lps_house_prices_ward, osni_ward12_boundaries]
     builder: housing:median_price
     weight: 2.0
-    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's (the average of its zones' prices or, where none of them has one, the median published for the 2011 intermediate zone as a whole). In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.
+    caveats: Lower prices score as more affordable; the scale reflects price, not value. In Scotland the Registers of Scotland publish annual medians per 2011 data zone (the latest calendar year, about two years behind the Land Registry file), suppressed under five sales; they come onto the 2022 zones through the postcode crosswalk, and a zone without a price, or with one for less than half of its residents, takes its intermediate zone's (the average of its zones' prices); where none of them has one, it shows its own over the last five years or, without that, the median published for the 2011 intermediate zone as a whole. In Northern Ireland prices are published by electoral ward; a zone takes its ward's median (or, where the latest year had too few sales to publish one, the average of those published in the last five years), or its council's sales-weighted figure where the ward has none in any of the five years.
 
   - id: housing_condition
     theme: housing

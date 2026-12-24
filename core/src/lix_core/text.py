@@ -260,6 +260,12 @@ def capitals_problems(
     ]
 
 
+def capital_article(name: pl.Expr) -> pl.Expr:
+    """An Irish name that a source starts with a lower-case article takes its capital, and
+    keeps the mutation's: "an Cheis" → "An Cheis", "an tIúr" → "An tIúr" (#348)."""
+    return name.str.replace(r"^an ", "An ").str.replace(r"^na ", "Na ")
+
+
 def stray_name_problems(
     df: pl.DataFrame, table: str, key: str, columns: list[str] | None = None
 ) -> list[str]:

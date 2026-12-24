@@ -20,6 +20,7 @@ from lix_core.config import load_nations
 from lix_core.geo import to_working, working_to_lonlat
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir, raw_file
+from lix_core.text import capital_article
 from lix_pipeline.geo.boundaries import bounds_table, load_boundaries
 from lix_pipeline.geo.nspl import load_nspl
 from lix_pipeline.stage.geo_ew import (
@@ -128,6 +129,13 @@ def read_centroids(input_crs: int, level: str = "super-data-zone") -> pl.DataFra
     return tidy_centroids(pl.read_csv(files[0], infer_schema_length=0), input_crs)
 
 
+def irish_council_names() -> pl.DataFrame:
+    """The councils' curated Irish names, as a label starts: "An Dún", not "an Dún"."""
+    return pl.read_csv(raw_file("council_names_ga", "csv"), infer_schema_length=0).select(
+        pl.col("lad_cd"), capital_article(pl.col("name_ga")).alias("lad_nm_ga")
+    )
+
+
 def build(nations: Nations) -> pl.DataFrame:
     """One row per Super Data Zone 2021 (``nations`` must be ``("N",)``)."""
     if tuple(nations) != ("N",):
@@ -146,9 +154,6 @@ def build(nations: Nations) -> pl.DataFrame:
     lad_names = pl.from_pandas(lad[[lad_code, lad_code[:-2] + "NM"]]).rename(
         {lad_code: "lad_cd", lad_code[:-2] + "NM": "lad_nm"}
     )
-    irish = pl.read_csv(raw_file("council_names_ga", "csv"), infer_schema_length=0).select(
-        pl.col("lad_cd"), pl.col("name_ga").alias("lad_nm_ga")
-    )
     pop = pl.read_parquet(data_dir("staged") / "population.parquet").select(
         "lsoa21cd", "population", "pop_year"
     )
@@ -156,7 +161,7 @@ def build(nations: Nations) -> pl.DataFrame:
 
     df = (
         zones.join(lad_names, on="lad_cd", how="left")
-        .join(irish, on="lad_cd", how="left")
+        .join(irish_council_names(), on="lad_cd", how="left")
         .with_columns(
             # The zone is its own mid tier
             pl.col("lsoa21cd").alias("msoa21cd"),

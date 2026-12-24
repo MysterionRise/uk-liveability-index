@@ -39,6 +39,13 @@ def test_english_title(raw, expected):
         ("BAILE AN MBÓTHAIR", "Baile an mBóthair"),
         ("CILL CHAINNIGH", "Cill Chainnigh"),
         ("AN TSRÁID", "An tSráid"),
+        ("CNOC NA HAOINE", "Cnoc na hAoine"),
+        ("BÉAL ÁTHA HAMHNAIS", "Béal Átha hAmhnais"),
+        # The h is the word's own: first in the name, or after a word that adds none
+        ("HALLA NA CATHRACH A", "Halla na Cathrach A"),
+        ("HAMMERLANE", "Hammerlane"),
+        ("AN HALLA BÁN", "An Halla Bán"),
+        ("BAILE HAICÉID", "Baile Haicéid"),
         (None, None),
     ],
 )

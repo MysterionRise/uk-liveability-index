@@ -1,8 +1,8 @@
 """Ireland's recorded crime: the CSO's counts by Garda station spread over the station's
 sub-district by population.
 
-The CSO publishes recorded crime (PULSE, statistics under reservation) by Garda station
-and offence group (CJA11), not by location. The Census 2011 boundary files draw a
+The CSO publishes recorded crime (PULSE) by Garda station and offence group (CJA11),
+not by location. The Census 2011 boundary files draw a
 sub-district around each station as it was then; a station's incidents are spread over
 the Small Areas whose centroid falls in its sub-district, in proportion to population,
 so every area carries its station's rate. Station names that changed since 2011 (Irish

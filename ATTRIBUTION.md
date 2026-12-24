@@ -104,7 +104,7 @@ This project's outputs are built from the datasets below. Reuse must keep these 
 - FTTP and Gigabit data © An Coimisiún um Rialáil Cumarsáide | Commission for Communications Regulation (Creative Commons Licence); boundaries © Central Statistics Office. (`comreg_gigabit`)
 - Met Éireann, long-term air temperature averages 1991–2020; © Met Éireann, reused under CC BY 4.0 as Met Éireann's data on data.gov.ie is. (`met_eireann_temp_9120`)
 - Met Éireann, long-term rainfall averages 1991–2020; © Met Éireann, reused under CC BY 4.0 as Met Éireann's data on data.gov.ie is. (`met_eireann_rr_9120`)
-- Central Statistics Office, Recorded Crime (statistics under reservation), licensed under CC BY 4.0. (`cso_cja11`)
+- Central Statistics Office, Recorded Crime, licensed under CC BY 4.0. (`cso_cja11`)
 - Central Statistics Office, Census 2011 boundary files (Garda sub-districts), licensed under CC BY 4.0. (`cso_garda_subdistricts`)
 - Curated for this index (CC0 1.0). (`garda_station_aliases`)
 - © Historic England 2026. Contains Ordnance Survey data © Crown copyright and database right 2026. The Historic England GIS Data contained in this material was obtained in October 2026. (`nhle_listed`)

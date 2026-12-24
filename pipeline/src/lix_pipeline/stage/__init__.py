@@ -269,7 +269,9 @@ STAGE_READS: dict[str, list[str]] = {
     "noise": ["homes"],
     "tree_cover": ["homes"],
     "osm_network_points": ["osm_ways"],
-    "places": ["nspl"],  # Northern Irish places take the nearest postcode's district (#211)
+    # Places from OpenStreetMap stand under their small area's council (#415), the Northern
+    # Irish ones with the nearest postcode's district (#211)
+    "places": ["geo_lsoa", "nspl"],
     "protected_areas": ["homes"],
     "terrain": ["homes"],
     "night_lights": ["homes"],
@@ -370,7 +372,7 @@ def stagers() -> dict[str, Callable[[], pl.LazyFrame]]:
         "dz11_dz22": geo.stage_dz11_dz22,  # Scotland: needs staged nspl
         "soa01_sdz21": geo.stage_soa01_sdz21,  # Northern Ireland: raw NISRA files only
         "geo_lsoa": geo.stage_geo_lsoa,  # needs staged nspl, population and homes
-        "places": geo.stage_places,
+        "places": geo.stage_places,  # needs staged geo_lsoa and nspl
         "price_paid": stage_price_paid,
         **census,
         "police_crime": stage_police,

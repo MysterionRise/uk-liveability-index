@@ -29,8 +29,10 @@ lie in ten councils. In Great Britain each small area takes the ceremonial count
 Boundary-Line: England's lieutenancies, the Welsh preserved counties, the Scottish
 lieutenancy areas) that its population-weighted centre lies in, so a county is a set of
 small areas, and a council a county boundary divides is divided: Stockton-on-Tees north of
-the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. Nine
-councils lie in more than one county. Ireland's counties come from a curated list of its
+the Tees is in County Durham, and Yarm and Thornaby south of it in North Yorkshire. A part
+with under 2% of a council's residents is no such division (one street of North Somerset
+lies in Bristol) and takes the county of the rest. Eight councils lie in more than one
+county. Ireland's counties come from a curated list of its
 councils (Dublin is four). A county's own name is the county, a word that ends several
 counties' names is all of them ("Yorkshire", "Sussex"), and a name that is exactly a place
 stays the place ("Durham" is the city, "County Durham" the county). Outside England a
@@ -473,8 +475,8 @@ the Census 2022 Small Area Population Statistics (populations and the CSO's six-
 urban/rural classification); the Pobal HP Deprivation Index 2022, published by Electoral
 Division and broadcast to its Small Areas, which stands in for the income deprivation
 share (the index has no income domain) with its unemployment rates as the employment
-context; the CSO's recorded crime by Garda station (statistics under reservation), spread
-over the Census 2011 Garda sub-district of each station in proportion to population, with
+context; the CSO's recorded crime by Garda station, spread over the Census 2011 Garda
+sub-district of each station in proportion to population, with
 the station names that changed since 2011 matched through a curated list and "theft and
 related offences" counted as theft in full (benchmarked within Ireland); the EEA's 1 km
 interpolated maps of Europe for NO₂ and PM2.5 (sampled at the home points, reprojected to
@@ -537,7 +539,10 @@ has.
   connectivity scores.
 - **Flood risk** allows for flood defences and leaves out groundwater and sewer
   flooding. In England the counts are addresses rather than homes, so a flood-prone
-  high street's shops count alongside its flats. In Scotland the SEPA coastal extent
+  high street's shops count alongside its flats, and they miss some newer homes and flats,
+  so the true share can be higher. The share at risk from rivers and the sea alone comes
+  from another file, which counts some holiday park pitches and rooms in halls as homes:
+  in some areas it is the higher of the two. In Scotland the SEPA coastal extent
   touches very few property points, so coastal risk there is under-counted until the
   layer is understood better; surface water dominates the Scottish figures.
 - **Crime rates per resident** overstate risk in town centres, where visitors

@@ -3172,9 +3172,9 @@ cso_cja11:
   access: {type: http, url: "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/CJA11/CSV/1.0/en"}
   format: csv
   landing_page: https://data.cso.ie/table/CJA11
-  description: Recorded crime incidents at each of the 564 Garda stations by offence group (ICCS) and year, 2003 to the latest full year, under the new Garda operating model; statistics under reservation, compiled from PULSE.
+  description: Recorded crime incidents at each of the 564 Garda stations by offence group (ICCS) and year, 2003 to the latest full year, under the new Garda operating model, compiled from PULSE.
   licence: CC-BY-4.0
-  attribution: "Central Statistics Office, Recorded Crime (statistics under reservation), licensed under CC BY 4.0."
+  attribution: "Central Statistics Office, Recorded Crime, licensed under CC BY 4.0."
   cadence: quarterly
   size_hint: 30MB
 

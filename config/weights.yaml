@@ -9,7 +9,7 @@ default_preset: balanced
 presets:
   balanced:
     label: Balanced
-    description: Every theme counts equally.
+    description: Every theme counts equally; climate counts half.
     themes: {safety: 1, environment: 1, health: 1, education: 1, transport: 1, amenities: 1, housing: 1, community: 1, climate: 0.5}
 
   family:
