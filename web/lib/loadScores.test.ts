@@ -163,6 +163,13 @@ describe("the manifest", () => {
     expect(await load(lost)).toMatchObject({ asked: 3, error: { message: "Failed to fetch" } });
   });
 
+  it("is not some other JSON, which is nothing to say a schema of", async () => {
+    for (const other of ["{}", "null", '{"detail":"starting"}']) {
+      expect(await load(() => new Response(other))).toMatchObject({ asked: 3, error: { message: "manifest.json: not a manifest", reason: "other" } });
+      expect(await load(() => new Response(other), good)).toMatchObject({ asked: 2, error: null });
+    }
+  });
+
   it("of another layout is not asked for again: it stays what it is", async () => {
     const other = () => new Response(JSON.stringify({ ...manifest, schema_version: 999 }));
     expect(await load(other)).toMatchObject({ asked: 1, error: { reason: "schema" } });

@@ -240,6 +240,8 @@ export function loadManifest(signal?: AbortSignal): Promise<Manifest> {
       if (res.status === 404) throw new LoadError("manifest.json: HTTP 404", "replaced");
       if (!res.ok) throw new LoadError(`manifest.json: HTTP ${res.status}`);
       const manifest = (await res.json()) as Manifest;
+      // Some other JSON was called a pack of schema v1, with that one's remedy
+      if (typeof manifest?.generated_at !== "string") throw new LoadError("manifest.json: not a manifest");
       assertSchema(manifest);
       return manifest;
     },
