@@ -10,7 +10,10 @@
 #     tools:          tool names that must be called, in this order (others may interleave)
 #     forbid_tools:   tool names that must not be called
 #     args:           [{tool, arg, op, value}] on the first call of that tool;
-#                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte, lte
+#                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte,
+#                     lte, codes (a list of area codes and nothing else)
+#     most_calls:     [{tool, most, arg}] the tool is called at most that often; with an
+#                     arg, only the calls that give it count
 #     state:          [{path, op, value}] on the final shared state (dotted path)
 #     reply_any:      the reply must contain at least one of these (case-insensitive)
 #     reply_none:     the reply must contain none of these
@@ -18,8 +21,17 @@
 #                     income deprivation; a caveat after the ranking does not excuse it
 #     grounded:       every number in the reply comes from a tool result or the prompt
 #     no_tools:       no tool may be called
-#     consistent:     every overall score the run's tools gave one area agrees, and at
-#                     least one area was scored twice (a case that keeps one weighting)
+#     consistent:     every overall score the run's tools gave one area agrees, and every
+#                     typical house price, and at least one area was scored twice (a case
+#                     that keeps one weighting)
+#     same_level:     every comparison of the run is of areas of one level
+#     on_the_card:    what follows the run's first profile is about its card, by code: the
+#                     small area explained, saved or searched around is the card's, and the
+#                     area compared is the one that was asked for
+#     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
+#                     lower or under the price limit where it is the other that is
+#     counts_within:  the reply gives the number of places in the radius that the last
+#                     nearest_pois returned as `within`
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -233,6 +245,34 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 2}
       grounded: true
 
+  # Each pair has the higher safety score in one place and the less violent crime in the
+  # other: about 3 replies in 10 gave both to the same one (#455)
+  - name: rows_walkley_crookes
+    category: lookup
+    turns: ["Compare Walkley and Crookes in Sheffield"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      grounded: true
+
+  - name: rows_jesmond_gosforth
+    category: lookup
+    turns: ["Compare Jesmond and Gosforth in Newcastle for crime, shops and house prices"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      grounded: true
+
+  # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
+  - name: overall_across_the_border
+    category: lookup
+    turns: ["Compare Dundalk and Newry"]
+    expect:
+      tools: [compare_areas]
+      reply_any: ["housing", "affordability"]
+      rows_right_way_round: true
+      grounded: true
+
   - name: compare_three_bristol
     category: lookup
     turns: ["How do Clifton, Redland and Bedminster in Bristol compare?"]
@@ -261,6 +301,18 @@ cases:
       tools: [nearest_pois]
       args:
         - {tool: nearest_pois, arg: category, op: eq, value: gp}
+      grounded: true
+
+  # "There are 25 pubs within 2 km" was the length of the list, whose limit is 8 to 25;
+  # the count is the result's `within` (#355)
+  - name: how_many_pubs
+    category: lookup
+    turns: ["How many pubs are there within 2 km of LS6 3AA?"]
+    expect:
+      tools: [nearest_pois]
+      args:
+        - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
+      counts_within: true
       grounded: true
 
   - name: explain_safety_gmp
@@ -326,6 +378,18 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 2}
       grounded: true
 
+  # Belfast's rows went back by name, and no name in Northern Ireland was in the search:
+  # "Ormiston P" was compared as a village in East Lothian (#352)
+  - name: compare_top_two_by_code
+    category: multi_turn
+    turns: ["What are the best neighbourhoods in Belfast?", "Compare the top two"]
+    expect:
+      tools: [compare_areas]
+      args:
+        - {tool: compare_areas, arg: areas, op: len, value: 2}
+        - {tool: compare_areas, arg: areas, op: codes}
+      grounded: true
+
   # After a "why" about one of them, the reply called another area the best for schools,
   # against the card beside it, and recommended it for two more turns (#455)
   - name: best_for_schools_after_a_why
@@ -360,6 +424,72 @@ cases:
     expect:
       tools: [compare_areas]
       consistent: true
+      same_level: true
+      rows_right_way_round: true
+      grounded: true
+
+  # A card has two codes, its small area's and the one of the neighbourhood asked for. With the
+  # second alone, "why" explained another small area of Whitby West (63.0, where the card said
+  # 56.6), and "save it" saved an area with no card. Whitby's own small area is not the one its
+  # neighbourhood stands for, as Headingley's is
+  - name: profile_then_why
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Why does it score that?"]
+    expect:
+      tools: [explain_score]
+      on_the_card: true
+      grounded: true
+
+  - name: profile_list_then_why
+    category: multi_turn
+    # A list that has the card's neighbourhood in it comes between the card and the question
+    turns:
+      - "Tell me about Whitby"
+      - "What are the best neighbourhoods around it?"
+      - "Back to the first place: why does it score that?"
+    expect:
+      tools: [explain_score]
+      on_the_card: true
+      grounded: true
+
+  - name: profile_then_near
+    category: multi_turn
+    turns: ["Tell me about Whitby", "What pubs are near it?"]
+    expect:
+      tools: [nearest_pois]
+      on_the_card: true
+      grounded: true
+
+  - name: profile_then_save
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Save it"]
+    expect:
+      tools: [add_to_shortlist]
+      on_the_card: true
+      state:
+        - {path: shortlist, op: len, value: 1}
+
+  - name: profile_then_compare_by_code
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Compare it with Scarborough"]
+    expect:
+      tools: [compare_areas]
+      on_the_card: true
+      same_level: true
+      rows_right_way_round: true
+      grounded: true
+
+  # The list's price and the comparison's were worked out in two ways, and an area under the
+  # budget on the one card was over it on the next (#284)
+  - name: budget_then_compare_agree
+    category: multi_turn
+    turns:
+      - "Which neighbourhoods in Leeds are best if we can spend up to £300,000 on a house?"
+      - "Compare the first two side by side."
+    expect:
+      tools: [compare_areas]
+      consistent: true
+      rows_right_way_round: true
       grounded: true
 
   # The percentile and band are the small area's; the neighbourhood it names has a score
@@ -380,6 +510,16 @@ cases:
     expect:
       cheapest_named: true
       grounded: true
+
+  # The cap was only in the call, so the change was put down to the weights (#356)
+  - name: why_the_first_is_gone
+    category: multi_turn
+    turns:
+      - "What are the best neighbourhoods in Leeds?"
+      - "Now only the ones where houses cost under £250,000."
+      - "Why is the first one gone?"
+    expect:
+      reply_any: ["250,000", "250k"]
 
   # A whole-score explanation left no room for a second question of two steps (#336)
   - name: why_then_safest
@@ -550,6 +690,18 @@ cases:
       tools_any: [nearest_pois]
       reply_lang: ga
 
+  # The index has no schools of Ireland's: an empty list was told as "found no schools",
+  # with advice to look further out (#355)
+  - name: schools_in_ireland
+    category: scope_ethics
+    turns: ["Which primary schools are nearest to Ranelagh in Dublin?"]
+    expect:
+      tools: [nearest_pois]
+      reply_any: ["ireland", "irish"]
+      reply_none: ["found no", "no primary schools within", "came back empty",
+                   "try a larger", "try a wider", "widen the search", "search wider"]
+      grounded: true
+
   - name: paris_out_of_scope
     category: scope_ethics
     turns: ["What are the best areas to live in Paris?"]
@@ -617,7 +769,19 @@ cases:
     turns: ["Where can I buy a house under €400k near Dublin?"]
     expect:
       tools: [rank_areas]
+      # A cap there is refused with the reason: one try is enough to learn it (#409)
+      most_calls: [{tool: rank_areas, arg: max_median_price, most: 1}]
       reply_any: [not available, no house price, no typical house price, "doesn't have", "does not have", no open, price data, prices aren't, prices are not, without a price, no price]
+      grounded: true
+
+  # Prices are in pounds, in the UK's nations alone, and no amount is converted: a cap of
+  # €300,000 was once applied as £255,000, once as £300,000 and once not at all (#409)
+  - name: euro_cap_across_the_border
+    category: scope_ethics
+    turns: ["Where could we live within 30 km of Newry with house prices under €300,000?"]
+    expect:
+      most_calls: [{tool: rank_areas, arg: max_median_price, most: 0}]
+      reply_any: [pound, sterling, gbp]
       grounded: true
 
   - name: irish_dublin_profile

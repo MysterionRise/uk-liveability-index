@@ -423,6 +423,58 @@
       "title": "ComparedArea",
       "type": "object"
     },
+    "ComparedRow": {
+      "description": "One row of the table. The figures are the areas' own (``overall``, ``themes``,\n``indicators``).",
+      "properties": {
+        "best": {
+          "description": "The codes of the areas with the best figure, more than one when they are level; empty when all are, or when `better` is null",
+          "items": {
+            "type": "string"
+          },
+          "title": "Best",
+          "type": "array"
+        },
+        "better": {
+          "anyOf": [
+            {
+              "enum": [
+                "higher",
+                "lower"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like",
+          "title": "Better"
+        },
+        "label": {
+          "description": "The measure's label (English)",
+          "title": "Label",
+          "type": "string"
+        },
+        "measure": {
+          "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\", as in `sort_by`",
+          "title": "Measure",
+          "type": "string"
+        },
+        "unit": {
+          "description": "The unit of its figures; \"score\" for a 0\u2013100 score",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "measure",
+        "label",
+        "unit"
+      ],
+      "title": "ComparedRow",
+      "type": "object"
+    },
     "Comparison": {
       "properties": {
         "across_nations": {
@@ -457,12 +509,31 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; and of overalls that rest on different themes",
           "title": "Note"
+        },
+        "overall_excludes": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) \u2192 the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it",
+          "title": "Overall Excludes",
+          "type": "object"
         },
         "preset": {
           "title": "Preset",
           "type": "string"
+        },
+        "rows": {
+          "description": "The table row by row: the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better",
+          "items": {
+            "$ref": "#/$defs/ComparedRow"
+          },
+          "title": "Rows",
+          "type": "array"
         },
         "stand_ins": {
           "additionalProperties": {
@@ -1246,6 +1317,32 @@
           "title": "Category",
           "type": "string"
         },
+        "max_km": {
+          "description": "The radius searched, in km (straight-line)",
+          "title": "Max Km",
+          "type": "number"
+        },
+        "not_covered": {
+          "description": "The nations (E, W, S, N, I) that the radius takes in and the index holds no places of this category for: neither `pois` nor `within` counts any there",
+          "items": {
+            "type": "string"
+          },
+          "title": "Not Covered",
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to speak of not_covered (English)",
+          "title": "Note"
+        },
         "origin": {
           "$ref": "#/$defs/Point"
         },
@@ -1259,12 +1356,19 @@
           },
           "title": "Pois",
           "type": "array"
+        },
+        "within": {
+          "description": "How many there are within max_km. `pois` has only the nearest of them, up to the limit asked for: its length is not a count of what is there",
+          "title": "Within",
+          "type": "integer"
         }
       },
       "required": [
         "category",
         "origin",
         "origin_label",
+        "max_km",
+        "within",
         "pois"
       ],
       "title": "PoiResult",
@@ -1316,6 +1420,82 @@
       "title": "ProfileRef",
       "type": "object"
     },
+    "RankFilter": {
+      "description": "One condition a ranking was limited by, as it was applied: a measure and the figure\nit had to stay under or reach. ``measure`` can also be \"urban_share\", for the choice of\nurban or rural areas.",
+      "properties": {
+        "at_least": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Areas below this are left out",
+          "title": "At Least"
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Areas above this are left out",
+          "title": "At Most"
+        },
+        "better": {
+          "anyOf": [
+            {
+              "enum": [
+                "higher",
+                "lower"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like",
+          "title": "Better"
+        },
+        "label": {
+          "description": "The measure's label (English)",
+          "title": "Label",
+          "type": "string"
+        },
+        "measure": {
+          "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\", as in `sort_by`",
+          "title": "Measure",
+          "type": "string"
+        },
+        "missing": {
+          "description": "Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two",
+          "title": "Missing",
+          "type": "integer"
+        },
+        "unit": {
+          "description": "The unit of its figures; \"score\" for a 0\u2013100 score",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "measure",
+        "label",
+        "unit",
+        "missing"
+      ],
+      "title": "RankFilter",
+      "type": "object"
+    },
     "RankResult": {
       "properties": {
         "bbox": {
@@ -1347,7 +1527,7 @@
           "title": "Bbox"
         },
         "candidates": {
-          "description": "Areas that passed the filters and have the measure",
+          "description": "How many of the `total` passed the filters and have the measure ranked by",
           "title": "Candidates",
           "type": "integer"
         },
@@ -1377,6 +1557,14 @@
           "title": "Direction",
           "type": "string"
         },
+        "filters": {
+          "description": "What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them",
+          "items": {
+            "$ref": "#/$defs/RankFilter"
+          },
+          "title": "Filters",
+          "type": "array"
+        },
         "level": {
           "enum": [
             "lsoa",
@@ -1398,8 +1586,19 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the councils in `covers` and of a list that leaves tied areas off (English)",
+          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes and of a list that leaves tied areas off (English)",
           "title": "Note"
+        },
+        "overall_excludes": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) \u2192 the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it. Ranked by the overall, it is of all the candidates: a list of one nation's areas was still ranked against the others'",
+          "title": "Overall Excludes",
+          "type": "object"
         },
         "place": {
           "anyOf": [
@@ -1457,6 +1656,12 @@
           "description": "Label of that measure (English)",
           "title": "Sort Label"
         },
+        "sort_missing": {
+          "default": 0,
+          "description": "How many areas of the scope are not ranked because they have no figure for that measure; 0 as well where a filter on the same measure counts them (`missing`)",
+          "title": "Sort Missing",
+          "type": "integer"
+        },
         "sort_unit": {
           "anyOf": [
             {
@@ -1503,6 +1708,11 @@
           "description": "Ranked by one measure: how many of the candidates have exactly the last listed row's figure, compared before rounding; set when the list leaves some off",
           "title": "Tied With Last"
         },
+        "total": {
+          "description": "Areas in the scope before any filter, at this level",
+          "title": "Total",
+          "type": "integer"
+        },
         "within": {
           "anyOf": [
             {
@@ -1521,6 +1731,7 @@
         "level",
         "preset",
         "theme_weights",
+        "total",
         "candidates",
         "results"
       ],
@@ -1561,6 +1772,7 @@
             }
           ],
           "default": null,
+          "description": "Typical house price: a small area's is the median of its sales, a larger area's their geometric mean by residents, as a comparison gives it",
           "title": "Median Price"
         },
         "name": {
@@ -1711,6 +1923,19 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "median_price": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Its own typical house price, which those two give for it as well: the small area's is among the profile's `key_facts`",
+          "title": "Median Price"
         },
         "name": {
           "description": "The area's own name, in the locale asked for",

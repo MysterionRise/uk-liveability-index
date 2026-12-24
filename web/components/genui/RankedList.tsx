@@ -3,15 +3,45 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
+import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut } from "@/lib/cards";
-import type { RankResult } from "@/lib/contracts.gen";
+import type { RankFilter, RankResult } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
+import { unitSuffix } from "@/lib/format";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 
 // Below this share of plausible weightings keeping it in the list, a result is a close call
 const CLOSE_CALL = 0.6;
+
+/** What a ranking was limited by, in the interface language: "Typical house price £300,000 or
+ * less", "Schools & childcare 60 or more", "rural areas only". The words come from the
+ * measure and the limit alone, so one that the page has never seen reads as well. */
+function useFilterWords(): { name: (f: RankFilter) => string; limit: (f: RankFilter) => string } {
+  const t = useTranslations("Ranked");
+  const labels = useLabels();
+  const locale = useLocale();
+  const name = (f: RankFilter) => {
+    const [kind, id] = f.measure.split(":", 2);
+    if (kind === "theme") return labels.theme(id);
+    return kind === "indicator" ? labels.indicator(id) : f.label;
+  };
+  const figure = (f: RankFilter, value: number) => {
+    const [kind, id] = f.measure.split(":", 2);
+    if (kind === "theme") return value.toLocaleString(locale);
+    const suffix = unitSuffix(f.unit, labels.unit(id));
+    return `${formatValue(value, f.unit, locale)}${suffix ? ` ${suffix}` : ""}`;
+  };
+  const limit = (f: RankFilter) => {
+    if (f.measure === "urban_share") return t(f.at_least != null ? "urbanOnly" : "ruralOnly");
+    return [
+      f.at_least != null && t("atLeast", { label: name(f), value: figure(f, f.at_least) }),
+      f.at_most != null && t("atMost", { label: name(f), value: figure(f, f.at_most) }),
+    ].filter(Boolean).join(" · ");
+  };
+  return { name, limit };
+}
 
 export function RankedList({ result }: { result: RankResult }) {
   const { update } = useLiveability();
@@ -39,7 +69,8 @@ export function RankedList({ result }: { result: RankResult }) {
       : t("areas");
   // The Celtic titles lead with the tier ("Parthau data yng Nghaerdydd: y 5 gorau")
   const tier = locale.startsWith("en") ? tierWord : tierWord.charAt(0).toUpperCase() + tierWord.slice(1);
-  const titleKey = result.direction === "worst" ? "titleWorst" : "title";
+  // Nothing met the filters: a sentence, not a "Top 0" (#409)
+  const titleKey = count === 0 ? "titleNone" : result.direction === "worst" ? "titleWorst" : "title";
   // Ranked by one measure (the quietest, the cheapest…) rather than the weighted overall
   const measure =
     result.sort_by && result.sort_by !== "overall" ? result.sort_by : null;
@@ -56,9 +87,24 @@ export function RankedList({ result }: { result: RankResult }) {
   // "Yorkshire" is sixteen councils, and one of them only in part
   const join = useListJoiner();
   const covers = coversWords(result, t, join);
+  // "5 of 74 · Schools & childcare 60 or more": what the list was limited by, and how much of
+  // the place is left; "5 matched" said neither (#356)
+  const filters = result.filters ?? [];
+  const words = useFilterWords();
+  // The areas that have no figure for a filter, or for the measure the list is ranked by
+  const leftOut = [
+    ...filters.map((f): [string, number] => [words.name(f), f.missing]),
+    ...(measureLabel ? [[measureLabel, result.sort_missing ?? 0] as [string, number]] : []),
+  ].filter(([, missing]) => missing > 0);
+  const matched = [
+    filters.length > 0 || result.candidates !== result.total
+      ? t("matchedOf", { count: result.candidates, total: result.total })
+      : t("matched", { count: result.candidates }),
+    ...filters.map(words.limit),
+  ].join(" · ");
   const subtitle = measureLabel
-    ? t("rankedBy", { label: measureLabel, count: result.candidates })
-    : t("subtitle", { count: result.candidates, preset: presetName(result.preset) });
+    ? t("rankedBy", { label: measureLabel, matched })
+    : t("subtitle", { matched, preset: presetName(result.preset) });
 
   return (
     <Card
@@ -79,7 +125,8 @@ export function RankedList({ result }: { result: RankResult }) {
             {covers.parts.map((p) => <p key={p} className="mt-1">{p}</p>)}
           </div>
         ))}
-      <ol className="divide-y divide-[var(--border)]">
+      {count === 0 && filters.length > 0 && <p className="text-xs text-[var(--text-secondary)]">{t("none")}</p>}
+      {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {result.results.map((r, i) => (
           <li key={r.code}>
             <button
@@ -175,18 +222,24 @@ export function RankedList({ result }: { result: RankResult }) {
             </button>
           </li>
         ))}
-      </ol>
+      </ol>}
+      {leftOut.map(([label, missing]) => (
+        <p key={label} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="left-out">
+          {t("missing", { count: missing, label })}
+        </p>
+      ))}
+      {count > 0 && <OverallExcludes excludes={result.overall_excludes} />}
       {tie && (
         <p className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="tie-note">
           {t("tie", tie)}
         </p>
       )}
-      <Muted>
+      {count > 0 && <Muted>
         {t("note")}
         {result.results.some(
           (r) => r.stability != null && r.stability < CLOSE_CALL,
         ) && ` ${t("closeCallNote")}`}
-      </Muted>
+      </Muted>}
     </Card>
   );
 }

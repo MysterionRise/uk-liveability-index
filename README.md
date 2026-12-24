@@ -27,7 +27,7 @@ assistant that answers with maps, profiles and comparisons instead of walls of t
   about yourself ("young professional, one child starting school, I need sunshine") or
   any weighting of your own, with a range for how much a preset's result depends on the
   exact weights.
-- **An assistant that shows its working**, tested on 78 cases, 44 of them also checking
+- **An assistant that shows its working**, tested on 92 cases, 56 of them also checking
   that every number in the reply traces to a tool result ([evals](docs/evals.md)).
 - **Open**: MIT code, open data under the ODbL, a documented and validated
   [method](docs/methodology.md). It runs on your own machine.
@@ -135,7 +135,7 @@ it scores on fewer themes and stand-ins than the UK nations.
 - **Uncertain where it should be.** Nudging every theme's weight (200 random draws around
   each preset) shows how stable a result is: "better than 60–81% of the UK and Ireland"
   rather than a falsely precise 72%, and "close call" tags in rankings.
-- **Checked.** A review of 59 contrasting places (169 checks, 109 of them run on every
+- **Checked.** A review of 62 contrasting places (172 checks, 112 of them run on every
   build) is in [docs/validation.md](docs/validation.md).
 
 The full method, including how Greater Manchester's missing crime data and Ofsted's

@@ -40,6 +40,12 @@ class TestPointsToLsoa:
         out = points_to_lsoa(df, polygons=two_lsoas)
         assert out["lsoa21cd"].to_list() == [None, "E01000001"]
 
+    def test_a_point_off_the_outline_takes_the_nearest_area_within_reach(self, two_lsoas):
+        df = pl.DataFrame({"x": [-30.0, -300.0, 50.0], "y": [50.0, 50.0, 50.0]})
+        assert points_to_lsoa(df, polygons=two_lsoas)["lsoa21cd"].null_count() == 2
+        out = points_to_lsoa(df, polygons=two_lsoas, within_m=100)
+        assert out["lsoa21cd"].is_null().to_list() == [False, True, False]
+
     def test_lonlat_input(self, two_lsoas):
         # Reproject the centre of square A to WGS84 and back through the helper
         centre = gpd.GeoSeries.from_xy([500.0], [500.0], crs=27700).to_crs(4326)

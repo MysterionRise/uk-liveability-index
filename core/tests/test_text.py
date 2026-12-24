@@ -4,6 +4,7 @@ import polars as pl
 import pytest
 
 from lix_core.text import (
+    capital_article,
     capitals_problems,
     clean_name,
     repair_mojibake,
@@ -249,3 +250,11 @@ def test_a_source_whose_names_are_mostly_capitals_is_a_problem():
     ]
     titled = pois.with_columns(pl.col("name").map_elements(title_name, return_dtype=pl.Utf8))
     assert capitals_problems(titled, "pois") == []
+
+
+def test_an_irish_name_starts_with_a_capital():
+    """Two councils and five places were written "an tIúr", "na hAille" (#348)."""
+    names = ["an tIúr, Múrn agus an Dún", "na hAille", "An Cheis", "Annalong", "Dún na nGall", None]
+    assert pl.DataFrame({"n": names}).select(capital_article(pl.col("n")))["n"].to_list() == [
+        "An tIúr, Múrn agus an Dún", "Na hAille", "An Cheis", "Annalong", "Dún na nGall", None,
+    ]  # fmt: skip

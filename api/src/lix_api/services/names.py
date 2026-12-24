@@ -14,6 +14,18 @@ def base_locale(locale: str | None) -> str:
     return code if code in LOCALES else "en"
 
 
+# A nation with less than this share of what a line is about is left out of the line: nine data
+# zones of 18,928 areas made it "in Ireland, Scotland", and a handful of residents of a circle
+# are no reason to say that it reaches over a border
+WORTH_NAMING = 0.05
+
+
+def main_nations(counts: dict[str, int]) -> list[str]:
+    """The nations to name, of those that ``counts`` has something in (their codes)."""
+    whole = sum(counts.values())
+    return sorted(n for n, count in counts.items() if count and count >= WORTH_NAMING * whole)
+
+
 def indicator_caveats(store, spec, locale: str | None) -> str | None:
     """An indicator's caveat in the interface language when its catalogue has one
     (config/i18n, carried by the manifest), else the English (#209)."""

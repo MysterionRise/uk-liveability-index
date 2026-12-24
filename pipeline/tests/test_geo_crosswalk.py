@@ -62,6 +62,20 @@ def test_crosswalk_means_and_sums():
         crosswalk(values, weights, ["n"], how="max")
 
 
+def test_a_mean_needs_enough_of_the_area_behind_it():
+    """#347: Paisley Ferguslie - 06 is 96% a zone with no published median and 4% one of
+    £280,000, and read as a zone of £280,000."""
+    weights = pl.DataFrame({
+        "dz11cd": ["A11", "B11", "A11", "B11"], "dz22cd": ["A22", "A22", "B22", "B22"],
+        "weight": [0.963, 0.037, 0.4, 0.6],
+    })  # fmt: skip
+    values = pl.DataFrame({"dz11cd": ["A11", "B11"], "median": [None, 280_000.0]})
+    out = crosswalk(values, weights, ["median"], how="mean", min_share=0.5)
+    assert dict(out.iter_rows()) == {"A22": None, "B22": 280_000.0}
+    # A rate published for every old area needs no minimum: any part with a value counts
+    assert crosswalk(values, weights, ["median"])["median"].to_list() == [280_000.0] * 2
+
+
 def test_summary_reports_mixing():
     weights = build_dz11_dz22(*_inputs())
     ranks = pl.DataFrame({"dz11cd": ["A11", "B11", "C11"], "rank": [100.0, 200.0, 300.0]})

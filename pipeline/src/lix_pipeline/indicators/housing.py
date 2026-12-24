@@ -6,6 +6,20 @@ from lix_pipeline.geo.joins import broadcast
 
 # Sales-equivalent weight of the MSOA median in the blend (empirical-Bayes style)
 PRIOR_SALES = 5
+# The stage's flags on a price that is a wider area's (stage/price_paid.py): a Scottish
+# zone's Intermediate Zone's, a Northern Irish zone's ward's or council's
+WIDER = ["broadcast_msoa", "broadcast_lad"]
+
+
+def _prices(ctx) -> pl.DataFrame:
+    """The staged prices, with ``wider``: the flag of a price that is a wider area's, else
+    null (the Land Registry's and most Scottish prices are the area's own)."""
+    pp = ctx.staged("price_paid")
+    if "quality" not in pp.columns:
+        return pp.with_columns(pl.lit(None, pl.Utf8).alias("wider"))
+    return pp.with_columns(
+        pl.when(pl.col("quality").is_in(WIDER)).then(pl.col("quality")).alias("wider")
+    )
 
 
 def median_price(ctx) -> pl.DataFrame:
@@ -13,24 +27,44 @@ def median_price(ctx) -> pl.DataFrame:
 
     value = (n × LSOA median + k × MSOA median) / (n + k), with n the LSOA's sales in
     the last 12 months and k = ``PRIOR_SALES``. LSOAs with no sales in 12 months take
-    the MSOA median; if that's missing too, their own 5-year median.
+    the MSOA median; if no LSOA of it has a price of its own, their own 5-year median. A
+    price the stage took from a wider area stands as it is, with the stage's flag (#343).
     """
-    pp = ctx.staged("price_paid").join(
-        ctx.geo.select("lsoa21cd", "msoa21cd"), on="lsoa21cd", how="right"
+    pp = _prices(ctx).join(ctx.geo.select("lsoa21cd", "msoa21cd"), on="lsoa21cd", how="right")
+    priced = pl.col("median_price_12m").is_not_null() & pl.col("wider").is_null()
+    msoa = pp.group_by("msoa21cd").agg(
+        pl.when(priced.any()).then(pl.col("median_price_12m").median()).alias("msoa_median")
     )
-    msoa = pp.group_by("msoa21cd").agg(pl.col("median_price_12m").median().alias("msoa_median"))
     pp = pp.join(msoa, on="msoa21cd", how="left")
     n = pl.col("transaction_count_12m").fill_null(0)
     own = pl.col("median_price_12m")
+    wider = pl.col("wider")
     blended = (
-        pl.when(own.is_not_null() & pl.col("msoa_median").is_not_null())
+        pl.when(wider.is_not_null())
+        .then(own)
+        .when(own.is_not_null() & pl.col("msoa_median").is_not_null())
         .then((n * own + PRIOR_SALES * pl.col("msoa_median")) / (n + PRIOR_SALES))
         .otherwise(pl.coalesce(own, pl.col("msoa_median"), pl.col("median_price_5y")))
     )
     return pp.select(
         "lsoa21cd",
         blended.alias("value"),
-        pl.when(n < PRIOR_SALES).then(pl.lit("low_n")).otherwise(pl.lit("ok")).alias("quality"),
+        pl.when(wider.is_not_null())
+        .then(wider)
+        .when(n < PRIOR_SALES)
+        .then(pl.lit("low_n"))
+        .otherwise(pl.lit("ok"))
+        .alias("quality"),
+    )
+
+
+def price_change(ctx) -> pl.DataFrame:
+    """The year's change in the median price, flagged where it is a wider area's (a
+    Northern Irish zone's is its ward's)."""
+    return _prices(ctx).select(
+        "lsoa21cd",
+        pl.col("yoy_change_pct").alias("value"),
+        pl.col("wider").fill_null("ok").alias("quality"),
     )
 
 
@@ -83,13 +117,13 @@ def msoa_income(ctx, column: str) -> pl.DataFrame:
 
 def domestic_rates(ctx) -> pl.DataFrame:
     """Annual domestic rates bill for a home at the area's median capital value: the
-    council's district rate plus the regional rate, in the pound (Northern Ireland)."""
+    council's district rate plus the regional rate, in the pound (Northern Ireland). The
+    rate is the council's and the capital value the area's own, so the bill is too."""
     rates = broadcast(ctx.staged("council_tax"), ["rate_poundage"], "lad", "lad_cd", geo=ctx.geo)
     values = ctx.staged("voa_ctsop").select("lsoa21cd", "capital_value_median")
     return rates.join(values, on="lsoa21cd", how="left").select(
         "lsoa21cd",
         (pl.col("rate_poundage") * pl.col("capital_value_median")).round(0).alias("value"),
-        "quality",
     )
 
 

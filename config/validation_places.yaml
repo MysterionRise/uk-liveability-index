@@ -432,6 +432,33 @@ places:
     checks:
       - {indicator: aged_65_plus, op: ge, value: 30}
 
+  # ------------------------------------------------------------------ hospitals
+  # The small areas three big emergency departments stand in; the list of A&Es lacked all
+  # three until data-2026-11.1, and Worcester read 32 km from the nearest (#342)
+  - name: Ronkswood
+    lsoa: E01032309
+    level: lsoa
+    local_authority: Worcester
+    why: "The part of Worcester around Worcestershire Royal Hospital and its A&E"
+    checks:
+      - {indicator: hospital_ae_distance, op: le, value: 3000, anchor: true}
+
+  - name: Harper Green
+    lsoa: E01004875
+    level: lsoa
+    local_authority: Bolton
+    why: "Farnworth's edge of Bolton, around the Royal Bolton Hospital and its A&E"
+    checks:
+      - {indicator: hospital_ae_distance, op: le, value: 3000, anchor: true}
+
+  - name: Heath
+    lsoa: W01001770
+    level: lsoa
+    local_authority: Cardiff
+    why: "The part of Cardiff around the University Hospital of Wales and its A&E"
+    checks:
+      - {indicator: hospital_ae_distance, op: le, value: 3000, anchor: true}
+
   # --------------------------------------------------------------------- climate
   - name: Bognor Regis
     local_authority: Arun

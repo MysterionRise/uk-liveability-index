@@ -2022,12 +2022,12 @@ ae_sites:
   theme: health
   access: {type: curated, path: config/data/ae_sites.csv}
   format: csv
-  description: Consultant-led emergency departments (type 1) and other urgent-care sites, compiled from Public Health Scotland's site list, OpenStreetMap hospitals tagged with an emergency department in England and Wales, the Northern Ireland trusts' departments and Ireland's 27 emergency departments and 7 injury units; every row names its source and when it was checked.
+  description: Consultant-led emergency departments (type 1), those for children only (marked apart) and other urgent-care sites, compiled from NHS England's A&E attendances by site with the postcodes of the NHS directory, StatsWales' attendances by hospital, the units that trusts, health boards and providers name, Public Health Scotland's site list, Northern Ireland's departments and minor injury units, and the HSE's 29 emergency departments and 15 injury units; every row names its source and when it was checked.
   licence: OGL-3.0
-  attribution: "Contains Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data © OpenStreetMap contributors (ODbL 1.0)."
+  attribution: "Contains NHS England, Welsh Government and Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data © OpenStreetMap contributors (ODbL 1.0)."
   cadence: adhoc
-  size_hint: 40KB
-  notes: Rebuilt with `python -m lix_pipeline.curate.ae_sites` after an OSM or PHS refresh; the English and Welsh rows rest on OpenStreetMap's emergency tag until an official site list is open.
+  size_hint: 150KB
+  notes: Kept by hand. `python -m lix_pipeline.curate.ae_sites` renews the Scottish rows after a PHS refresh and names tagged OpenStreetMap hospitals the list has no row for; with `--return` and a finalised ECDS activity file it also renews the rows of England's urgent-care sites, and names those to check by hand. It keeps the others. Check England's rows against the site table of NHS England's monthly A&E return (the ECDS activity file) and Wales's against StatsWales; test_ae_sites.py holds both lists.
 
 council_names_gd:
   coverage: [S]
@@ -3172,9 +3172,9 @@ cso_cja11:
   access: {type: http, url: "https://ws.cso.ie/public/api.restful/PxStat.Data.Cube_API.ReadDataset/CJA11/CSV/1.0/en"}
   format: csv
   landing_page: https://data.cso.ie/table/CJA11
-  description: Recorded crime incidents at each of the 564 Garda stations by offence group (ICCS) and year, 2003 to the latest full year, under the new Garda operating model; statistics under reservation, compiled from PULSE.
+  description: Recorded crime incidents at each of the 564 Garda stations by offence group (ICCS) and year, 2003 to the latest full year, under the new Garda operating model, compiled from PULSE.
   licence: CC-BY-4.0
-  attribution: "Central Statistics Office, Recorded Crime (statistics under reservation), licensed under CC BY 4.0."
+  attribution: "Central Statistics Office, Recorded Crime, licensed under CC BY 4.0."
   cadence: quarterly
   size_hint: 30MB
 

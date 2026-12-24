@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from lix_core.config import IndicatorSpec, load_registry
+from lix_core.config import IndicatorSpec, load_indicators, load_registry
 from lix_pipeline.refresh import plan as p
 from lix_pipeline.stage import graph
 
@@ -352,6 +352,138 @@ class TestIndicatorsServeTiles:
         (data / "staged").mkdir(exist_ok=True)
         graph.write_sidecar(graph.sidecar_path("geo_lsoa"), "geo_lsoa", "renamed", {})
         assert p.tiles_step(lock, ["E"]).reason == "staged inputs changed: geo_lsoa"
+
+
+@pytest.fixture
+def edited(monkeypatch):
+    """``edited(fn)``: from now on the planner reads ``fn``'s source with a line added, as
+    after an edit to its file (``line`` for another one). ``edited()`` undoes it."""
+    real = graph.inspect.getsource
+    caches = (graph._code_hash, p._function_hash)
+
+    def edit(*functions, line="    edited = True\n"):
+        def getsource(obj):
+            return real(obj) + (line if obj in functions else "")
+
+        monkeypatch.setattr(graph.inspect, "getsource", getsource)
+        for cache in caches:
+            cache.cache_clear()
+
+    yield edit
+    for cache in caches:
+        cache.cache_clear()
+
+
+class TestCodeOfAnIndicator:
+    """#319: rent_to_income's flag was changed in indicators/housing.py and the plan listed
+    18 indicators for other reasons and not that one."""
+
+    @pytest.fixture
+    def plan(self, registry, data):
+        """The indicators the plan lists, over a real catalogue built a moment ago."""
+        specs, nations = load_indicators().indicators, ["E", "W", "S", "N", "I"]
+        graph.write_sidecar(
+            p.indicators_sidecar(), "indicators", "", {}, nations=nations,
+            indicators=p.indicator_fingerprints({}, specs, registry, nations),
+        )  # fmt: skip
+
+        def listed() -> dict[str, str]:
+            steps = p.indicator_steps({}, specs, nations=nations, registry=registry)
+            return {s.name: s.reason for s in steps}
+
+        assert listed() == {}
+        return listed
+
+    def test_an_edited_builder_lists_its_indicator_and_nothing_else(self, plan, edited):
+        from lix_pipeline.indicators import housing
+
+        edited(housing.rent_to_income)
+        assert plan() == {"rent_to_income": "code changed"}
+        # A helper lists the indicators whose builders reach it
+        edited(housing.median_price)
+        assert plan() == {"house_price": "code changed", "price_to_income": "code changed"}
+
+    def test_an_edited_geo_helper_lists_the_indicators_that_reach_it(self, plan, edited):
+        from lix_pipeline.geo import access
+
+        edited(access.nearby_mean)
+        assert set(plan()) == {
+            i.id for i in load_indicators().indicators
+            if i.builder in ("health:gp_list_size", "education:school_results")
+        }  # fmt: skip
+        # Reached through the context the builders are given: ctx.access(...)
+        edited(access.poi_access)
+        assert {"gp_distance", "well_run_pubs"} <= set(plan())
+        assert not {"gp_list_size", "house_price"} & set(plan())
+
+    def test_an_edit_to_how_homes_are_read_lists_all_that_is_measured_from_them(self, plan, edited):
+        """``ctx.access`` reads ``self.origins``: the 30 distances and access scores built
+        through it were not listed."""
+        from lix_pipeline.geo import access
+
+        edited(access.poi_access)
+        through_access = set(plan())
+        assert len(through_access) >= 30
+        edited(access.residential_postcodes)
+        listed = set(plan())
+        assert through_access | {"gp_list_size", "primary_school_quality"} <= listed
+        assert not {"house_price", "crime_theft"} & listed
+
+    def test_a_comment_or_a_docstring_is_not_code(self, plan, edited):
+        from lix_pipeline.geo import access
+
+        edited(access.poi_access, line="    # a note\n")
+        assert plan() == {}
+        assert graph._without_comments('def f(x):\n    """What."""\n    return x  # as is\n') == (
+            graph._without_comments("def f(x):\n\n    return x\n")
+        )
+        assert graph._without_comments("def f(x):\n    return -x\n") != (
+            graph._without_comments("def f(x):\n    return x\n")
+        )
+
+    def test_a_constant_and_a_parameter_are_code_too(self, registry, data, monkeypatch, edited):
+        from lix_pipeline.indicators import housing
+
+        spec = next(i for i in load_indicators().indicators if i.id == "house_price")
+        before = p.indicator_code_hash(spec)
+        monkeypatch.setattr(housing, "PRIOR_SALES", housing.PRIOR_SALES + 1)
+        edited()
+        assert p.indicator_code_hash(spec) != before
+        moved = spec.model_copy(update={"params": {"radius_m": 1}})
+        assert p.indicator_code_hash(moved) != p.indicator_code_hash(spec)
+
+
+def test_an_edited_geo_helper_restages_the_tables_that_reach_it(registry, data, edited):
+    """A corrected crosswalk (#347) left every table built with the old one "current"."""
+    from lix_pipeline.geo import crosswalk
+    from lix_pipeline.stage import stagers
+
+    nations = ["E", "W", "S", "N", "I"]
+    order = list(stagers())
+    _raw(data, *{s for slug in order for s in graph.raw_inputs(slug, registry)})
+    for slug in order:
+        graph.record_staged(slug, registry, nations, {})
+
+    def listed() -> dict[str, str]:
+        return {s.name: s.reason for s in p.stage_steps({}, registry, nations, order)[0]}
+
+    assert listed() == {}
+    edited(crosswalk.crosswalk, line="    # a note\n")
+    assert listed() == {}
+    edited(crosswalk.crosswalk)
+    code = [name for name, reason in listed().items() if reason == "code changed"]
+    assert code == ["dz11_dz22", "soa01_sdz21", "price_paid", "voa_ctsop", "deprivation"]
+    # A table staged before its helpers were recorded is adopted by a rehash, not staged again
+    edited()
+    path = graph.sidecar_path("deprivation")
+    meta = graph.read_sidecar(path)
+    del meta["inputs"]["helpers"]
+    graph.write_sidecar(path, "deprivation", "old scheme", meta["inputs"])
+    assert listed() == {"deprivation": "code changed"}
+    assert graph.rehash_sidecars(order, registry, nations, {})[1] == {}
+    assert listed() == {}
+    edited(crosswalk.crosswalk)
+    assert "deprivation" in graph.rehash_sidecars(order, registry, nations, {})[1]
 
 
 def test_plan_renders_and_knows_when_it_is_empty(registry, data):

@@ -38,6 +38,10 @@ COUNTY_RENAMES = {
 MIN_COUNTY_PART = 0.02
 # How far from a place's point the things called after it are counted, and its residents
 NEAR_POINT_M = 2000
+# The least share of the build's points per resident that a nation has of a category held for
+# it. In data-2026-11.1 those held are at 20% (Wales's other schools) or more, and those not
+# (Ireland's schools and well-run pubs) under 1.5%
+HELD_RATE = 0.05
 
 
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
@@ -375,7 +379,45 @@ class Store:
 
     @cached_property
     def areas(self) -> pl.DataFrame:
-        return pl.read_parquet(self.serve_dir / "areas.parquet")
+        """The neighbourhoods, councils, regions and nations. The pack has no row for Northern
+        Ireland's neighbourhoods, which are its small areas (#352): they are put in here, or
+        no search finds one by the name a ranking gives it."""
+        areas = pl.read_parquet(self.serve_dir / "areas.parquet")
+        listed = areas.filter(pl.col("level") == "msoa")["code"]
+        missing = self.features.filter(~pl.col("msoa21cd").is_in(listed.implode()))
+        # Only where the two are one: a neighbourhood of several has a box of its own
+        missing = missing.filter(pl.col("msoa21cd") == pl.col("lsoa21cd"))
+        rows = missing.select(
+            pl.col("msoa21cd").alias("code"),
+            pl.col("msoa_name").alias("name"),
+            pl.lit("msoa").alias("level"),
+            pl.lit(1).alias("lsoas"),
+            *(c for c in areas.columns if c in missing.columns),
+        )
+        return pl.concat([areas, rows], how="diagonal_relaxed") if rows.height else areas
+
+    @cached_property
+    def labelled_areas(self) -> dict[str, list[tuple[str, int]]]:
+        """Each neighbourhood's and small area's folded name, in every language → its level
+        and the row of ``features`` that has it: what a printed label is read by."""
+        from lix_api.services.text import fold
+
+        out: dict[str, list[tuple[str, int]]] = {}
+        own = (self.features["msoa21cd"] == self.features["lsoa21cd"]).to_list()
+        for level, code, column in (
+            ("msoa", "msoa21cd", "msoa_name"),
+            ("lsoa", "lsoa21cd", "lsoa21nm"),
+        ):
+            forms = [column, *(f"{column}_{lang}" for lang in ("cy", "gd", "ga"))]
+            forms = [c for c in forms if c in self.features.columns]
+            seen = set()
+            for i, (area, *names) in enumerate(self.features.select(code, *forms).iter_rows()):
+                if area in seen or (level == "lsoa" and own[i]):
+                    continue
+                seen.add(area)
+                for name in {fold(n) for n in names if n}:
+                    out.setdefault(name, []).append((level, i))
+        return out
 
     @cached_property
     def place_name_columns(self) -> list[str]:
@@ -454,6 +496,25 @@ class Store:
                     trees["well_run_pub"] = (cKDTree(xy), well_run)
         return trees
 
+    @cached_property
+    def poi_nations(self) -> dict[str, set[str]]:
+        """The nations each category of places is held for. The pack doesn't say, and a nation
+        without a source still has a few points nearest to one of its small areas, from just
+        over a border (19 of Northern Ireland's schools are Ireland's by that count). So a
+        nation counts as held when it has at least ``HELD_RATE`` of the build's points per
+        resident."""
+        nation = self.features["nation"].to_numpy()
+        people = dict(self.features.group_by("nation").agg(pl.col("population").sum()).iter_rows())
+        held: dict[str, set[str]] = {"well_run_pub": set()} if "pub" in self.poi_trees else {}
+        for category, (tree, _) in self.poi_trees.items():
+            _, nearest = self.lsoa_tree.query(tree.data)
+            expected = tree.n / sum(people.values())
+            held[category] = {
+                n for n, residents in people.items()
+                if (nation[nearest] == n).sum() >= HELD_RATE * expected * residents
+            }  # fmt: skip
+        return held
+
     def warm(self) -> "Store":
         """Load everything up front so the first request isn't slow."""
         for attr in (
@@ -461,7 +522,7 @@ class Store:
             "place_search_names", "area_search_names",
         ):  # fmt: skip
             getattr(self, attr)
-        self.poi_trees  # noqa: B018
+        self.poi_nations  # noqa: B018 (and the trees it reads)
         return self
 
 

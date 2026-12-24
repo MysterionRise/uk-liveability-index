@@ -10,6 +10,8 @@ of councils: the Tees divides Stockton-on-Tees between County Durham and North Y
 (Yarm and Thornaby are in the second), and a Scottish lieutenancy is often a part of a
 council (Caithness in Highland). A first version gave each council one county by where
 two thirds of its residents live, and put Yarm in County Durham (the v0.7.3 test pass).
+A part with under 2% of a council's residents is no such division but a border that runs
+a street inside the council's, and takes the county of the rest (``settle_slivers``).
 """
 
 import polars as pl
@@ -32,6 +34,9 @@ RENAMES = {
 }
 
 SCHEMA = {"lsoa21cd": pl.Utf8, "county": pl.Utf8}
+# The smallest real part of a council is 5% of its residents (Nairnshire in Highland), the
+# slivers are under 1%. The API has the same rule, for packs built before it was here
+MIN_COUNTY_PART = 0.02
 
 
 def area_counties(areas: pl.DataFrame, counties) -> pl.DataFrame:
@@ -55,6 +60,32 @@ def area_counties(areas: pl.DataFrame, counties) -> pl.DataFrame:
     )
 
 
+def county_parts(areas: pl.DataFrame) -> pl.DataFrame:
+    """Per council and county: the ``share`` of the council's residents and the county most
+    of them live in (``rest``). ``areas``: ``lad_cd``, ``county``, ``population``."""
+    return (
+        areas.filter(pl.col("county").is_not_null())
+        .group_by("lad_cd", "county")
+        .agg(pl.col("population").sum())
+        .sort("lad_cd", "population", "county", descending=[False, True, False])
+        .select(
+            "lad_cd",
+            "county",
+            (pl.col("population") / pl.col("population").sum().over("lad_cd")).alias("share"),
+            pl.col("county").first().over("lad_cd").alias("rest"),
+        )
+    )
+
+
+def settle_slivers(counties: pl.DataFrame, geo: pl.DataFrame) -> pl.DataFrame:
+    """A sliver of a council takes the county most of the council lives in: one small area
+    made North Somerset the best council "in Bristol" (#331, #467)."""
+    areas = counties.join(geo.select("lsoa21cd", "lad_cd", "population"), on="lsoa21cd", how="left")
+    slivers = county_parts(areas).filter(pl.col("share") < MIN_COUNTY_PART).drop("share")
+    settled = areas.join(slivers, on=["lad_cd", "county"], how="left", maintain_order="left")
+    return settled.select("lsoa21cd", pl.coalesce("rest", "county").alias("county"))
+
+
 def stage_area_counties() -> pl.LazyFrame:
     """Small area → ceremonial county for the active nations of Great Britain."""
     import pyogrio
@@ -71,7 +102,9 @@ def stage_area_counties() -> pl.LazyFrame:
     counties = pyogrio.read_dataframe(
         data_dir("raw") / "os_boundary_line" / "Data" / "bdline_gb.gpkg", layer=LAYER
     )
-    out = area_counties(areas, counties)
+    found = area_counties(areas, counties)
+    out = settle_slivers(found, geo)
+    moved = (found["county"] != out["county"]).sum()
     split = (
         out.join(geo.select("lsoa21cd", "lad_nm"), on="lsoa21cd")
         .group_by("lad_nm")
@@ -80,6 +113,7 @@ def stage_area_counties() -> pl.LazyFrame:
     )
     logger.info(
         f"{out.height:,} small areas in {out['county'].n_unique()} counties; "
-        f"{split.height} councils lie in more than one"
+        f"{split.height} councils lie in more than one; {moved} areas on a council's edge "
+        f"take the county of the rest of it"
     )
     return out.lazy()

@@ -73,8 +73,10 @@ _WITH_CHILDREN = ("One dependent child", "Two or more dependent children")
 
 
 def _scottish_ages(ages) -> list[str]:
-    """UV103's category labels for single years of age."""
-    return ["Under 1" if a == 0 else "100 and over" if a == 100 else str(a) for a in ages]
+    """UV102b's age bands within ``ages``: five years each, with 15–19 in three parts."""
+    if ages[0] == 85:
+        return ["85 and over"]
+    return ["15", "16 - 17", "18 - 19"] if ages[0] == 15 else [f"{ages[0]} - {ages[-1]}"]
 
 
 ScottishTable = tuple[str, dict[str, list[str]]]
@@ -109,8 +111,10 @@ SCOTLAND_TABLES: dict[str, ScottishTable | list[ScottishTable]] = {
             ],
         },
     ),
+    # The published bands, not UV103's single years: every cell is perturbed for disclosure
+    # control, so a band summed from 15 of them carries noise the band itself does not (#318)
     "census_ts007a": (
-        "UV103",
+        "UV102b",
         {
             "total": ["All people"],
             **{band: _scottish_ages(ages) for band, ages in _AGE_BANDS.items()},
@@ -150,23 +154,26 @@ SCOTLAND_TABLES: dict[str, ScottishTable | list[ScottishTable]] = {
             "overcrowded": ["Occupancy rating of bedrooms: -1 or less"],
         },
     ),
-    # Full-time students come as a table of their own, so the residents aged 16 and over
-    # they are a share of come from the single years of age
+    # Full-time students come as a table of their own, and the residents aged 16 and over
+    # they are a share of from the table beside it
     "census_ts066": [
         ("UV603", {"full_time_students": ["All full-time students aged 16 and over"]}),
-        ("UV103", {"total": _scottish_ages(range(16, 101))}),
+        ("UV601", {"total": ["All people aged 16 and over"]}),
     ],
 }
 
 
 def read_scottish_table(path) -> pl.DataFrame:
     """A Scotland's Census 2022 CSV (title lines, then ``"zone","category",count`` rows)
-    as a long frame: lsoa21cd, category, value."""
+    as a long frame: lsoa21cd, category, value. A table crossed by sex (``"zone",
+    "category","sex",count``) gives its rows for all people."""
     import csv
 
     rows = []
     with open(path, encoding="utf-8-sig", errors="replace", newline="") as f:
         for record in csv.reader(f):
+            if len(record) == 4 and record[2].strip() == "All people":
+                del record[2]
             if len(record) == 3 and record[0].startswith("S01"):
                 value = record[2].strip().replace(",", "")
                 rows.append(

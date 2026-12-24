@@ -205,7 +205,7 @@ def test_compare(store):
     c = compare.compare_areas(store, ["LS6 3HN", "Brighton and Hove"])
     assert [a.level for a in c.areas] == ["lsoa", "lad"]
     assert c.areas[1].indicators["house_price"] == pytest.approx(
-        (450_000 * 1900 + 520_000 * 2000) / 3900, rel=1e-3
+        450_000 ** (1900 / 3900) * 520_000 ** (2000 / 3900)
     )
     with pytest.raises(ValueError):
         compare.compare_areas(store, ["LS6 3HN"])

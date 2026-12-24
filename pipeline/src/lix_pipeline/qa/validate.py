@@ -5,6 +5,7 @@ Each validator returns a list of human-readable problems (empty means OK).
 
 import hashlib
 import json
+from collections.abc import Iterable
 from pathlib import Path
 
 import polars as pl
@@ -18,7 +19,7 @@ from lix_core.config import (
     load_nations,
     load_registry,
 )
-from lix_core.paths import data_dir
+from lix_core.paths import data_dir, get_project_root
 from lix_core.quality import QUALITY_LEVELS
 from lix_core.text import capitals_problems, stray_name_problems
 
@@ -370,6 +371,221 @@ def validate_serve(serve_dir: Path | None = None) -> list[str]:
     return problems
 
 
+# An area's own figure rarely equals another area's of the same council: over this share of
+# a nation's areas repeating one is a wider area's figure copied down. In December 2026 the
+# highest true measure is at 71% (radon in Ireland, a map of 10 km squares; the next, night
+# noise in Scotland, 65%) and the lowest copied one at 86% (prices by ward)
+MAX_REPEATED_SHARE = 0.8
+MIN_AREAS_TO_JUDGE = 100
+
+
+def flag_problems(long: pl.DataFrame, geo: pl.DataFrame, classes: Iterable[str]) -> list[str]:
+    """Indicators whose quality flag is not true of their areas (#343): flagged ``ok``
+    though the value is a wider area's, or ``broadcast_lad`` though it varies within the
+    council. Areas at the nation's commonest value (no homes near an airport, all with
+    broadband) say nothing either way, nor does a measure in ``classes`` (1 to 5)."""
+    values = long.with_columns(pl.col("quality").cast(pl.Utf8)).filter(
+        pl.col("value").is_not_null()
+    )
+    values = values.join(geo, on="lsoa21cd").with_columns(
+        # A figure spread by population and divided by it again differs in the last digits
+        pl.col("value").round_sig_figs(9)
+    )
+    problems = []
+    commonest = pl.col("value").mode().sort().first().over("indicator_id", "nation")
+    shares = (
+        values.filter(~pl.col("indicator_id").is_in(list(classes)))
+        .filter(pl.col("value") != commonest)
+        .filter(pl.col("quality") == "ok")
+        .with_columns((pl.len().over("indicator_id", "lad_cd", "value") > 1).alias("repeated"))
+        .group_by("indicator_id", "nation")
+        .agg(pl.len().alias("areas"), pl.col("repeated").mean().alias("share"))
+        .filter((pl.col("areas") >= MIN_AREAS_TO_JUDGE) & (pl.col("share") > MAX_REPEATED_SHARE))
+        .sort("indicator_id", "nation")
+    )
+    for iid, nation, areas, share in shares.iter_rows():
+        problems.append(
+            f"{iid} is flagged ok in {areas:,} areas of {NATION_NAMES.get(nation, nation)} and "
+            f"{share:.0%} of them repeat another area's value in their council: a wider area's "
+            "figure, copied down?"
+        )
+    council = values.filter(pl.col("quality") == "broadcast_lad")
+    varying = (
+        council.group_by("indicator_id", "lad_cd")
+        .agg(pl.col("value").n_unique().alias("values"))
+        .filter(pl.col("values") > 1)
+        .group_by("indicator_id")
+        .agg(pl.len().alias("councils"), pl.col("values").max())
+        .sort("indicator_id")
+    )
+    for iid, councils, most in varying.iter_rows():
+        problems.append(
+            f"{iid} is flagged council-wide but varies within {councils} councils (up to "
+            f"{most} values in one)"
+        )
+    return problems
+
+
+def unmeasured_crime_problems(long: pl.DataFrame) -> list[str]:
+    """Areas that read no crime of any kind, flagged ``ok``: an area police.uk holds no
+    record for, not a safe one (the next lowest in England and Wales has 5 crimes per
+    1,000 residents a year, #345)."""
+    rates = long.filter(
+        pl.col("indicator_id").str.starts_with("crime_") & pl.col("value").is_not_null()
+    )
+    zero = (
+        rates.group_by("lsoa21cd")
+        .agg(((pl.col("value") == 0) & (pl.col("quality").cast(pl.Utf8) == "ok")).all())
+        .filter(pl.col("value"))["lsoa21cd"]
+        .sort()
+    )
+    if zero.is_empty():
+        return []
+    return [
+        f"{zero.len()} areas read no crime of any kind, flagged ok, e.g. {zero.head(3).to_list()}"
+    ]
+
+
+# A council this large has an emergency department within this distance of one of its small
+# areas. Both limits stand clear of the list of December 2026, so that neither a new count
+# of residents nor a moved building fails a complete list: the councils further off than
+# this have 65,000 people at most or are the exceptions, which have urgent care only, and
+# the furthest of the others, Canterbury, is at 12.5 km
+AE_COUNCIL_RESIDENTS = 80_000
+AE_COUNCIL_METRES = 14_000
+AE_COUNCIL_EXCEPTIONS = {
+    "E07000147": "North Norfolk",  # Cromer has a minor injury unit; 17.5 km
+    "N09000009": "Mid Ulster",  # Mid Ulster has a minor injury unit; 18.6 km, to Craigavon
+    "W06000023": "Powys",  # minor injury units only (StatsWales); 14.9 km
+}
+# A site further than this from its own postcode, or from the map object its row names, has
+# another place's position. The South West Acute Hospital is 1.6 km from its postcode's
+AE_POSITION_METRES = 2_500
+
+
+def ae_reach_problems(long: pl.DataFrame, geo: pl.DataFrame) -> list[str]:
+    """A large council with no small area near an A&E: more likely a department missing from
+    config/data/ae_sites.csv than a real gap (Worcester read 32 km from an A&E with one in
+    the city, #342)."""
+    distance = long.filter(pl.col("indicator_id") == "hospital_ae_distance")
+    far = (
+        geo.join(distance.select("lsoa21cd", "value"), on="lsoa21cd")
+        .group_by("lad_cd", "lad_nm")
+        .agg(pl.col("population").sum(), pl.col("value").min())
+        .filter(
+            (pl.col("population") > AE_COUNCIL_RESIDENTS)
+            & (pl.col("value") > AE_COUNCIL_METRES)
+            & ~pl.col("lad_cd").is_in(list(AE_COUNCIL_EXCEPTIONS))
+        )
+        .sort("value", descending=True)
+    )
+    return [
+        f"{council} ({residents:,} residents) has no area within {AE_COUNCIL_METRES / 1000:.0f} km "
+        f"of an A&E (nearest {metres / 1000:.1f} km): is one missing from ae_sites.csv?"
+        for council, residents, metres in far.select("lad_nm", "population", "value").rows()
+    ]
+
+
+def ae_position_problems(
+    listed: pl.DataFrame, staged: pl.DataFrame, own: pl.DataFrame
+) -> list[str]:
+    """Sites of config/data/ae_sites.csv that are not where their row says. ``own`` holds the
+    places their postcode or OpenStreetMap object is at (``name``, ``source``, ``x``, ``y``);
+    a row without one is checked against its nation only (#342)."""
+    key = ["name", "source"]
+    lost = listed.join(staged, on=key, how="anti")
+    abroad = staged.filter(pl.col("lsoa21cd").str.slice(0, 1) != pl.col("nation"))
+    metres = ((pl.col("x") - pl.col("x_own")) ** 2 + (pl.col("y") - pl.col("y_own")) ** 2).sqrt()
+    away = (
+        staged.join(own, on=key, suffix="_own")
+        .with_columns(metres=metres)
+        .filter(pl.col("metres") > AE_POSITION_METRES)
+        .unique(key, keep="first", maintain_order=True)
+    )
+    return (
+        [
+            f"{name} is on the list but not in the staged table: its position is in no small "
+            "area, or the list has changed since"
+            for name in lost["name"]
+        ]
+        + [
+            f"{name} is placed in {code}, outside its nation ({nation})"
+            for name, code, nation in abroad.select("name", "lsoa21cd", "nation").rows()
+        ]
+        + [
+            f"{name} is placed {far / 1000:.1f} km from its own postcode or map object"
+            for name, far in away.select("name", "metres").rows()
+        ]
+    )
+
+
+def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
+    """Where each site's postcode and OpenStreetMap object are, for those that have them."""
+    from lix_pipeline.stage.health import geocode_postcodes
+
+    key = ["name", "source"]
+    by_postcode = geocode_postcodes(sites.select(*key, "postcode").drop_nulls("postcode"))
+    pois = pl.read_parquet(
+        data_dir("staged") / "osm_pois.parquet", columns=["osm_type", "osm_id", "x", "y"]
+    ).unique(["osm_type", "osm_id"])
+    named = pl.col("source").str.extract_groups(r"OpenStreetMap (n|w|r)[a-z]+ (\d+)")
+    by_object = (
+        sites.select(
+            *key,
+            osm_type=named.struct.field("1"),
+            osm_id=named.struct.field("2").cast(pl.Int64),
+        )
+        .drop_nulls("osm_id")
+        .join(pois, on=["osm_type", "osm_id"])
+    )
+    places = [by_postcode.select(*key, "x", "y"), by_object.select(*key, "x", "y")]
+    return pl.concat(places, how="vertical_relaxed").drop_nulls("x")
+
+
+def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
+    """No county holds a sliver of a council: one small area of North Somerset made it a
+    council "in Bristol" (#467). ``areas``: ``lad_cd``, ``lad_nm``, ``county``,
+    ``population``."""
+    from lix_pipeline.stage.counties import MIN_COUNTY_PART, county_parts
+
+    slivers = county_parts(areas).filter(pl.col("share") < MIN_COUNTY_PART)
+    names = areas.select("lad_cd", "lad_nm").unique("lad_cd")
+    return [
+        f"{council} has {share:.1%} of its residents in the county {county}, the rest in {rest}"
+        for council, share, county, rest in slivers.join(names, on="lad_cd")
+        .sort("lad_nm")
+        .select("lad_nm", "share", "county", "rest")
+        .rows()
+    ]
+
+
+def validate_indicators() -> list[str]:
+    """The flags of the indicator table are true of their areas, no large council is without
+    an A&E in reach, the listed A&Es are where their rows say, and no county holds a sliver
+    of a council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate
+    serve`` on published packs, and those up to data-2026-11.1 carry the flags, the missing
+    hospitals and the slivers this refuses."""
+    from lix_pipeline.serve.scores import small_area_counties
+
+    long = pl.read_parquet(data_dir("indicators") / "long.parquet")
+    geo = pl.read_parquet(
+        data_dir("staged") / "geo_lsoa.parquet",
+        columns=["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
+    )
+    sites = pl.read_parquet(data_dir("staged") / "ae_sites.parquet")
+    listed = pl.read_csv(
+        get_project_root() / "config" / "data" / "ae_sites.csv", infer_schema_length=0
+    )
+    classes = [i.id for i in load_indicators().indicators if i.unit.startswith("class")]
+    return (
+        flag_problems(long, geo, classes)
+        + unmeasured_crime_problems(long)
+        + ae_reach_problems(long, geo)
+        + ae_position_problems(listed, sites, _ae_own_places(sites))
+        + county_sliver_problems(geo.join(small_area_counties(geo), on="lsoa21cd"))
+    )
+
+
 def validate_places() -> list[str]:
     from lix_pipeline.qa.places import anchor_problems
 
@@ -426,6 +642,7 @@ def validate_config() -> list[str]:
 VALIDATORS = {
     "config": validate_config,
     "geo": validate_geo,
+    "indicators": validate_indicators,
     "serve": validate_serve,
     "places": validate_places,
 }
