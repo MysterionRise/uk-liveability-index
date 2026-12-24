@@ -166,6 +166,29 @@ def nation_name_in(store: Store, nation: str, locale: str | None) -> str:
 MIN_LEFT_OUT = 0.1
 
 
+def _shares_without(store: Store, multipliers: dict[str, float]) -> dict[str, pl.Expr]:
+    """For each scored measure with a weight: the share of the residents of some small areas
+    whose nation has the measure and who have no figure for it."""
+    found = {}
+    people = pl.col("population")
+    for spec in store.scored:
+        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
+            continue
+        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
+            store.applicable[spec.id]
+        )
+        found[spec.id] = people.filter(without).sum() / people.sum()
+    return found
+
+
+def _by_theme(store: Store, shares: dict[str, float]) -> dict[str, dict[str, float]]:
+    out: dict[str, dict[str, float]] = {}
+    for spec in store.scored:
+        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
+            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
+    return out
+
+
 def left_out(
     store: Store, rows: pl.DataFrame, multipliers: dict[str, float]
 ) -> dict[str, dict[str, float]]:
@@ -176,21 +199,17 @@ def left_out(
     Portlaoise, and its health was 100 with nothing beside it to say what of (#524). Only a
     measure that the area's nation has is left out in this sense: what a whole nation lacks is
     in none of its scores, and the flags say it (``not_available``, ``theme_gap``)."""
-    found = {}
-    people = pl.col("population")
-    for spec in store.scored:
-        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
-            continue
-        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
-            store.applicable[spec.id]
-        )
-        found[spec.id] = (people.filter(without).sum() / people.sum()).alias(spec.id)
-    shares = rows.select(**found).row(0, named=True)
-    out: dict[str, dict[str, float]] = {}
-    for spec in store.scored:
-        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
-            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
-    return out
+    return _by_theme(store, rows.select(**_shares_without(store, multipliers)).row(0, named=True))
+
+
+def left_out_of_each(
+    store: Store, column: str, codes: list[str], multipliers: dict[str, float]
+) -> dict[str, dict[str, dict[str, float]]]:
+    """`left_out` of each of many areas, by its code in ``column``, in one pass over the small
+    areas: a list has up to a hundred."""
+    rows = store.features.filter(pl.col(column).is_in(codes))
+    shares = rows.group_by(column).agg(**_shares_without(store, multipliers))
+    return {row[column]: _by_theme(store, row) for row in shares.iter_rows(named=True)}
 
 
 def _round(v: float | None, digits: int = 1) -> float | None:

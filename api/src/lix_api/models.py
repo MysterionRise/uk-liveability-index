@@ -250,6 +250,11 @@ class RankedArea(BaseModel):
         description="Share of plausible weightings (each theme weight nudged by about a "
         "quarter) under which this area stays in these top results, 0–1",
     )
+    left_out: dict[str, float] = Field(
+        default_factory=dict,
+        description="Ranked by the overall or by a theme: the scored measures that this score is "
+        "without, as in ComparedArea. A small area has 1 for each",
+    )
 
 
 class CouncilPart(BaseModel):

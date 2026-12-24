@@ -404,6 +404,8 @@
     "urbanOnly": "bailte agus cathracha amháin",
     "ruralOnly": "ceantair tuaithe amháin",
     "missing": "Ní thaispeántar {count, plural, one {# cheantar} two {# cheantar} few {# cheantar} many {# gceantar} other {# ceantar}} toisc nach bhfuil figiúr ann do “{label}”.",
+    "without": "{mark} fágadh as an áireamh, gan sonraí ansin: {measure}",
+    "withoutPart": "{mark} fágadh as an áireamh, gan sonraí do {share} de na cónaitheoirí ansin: {measure}",
     "titleNone": "{tier} {where}: níl aon cheann ag meaitseáil",
     "none": "Níl aon cheantar anseo a chomhlíonann gach coinníoll thuas: bain triail as ceann nach bhfuil chomh dian.",
     "overallScore": "iomlán {score}",

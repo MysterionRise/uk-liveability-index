@@ -1020,6 +1020,7 @@ export interface OverallExcludes1 {
 export interface RankedArea {
   centre: Point;
   code: Code4;
+  left_out?: LeftOut3;
   level: Level2;
   local_authority: LocalAuthority1;
   median_price?: MedianPrice1;
@@ -1034,6 +1035,12 @@ export interface RankedArea {
   sort_value?: SortValue;
   stability?: Stability;
   themes: Themes2;
+}
+/**
+ * Ranked by the overall or by a theme: the scored measures that this score is without, as in ComparedArea. A small area has 1 for each
+ */
+export interface LeftOut3 {
+  [k: string]: number;
 }
 export interface Themes2 {
   [k: string]: number | null;

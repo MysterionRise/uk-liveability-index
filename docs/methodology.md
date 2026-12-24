@@ -360,8 +360,8 @@ for. How friendly the neighbours are has no measure in the index, and a profile 
 
 Where an area has no value for a measure that its nation has (`missing` above), the theme's score
 is the mean of the measures it has: health in Portlaoise rests on three distances and not on a
-GP's. The area's card, the explanation of its score, a comparison and the assistant then name the
-measure that is left out. A neighbourhood's or a council's score is an average of small areas', and
+GP's. The area's card, the explanation of its score, a comparison, a ranking and the assistant then
+name the measure that is left out. A neighbourhood's or a council's score is an average of small areas', and
 a measure is named there once it is missing for a tenth of the residents or more.
 
 ### School quality across Ofsted's framework changes

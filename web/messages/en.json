@@ -404,6 +404,8 @@
     "urbanOnly": "towns and cities only",
     "ruralOnly": "rural areas only",
     "missing": "{count, plural, one {# area is not shown because it has} other {# areas are not shown because they have}} no figure for “{label}”.",
+    "without": "{mark} without {measure}: no data there",
+    "withoutPart": "{mark} without {measure}: no data for {share} of the residents there",
     "titleNone": "No matching {tier} {where}",
     "none": "No area here meets every condition above: try a looser one.",
     "overallScore": "overall {score}",

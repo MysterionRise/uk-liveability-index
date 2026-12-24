@@ -1788,6 +1788,14 @@
           "title": "Code",
           "type": "string"
         },
+        "left_out": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Ranked by the overall or by a theme: the scored measures that this score is without, as in ComparedArea. A small area has 1 for each",
+          "title": "Left Out",
+          "type": "object"
+        },
         "level": {
           "enum": [
             "lsoa",

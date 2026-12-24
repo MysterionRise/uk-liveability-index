@@ -519,13 +519,14 @@ def _as_returned(content: object) -> object:
     return content
 
 
-# The tools whose results have a small number of areas with a score for each theme
-THEME_SCORES = ("get_area_profile", "explain_score", "compare_areas")
+# The tools whose results have the scores of themes, or are ranked by them
+THEME_SCORES = ("get_area_profile", "explain_score", "compare_areas", "rank_areas")
 
 
 def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str | None:
     """What to say of a theme's score that is without one of the theme's measures, in a
-    profile, an explanation or a comparison; None where every score has all of its own.
+    profile, an explanation, a comparison or a ranking; None where every score has all of its
+    own. Of a ranking it is one line for each measure, with the number of rows (#536).
 
     Health is 100 in Portlaoise, where no GP practice is on the map: the score is the mean of
     the distances to a pharmacy, a dentist and an emergency department, and a model that reads
@@ -550,6 +551,15 @@ def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str
         for of, gone, some in without
         if isinstance(gone, list) and (labels := [specs[i].label for i in gone if i in specs])
     ]
+    ranked = [r["left_out"] for r in dicts(content.get("results")) if "left_out" in r]
+    ranked = [gone if isinstance(gone, dict) else {} for gone in ranked]
+    for i in dict.fromkeys(i for gone in ranked for i in gone if i in specs):
+        shares = [gone[i] for gone in ranked if i in gone]
+        part = "" if min(shares) >= 1 else " for the share of the residents in its `left_out`"
+        said.append(
+            f"Of the {len(ranked)} areas listed, {len(shares)} "
+            f"{'is' if len(shares) == 1 else 'are'} ranked without {specs[i].label}{part}"
+        )
     return f"{'; '.join(said)}: no figure there. Say so where you give it." if said else None
 
 
