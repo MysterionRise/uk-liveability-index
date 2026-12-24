@@ -12,6 +12,7 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 from evals.harness import Trace
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
+from lix_api.services.profiles import WIDER
 from lix_api.store import get_store
 from lix_core.config import load_indicators
 
@@ -868,7 +869,8 @@ class ModelEngine(Evaluator):
 class MultipliersReach(Evaluator):
     """No measure that a profile weighs leaves out a nation where another stands in for it: that
     one is weighed too. One that a single nation has at all is named in the sentence. "Regular
-    buses" once weighed the bus measure of Ireland alone (#369)."""
+    buses" once weighed the bus measure of Ireland alone (#369). Less of one crime is not less
+    of a nation's whole crime rate, so a wider measure may be left as it was."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         store = get_store()
@@ -879,6 +881,8 @@ class MultipliersReach(Evaluator):
             group = {measure} | {
                 i.id for i in store.scored if i.id in replaced or replaced & set(i.substitute_for)
             }
+            if weighed[measure] < 1:
+                group -= WIDER - set(weighed)
             have = {n for i in group for n in store.applicable[i]}
             reached = {n for i in group & set(weighed) for n in store.applicable[i]}
             if lacking := sorted(have - reached):

@@ -818,13 +818,25 @@ def _counterparts(store: Store, measure: str) -> list[str]:
     ]
 
 
+# The measures that hold more than one they stand in for or have in their place: all crime, and
+# all there is to get to
+WIDER = frozenset({"recorded_crime", "connectivity_overall", "access_deprivation"})
+
+
+def _goes_with(store: Store, measure: str, value: float) -> list[str]:
+    """The counterparts that a multiplier is for as well. A wish for more goes to a wider measure
+    where a nation has no other. One for less does not: "burglary doesn't matter to me" halved
+    Scotland's one crime rate, violence and all."""
+    return [m for m in _counterparts(store, measure) if value >= 1 or m not in WIDER]
+
+
 def _in_every_nation(store: Store, multipliers: dict[str, float]) -> dict[str, float]:
     """``multipliers`` with each one also on its counterparts that have none of their own:
     "regular buses" weighed the bus measure, which Ireland alone has, and moved no score in
     the other four nations (#369). Two that meet in one take the larger."""
     out = dict(multipliers)
     for measure, value in multipliers.items():
-        for other in _counterparts(store, measure):
+        for other in _goes_with(store, measure, value):
             if other not in multipliers:
                 out[other] = max(out.get(other, 0.0), value)
     return out
@@ -856,7 +868,7 @@ def _one_nation_note(
     by_nation: dict[str, list[str]] = {}
     for measure, value in multipliers.items():
         nations = {
-            n for m in (measure, *_counterparts(store, measure)) for n in store.applicable[m]
+            n for m in (measure, *_goes_with(store, measure, value)) for n in store.applicable[m]
         }
         if value != 1 and len(nations) == 1:
             by_nation.setdefault(*nations, []).append(labels.get(measure, measure))

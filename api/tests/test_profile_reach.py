@@ -31,6 +31,7 @@ sys.path.insert(0, str(get_project_root() / "api"))  # for evals
 BUSES = "we don't drive and want regular buses"
 SCHOOL = "a good primary school nearby"
 ENGLAND_ONLY = ("primary_school_quality", "gp_quality", "patients_per_gp")
+CRIMES = ("crime_violence", "crime_burglary", "crime_asb", "crime_theft")
 LOCALES = ("en", "cy", "gd", "ga")
 
 
@@ -92,8 +93,7 @@ class TestEveryNation:
         assert "S" in moved(cities, profile)
 
     def test_scotlands_rate_is_each_crime_elsewhere(self, cities):
-        crimes = {"crime_violence", "crime_burglary", "crime_asb", "crime_theft"}
-        assert set(_counterparts(cities, "recorded_crime")) == crimes
+        assert set(_counterparts(cities, "recorded_crime")) == set(CRIMES)
         assert _counterparts(cities, "crime_violence") == ["recorded_crime"]
         assert _counterparts(cities, "noise_exposure") == []
 
@@ -103,9 +103,43 @@ class TestEveryNation:
         p = drafted(cities, {"crime_burglary": 1.5, "crime_violence": 2})
         assert p.indicator_weights["recorded_crime"] == 2
 
-    def test_what_is_turned_down_is_turned_down_everywhere(self, cities):
+        # Whichever comes first
+        p = drafted(cities, {"crime_violence": 2, "crime_burglary": 1.5})
+        assert p.indicator_weights["recorded_crime"] == 2
+
+    @pytest.mark.parametrize("engine", ["rules", "model"])
+    def test_less_of_one_crime_is_not_less_of_all_in_scotland(self, cities, engine):
+        """The sentence names burglary alone, and Scotland's one rate has violence in it."""
+        words = "burglary doesn't matter to me"
+        profile = (
+            profile_by_rules(cities, words, "en")
+            if engine == "rules"
+            else drafted(cities, {"crime_burglary": 0.5}, description=words)
+        )
+        assert profile.indicator_weights == {"crime_burglary": 0.5}
+        assert moved(cities, profile) == {"E", "W", "N", "I"}
+
+    def test_less_of_the_bus_is_less_of_irelands_buses_and_no_less_access(self, cities):
         p = profile_by_rules(cities, "not bothered about buses", "en")
-        assert p.indicator_weights["bus_access"] == p.indicator_weights["connectivity_overall"] < 1
+        assert p.indicator_weights == {"connectivity_overall": 0.5, "bus_access": 0.5}
+        # A draft that knows them by their name lowers them alone, and the sentence says where
+        p = drafted(cities, {"bus_access": 0.5}, "Buses count less.", "we never take the bus")
+        assert p.indicator_weights == {"bus_access": 0.5} and moved(cities, p) == {"I"}
+        assert p.rationale == "Buses count less. Bus service nearby is scored in Ireland only."
+
+    def test_less_goes_to_what_measures_the_same_thing(self, cities):
+        for one, other in (
+            ("council_tax", "domestic_rates"), ("wet_days", "rainfall_total"),
+            ("income_deprivation", "pobal_deprivation"),
+        ):  # fmt: skip
+            for measure in (one, other):
+                p = drafted(cities, {measure: 0.5}, description="not bothered about any of it")
+                assert p.indicator_weights == {one: 0.5, other: 0.5}
+        # All crime is each of them, and one that is wanted more is wanted in Scotland too
+        p = drafted(cities, {"recorded_crime": 0.5})
+        assert p.indicator_weights == {"recorded_crime": 0.5} | dict.fromkeys(CRIMES, 0.5)
+        p = drafted(cities, {"crime_burglary": 0.5, "crime_violence": 2})
+        assert p.indicator_weights["recorded_crime"] == 2
 
     def test_the_sentence_names_what_was_said_and_not_its_copies(self, cities):
         said = profile_by_rules(cities, "I hate burglary", "en").rationale
@@ -166,6 +200,11 @@ class TestOneNationAlone:
         for measure in ("house_price", "bus_access", "crime_burglary", "sunshine"):
             assert " only" not in drafted(cities, {measure: 2}).rationale, measure
 
+    def test_nor_of_one_that_a_draft_left_at_its_own_weight(self, cities):
+        p = drafted(cities, {"primary_school_quality": 1, "house_price": 2})
+        assert p.indicator_weights["house_price"] == 2
+        assert "scored in" not in p.rationale
+
     @pytest.mark.parametrize("locale", LOCALES)
     def test_every_multiplier_of_the_rules_reaches_or_is_named(self, cities, locale):
         """What the evals ask of a model's profile, of each word the rules know."""
@@ -207,6 +246,12 @@ class TestTheCheckOfTheEvals:
         said = "Good primary schools nearby is scored in England only."
         assert self.judge({"primary_school_quality": 2}, said).value
         assert self.judge({"sunshine": 2, "primary_school_quality": 1}).value
+
+    def test_less_of_one_thing_is_not_asked_of_all_that_holds_it(self):
+        assert self.judge({"crime_burglary": 0.5}).value
+        assert self.judge({"connectivity_overall": 0.5, "bus_access": 0.5}).value
+        assert not self.judge({"council_tax": 0.5}).value
+        assert not self.judge({"bus_access": 0.5}, "Buses count less.").value
 
     def test_every_profile_case_is_held_to_it(self):
         from evals.evaluators import MultipliersReach, evaluators_for
