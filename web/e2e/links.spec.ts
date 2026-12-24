@@ -1,0 +1,146 @@
+import { type Browser, type Page, expect, test } from "@playwright/test";
+import cy from "../messages/cy.json" with { type: "json" };
+import en from "../messages/en.json" with { type: "json" };
+
+/** The address of the map, and the links made from it. Every case holds on the demo dataset,
+ * which CI runs on, and on a full build. */
+
+// Leeds 034A, in both
+const LSOA = "E01011350";
+const hash = (view: object) => `#${encodeURIComponent(JSON.stringify(view))}`;
+const VIEW = { p: "family", w: { safety: 3 }, l: "theme:safety", s: LSOA, c: "nation" };
+
+/** The view that the address holds; what cannot be read comes as text. */
+const viewIn = (address: string) => {
+  const text = decodeURIComponent(new URL(address).hash.slice(1));
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
+/** A visitor of their own, whose clipboard keeps what is copied. */
+async function visitor(browser: Browser, locale: string, storage: Record<string, string> = {}) {
+  const context = await browser.newContext({ locale });
+  await context.addInitScript((entries) => {
+    localStorage.setItem("lix.welcomed", "1");
+    for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => void Object.assign(window, { copied: text }) },
+    });
+  }, storage);
+  return context.newPage();
+}
+
+const drawn = (page: Page) => expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+const status = (page: Page) => page.getByTestId("link-unread");
+
+for (const [g, lang, browserLocale, stored] of [
+  ["cy", "cy-GB", "en-GB", null],
+  ["ga", "ga-IE", "en-GB", null],
+  ["cy", "cy-GB", "en-GB", "gd"],
+  ["gd", "gd-GB", "cy-GB", null],
+] as const) {
+  test(`a link made in ${g} opens in it: a browser in ${browserLocale}${stored ? `, ${stored} stored` : ""}`, async ({ browser }) => {
+    const page = await visitor(browser, browserLocale, stored ? { "lix.locale": stored } : {});
+    // Before the first paint too: the script in the head has the same rule
+    await page.addInitScript(() =>
+      document.addEventListener("DOMContentLoaded", () => Object.assign(window, { first: document.documentElement.lang })),
+    );
+    await page.goto(`/${hash({ p: "balanced", g })}`);
+    await drawn(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    expect(await page.evaluate(() => (window as unknown as { first: string }).first)).toBe(lang);
+    await expect(page.getByTestId("locale-toggle")).toHaveValue(g);
+    expect(viewIn(page.url())).toEqual({ p: "balanced", g });
+    // The browser's own choice stands, for the next visit
+    expect(await page.evaluate(() => localStorage.getItem("lix.locale"))).toBe(stored);
+    // The visitor's choice still wins over the link's
+    await page.getByTestId("locale-toggle").selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en-GB");
+    await expect.poll(() => viewIn(page.url())).toEqual({ p: "balanced" });
+    await page.context().close();
+  });
+}
+
+test("a link in a language the page does not have opens in the browser's", async ({ browser }) => {
+  const page = await visitor(browser, "cy-GB");
+  await page.goto(`/${hash({ p: "balanced", g: "fr" })}`);
+  await drawn(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", "cy-GB");
+  await page.context().close();
+});
+
+test("the address holds the view again after a page of text, and a copied link is that view", async ({ browser }) => {
+  const page = await visitor(browser, "en-GB");
+  await page.goto(`/${hash(VIEW)}`);
+  await drawn(page);
+  const card = page.getByTestId("area-profile");
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  for (const back of ["link", "browser"]) {
+    await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+    await expect(page).toHaveURL(/\/methodology$/);
+    if (back === "link") await page.getByRole("link", { name: en.Docs.backToMap }).click();
+    else await page.goBack();
+    await drawn(page);
+    await expect.poll(() => viewIn(page.url()), back).toEqual(VIEW);
+    if (!(await card.isVisible())) await page.getByTestId("tab-area").click();
+    await card.getByRole("button", { name: en.Profile.copyLink }).click();
+    const copied = await page.waitForFunction(() => (window as unknown as { copied?: string }).copied);
+    expect(await copied.jsonValue()).toBe(page.url());
+    await page.evaluate(() => void delete (window as unknown as { copied?: string }).copied);
+    await page.waitForTimeout(2_100); // the button says "copied" for two seconds
+  }
+  await page.context().close();
+});
+
+test("what is no view makes way for the view on show, and the page says so", async ({ browser }) => {
+  const page = await visitor(browser, "en-GB");
+  await page.goto(`/${hash(VIEW)}`);
+  await drawn(page);
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  const cut = hash({ ...VIEW, p: "retiree" }).slice(0, 40);
+  for (const bad of ["#not json", "#[1,2]", cut, '#{"p":NaN}']) {
+    await page.evaluate((h) => void (location.hash = h), bad);
+    await expect(status(page), bad).toHaveText(en.Header.linkUnread);
+    expect(viewIn(page.url()), bad).toEqual(VIEW);
+    // Until the view changes
+    await page.getByTestId("tab-weights").click();
+    await page.getByTestId("weight-safety").fill("2");
+    await expect(status(page)).toBeEmpty();
+    await page.getByTestId("weight-safety").fill("3");
+    await expect.poll(() => viewIn(page.url())).toEqual(VIEW);
+  }
+  // Nothing at all is no broken link: the address gets its view back without a word
+  await page.evaluate(() => void (location.hash = ""));
+  await expect.poll(() => viewIn(page.url())).toEqual(VIEW);
+  await expect(status(page)).toBeEmpty();
+  await page.context().close();
+});
+
+test("a link that was cut short in a message is told apart from one that opens the default map", async ({ browser }) => {
+  // A saved shortlist and another language change the state right after the page opens
+  const page = await visitor(browser, "cy-GB", {
+    "lix.shortlist": JSON.stringify([{ code: LSOA, name: "Leeds 034A", note: null, centre: null }]),
+  });
+  await page.goto(`/${hash(VIEW).slice(0, 40)}`);
+  await drawn(page);
+  await expect(status(page)).toHaveText(cy.Header.linkUnread);
+  expect(viewIn(page.url())).toEqual({ p: "balanced", g: "cy" });
+  await page.goto("/about");
+  await page.goto("/");
+  await drawn(page);
+  await expect(status(page)).toBeEmpty();
+  await page.context().close();
+});
+
+test("a page of text keeps its own address: a heading's, or none", async ({ page }) => {
+  for (const path of ["/methodology#6-nations", "/about", "/methodology/validation", "/nope"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
+    // As long as the page's first effects and the manifest take
+    await page.waitForTimeout(2_000);
+    expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe(path);
+  }
+});

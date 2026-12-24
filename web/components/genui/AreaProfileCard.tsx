@@ -12,6 +12,7 @@ import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/li
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { bandOf } from "@/lib/scoring";
 import { bboxOf, effectiveWeights } from "@/lib/state";
+import { encodeHash } from "@/lib/urlState";
 import { extremes, weightingOf, wholeOf } from "@/lib/whole";
 
 /** What a button in the card's title row looks like: a pin, a star, a link, and the tick a
@@ -71,8 +72,10 @@ function Facts({ items }: { items: IndicatorValue[] }) {
   );
 }
 
-/** Copies a link that opens this area with the current weights (the URL hash holds the view). */
+/** Copies a link that opens this area in the current view: made from the state, whatever the
+ * address happens to hold (#371). */
 function CopyLink({ code }: { code: string }) {
+  const { state } = useLiveability();
   const t = useTranslations("Profile");
   const [copied, setCopied] = useState(false);
   const label = copied ? t("linkCopied") : t("copyLink");
@@ -83,14 +86,7 @@ function CopyLink({ code }: { code: string }) {
       title={label}
       onClick={async () => {
         const url = new URL(window.location.href);
-        try {
-          const view = JSON.parse(
-            decodeURIComponent(url.hash.slice(1) || "{}"),
-          );
-          url.hash = encodeURIComponent(JSON.stringify({ ...view, s: code }));
-        } catch {
-          /* keep the current hash */
-        }
+        url.hash = encodeHash({ ...state, map: { ...state.map, selected: code } });
         try {
           await navigator.clipboard.writeText(url.toString());
           setCopied(true);

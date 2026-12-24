@@ -56,7 +56,8 @@
     "about": "Ynglŷn â",
     "loading": "Yn llwytho'r cymdogaethau…",
     "language": "Iaith",
-    "theme": "Thema"
+    "theme": "Thema",
+    "linkUnread": "Doedd dim modd darllen y ddolen honno."
   },
   "Theme": {
     "system": "Awtomatig",

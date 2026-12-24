@@ -56,7 +56,8 @@
     "about": "Maidir leis",
     "loading": "Na comharsanachtaí á lódáil…",
     "language": "Teanga",
-    "theme": "Dreach"
+    "theme": "Dreach",
+    "linkUnread": "Níorbh fhéidir linn an nasc sin a léamh."
   },
   "Theme": {
     "system": "Uathoibríoch",

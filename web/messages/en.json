@@ -56,7 +56,8 @@
     "about": "About",
     "loading": "Loading the neighbourhoods…",
     "language": "Language",
-    "theme": "Theme"
+    "theme": "Theme",
+    "linkUnread": "That link couldn't be read."
   },
   "Theme": {
     "system": "Auto",

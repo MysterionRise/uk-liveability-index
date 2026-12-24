@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import { useData } from "@/components/AppData";
+import { useData, useLiveability } from "@/components/AppData";
 import { LoadFailure } from "@/components/LoadFailure";
 import { LocaleToggle } from "@/components/LocaleProvider";
 import { Onboarding } from "@/components/Onboarding";
@@ -22,6 +22,7 @@ const LiveabilityMap = dynamic(() => import("@/components/map/LiveabilityMap").t
 
 export default function Home() {
   const { error, manifest, scores } = useData();
+  const { unread } = useLiveability();
   const t = useTranslations("Header");
   const coverageIn = useCoverageIn();
   const count = manifest?.lsoa_count ?? 0;
@@ -67,6 +68,10 @@ export default function Home() {
           <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1">
             <div className="flex min-h-0 flex-col" data-testid="map-column">
               {error && <LoadFailure />}
+              {/* There before its words are: a screen reader is told of a change */}
+              <div role="status" data-testid="link-unread" className="text-sm">
+                {unread && <p className="border-b border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">{t("linkUnread")}</p>}
+              </div>
               <div className="relative min-h-0 flex-1">
                 <PartBoundary what="map" neighbour='[data-testid="search"] input'>
                   <LiveabilityMap />

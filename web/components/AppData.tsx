@@ -47,7 +47,7 @@ import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
 import { readShortlist, saveShortlist } from "@/lib/shortlistStore";
-import { readHash, writeHash } from "@/lib/urlState";
+import { encodeHash, readHash, writeHash } from "@/lib/urlState";
 
 interface DataContext {
   manifest: Manifest | null;
@@ -65,7 +65,8 @@ const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: nu
 export const LINK_ARRIVED = "lix:link-arrived";
 
 // Only the map page needs the scores file, the largest download of the site: pages of
-// text (and the not-found page) need the manifest alone (#188)
+// text (and the not-found page) need the manifest alone (#188). Only its address holds the
+// view: theirs may name a heading (#371)
 const MAP_ROUTE = /^\/?$/;
 
 const scoresOf = (manifest: Manifest | null) => manifest?.files?.["scores.parquet"]?.sha256;
@@ -126,9 +127,14 @@ interface StateContext {
   link: SavedProfile | null;
   /** From here on the active profile is the reader's own: they kept it, or chose theirs */
   leaveLink: () => void;
+  /** The address held something that is no view, and the view has not changed since */
+  unread: boolean;
 }
 
-const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {}, link: null, leaveLink: () => {} });
+const StateCtx = createContext<StateContext>({ state: DEFAULT_STATE, update: () => {}, link: null, leaveLink: () => {}, unread: false });
+
+/** The shareable view, whatever language it is read in. */
+const viewOf = (state: LiveabilityState) => encodeHash({ ...state, locale: DEFAULT_STATE.locale });
 
 /** What the page itself has handed to an agent. An agent keeps a copy of what it is given,
  * so the page sees its own push come back as a new object: that is an echo, not a snapshot
@@ -149,8 +155,8 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
  * - a new agent instance (CopilotKit swaps in the runtime's agent once it connects, a few
  *   seconds after load) is given the current state, so early changes aren't lost; every
  *   change goes to the agent of the moment (`commit`), never to one captured earlier;
- * - the URL hash mirrors the shareable part, and a shared link seeds the first state;
- *   without one, the profile this browser keeps (lix.profile) does, and while a profile
+ * - on the map the URL hash mirrors the shareable part, whatever was pasted over it, and
+ *   a shared link seeds the first state; without one, the profile this browser keeps (lix.profile) does, and while a profile
  *   is active the saved copy follows the sliders, unless a link brought the profile;
  * - the state the page gives out holds only the themes, measures, presets and layers of
  *   the manifest (`normaliseState`). The address and the saved copies are read before the
@@ -169,6 +175,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     return { state: normaliseState({ ...DEFAULT_STATE, ...seed } as Partial<WireState>), link: null };
   });
   const { manifest, scores } = useData();
+  const onMap = MAP_ROUTE.test(usePathname() ?? "/");
+  // The view on show when the address held what is no view: that is said until it changes
+  const [unreadOver, setUnreadOver] = useState<string | null>(null);
   const [held, setState] = useState<LiveabilityState>(opening.state);
   // The same object while there is nothing to take out of it
   const state = useMemo(() => normaliseState(held, manifest), [held, manifest]);
@@ -225,11 +234,19 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // replaceState, which fires no hashchange). The link replaces the shareable state, as
   // a fresh load would, and keeps what is this browser's own (shortlist, mode, language);
   // the assistant is told, so its next answer starts from the view the user sees, the
-  // map goes to the area it names and the side panel opens its profile
+  // map goes to the area it names and the side panel opens its profile. What cannot be read
+  // makes way for the view that is on show, and the page says so
+  const address = useRef<string | null>(null);
   useEffect(() => {
     const onHash = () => {
+      // The browser's Back from a page of text brings back the view the page has
+      if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
       const hash = readHash();
-      if (!Object.keys(hash).length) return;
+      if (!Object.keys(hash).length) {
+        if (window.location.hash) setUnreadOver(viewOf(latest.current));
+        if (address.current !== null) writeHash(address.current);
+        return;
+      }
       const s = latest.current;
       // The saved copy is whole, so it is compared before the manifest has its say (`state`)
       const { state: next, link: brought } = fromLink(
@@ -263,6 +280,14 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
   }
 
+  // A link can be cut short in a message, too. Before the effect below writes over it, and
+  // after the first frame, which has to match the server's
+  useEffect(() => {
+    if (MAP_ROUTE.test(window.location.pathname) && window.location.hash && !Object.keys(readHash()).length) {
+      setUnreadOver(viewOf(latest.current));
+    }
+  }, []);
+
   const restored = useRef(false);
   useEffect(() => {
     // Something was taken out: the assistant's copy goes without it too
@@ -270,7 +295,8 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     latest.current = state;
     const saved = readSavedProfile();
     const own = asKept(state, saved, link, manifest);
-    writeHash(own);
+    address.current = encodeHash(own);
+    if (onMap) writeHash(address.current);
     // Never write the empty first frame over a saved list: persist once it has been read
     if (restored.current || state.shortlist.length) {
       restored.current = true;
@@ -278,7 +304,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
     const next = savedFromState(own, saved, link);
     if (next) saveProfile(next);
-  }, [state, held, link, manifest]);
+  }, [state, held, link, manifest, onMap]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {
@@ -330,7 +356,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
 
   const leaveLink = useCallback(() => setArrived(null), []);
 
-  const value = useMemo(() => ({ state, update, link, leaveLink }), [state, update, link, leaveLink]);
+  const unread = unreadOver !== null;
+  if (unread && unreadOver !== viewOf(state)) setUnreadOver(null);
+  const value = useMemo(() => ({ state, update, link, leaveLink, unread }), [state, update, link, leaveLink, unread]);
   return <StateCtx.Provider value={value}>{children}</StateCtx.Provider>;
 }
 

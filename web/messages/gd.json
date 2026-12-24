@@ -56,7 +56,8 @@
     "about": "Mu dheidhinn",
     "loading": "A' luchdachadh nan nàbachdan…",
     "language": "Cànan",
-    "theme": "Dreach"
+    "theme": "Dreach",
+    "linkUnread": "Cha b' urrainn dhuinn an ceangal sin a leughadh."
   },
   "Theme": {
     "system": "Fèin-obrachail",
