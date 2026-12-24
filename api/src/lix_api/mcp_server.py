@@ -138,7 +138,10 @@ def compare_areas(
     areas: Annotated[list[Ref], Field(min_length=2, max_length=5)], preset: Preset = None
 ) -> Comparison:
     """Compare 2–5 areas side by side."""
-    return compare.compare_areas(get_store(), areas, preset=preset)
+    try:
+        return compare.compare_areas(get_store(), areas, preset=preset)
+    except compare.OneArea as err:
+        raise compare.OneArea(err.name, "code_to_explain") from None
 
 
 @mcp.tool(annotations=READ_ONLY)

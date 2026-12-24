@@ -1639,6 +1639,79 @@ class TestWhatFollowsACard:
         found = self.call(ctx, "compare_areas", areas=[both, "Leith"]).areas
         assert (found[0].code, found[0].level) == (both, "msoa")
 
+    @pytest.mark.parametrize("in_the_models_form", [False, True])
+    def test_both_of_a_comparison_are_saved_as_they_were_compared(self, cities, in_the_models_form):
+        """ "Save both" saved the card's small area and the other's whole neighbourhood."""
+        from pydantic_ai.messages import ToolReturnPart
+
+        from lix_api.agent.brief import as_read
+
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("compare_areas", {"areas": [self.LARGER, "Leith"]}),
+        )
+        if in_the_models_form:
+            shown = ctx.messages[-2].parts[0].content
+            text = json.dumps(as_read("compare_areas", shown, cities), ensure_ascii=False)
+            ctx.messages[-2].parts = [ToolReturnPart("compare_areas", text, "c1")]
+        for code in ctx.deps.state.map.highlighted:
+            self.call(ctx, "add_to_shortlist", area=code)
+        saved = [item.code for item in ctx.deps.state.shortlist]
+        assert saved == ctx.deps.state.map.highlighted and saved[0] == self.LARGER
+        # "Why?" is still of the small area that was read, and "compare it" of the area asked for
+        assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == self.SMALL
+        found = self.call(ctx, "compare_areas", areas=[self.LARGER, "Leeds"]).areas
+        assert found[0].code == self.LARGER
+
+    def test_a_small_area_opened_from_a_list_is_itself(self, card):
+        """The row that is the card's own small area was opened as the whole neighbourhood, and
+        then compared as that with the small area above it."""
+        listed = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.LARGER, "level": "lsoa"}),
+            ("get_area_profile", {"area": self.SMALL}),
+        )
+        [first, *_] = [r["code"] for r in json.loads(listed.messages[5].parts[0].content)["results"]
+                       if r["code"] != self.SMALL]  # fmt: skip
+        found = self.call(listed, "compare_areas", areas=[self.SMALL, first]).areas
+        assert [(a.code, a.level) for a in found] == [(self.SMALL, "lsoa"), (first, "lsoa")]
+        assert self.call(listed, "get_area_profile", area=self.SMALL).resolved_from is None
+        assert "which was asked for" not in assistant.current_state(listed)
+        # Without the list, the small area's code is still the card's
+        assert self.call(card, "get_area_profile", area=self.SMALL).resolved_from is not None
+
+    def test_the_card_stays_open_as_what_it_was_asked_for(self, cities):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.LARGER, "level": "lsoa"}),
+        )
+        assert f"({self.LARGER}), which was asked for" in assistant.current_state(ctx)
+
+    def test_one_code_given_twice_is_told_how_to_name_two_places(self, cities, monkeypatch):
+        """Hebden Bridge and Heptonstall by the code they share: "between 2 and 5" said nothing
+        of what to give."""
+        import asyncio
+
+        from fastmcp import Client
+        from fastmcp.exceptions import ToolError
+
+        from lix_api import mcp_server
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: cities)
+
+        async def over_mcp(refs):
+            async with Client(mcp_server.mcp) as client:
+                await client.call_tool("compare_areas", {"areas": refs})
+
+        both = "E02002359"
+        for refs in ([both, both], ["Aberford, Leeds", "Barwick in Elmet, Leeds"]):
+            with pytest.raises(ModelRetry, match=f"all .*{both}.*(`small_area_code`)"):
+                self.call(asked(), "compare_areas", areas=refs)
+            with pytest.raises(ToolError, match=f"all .*{both}.*(`code_to_explain`)"):
+                asyncio.run(over_mcp(refs))
+            with pytest.raises(ValueError, match="codes of their small areas$"):
+                compare.compare_areas(cities, refs)
+
     def test_a_postcode_in_the_small_area_of_an_earlier_card_is_itself(self, cities):
         ctx = self.after(
             ("get_area_profile", {"area": self.REF}), ("get_area_profile", {"area": "EH11 4AR"})

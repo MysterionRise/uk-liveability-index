@@ -11,6 +11,7 @@ import functools
 import inspect
 import logging
 import math
+from collections import Counter
 from typing import Literal
 
 import polars as pl
@@ -28,7 +29,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
 from lix_api.agent.brief import as_read
-from lix_api.agent.cards import Card, card_of, cards_of, typed_now
+from lix_api.agent.cards import Card, card_of, cards_of, open_card, typed_now
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
 from lix_api.agent.state import (
@@ -288,7 +289,7 @@ def current_state(ctx: RunContext[Deps]) -> str:
         return _TURN_STATE[run_id]
     selected = ctx.deps.state.map.selected
     messages = getattr(ctx, "messages", ())
-    card = card_of(messages, selected) if selected else None
+    card = open_card(messages, selected) if selected else None
     text = _state_lines(ctx.deps.state, card)
     if run_id:
         if len(_TURN_STATE) > 256:
@@ -404,8 +405,8 @@ def _as_compared(ctx: RunContext[Deps], refs: list[str]) -> list[str]:
     for ref in refs:
         if not typed_now(messages, ref) and (found := cards_of(messages, ref, lists=True)):
             cards[ref] = found[0]
-    larger = {small: larger for small, larger in {(c.small_area, c.larger) for c in cards.values()}}
-    shared = {code for code in larger.values() if list(larger.values()).count(code) > 1}
+    parts = Counter(larger for _, larger in {(c.small_area, c.larger) for c in cards.values()})
+    shared = {code for code, small_areas in parts.items() if small_areas > 1}
     return [
         ref if (card := cards.get(ref)) is None
         else card.small_area if card.larger in shared
@@ -522,9 +523,12 @@ def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
         areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
             or a postcode, place, neighbourhood or local authority
     """
-    result: Comparison = compare.compare_areas(
-        get_store(), _as_compared(ctx, areas), **_weights(ctx), **_locale(ctx)
-    )
+    try:
+        result: Comparison = compare.compare_areas(
+            get_store(), _as_compared(ctx, areas), **_weights(ctx), **_locale(ctx)
+        )
+    except compare.OneArea as err:
+        raise compare.OneArea(err.name, "small_area_code") from None
     _show_areas(ctx, [a.code for a in result.areas])
     return _with_state(ctx, result)
 

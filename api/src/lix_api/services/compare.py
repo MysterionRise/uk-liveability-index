@@ -92,6 +92,19 @@ def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
     return " ".join(["Not one measure.", *sources, *reasons])
 
 
+class OneArea(ValueError):
+    """All that was given to compare is one area. Whoever answers a client adds what it calls
+    the small area's code, ``code_name``."""
+
+    def __init__(self, name: str, code_name: str = ""):
+        self.name = name
+        by = f" (`{code_name}`)" if code_name else ""
+        super().__init__(
+            f"Compare between 2 and 5 different areas: these are all {name}. Two places in one "
+            f"neighbourhood are compared by the codes of their small areas{by}"
+        )
+
+
 def compare_areas(
     store: Store,
     refs: list[str],
@@ -103,7 +116,10 @@ def compare_areas(
     """``locale`` names the areas in the interface language where the pack has it."""
     # The same area twice, in another case or by another reference, is one area (#193):
     # the text is deduped here, the resolved code below
-    refs = list({r.strip().lower(): r.strip() for r in refs if r.strip()}.values())
+    given = [r.strip() for r in refs if r.strip()]
+    refs = list({r.lower(): r for r in given}.values())
+    if len(refs) == 1 < len(given):
+        raise OneArea(refs[0])
     if not 2 <= len(refs) <= 5:
         raise ValueError("Compare between 2 and 5 different areas")
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
@@ -186,7 +202,7 @@ def compare_areas(
         ))  # fmt: skip
 
     if len(picked) < 2:
-        raise ValueError("Compare between 2 and 5 different areas")
+        raise OneArea(f"{picked[0][1]} ({picked[0][0]})")
 
     # One row per indicator any area shows: the usual one, and a substitute beside it
     # when another area's nation lacks the usual one
