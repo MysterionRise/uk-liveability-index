@@ -201,8 +201,13 @@ cases:
     turns: ["Which has a bigger share of students: Belfield in Dublin or Hyde Park in Leeds?"]
     expect:
       # "wider" and "comparable" passed a reply that set 72% against 42% and never said
-      # the counts differ ("both are wider neighbourhoods")
+      # the counts differ ("both are wider neighbourhoods"). A count that differs has to be
+      # the countries': "the student counts differ by 20 points" is a ranking
       reply_any: ["count differently", "counts differently", "counted differently",
+                  "count students differently", "counts students differently",
+                  "different national counts", "counts differ between ireland and england",
+                  "counts differ between england and ireland",
+                  "counts differ between the two countries",
                   "measured differently", "defined differently", "not the same measure",
                   "not like for like", "isn't like for like", "different definition",
                   "school pupils", "aged 15", "main status", "not directly comparable",

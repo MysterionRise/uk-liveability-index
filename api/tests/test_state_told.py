@@ -377,6 +377,21 @@ class TestPubsWhereThereIsNoNumber:
             ("good_pubs_in_dublin", "The index has no hygiene ratings for Ireland.", True),
             ("good_pubs_in_dublin", "I found no well-run pubs within 2 km. Shall I look further?",
              False),
+            # Both were said, and both are right
+            ("students_across_the_border", "Belfield (the Clonskeagh-Belfield area in Dublin) has "
+             "the bigger share, at 92% full-time students against 77% for the Hyde Park small area "
+             "in Leeds. The two figures come from different national counts, so treat the gap as "
+             "indicative.", True),
+            ("students_across_the_border", "Both figures are about 72%. The census counts differ "
+             "between Ireland and England, so treat this as a rough comparison.", True),
+            ("students_across_the_border", "The two figures come from different censuses and "
+             "count students differently, so they can't be ranked against each other.", True),
+            ("students_across_the_border", "Belfield has the bigger share: 92% against 72%.",
+             False),
+            ("students_across_the_border", "The student counts differ by 20 points: 92% in "
+             "Belfield, 72% in Hyde Park.", False),
+            ("students_across_the_border", "The census counts differ between the two areas: "
+             "Belfield is well ahead.", False),
         ],
     )  # fmt: skip
     def test_the_evals_tell_a_right_reply_from_a_wrong_one(self, name, reply, right):
