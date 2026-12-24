@@ -596,3 +596,65 @@ class TestFriendlyNeighbours:
                 assert rest.removesuffix(one_nation).rstrip().endswith("."), rest
                 if locale == "en":  # there is always room for both
                     assert one_nation in rest
+
+
+class TestAWishThatIsDenied:
+    """ "I can't afford a wealthy area" raised the incomes, as if it were one (#511)."""
+
+    DENIED = [
+        ("en", "I can't afford {}"), ("en", "We could never afford {}"),
+        ("en", "{} is out of my reach"), ("en", "{} is too expensive for us"),
+        ("en", "priced out of {}"), ("en", "{} isn't for me"),
+        ("en", "{} is something that we cannot afford"),
+        ("en", "{} is not what I want"),
+        ("en", "I don't want to live in {}"),  # the negator is six words before it
+        ("en", "it doesn't have to be {}"), ("en", "We are not looking to move to {}"),
+        ("cy", "Ni allaf fforddio {}"), ("cy", "Mae {} yn rhy ddrud i ni"),
+        ("cy", "Does dim angen i mi fyw mewn {}"), ("cy", "Alla i ddim fforddio {}"),
+        ("gd", "Chan urrainn dhomh {} a phàigheadh"), ("gd", "Tha {} ro dhaor dhomh"),
+        ("gd", "Chan eil mi ag iarraidh fuireach ann an {}"),
+        ("ga", "Níl mé in acmhainn {}"), ("ga", "Tá {} ró-dhaor dúinn"),
+        ("ga", "Tá {} ródhaor dom"), ("ga", "Níl mé ag iarraidh cónaí i {}"),
+    ]  # fmt: skip
+
+    @pytest.mark.parametrize("locale, words", DENIED)
+    def test_moves_nothing(self, cities, locale, words):
+        for table in (INCOME_WISHES, FRIENDLY_WORDS):
+            for wish in table[locale]:
+                said = words.format(wish)
+                matches = match_rules(cities, said, locale)
+                assert "income_deprivation" not in matches.indicators, said
+                assert not matches.friendly, said
+
+    def test_a_draft_that_raises_them_for_it_is_held_to_that(self, cities):
+        words = "I can't afford a wealthy area"
+        p = drafted(cities, {"income_deprivation": 2, "house_price": 2}, description=words)
+        assert p.indicator_weights == {"house_price": 2}
+
+    @pytest.mark.parametrize(
+        "locale, words",
+        [
+            ("en", "I can afford a wealthy area"), ("en", "a wealthy area that I can afford"),
+            ("en", "a wealthy area with no crime that I can afford"),
+            ("en", "I don't drive and want a wealthy area"),
+            ("en", "I can't drive so I want a wealthy area"),
+            ("en", "I can't stand the noise of traffic in a wealthy area"),
+            ("en", "not near a main road in a wealthy area"),
+            ("en", "a wealthy area as the rent is too expensive here"),
+            ("en", "not too expensive a flat in a posh area"),
+            ("en", "not a deprived area"), ("en", "away from deprived areas"),
+            ("cy", "Rydyn ni eisiau ardal gefnog heb drosedd"),  # "ni" is "we" here
+            ("gd", "sgìre bheairteach gun eucoir"), ("ga", "ceantar saibhir gan coireacht"),
+        ],
+    )  # fmt: skip
+    def test_a_negator_of_something_else_leaves_it(self, cities, locale, words):
+        assert match_rules(cities, words, locale).indicators["income_deprivation"] == 2
+
+    def test_whoever_does_not_want_it_has_a_wish_for_less(self, cities):
+        found = match_rules(cities, "I don't want a wealthy area").indicators
+        assert found["income_deprivation"] == 0.5
+
+    def test_a_plain_word_keeps_its_own_negators(self, cities):
+        """Somebody who can't get to a supermarket wants one."""
+        found = match_rules(cities, "I can't get to a supermarket").indicators
+        assert found["supermarket_distance"] == 2
