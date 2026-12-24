@@ -8,6 +8,13 @@
   }
 }
 
+/* A phone on its side */
+@custom-variant turned {
+  @media (width < 48rem) and (height < 500px) {
+    @slot;
+  }
+}
+
 /* Design tokens live in lib/palette.ts (generated into tokens.gen.css). This file holds the
    component CSS that uses them. */
 

@@ -33,7 +33,9 @@ export default function Home() {
     <>
       {/* minmax(0, …) columns: content can't widen the page past a phone screen */}
       <main className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] bg-[var(--page)] text-[var(--text-primary)]">
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2">
+        <header
+          className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2 ${folded.header}`}
+        >
           <h1 className={`text-base font-semibold ${folded.title}`}>{t("title")}</h1>
           {manifest && (
             <span className="hidden text-xs text-[var(--text-secondary)] lg:inline">
@@ -67,7 +69,7 @@ export default function Home() {
           <LoadFailure />
         ) : (
           <div
-            className={`relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,45dvh)_minmax(7rem,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
+            className={`relative row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,45dvh)_minmax(7rem,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
           >
             <div id="map-column" className={`flex min-h-0 flex-col ${folded.map}`} data-testid="map-column">
               {/* There before its words are: a screen reader is told of a change */}

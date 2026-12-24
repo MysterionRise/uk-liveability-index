@@ -75,10 +75,12 @@ for (const [width, height, atOnce, large] of [
   [390, 844, 3],
   [320, 568, 3],
   // On its side
-  [667, 375, 0],
+  [667, 375, 3],
+  [740, 360, 2],
   // The languages with the longest words, in larger letters
   [360, 640, 3, true],
   [320, 568, 0, true],
+  [667, 375, 2, true],
 ] as [number, number, number, boolean?][]) {
   test(`an answer can be read at ${width}×${height}, ${large ? "in large text" : "in every language"}`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -221,6 +223,19 @@ async function talk(page: Page, options = {}) {
   await expect(page.getByTestId("ranked-list").first()).toBeVisible({ timeout: 30_000 });
   await expect(map(page)).toBeHidden();
 }
+
+test("on a phone on its side the header goes with the map, and comes back with it", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 });
+  await talk(page);
+  await expect(page.locator("main header")).toBeHidden();
+  await fold(page).tap();
+  await expect(page.getByTestId("search").locator("input")).toBeInViewport();
+  await expect(page.getByTestId("locale-toggle")).toBeInViewport();
+  await fold(page).tap();
+  await expect(page.locator("main header")).toBeHidden();
+  await page.getByTestId("tab-weights").tap();
+  await expect(page.locator("main header")).toBeVisible();
+});
 
 test("another tab has the map, and the conversation has its room again after it", async ({ page }) => {
   await talk(page);
