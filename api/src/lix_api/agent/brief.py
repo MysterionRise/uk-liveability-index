@@ -363,7 +363,13 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     estimated = {i: [name_of.get(c) for c in codes] for i, codes in content.estimated.items()}
     if sides and (split := _split_on_crime(alike, estimated)):
         brief["on_crime"] = split
-    if to_buy := _to_buy(alike.get("house_price") or {}, called):
+    prices, housing = alike.get("house_price") or {}, content.theme_labels.get("housing", "housing")
+    if sides and (dearer := _no_cheaper(prices, alike.get("housing") or {})):
+        better = sides.of[dearer][BETTER]
+        better[:] = [
+            f"{x}, yet dearer to buy" if x.startswith(f"{housing}: ") else x for x in better
+        ]
+    if to_buy := _to_buy(prices, called, alike.get("housing"), housing):
         brief["to_buy"] = to_buy
     return brief
 
@@ -428,11 +434,31 @@ def estimated_crime(content: object) -> str | None:
     return None
 
 
-def _to_buy(prices: dict[str, float], areas: list[str]) -> str | None:
+def _no_cheaper(prices: dict[str, float], score: dict[str, float]) -> str | None:
+    """The area that has the best score on housing without being the cheapest to buy, if one has:
+    the score counts the homes' condition and the tax too. Of Garforth East, dearer than Far
+    Headingley by £8,000 and with the better score on "Housing & affordability", 6 replies of 21
+    said "more affordable"."""
+    said = {name: _said(v, "score") for name, v in score.items() if name in prices}
+    low = _said(min(prices.values(), default=0), "£")
+    cheapest = {said.get(name) for name, v in prices.items() if _said(v, "£") == low}
+    first = max(said, key=score.get, default="")
+    if not first or None in cheapest or said[first] in cheapest:
+        return None
+    return first
+
+
+def _to_buy(
+    prices: dict[str, float],
+    areas: list[str],
+    score: dict[str, float] | None = None,
+    label: str = "",
+) -> str | None:
     """Which area is the dearer, said once more. With this as its last words a comparison no
     longer ended in "safer and cheaper", said of the dearer of two, nor in "cheaper to reach a
     supermarket". An area without a price is named: of Dublin, Manchester and Leeds, Leeds was
-    "the cheapest", and the data has no price for Dublin."""
+    "the cheapest", and the data has no price for Dublin.
+    ``score``: housing's, called ``label`` (``_no_cheaper``)."""
     said = {name: _said(v, "£") for name, v in prices.items()}
     if len(set(said.values())) < 2:
         return None
@@ -441,11 +467,18 @@ def _to_buy(prices: dict[str, float], areas: list[str]) -> str | None:
     dearer, cheaper = ("dearest", "cheapest") if len(prices) > 2 else ("dearer", "cheaper")
     without = [name for name in areas if name not in prices]
     of_these = f"The data has no price for {_and(without)}. Of the others, " if without else ""
+    split = ""
+    if first := _no_cheaper(prices, score or {}):
+        higher = "highest" if len(prices) > 2 else "higher"
+        split = (
+            f"{first} scores {higher} on {label}, which counts more than the price: don't call it "
+            "more affordable. "
+        )
     return (
         f"{of_these}{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy "
         f"({said[high]}) and "
-        f"{_and(cheap)} the {cheaper} ({said[low]}). Say cheaper only of a price: a supermarket "
-        "or a GP is nearer, a burglary rate lower"
+        f"{_and(cheap)} the {cheaper} ({said[low]}). {split}Say cheaper only of a price: a "
+        "supermarket or a GP is nearer, a burglary rate lower"
     )
 
 

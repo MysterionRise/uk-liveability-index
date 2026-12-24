@@ -652,7 +652,7 @@ class TestEveryRowSaysWhichWayIsBetter:
         page = compare.compare_areas(store, list(names)).model_dump(mode="json")
         for ident, values in figures.items():
             for a, v in zip(page["areas"], values, strict=True):
-                a["themes" if ident == "safety" else "indicators"][ident] = v
+                a["themes" if ident in ("safety", "housing") else "indicators"][ident] = v
         return as_read("compare_areas", json.dumps(page), store)
 
     TWO = ("Headingley, Leeds", "Chapel Allerton, Leeds")
@@ -711,6 +711,39 @@ class TestEveryRowSaysWhichWayIsBetter:
         across = compare.compare_areas(cities, ["Headingley, Leeds", "Morningside, Edinburgh"])
         assert "house_price" in across.across_nations
         assert "to_buy" not in self.read(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+
+    def test_a_better_housing_score_makes_no_dearer_area_more_affordable(self, cities):
+        """Garforth East is dearer than Far Headingley and has the better score on "Housing &
+        affordability": 6 replies of 21 called it the more affordable."""
+        label = compare.compare_areas(cities, list(self.TWO)).theme_labels["housing"]
+        prices = {"house_price": (280_631, 288_542)}
+
+        def said(*more, **figures):
+            return self.reread(cities, *self.TWO, *more, **figures)["to_buy"]
+
+        warning = f"scores higher on {label}, which counts more than the price: don't call it"
+        assert f"(£280,631). Chapel Allerton North {warning} more affordable. Say " in said(
+            housing=(52.5, 62.8), **prices
+        )
+        row = f"{label}: 62.8 against 52.5"
+        for score, yet in (((52.5, 62.8), ", yet dearer to buy"), ((62.8, 52.5), "")):
+            read = self.reread(cities, *self.TWO, housing=score, **prices)
+            assert row + yet in sum((a["better_than_the_other_on"] for a in read["areas"]), [])
+        level = self.reread(
+            cities, *self.TWO, housing=(52.5, 62.8), house_price=(3e5 + 0.1, 3e5 + 0.2)
+        )
+        assert "dearer to buy" not in json.dumps(level)
+        # The cheaper one has the better score, the two are level as they are shown, one has none
+        for score in ((62.8, 52.5), (52.51, 52.49), (None, 62.8), (52.5, None), (None, None)):
+            assert "affordable" not in said(housing=score, **prices), score
+        three = said(
+            "Harehills, Leeds", housing=(50, 60, 40), house_price=(200_000, 300_000, 250_000)
+        )
+        assert f"Chapel Allerton North scores highest on {label}" in three
+        level = said(
+            "Harehills, Leeds", housing=(50, 40, 60), house_price=(200_000, 300_000, 200_000)
+        )
+        assert "affordable" not in level  # Harehills is one of the two cheapest
 
     def test_a_crime_that_goes_against_the_safety_score_is_named(self, cities):
         """Gosforth has the better score and the more violent crime."""
