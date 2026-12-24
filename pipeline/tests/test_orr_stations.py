@@ -18,7 +18,14 @@ TABLE = (
 )
 
 
-@pytest.mark.parametrize("above", ["", TITLE], ids=["December 2026", "until then"])
+BROKEN_TITLE = '"Table 1410: Passenger entries,\nexits and interchanges by station",,,,\n\n'
+
+
+@pytest.mark.parametrize(
+    "above",
+    ["", TITLE, BROKEN_TITLE],
+    ids=["December 2026", "until then", "a line break in the title"],
+)
 @pytest.mark.parametrize("mark", ["", "\ufeff"], ids=["plain", "byte order mark"])
 def test_the_headings_are_found_wherever_they_stand(tmp_path, above, mark):
     path = tmp_path / "usage.csv"

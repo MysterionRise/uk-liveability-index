@@ -489,8 +489,9 @@ def _orr_usage(path) -> pl.DataFrame:
         above = next((i for i, line in enumerate(f) if line.startswith("Station name,")), None)
     if above is None:
         raise ValueError(f"{path}: no line of headings that begins with 'Station name'")
-    usage = pl.read_csv(path, skip_rows=above, infer_schema_length=0, encoding="utf8-lossy")
-    usage = usage.rename({c: " ".join(c.lstrip("\ufeff").split()) for c in usage.columns})
+    # Lines, not rows: a title may hold a line break inside its quotes
+    usage = pl.read_csv(path, skip_lines=above, infer_schema_length=0, encoding="utf8-lossy")
+    usage = usage.rename({c: " ".join(c.split()) for c in usage.columns})
     total = next(c for c in usage.columns if c.startswith("Entries and exits: All"))
     nlc = next(c for c in usage.columns if c.startswith("National Location Code"))
     return usage.select(
