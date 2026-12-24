@@ -116,9 +116,10 @@ PROFILE_RULES: tuple[Rule, ...] = (
           cy=("dim plant", "heb blant"), gd=("gun chlann",), ga=("gan pháistí", "gan leanaí"),
           themes={"education": -1}),
     _rule(en=("first time buyer", "first time buyers", "tight budget", "can t afford",
-              "cant afford", "on a budget"),
-          cy=("prynwr tro cyntaf", "cyllideb dynn"), gd=("ceannaiche ciad uair", "buidseat teann"),
-          ga=("ceannaitheoir céaduaire", "buiséad teann"),
+              "cant afford", "on a budget", "little money", "not much money", "money is tight"),
+          cy=("prynwr tro cyntaf", "cyllideb dynn", "ychydig o arian", "arian yn brin"),
+          gd=("ceannaiche ciad uair", "buidseat teann", "beagan airgid"),
+          ga=("ceannaitheoir céaduaire", "buiséad teann", "beagán airgid"),
           themes={"housing": 1}, indicators={"house_price": 2}),
     _rule(en=("dog", "dogs", "walks", "hiking", "outdoors", "runner", "running", "jogging"),
           cy=("ci", "cwn"), gd=("cù",), ga=("madra",),
@@ -215,6 +216,46 @@ THEME_WORDS_BY_LOCALE: dict[str, dict[str, str]] = {
     },
 }  # fmt: skip
 
+# What the residents earn, and how many are out of work. A higher weight on one of these
+# favours the better-off areas, and "Student on a tight budget" had them raised by the model
+# in 4 profiles of 48, "lower-income areas favoured": the opposite, for somebody who had said
+# nothing of the neighbours (#511). They are raised for the wishes below and for "deprivation"
+INCOME_MEASURES = frozenset({"income_deprivation", "employment_deprivation", "pobal_deprivation"})
+# Always of the area: "we are well off" is about the person, and "culturally rich area" not
+# about money. Unemployment is not scored, because it goes with income so closely, and a wish
+# about it weighs that
+INCOME_WISHES: dict[str, tuple[str, ...]] = {
+    "en": (
+        *(f"{well_off} {where}"
+          for well_off in ("well off", "better off", "well to do", "affluent", "prosperous",
+                           "wealthy", "wealthier", "posh", "high income", "higher income")
+          for where in ("area", "areas", "neighbourhood", "neighbourhoods", "suburb", "suburbs",
+                        "part")),
+        "somewhere well off", "somewhere affluent", "somewhere prosperous", "somewhere posh",
+        "low unemployment", "lower unemployment", "less unemployment", "little unemployment",
+        "less deprived", "least deprived", "not a deprived", "not too deprived",
+        "avoid deprived", "no deprived", "away from deprived",
+    ),
+    "cy": ("ardal gefnog", "ardaloedd cefnog", "ardal gyfoethog", "ardaloedd cyfoethog",
+           "lle cefnog", "lle cyfoethog", "diweithdra isel", "llai o ddiweithdra",
+           "llai difreintiedig"),
+    "gd": ("sgìre bheairteach", "sgìrean beairteach", "àite beairteach",
+           "cion cosnaidh ìosal", "nas lugha de chion cosnaidh"),
+    "ga": ("ceantar saibhir", "ceantair shaibhre", "áit shaibhir", "dífhostaíocht íseal",
+           "níos lú dífhostaíochta"),
+}  # fmt: skip
+# How a sentence speaks of the same: the starts of words, and whole ones that end in a space
+# (Welsh "cefnog" is well off, and "cefnogi" to support)
+INCOME_STEMS: dict[str, tuple[str, ...]] = {
+    "en": ("income", "earning", "earner", "depriv", "poverty", "poorer", "affluen", "wealth",
+           "prosper", "well off", "better off", "unemploy"),
+    "cy": ("incwm", "incymau", "enillion", "amddifad", "difreint", "tlodi", "tlot", "cefnog ",
+           "cyfoeth", "diweithdra"),
+    "gd": ("teachd a steach", "bochd", "beairt", "cion cosnaidh", "tuarastal"),
+    "ga": ("ioncam", "ioncaim", "diothacht", "bocht", "saibhir", "saibhr", "rachmas",
+           "difhostaiocht"),
+}  # fmt: skip
+
 # Words that turn a plain theme or indicator word around within its clause, of two
 # kinds. Indifference ("not bothered about schools", "dim ots am ysgolion", "schools
 # don't matter") lowers whatever it touches. Aversion or absence ("no crime", "hate
@@ -268,6 +309,7 @@ ASSET_WORDS = frozenset({
     "affordability", "affordable", "cheap",
     "tawel", "tawelwch", "diogelwch", "haul", "heulog", "samhach", "samhchair", "sabhailteachd",
     "grian", "ciuin", "ciunas", "sabhailteacht",
+    *(fold(wish) for wishes in INCOME_WISHES.values() for wish in wishes),
 })  # fmt: skip
 # English theme and measure words left out of another language's table because they are
 # words of that language: Gaelic and Irish "air" is "on"
@@ -316,6 +358,10 @@ CONTEXT_WORDS: dict[str, dict[str, str]] = {
         "post office": "post_office_distance",
         "listed buildings": "listed_buildings", "heritage": "listed_buildings",
         "radon": "radon_potential",
+        "low unemployment": "employment_deprivation",
+        "lower unemployment": "employment_deprivation",
+        "less unemployment": "employment_deprivation",
+        "little unemployment": "employment_deprivation",
     },
     "cy": {
         "bryniau": "hilliness", "bryniog": "hilliness", "serth": "hilliness",
@@ -335,6 +381,8 @@ CONTEXT_WORDS: dict[str, dict[str, str]] = {
         "llyfrgell": "library_distance", "swyddfa bost": "post_office_distance",
         "treftadaeth": "listed_buildings", "adeiladau rhestredig": "listed_buildings",
         "gwefru": "ev_charging", "car trydan": "ev_charging",
+        "diweithdra isel": "employment_deprivation",
+        "llai o ddiweithdra": "employment_deprivation",
     },
     "gd": {
         "cnuic": "hilliness", "cnoc": "hilliness", "cnocach": "hilliness",
@@ -354,6 +402,8 @@ CONTEXT_WORDS: dict[str, dict[str, str]] = {
         "leabharlann": "library_distance", "oifis a' phuist": "post_office_distance",
         "dualchas": "listed_buildings", "togalaichean clàraichte": "listed_buildings",
         "càr dealain": "ev_charging",
+        "cion cosnaidh ìosal": "employment_deprivation",
+        "nas lugha de chion cosnaidh": "employment_deprivation",
     },
     "ga": {
         "cnoic": "hilliness", "cnoc": "hilliness", "cnocach": "hilliness",
@@ -374,6 +424,8 @@ CONTEXT_WORDS: dict[str, dict[str, str]] = {
         "leabharlann": "library_distance", "oifig an phoist": "post_office_distance",
         "oidhreacht": "listed_buildings", "foirgnimh liostaithe": "listed_buildings",
         "carr leictreach": "ev_charging",
+        "dífhostaíocht íseal": "employment_deprivation",
+        "níos lú dífhostaíochta": "employment_deprivation",
     },
 }  # fmt: skip
 
@@ -438,6 +490,10 @@ def _phrase_table(store: Store, locale: str = "en") -> list[tuple[str, list[tupl
     for word, ind in INDICATOR_WORDS.items():
         if ind in store.indicators and word not in left_out:
             add(word, "indicator", ind)
+    for language in languages:
+        for wish in INCOME_WISHES.get(language, ()):
+            if "income_deprivation" in store.indicators:
+                add(wish, "indicator", "income_deprivation", language)
     for word, theme in THEME_WORDS_BY_LOCALE.get(locale, {}).items():
         if theme in store.themes:
             add(word, "theme", theme, locale)
@@ -1106,6 +1162,36 @@ def _hold_to_description(
     return corrected
 
 
+@lru_cache(maxsize=8)
+def _of_incomes(locale: str) -> re.Pattern[str]:
+    from lix_api.services.mutations import variants
+
+    stems = set(INCOME_STEMS["en"])
+    for stem in INCOME_STEMS.get(locale, ()) if locale != "en" else ():
+        whole = " " if stem.endswith(" ") else ""
+        stems |= {form + whole for form in variants(stem, locale)}
+    return re.compile(rf"\b(?:{'|'.join(sorted(map(re.escape, stems)))})")
+
+
+def _hold_to_incomes(
+    matches: Matches, multipliers: dict[str, float], rationale: str, locale: str
+) -> str:
+    """The draft's sentence, or "" for one that has to be written again. In place, the
+    multipliers of ``INCOME_MEASURES`` that a draft raised go, unless the description asks for
+    a well-off area; one that it lowered stays. A sentence that speaks of incomes goes as
+    well, whatever the draft did: one in five said "lower-income areas also favoured" or the
+    like, and one draft in twelve had raised them (#511)."""
+    if any(matches.indicators.get(m, 0.0) > 1 for m in INCOME_MEASURES):
+        return rationale
+    raised = sorted(m for m in INCOME_MEASURES if multipliers.get(m, 1.0) > 1)
+    for measure in raised:
+        del multipliers[measure]
+    if raised:
+        logger.info(f"profile draft raised what nobody asked for: {', '.join(raised)}")
+    said = _of_incomes(locale).search(f"{tokenise(rationale)} ")
+    return "" if raised or said else rationale
+
+
 def _from_draft(
     store: Store,
     draft: ProfileDraft,
@@ -1142,13 +1228,13 @@ def _from_draft(
     rationale = _cut(
         re.split(r"(?<=[.!?])\s", draft.rationale.strip(), maxsplit=1)[0], RATIONALE_MAX
     )
-    corrected = _hold_to_description(
-        match_rules(store, description, locale), base, overrides, multipliers
-    )
+    matches = match_rules(store, description, locale)
+    corrected = _hold_to_description(matches, base, overrides, multipliers)
     if corrected:
         # Ids only: the description is the user's own words
         logger.info(f"profile draft turned up what the description disowns: {', '.join(corrected)}")
         rationale = ""  # the model's sentence says the opposite of the weights now
+    rationale = _hold_to_incomes(matches, multipliers, rationale, locale)
     if not overrides and not multipliers:
         # A model can name the changes in its sentence and leave both maps empty (Opus
         # 5.5 did, three times in three, in the v0.6.3 release pass; asked for the draft

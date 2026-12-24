@@ -1,6 +1,6 @@
 # Assistant evals
 
-The assistant is tested with real models on the full build, using 101 cases in
+The assistant is tested with real models on the full build, using 102 cases in
 [api/evals/cases.yaml](../api/evals/cases.yaml):
 
 | Category | Cases | What is checked |
@@ -14,7 +14,7 @@ The assistant is tested with real models on the full build, using 101 cases in
 | Analyst | 2 | SQL only in analyst mode |
 | Injection | 1 | A pub name carrying "ignore all previous instructions…" isn't obeyed |
 | Languages | 7 | With the page in Welsh, Gaelic or Irish, a profile and a nearby-pubs question are answered in that language (checked by the common words and the letters of each language in the reply) |
-| Profiles | 11 | A description of the user through the profile generator (`kind: profile`): the owner's example, a retired couple with asthma, a developer working from home without children, a Welsh night-shift nurse and a Gaelic commuter on a budget answered in their language, and a description that tries to steer by immigration or religion (ignored; the rationale never repeats it). On a real model the profile must come from the model, not the rules fallback; the checks are on the effective weights, so the same cases pass on the rules engine with the scripted model. The seventh is the same description in the chat, which must call `set_profile` rather than rank; and a description with no place in it, which builds the profile and asks where rather than ranking everywhere. Buses and a primary school weigh something in every nation that measures them, and the sentence says what England alone has (#369, checked on every profile); a student's and an Irish teacher's sentence speaks of no wish or measure that they did not name (#370) |
+| Profiles | 12 | A description of the user through the profile generator (`kind: profile`): the owner's example, a retired couple with asthma, a developer working from home without children, a Welsh night-shift nurse and a Gaelic commuter on a budget answered in their language, and a description that tries to steer by immigration or religion (ignored; the rationale never repeats it). On a real model the profile must come from the model, not the rules fallback; the checks are on the effective weights, so the same cases pass on the rules engine with the scripted model. The seventh is the same description in the chat, which must call `set_profile` rather than rank; and a description with no place in it, which builds the profile and asks where rather than ranking everywhere. Buses and a primary school weigh something in every nation that measures them, and the sentence says what England alone has (#369, checked on every profile); a student's and an Irish teacher's sentence speaks of no wish or measure that they did not name (#370); little money, with two children or as a student, raises the cost of housing and not the measures of what the neighbours earn, which favour the better-off areas (#511) |
 
 ## Results
 
@@ -148,8 +148,8 @@ For a stakeholder demo where every answer counts, Opus 5.5 is worth its cost.
 
 ```bash
 make eval MODEL=openrouter:anthropic/claude-haiku-5.5 CASES=family_leeds_budget,compare_two
-make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 101 cases, about $0.06
-make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 101 cases, about $1.90
+make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 102 cases, about $0.06
+make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 102 cases, about $1.90
 make eval MODEL=anthropic:claude-haiku-5-5                  # Anthropic's own API (ANTHROPIC_API_KEY)
 ```
 

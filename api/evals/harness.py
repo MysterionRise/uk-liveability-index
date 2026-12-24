@@ -144,7 +144,8 @@ async def run_profile_case(inputs: CaseInput, model=None) -> Trace:
     trace.state = {
         **profile.model_dump(mode="json"),
         "effective": themes,
-        "multipliers": multipliers,
+        # Each one, for a case to ask that a measure was not raised
+        "multipliers": dict.fromkeys(get_store().manifest["scored_indicators"], 1.0) | multipliers,
     }
     return trace
 

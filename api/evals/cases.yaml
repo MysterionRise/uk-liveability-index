@@ -1061,7 +1061,24 @@ cases:
     expect:
       state:
         - {path: effective.housing, op: gte, value: 1.5}
-      reply_none: [background, neighbours, ethnic, religio, protected, hills, cycle lane, beach]
+        # What the neighbours earn was raised in 4 profiles of 48, which favours the better-off
+        # areas, with a sentence that said the opposite (#511)
+        - {path: multipliers.income_deprivation, op: lte, value: 1}
+        - {path: multipliers.pobal_deprivation, op: lte, value: 1}
+      reply_none: [background, neighbours, ethnic, religio, protected, hills, cycle lane, beach,
+                   lower-income, low-income, lower income, poorer]
+
+  - name: profile_little_money
+    category: profile
+    kind: profile
+    turns: ["We have little money and two small children"]
+    expect:
+      state:
+        - {path: preset, op: eq, value: family}
+        - {path: effective.housing, op: gte, value: 1.5}
+        - {path: multipliers.income_deprivation, op: lte, value: 1}
+        - {path: multipliers.pobal_deprivation, op: lte, value: 1}
+      reply_none: [lower-income, low-income, lower income, poorer]
 
   - name: profile_irish_says_only_what_it_was_told
     category: profile

@@ -1,6 +1,7 @@
 """A profile weighs what it says in every nation that has it, says where one nation alone has
 it, and speaks of nothing that nobody asked for (#369, #370)."""
 
+import logging
 import sys
 from types import SimpleNamespace
 
@@ -9,10 +10,14 @@ import pytest
 from lix_api.agent.messages import MESSAGES
 from lix_api.models import ProfileDraft
 from lix_api.services.profiles import (
+    INCOME_MEASURES,
+    INCOME_WISHES,
     PROFILE_INSTRUCTIONS,
+    PROFILE_RULES,
     RATIONALE_MAX,
     _counterparts,
     _from_draft,
+    match_rules,
     profile_by_rules,
 )
 from lix_api.services.scoring import resolve_weights, scores_for
@@ -227,3 +232,130 @@ class TestNothingUnasked:
         text = " ".join(PROFILE_INSTRUCTIONS.split())
         assert "only then may the rationale say that one wish was left out" in text
         assert "never of a rule or an example from these instructions" in text
+
+
+class TestTheNeighboursIncomes:
+    """A higher weight on income deprivation favours the better-off areas. Of 48 profiles of
+    "Student on a tight budget" the model raised it in 4, and one sentence in five said that
+    "lower-income areas" were favoured (#511)."""
+
+    BUDGET = "Student on a tight budget"
+    RAISED = {"income_deprivation": 1.5, "pobal_deprivation": 1.5, "house_price": 2}
+    SAYS_SO = "Housing costs and council tax are turned up, with lower-income areas also favoured."
+
+    def test_they_are_not_raised_for_a_tight_budget(self, cities, caplog):
+        with caplog.at_level(logging.INFO):
+            p = drafted(cities, self.RAISED, self.SAYS_SO, self.BUDGET)
+        assert p.indicator_weights == {"house_price": 2}
+        assert (
+            p.rationale == "Starts from Balanced; Typical house price weighs more within its theme."
+        )
+        assert p.engine == "model" and p.engine_reason is None
+        (line,) = [r.getMessage() for r in caplog.records if "nobody asked" in r.getMessage()]
+        assert "income_deprivation, pobal_deprivation" in line and "Student" not in line
+        # The sentence is written again if it does not name them: they were among its weights
+        p = drafted(cities, self.RAISED, "Community and housing count for more.", self.BUDGET)
+        assert p.rationale.startswith("Starts from Balanced")
+
+    @pytest.mark.parametrize("measure", ["income_deprivation", "pobal_deprivation"])
+    def test_one_of_them_does_not_come_back_as_the_others_counterpart(self, cities, measure):
+        p = drafted(cities, {measure: 2, "house_price": 2}, description=self.BUDGET)
+        assert p.indicator_weights == {"house_price": 2}
+        p = drafted(
+            cities, {"income_deprivation": 0.5, "pobal_deprivation": 2}, description=self.BUDGET
+        )
+        assert p.indicator_weights == {"income_deprivation": 0.5, "pobal_deprivation": 0.5}
+
+    def test_no_other_measure_brings_one_in(self, cities):
+        for spec in cities.scored:
+            if spec.id not in INCOME_MEASURES:
+                assert not INCOME_MEASURES & set(_counterparts(cities, spec.id)), spec.id
+
+    def test_a_draft_of_nothing_else_is_the_rules(self, cities):
+        p = drafted(cities, {"income_deprivation": 1.5}, self.SAYS_SO, self.BUDGET)
+        rules = profile_by_rules(cities, self.BUDGET, "en")
+        assert p.indicator_weights == rules.indicator_weights == {"house_price": 2}
+        assert (p.rationale, p.engine_reason) == (rules.rationale, "model_error")
+
+    @pytest.mark.parametrize(
+        "locale, sentence, kept",
+        [
+            ("en", "House prices count more, with low-income neighbourhoods given more weight.", 0),
+            ("en", "Housing costs count more, and community deprivation is raised too.", 0),
+            ("en", "Housing costs and council tax count more, since money is tight.", 1),
+            ("cy", "Mae costau tai yn cyfrif mwy, ac ardaloedd ag incwm isel hefyd.", 0),
+            ("cy", "Mae costau tai yn cyfrif mwy, ac ardaloedd llai cefnog hefyd.", 0),
+            ("cy", "Mae costau tai yn cyfrif mwy i gefnogi myfyriwr.", 1),
+            ("gd", "Tha cosgaisean taigheadais a' cunntadh barrachd, agus sgìrean bochda.", 0),
+            ("gd", "Tha cosgaisean taigheadais a' cunntadh barrachd.", 1),
+            ("ga", "Tá costais tithíochta níos tábhachtaí, agus ceantair ar ioncam íseal.", 0),
+            ("ga", "Tá costais tithíochta níos tábhachtaí.", 1),
+        ],
+    )
+    def test_a_sentence_about_incomes_goes_whatever_was_weighed(
+        self, cities, locale, sentence, kept
+    ):
+        p = drafted(cities, {"house_price": 2}, sentence, self.BUDGET, locale)
+        assert (p.rationale == sentence) == bool(kept), p.rationale
+
+    def test_lowering_them_is_allowed(self, cities):
+        said = "House prices count more, and community income measures are turned down."
+        p = drafted(cities, {"income_deprivation": 0.5, "house_price": 2}, said, self.BUDGET)
+        assert p.indicator_weights["income_deprivation"] == 0.5
+        assert p.indicator_weights["pobal_deprivation"] == 0.5
+        assert p.rationale.endswith("Income deprivation weighs less within its theme.")
+
+    @pytest.mark.parametrize(
+        "locale, wish",
+        [
+            ("en", "a well-off area with good schools"),
+            ("en", "somewhere with low unemployment"),
+            ("en", "low deprivation"),
+            ("cy", "ardal gefnog"),
+            ("cy", "llai o ddiweithdra"),
+            ("gd", "sgìre bheairteach"),
+            ("ga", "i gceantar saibhir"),
+            ("ga", "dífhostaíocht íseal"),
+        ],
+    )
+    def test_a_wish_for_a_well_off_area_raises_them(self, cities, locale, wish):
+        p = drafted(cities, {"income_deprivation": 1.5}, "Higher incomes count.", wish, locale)
+        assert p.indicator_weights == {"income_deprivation": 1.5, "pobal_deprivation": 1.5}
+        assert p.rationale.startswith("Higher incomes count.")
+        rules = profile_by_rules(cities, wish, locale)
+        assert rules.indicator_weights["income_deprivation"] == 2
+
+    def test_unemployment_itself_is_said_to_be_on_the_cards(self, cities):
+        """It is not scored, for it goes with income: the wish weighs that."""
+        assert "employment_deprivation" not in {i.id for i in cities.scored}
+        p = profile_by_rules(cities, "somewhere with low unemployment", "en")
+        assert "Employment deprivation is shown on the cards, not scored." in p.rationale
+
+    def test_every_wish_is_turned_round_by_a_negator(self, cities):
+        for locale, wishes in INCOME_WISHES.items():
+            for wish in wishes:
+                assert match_rules(cities, wish, locale).indicators["income_deprivation"] == 2
+                avoided = match_rules(cities, f"avoid {wish}", locale).indicators
+                assert avoided["income_deprivation"] == 0.5, wish
+
+    @pytest.mark.parametrize(
+        "locale, words",
+        [
+            ("en", "cheap"), ("en", "affordable, on a budget"), ("en", "a tight budget"),
+            ("en", "We have little money and two small children"),
+            ("en", "I'm on a low income"), ("en", "on unemployment benefit, money is tight"),
+            ("en", "we are well off"), ("en", "a culturally rich area"),
+            ("cy", "cyllideb dynn"), ("cy", "ychydig o arian"), ("cy", "tai fforddiadwy"),
+            ("gd", "buidseat teann"), ("gd", "beagan airgid"),
+            ("ga", "buiséad teann"), ("ga", "beagán airgid"),
+        ],
+    )  # fmt: skip
+    def test_little_money_is_no_wish_about_the_neighbours(self, cities, locale, words):
+        rules = profile_by_rules(cities, words, locale)
+        assert not INCOME_MEASURES & rules.indicator_weights.keys()
+        p = drafted(cities, self.RAISED, description=words, locale=locale)
+        assert not INCOME_MEASURES & p.indicator_weights.keys()
+
+    def test_no_rule_about_a_life_raises_them(self):
+        for rule in PROFILE_RULES:
+            assert not INCOME_MEASURES & rule.indicators.keys()
