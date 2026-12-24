@@ -1,0 +1,147 @@
+"""A theme's score that is without one of the theme's measures says which (#524)."""
+
+import json
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from lix_api.agent.brief import as_read
+from lix_api.services.areas import area_profile
+from lix_api.services.compare import compare_areas
+from lix_api.services.explain import explain_score
+from lix_api.store import Store
+from lix_core.paths import get_project_root
+
+GP = "Distance to nearest GP practice"
+SAY_SO = ": no figure there. Say so where you give it."
+
+
+@pytest.fixture
+def no_gp(store):
+    """The synthetic store with no GP on the map around Rathmines 002, one of the two small
+    areas of its neighbourhood, and around all of Dalkey: what OpenStreetMap leaves in
+    Portlaoise."""
+    here = pl.col("lsoa21cd").is_in(["I01000002", "I01000003"])
+
+    def without(column: str, value: str | None = None) -> pl.Expr:
+        return pl.when(here).then(pl.lit(value)).otherwise(pl.col(column)).alias(column)
+
+    store.features = store.features.with_columns(
+        without("raw__gp_distance"), without("n__gp_distance"), without("q__gp_distance", "missing")
+    )
+    store.score_cache.clear()
+    return store
+
+
+def gaps(profile) -> dict[str, list[str]]:
+    return {t.theme: t.left_out for t in profile.themes if t.left_out}
+
+
+def test_a_profile_names_the_measure_that_a_score_is_without(no_gp):
+    dalkey = area_profile(no_gp, "I01000003")
+    assert gaps(dalkey) == {"health": ["gp_distance"]}
+    assert next(t for t in dalkey.themes if t.theme == "health").score is not None
+    # Its nation has no crime of police.uk's kind, no rail and no prices for anybody: those
+    # are in none of its scores, and the flags say so
+    assert gaps(area_profile(no_gp, "I01000001")) == {}
+    assert gaps(area_profile(no_gp, "W01001880")) == {}
+
+
+def test_a_theme_without_a_score_leaves_nothing_out(no_gp):
+    of_health = [f"n__{i.id}" for i in no_gp.scored if i.theme == "health"]
+    no_gp.features = no_gp.features.with_columns(
+        pl.when(pl.col("lsoa21cd") != "I01000003").then(pl.col(c)).alias(c) for c in of_health
+    )
+    no_gp.score_cache.clear()
+    dalkey = area_profile(no_gp, "I01000003")
+    assert next(t for t in dalkey.themes if t.theme == "health").score is None
+    assert gaps(dalkey) == {}
+    compared = compare_areas(no_gp, ["I01000003", "E01000001"])
+    assert [a.left_out for a in compared.areas] == [{}, {}]
+
+
+def test_a_measure_that_the_weights_switch_off_is_not_left_out(no_gp):
+    dalkey = area_profile(no_gp, "I01000003", indicator_weights={"gp_distance": 0})
+    assert gaps(dalkey) == {}
+
+
+def test_a_comparison_gives_the_share_of_the_residents(no_gp):
+    people = dict(zip(no_gp.features["lsoa21cd"], no_gp.features["population"], strict=True))
+    part = people["I01000002"] / (people["I01000001"] + people["I01000002"])
+    compared = compare_areas(no_gp, ["Dalkey", "Rathmines", "Headingley"])
+    assert [a.left_out for a in compared.areas] == [
+        {"gp_distance": 1.0},
+        {"gp_distance": round(part, 2)},
+        {},
+    ]
+
+
+def test_a_few_streets_of_a_council_are_not_worth_a_line(no_gp):
+    nearly_all = pl.when(pl.col("lsoa21cd") == "I01000001").then(100_000)
+    no_gp.features = no_gp.features.with_columns(
+        nearly_all.otherwise(pl.col("population")).alias("population")
+    )
+    no_gp.score_cache.clear()
+    assert compare_areas(no_gp, ["Rathmines", "Headingley"]).areas[0].left_out == {}
+    assert gaps(area_profile(no_gp, "I01000002")) == {"health": ["gp_distance"]}
+
+
+@pytest.mark.parametrize("earlier", [False, True])
+def test_the_model_reads_which_score_is_without_which_measure(no_gp, earlier):
+    def read(tool, result):
+        """As in this turn, or as the page sends an earlier turn's result back."""
+        content = result.model_dump_json() if earlier else result
+        out = as_read(tool, content, no_gp, earlier=earlier)
+        assert list(out)[-1] == "left_out"  # its last words are what a reply still has in mind
+        # A script that keeps the history sends back what was read
+        again = as_read(tool, json.dumps(out), no_gp)
+        assert (json.loads(again) if isinstance(again, str) else again)["left_out"] == out[
+            "left_out"
+        ]
+        return out["left_out"]
+
+    health = no_gp.themes["health"].label
+    one = f"The score for {health} is without {GP}{SAY_SO}"
+    assert read("get_area_profile", area_profile(no_gp, "I01000003")) == one
+    assert read("explain_score", explain_score(no_gp, "I01000003")) == one
+    assert read("explain_score", explain_score(no_gp, "I01000003", theme="health")) == one
+    share = compare_areas(no_gp, ["Dalkey", "Rathmines"]).areas[1].left_out["gp_distance"]
+    assert read("compare_areas", compare_areas(no_gp, ["Dalkey", "Rathmines"])) == (
+        f"The score for {health} in Dalkey is without {GP}; The score for {health} in Rathmines "
+        f"is without {GP} for {share:.0%} of its residents{SAY_SO}"
+    )
+
+
+def test_where_every_score_has_its_measures_the_model_reads_nothing_of_it(no_gp):
+    def read(tool, result):
+        out = as_read(tool, result, no_gp)
+        return out if isinstance(out, dict) else out.model_dump(mode="json")
+
+    assert "left_out" not in read("get_area_profile", area_profile(no_gp, "E01000001"))
+    assert "left_out" not in read("explain_score", explain_score(no_gp, "I01000001"))
+    assert "left_out" not in read("compare_areas", compare_areas(no_gp, ["Hanover", "Leeds"]))
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        '{"themes": [1, {"left_out": "gp_distance"}, {"left_out": [["gp_distance"]]}]}',
+        '{"contributions": [{"score": 1, "indicators": [1, {"quality": "missing", "id": {}}]}]}',
+        '{"areas": [{"left_out": {"gp_distance": "half"}}], "theme_labels": {}}',
+        '{"areas": [{"left_out": {"gp_distance": 0.5}}], "theme_labels": [1]}',
+        '{"areas": [{"left_out": {"no_such_measure": 1}}], "theme_labels": {}}',
+    ],
+)
+@pytest.mark.parametrize("tool", ["get_area_profile", "explain_score", "compare_areas"])
+def test_what_the_page_sends_back_can_be_anything(store, tool, content):
+    assert as_read(tool, content, store) is content
+
+
+def test_the_demo_has_one_area_without_a_gp_rating():
+    """The browser test looks at this one: Leeds 041C has a GP nearby and no rating for it."""
+    demo = Store(serve_dir=Path(get_project_root()) / "fixtures" / "demo" / "serve")
+    assert gaps(area_profile(demo, "E01011723")) == {"health": ["gp_quality"]}
+    some = [area_profile(demo, code) for code in ("E01011350", "S01015000", "I01007100")
+            if code in demo.lsoa_index]  # fmt: skip
+    assert [gaps(p) for p in some] == [{}] * len(some)

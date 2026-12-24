@@ -316,6 +316,7 @@
     "betterThanNation": "Yn well na {pct, number}% {nationOf}",
     "nationMedian": "canolrif {nation}",
     "limitedData": "Data cyfyngedig: nid yw'r genedl hon yn cyhoeddi digon ar gyfer y thema hon, felly caiff ei gadael allan o'r cyfanswm",
+    "leftOut": "Gadawyd allan, dim data yma: {measures}",
     "subtitleOwnTier": "{ruc} · {population, number} o drigolion",
     "betterThanUrbanRural": "Yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
     "smallAreaWith": "Mae canol {name} yn yr ardal fach hon.",
@@ -426,6 +427,8 @@
     "overall": "Cyffredinol",
     "acrossNations": "Mae'r cenhedloedd yn mesur y rhesi hyn yn wahanol: darllenwch bob ffigur o fewn ei chenedl ei hun.",
     "overallExcludes": "{nation}: nid yw'r sgôr gyffredinol yn cynnwys {themes}.",
+    "leftOut": "{area}, {theme}: gadawyd allan, dim data: {measure}",
+    "leftOutPart": "{area}, {theme}: gadawyd allan ar gyfer {share, number}% o'r trigolion, dim data: {measure}",
     "note": "Mae print trwm yn nodi'r sgôr orau ym mhob rhes. Mae ardaloedd mwy a chynghorau yn gyfartaleddau wedi'u pwysoli yn ôl poblogaeth."
   },
   "Explainer": {

@@ -126,6 +126,10 @@ export type Strengths = IndicatorValue[];
 export type CountryMedian = number | null;
 export type Label1 = string;
 /**
+ * The scored measures of the theme that the score is without: the area has no figure for them, though its nation has the measure. The score is the mean of the others
+ */
+export type LeftOut = string[];
+/**
  * Median score in the local authority
  */
 export type LocalMedian = number | null;
@@ -617,6 +621,7 @@ export interface ResolvedFrom {
 export interface ThemeScore {
   country_median?: CountryMedian;
   label: Label1;
+  left_out?: LeftOut;
   local_median?: LocalMedian;
   nation_median?: NationMedian;
   percentile?: Percentile;
@@ -633,6 +638,7 @@ export interface ThemeScore {
 export interface ComparedArea {
   code: Code1;
   indicators: Indicators;
+  left_out?: LeftOut1;
   level: Level;
   name: Name1;
   overall: Overall2;
@@ -645,6 +651,12 @@ export interface ComparedArea {
  */
 export interface Indicators {
   [k: string]: number | null;
+}
+/**
+ * The scored measures that the theme scores are without, though the area's nation has them (indicator id → the share of its residents, 0–1, whose small area has no figure); under a tenth is not said
+ */
+export interface LeftOut1 {
+  [k: string]: number;
 }
 export interface Themes1 {
   [k: string]: number | null;

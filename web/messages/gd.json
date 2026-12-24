@@ -316,6 +316,7 @@
     "betterThanNation": "Nas fheàrr na {pct, number}% {nationOf}",
     "nationMedian": "meadhanach {nation}",
     "limitedData": "Dàta cuingealaichte: chan eil an nàisean seo a' foillseachadh gu leòr airson a' chuspair seo, agus tha e air fhàgail a-mach às an iomlan",
+    "leftOut": "Air fhàgail a-mach, gun dàta an seo: {measures}",
     "subtitleOwnTier": "{ruc} · {population, number} luchd-còmhnaidh",
     "betterThanUrbanRural": "Nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
     "smallAreaWith": "Tha meadhan {name} san sgìre bheag seo.",
@@ -426,6 +427,8 @@
     "overall": "Iomlan",
     "acrossNations": "Tha na nàiseanan a' tomhas nan sreathan seo ann an dòighean eadar-dhealaichte: leugh gach figear taobh a-staigh a nàisein fhèin.",
     "overallExcludes": "{nation}: chan eil an sgòr iomlan a' gabhail a-steach {themes}.",
+    "leftOut": "{area}, {theme}: air fhàgail a-mach, gun dàta: {measure}",
+    "leftOutPart": "{area}, {theme}: air fhàgail a-mach airson {share, number}% den luchd-còmhnaidh, gun dàta: {measure}",
     "note": "Tha clò trom a' comharrachadh an sgòr as fheàrr anns gach sreath. Tha sgìrean nas motha agus comhairlean nan cuibheasachdan air an cuideamachadh a rèir sluaigh."
   },
   "Explainer": {

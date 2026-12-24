@@ -352,6 +352,12 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 | Nothing within a distance indicator's search (50 km, or the indicator's own cap: 20 km for libraries and post offices, 100 km for bathing waters, 200 km for the coast) | The home counts as that distance, so the area's mean is a floor, not a measurement | `capped` (most of the area's homes) |
 | Wales publishes no per-school results or inspection grades | Secondary school quality takes the local authority's Capped 9 points score, as a percentile among Welsh authorities, copied to its neighbourhoods; primary school quality has no Welsh value (Scotland publishes per-school leaver tariffs, so its secondaries are scored one by one, without grades) | `broadcast_lad` |
 
+Where an area has no value for a measure that its nation has (`missing` above), the theme's score
+is the mean of the measures it has: health in Portlaoise rests on three distances and not on a
+GP's. The area's card, the explanation of its score, a comparison and the assistant then name the
+measure that is left out. A neighbourhood's or a council's score is an average of small areas', and
+a measure is named there once it is missing for a tenth of the residents or more.
+
 ### School quality across Ofsted's framework changes
 
 Ofsted graded schools 1–4 overall until September 2024, graded only sub-judgements

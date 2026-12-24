@@ -6,7 +6,7 @@ from itertools import combinations
 import polars as pl
 
 from lix_api.models import ComparedArea, Comparison
-from lix_api.services.areas import stand_in
+from lix_api.services.areas import left_out, stand_in
 from lix_api.services.measures import compared_rows
 from lix_api.services.names import localised
 from lix_api.services.scoring import (
@@ -39,6 +39,9 @@ COMPARE_INDICATORS = [
     "overcrowded_households", "persons_per_room", "students_share",
     "under_16", "aged_20_34", "aged_65_plus",
 ]  # fmt: skip
+
+# The column that has the codes of an area of each level
+COLUMN = {"lsoa": "lsoa21cd", "msoa": "msoa21cd", "lad": "lad_cd"}
 
 # Sources that place an area's figure rather than measure it: York's prices are the Land
 # Registry's and Edinburgh's the Registers of Scotland's, and the postcode lookup behind
@@ -214,6 +217,14 @@ def compare_areas(
                 overall_percentile=pct,
                 percentile_within=None if pct is None else within,
                 themes=themes_,
+                left_out={
+                    i: share
+                    for t, gone in left_out(
+                        store, store.features.filter(pl.col(COLUMN[level]) == code), multipliers
+                    ).items()
+                    if themes_[t] is not None
+                    for i, share in gone.items()
+                },
                 indicators={i: values.get(i) for i in rows_shown},
             )  # fmt: skip
         )
