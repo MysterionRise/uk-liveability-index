@@ -85,7 +85,7 @@ def _reference(store: Store, text: str, what: str = "") -> str:
     return store.joined_names.sub(lambda name: _AMPERSAND.sub(" and ", name[0]), text)
 
 
-_AMPERSAND = re.compile(r"\s*&\s*")
+_AMPERSAND = re.compile(r" ?& ?")
 
 
 def normalise_postcode(text: str) -> str:

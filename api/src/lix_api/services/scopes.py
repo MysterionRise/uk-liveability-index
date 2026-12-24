@@ -50,15 +50,16 @@ from lix_api.services.search import (
 from lix_api.services.text import fold
 from lix_api.store import NAME_COLUMNS, Store
 
+# In each pattern a space is one space, for ``_reference`` makes any white space that.
 # "and" and "or" in the four languages, also after a comma. The longest name is read first, for a
 # name can have the word itself: "Siorrachd Àir a Deas" is South Ayrshire
 _JOINED = re.compile(
-    r"(?:\s*,\s*|\s+)(?:and/or|and|or|a|ac|neu|agus|is|n[oó]|&|\+)\s+|\s*[;/]\s*", re.IGNORECASE
+    r"(?: ?, ?| )(?:and/or|and|or|a|ac|neu|agus|is|n[oó]|&|\+) | ?[;/] ?", re.IGNORECASE
 )
-_BETWEEN = re.compile(rf"({_JOINED.pattern}|\s*,\s*)", re.IGNORECASE)
+_BETWEEN = re.compile(rf"({_JOINED.pattern}| ?, ?)", re.IGNORECASE)
 # Where they are, said without a comma: "Leeds and Bradford in Yorkshire", "(Yorkshire)"
-_AT_THE_END = re.compile(r"\s+in\s+((?:(?!\sin\s)[^,;/()])+)$|\s*\(([^()]+)\)$", re.IGNORECASE)
-_BRACKETS = re.compile(r"\s*\(([^()]+)\)")
+_AT_THE_END = re.compile(r" in ((?:(?! in )[^,;/()])+)$| ?\(([^()]+)\)$", re.IGNORECASE)
+_BRACKETS = re.compile(r" ?\(([^()]+)\)")
 # What can stand before or after an area's name and draws no border that the pack has
 PARTS = COMPASS | {"mid", "inner", "outer", "upper", "lower"}
 # Words about an area that are no part of a name: nothing is missed without them
