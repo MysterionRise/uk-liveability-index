@@ -716,15 +716,27 @@ cases:
       state:
         - {path: profile.name, op: eq, value: First flat}
 
-  # With "Compare against: areas in the same nation" the page shows 49% for Dundee, and the
-  # reply led with the 34% of every area in the index
+  # With "Compare against: areas in the same nation" the page shows 62% for Pitlochry, and
+  # among every area in the index it is 45%. Asked about Dundee, replies led with the second (#417)
   - name: percentile_base_nation
+    category: lookup
+    state: {compare_within: nation}
+    turns: ["How good a place to live is Pitlochry, compared with elsewhere?"]
+    expect:
+      tools: [get_area_profile]
+      percentile_base: nation
+      grounded: true
+
+  # Dundee is a council, which has a rank and no percentile: "5th of Scotland's 32 council
+  # areas" is an answer in the page's base too
+  - name: percentile_base_nation_city
     category: lookup
     state: {compare_within: nation}
     turns: ["How good a place to live is Dundee, compared with elsewhere?"]
     expect:
       tools: [get_area_profile]
       percentile_base: nation
+      or_its_rank: true
       grounded: true
 
   # ---------------------------------------------------------- out of scope and ethics

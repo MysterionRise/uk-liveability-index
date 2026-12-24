@@ -65,15 +65,88 @@ class TestEverythingTheUserCanSet:
             assert told(map={field: value}) != told(), field
 
     def test_the_base_is_told_with_the_figures_that_go_by_it(self, store):
-        assert "`_nation`" in told(compare_within="nation")
-        assert "`_urban_rural`" in told(compare_within="urban_rural")
-        assert "percentiles are within" not in told()
-        # They end so in a profile, of the area and of each theme
-        profile = areas.area_profile(store, "Headingley").model_dump()
-        for where in (profile, profile["themes"][0]):
-            assert {k for k in where if k.endswith("_nation")} and {
-                k for k in where if k.endswith("_urban_rural")
-            }
+        """And they come first, by their base's name. Told to give those that end in `_nation`,
+        Haiku led with 34% of the UK and Ireland in 3 replies of 5, beside a card with 49%."""
+        assert "within each area's own nation: a profile's `overall_perc" in told(
+            compare_within="nation"
+        )
+        assert "name the type" in told(compare_within="urban_rural")
+        assert "The page compares within" not in told()
+        profile = areas.area_profile(store, "Headingley").model_dump(mode="json")
+        # Three figures that differ, whatever the pack
+        profile |= {"overall_percentile": 34.0, "overall_percentile_all": 34.0,
+                    "overall_percentile_nation": 49.0, "overall_percentile_urban_rural": 16.0,
+                    "overall_percentile_range": [30.0, 38.0]}  # fmt: skip
+        theme = {"percentile": 71.0, "percentile_nation": 83.0, "percentile_urban_rural": 65.0}
+        profile["themes"][0] |= theme | {"percentile_all": 71.0}
+        kind = profile["urban_rural_label"] or profile["urban_rural"]
+        for base, name, shown, of_theme in (
+            ("nation", "England", 49.0, 83.0),
+            ("urban_rural", f"areas of the same type: {kind}", 16.0, 65.0),
+        ):
+            for content in (profile, json.dumps(profile)):
+                read = as_read("get_area_profile", content, store, base=base)
+                heads = [k for k in read if "percentile" in k]
+                assert heads[:2] == ["overall_percentile", "percentile_within"]
+                assert (read["overall_percentile"], read["percentile_within"]) == (shown, name)
+                assert read["overall_percentile_all"] == 34.0
+                assert read["themes"][0]["percentile"] == of_theme
+                assert read["themes"][0]["percentile_all"] == 71.0
+                # What goes by every area says so
+                assert read["band"] == profile["band"] and read["band_within"] == "all"
+                assert read["overall_percentile_all_range"] == [30.0, 38.0]
+                assert "overall_percentile_range" not in read
+                # The evals send back what was read, and it stays as it is
+                assert as_read("get_area_profile", read, store, base=base) == read
+        assert as_read("get_area_profile", profile, store, base="uk")["overall_percentile"] == 34.0
+
+    def test_an_explanation_has_the_percentile_among_every_area_by_that_name(self, store):
+        """It has no other, and a card beside it may show the nation's."""
+        why = explain.explain_score(store, "Headingley").model_dump(mode="json")
+        assert why["percentile_within"] == "all"
+        read = as_read("explain_score", why, store, base="nation")
+        assert read["overall_percentile_all"] == why["overall_percentile"]
+        assert "overall_percentile" not in read
+        assert "overall_percentile" in as_read("explain_score", why, store, base="uk")
+        # Ireland's own is within Ireland already
+        irish = why | {"percentile_within": "nation"}
+        assert "overall_percentile" in as_read("explain_score", irish, store, base="nation")
+
+    @pytest.mark.parametrize("themes", [None, "none", ["none"], [None]])
+    def test_a_profile_that_the_page_made_up_is_no_error(self, store, themes):
+        made_up = {"overall_percentile_nation": 3, "themes": themes}
+        assert as_read("get_area_profile", made_up, store, base="nation")
+
+    async def test_the_page_s_base_reaches_the_model_and_the_count(self, store):
+        """The browser's copy stays as the tool gave it."""
+        from pydantic_ai.messages import ModelRequest, ToolReturnPart
+
+        from lix_api.agent.agent import as_the_model_reads_it
+        from lix_api.agent.limits import conversation_chars
+
+        profile = areas.area_profile(store, "Headingley")
+        text = profile.model_dump_json()
+        part = ToolReturnPart(tool_name="get_area_profile", content=text, tool_call_id="1")
+        lengths = {}
+        for base in ("uk", "nation"):
+            deps = SimpleNamespace(state=LiveabilityState(compare_within=base))
+            [sent] = as_the_model_reads_it(
+                SimpleNamespace(run_id="r1", deps=deps), [ModelRequest(parts=[part])]
+            )
+            read = sent.parts[0].content
+            assert ("band_within" in read) is (base == "nation")
+            lengths[base] = conversation_chars({
+                "state": {"compare_within": base},
+                "messages": [
+                    {"role": "assistant", "toolCalls": [
+                        {"id": "1", "function": {"name": "get_area_profile", "arguments": ""}}]},
+                    {"role": "tool", "toolCallId": "1", "content": text},
+                ],
+            })  # fmt: skip
+        assert part.content is text
+        assert lengths["nation"] > lengths["uk"]
+        for state in (None, "nation", {"compare_within": ["nation"]}):  # nobody checked it yet
+            assert conversation_chars({"state": state, "messages": []}) == 0
 
     def test_the_layer_is_told_by_its_label(self, store):
         safety = store.themes["safety"].label
@@ -198,7 +271,8 @@ class TestTheEvals:
         assert f"Small area open on the page: {area}" in trace.instructions
         assert "preset 'retiree'" in trace.instructions
         # What the user left alone is as it was
-        assert "(theme:safety)" in trace.instructions and "`_nation`" in trace.instructions
+        assert "(theme:safety)" in trace.instructions
+        assert "compares within each area's own nation" in trace.instructions
         before = await run_case(inputs.model_copy(update={"page": {}}), model=scripted_model())
         assert f"Small area open on the page: {area}" not in before.instructions
 
@@ -230,9 +304,48 @@ class TestTheEvals:
                   "overall_percentile_all": 34.0, "nation_name": "Scotland"}  # fmt: skip
         check = PercentileOfTheBase("nation")
         assert self.judge(check, reply=reply, returns=[json.dumps(dundee)]).value is right
+        # As the model read it since: the page's first, and the other by its name
+        read = dundee | {"overall_percentile": 49.0}
+        assert self.judge(check, reply=reply, returns=[json.dumps(read)]).value is right
         same = dundee | {"overall_percentile_nation": 34.0}
         told = self.judge(check, reply="34% of Scotland", returns=[json.dumps(same)])
         assert not told.value and "shows nothing" in told.reason
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("Dundee City scores 59.0 overall, 5th of Scotland's 32 council areas.", True),
+            ("Dundee City ranks fifth of Scotland's 32 council areas.", True),
+            ("It is 5 out of 32 councils in Scotland.", True),
+            ("Better than 49% of Scotland.", True),
+            ("Dundee City is 4th of Scotland's 32 council areas.", False),
+            ("Dundee City is 5th of 32.", False),  # of what?
+            ("Dundee City scores 59.0, with 32 councils in Scotland.", False),
+            ("Dundee is 5th in Scotland; its centre is better than 34% of the UK.", False),
+        ],
+    )
+    def test_a_council_may_have_its_rank_in_the_nation(self, reply, right):
+        from evals.evaluators import PercentileOfTheBase
+
+        profile = {"overall_percentile": 49.0, "overall_percentile_nation": 49.0,
+                   "overall_percentile_all": 34.0, "nation_name": "Scotland",
+                   "resolved_from": {"kind": "lad", "code": "S12000042"}}  # fmt: skip
+        ranked = {"within": "Scotland", "sort_by": "overall", "direction": "best", "filters": [],
+                  "results": [{"rank": 5, "code": "S12000042"}]}  # fmt: skip
+        check = PercentileOfTheBase("nation", or_its_rank=True)
+        both = [json.dumps(profile), json.dumps(ranked)]
+        assert self.judge(check, reply=reply, returns=both).value is right
+        if "5" in reply or "fifth" in reply:  # a rank that no tool gave, or of another list
+            for other in (
+                {"within": "Dundee"},
+                {"sort_by": "theme:safety"},
+                {"direction": "worst"},
+                {"filters": [{"field": "median_price"}]},
+            ):
+                given = [both[0], json.dumps(ranked | other)]
+                assert self.judge(check, reply=reply, returns=given).value is False
+            strict = PercentileOfTheBase("nation")
+            assert self.judge(strict, reply=reply, returns=both).value is False
 
 
 class TestPubsWhereThereIsNoNumber:

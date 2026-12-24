@@ -515,20 +515,78 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     } | content
 
 
-def as_read(tool: str | None, content: object, store: "Store", *, earlier: bool = True) -> object:
+def on_the_pages_base(content: object, base: str | None) -> dict | None:
+    """A profile whose headline is the percentile that its card shows, where the page compares
+    within each nation or each urban/rural type.
+
+    It has three percentiles, and `overall_percentile` was the one among every area whatever the
+    page compares with. An instruction said which to give, and "how good a place to live is
+    Dundee?" was still answered with "better than 34% of the UK and Ireland", alone or first, in
+    3 replies of 5 on Haiku, beside a card that says 49% (#417). Here `overall_percentile`, and a
+    theme's `percentile`, are the page's, `percentile_within` names their base in words, and they
+    stand first. The one among every area keeps its name that ends in `_all`; the band and the
+    range go by it, and say so. An explanation has that one alone, and it is called so. None
+    where the page compares with every area, and for anything else."""
+    content = as_object(content)
+    if content is None or base not in ("nation", "urban_rural"):
+        return None
+    if "contributions" in content:
+        if content.get("percentile_within") != "all":  # Ireland's is within Ireland
+            return None
+        return {
+            "overall_percentile_all" if k == "overall_percentile" else k: v
+            for k, v in content.items()
+        }
+    shown, themes = content.get(f"overall_percentile_{base}"), content.get("themes")
+    if shown is None or not isinstance(themes, list):
+        return None
+    within = content.get("nation_name")
+    if base == "urban_rural":
+        kind = content.get("urban_rural_label") or content.get("urban_rural")
+        within = f"areas of the same type: {kind}"
+    first = {
+        "overall": content.get("overall"),
+        "overall_percentile": shown,
+        "percentile_within": within,
+    }
+    rest = {
+        "overall_percentile_all_range" if k == "overall_percentile_range" else k: v
+        for k, v in content.items()
+        if k not in first
+    }
+    # A script that keeps the history sends back what was read, with the band's base in it
+    rest["band_within"] = content.get("band_within") or content.get("percentile_within")
+    rest["themes"] = [
+        th | {"percentile": th.get(f"percentile_{base}")} if isinstance(th, dict) else th
+        for th in themes
+    ]
+    return first | rest
+
+
+def as_read(
+    tool: str | None,
+    content: object,
+    store: "Store",
+    *,
+    earlier: bool = True,
+    base: str | None = None,
+) -> object:
     """A tool's result as the model reads it: ``content`` itself where it has no other form.
-    ``earlier``: it is from an earlier turn of the conversation. One function for what is sent
-    (`agent.as_the_model_reads_it`) and what is counted (`limits.conversation_chars`). A text
-    that cannot be read as that tool's result is given as it came."""
+    ``earlier``: it is from an earlier turn of the conversation. ``base``: what the page compares
+    with now, its `compare_within`. One function for what is sent (`agent.as_the_model_reads_it`)
+    and what is counted (`limits.conversation_chars`). A text that cannot be read as that tool's
+    result is given as it came."""
     try:
-        brief = _other_form(tool, content, store, earlier)
+        brief = _other_form(tool, content, store, earlier, base)
         to_json(brief)  # half a character, or lists too deep, cannot be written out again
     except (TypeError, ValueError, RecursionError):
         return content
     return content if brief is None else brief
 
 
-def _other_form(tool: str | None, content: object, store: "Store", earlier: bool) -> dict | None:
+def _other_form(
+    tool: str | None, content: object, store: "Store", earlier: bool, base: str | None
+) -> dict | None:
     if tool == "rank_areas":
         return brief_ranking(content)
     if tool == "compare_areas":
@@ -537,6 +595,7 @@ def _other_form(tool: str | None, content: object, store: "Store", earlier: bool
         read = _as_returned(content)
         if tool == "explain_score":
             read = brief_explanation(read, one_theme=earlier) or read
+        read = on_the_pages_base(read, base) or read
         coded = with_its_code(read)
         return with_the_town(coded or read, store.town_parts) or coded
     return None

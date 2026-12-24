@@ -67,13 +67,13 @@ across nine themes — safety, environment, health services, schools & childcare
 transport, amenities & nightlife, housing & affordability, community & wellbeing, and
 climate (sunshine, rain, summer and winter temperatures).
 Scores are 0–100 (higher is better) with a headline percentile and band whose base
-`percentile_within` names: every scored neighbourhood in the build, or the area's own
-nation where that nation's open data is thinner (`overall_percentile_all` and
-`overall_percentile_nation` give both). Say which base a figure uses ("better than 62%
-of Ireland", "of the UK and Ireland"). Some indicators are benchmarked
-within the nation because the nations measure them differently (crime recording,
-school inspections, deprivation indices); a few are not available in every nation and
-the tools say so.
+`percentile_within` names: every scored neighbourhood in the build, the area's own
+nation where that nation's open data is thinner, or what the user has set the page to
+compare with (`overall_percentile_all` and `overall_percentile_nation` give both). Say
+which base a figure uses ("better than 62% of Ireland", "of the UK and Ireland"). Some
+indicators are benchmarked within the nation because the nations measure them differently
+(crime recording, school inspections, deprivation indices); a few are not available in
+every nation and the tools say so.
 
 How to work:
 - Use the tools for every fact and number. Never estimate scores, prices or distances.
@@ -166,15 +166,17 @@ def as_the_model_reads_it(
     An explanation of every theme is short in its own turn too, one theme's from the next
     turn on (#336); a county's ranking leaves out the nulls of its councils (#413); a
     comparison goes row by row, with the area that does best in each (#455); a profile and an
-    explanation have the code of the area asked for first (#352); and what is of one part of a
-    town says so. The parts are copied, never changed: the browser's copy of a
-    tool result is written from the part the tool returned, which stays whole."""
+    explanation have the code of the area asked for first (#352), and a profile the percentile
+    that the page shows (#417); and what is of one part of a town says so. The parts are copied,
+    never changed: the browser's copy of a tool result is written from the part the tool
+    returned, which stays whole."""
     run_id = getattr(ctx, "run_id", None)
+    base = getattr(getattr(getattr(ctx, "deps", None), "state", None), "compare_within", None)
 
     def in_brief(part, earlier: bool):
         if not isinstance(part, ToolReturnPart):
             return part
-        read = as_read(part.tool_name, part.content, get_store(), earlier=earlier)
+        read = as_read(part.tool_name, part.content, get_store(), earlier=earlier, base=base)
         return part if read is part.content else dataclasses.replace(part, content=read)
 
     def without(m: ModelMessage) -> ModelMessage:
@@ -329,7 +331,7 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
             lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))
     if base := BASES.get(s.compare_within):
-        lines.append(f"The page's percentiles are within {base}")
+        lines.append(f"The page compares within {base}")
     if s.map.layer != "overall":
         layer = ranking.sort_measure(store, s.map.layer)
         lines.append(f"The map is coloured by: {layer.label} ({layer.sort_by})")
@@ -344,12 +346,13 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     return "\n".join(lines)
 
 
-# "Compare against", where the user has chosen something else than every area, and the
-# percentiles that the page then shows. Told neither, a reply led with the other one (#417)
+# "Compare against", where the user has chosen something else than every area. The percentiles
+# that the page then shows are the first of a profile (`brief.on_the_pages_base`, #417)
 BASES = {
-    "nation": "each area's own nation: give those that end in `_nation`, and name the nation",
-    "urban_rural": "areas of one urban/rural type: give those that end in `_urban_rural`, and "
-    "name the type",
+    "nation": "each area's own nation: a profile's `overall_percentile` and its themes' "
+    "`percentile` are within it. Give those, and name the nation",
+    "urban_rural": "areas of one urban/rural type: a profile's `overall_percentile` and its "
+    "themes' `percentile` are within it. Give those, and name the type",
 }
 
 

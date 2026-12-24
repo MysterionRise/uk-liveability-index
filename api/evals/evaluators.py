@@ -709,9 +709,11 @@ class PercentileOfTheBase(Evaluator):
     """The first percentage of the reply that is an overall percentile of the area profiled is
     the one against the page's base, and the base is named. With "same nation" chosen, "better
     than 75% of the UK and Ireland (76% in England)" led with a figure that no card shows
-    (#417)."""
+    (#417). ``or_its_rank``: in place of a percentile, a council's rank among its nation's,
+    as a ranking of this answer gave it ("5th of Scotland's 32 council areas")."""
 
     base: Literal["nation", "urban_rural"]
+    or_its_rank: bool = False
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         for raw in reversed(ctx.output.returns):
@@ -732,7 +734,37 @@ class PercentileOfTheBase(Evaluator):
         named = profile["nation_name"] if self.base == "nation" else ""
         if named and named.lower() not in ctx.output.reply.lower():
             return _ok(False, f"the reply does not name {named}")
+        if first is None and self.or_its_rank:
+            rank = _rank_in_its_nation(ctx.output.returns, profile)
+            if rank is None:
+                return _ok(False, "no percentile, and no ranking of the nation's councils")
+            word = ORDINALS[rank - 1] if rank <= len(ORDINALS) else rank
+            said_it = rf"\b(?:{rank}(?:st|nd|rd|th| of| out of)|{word})\b"
+            ok = bool(re.search(said_it, ctx.output.reply, re.IGNORECASE))
+            return _ok(ok, f"it is number {rank} of {named}")
         return _ok(first == wanted, f"the page shows {wanted:g}%, the reply leads with {first}")
+
+
+ORDINALS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
+
+
+def _rank_in_its_nation(returns: list[str], profile: dict) -> int | None:
+    """The rank of the council that was profiled, by the overall score and with no filter."""
+    code = (profile.get("resolved_from") or {}).get("code")
+    for raw in reversed(returns):
+        try:
+            ranking = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(ranking, dict) or ranking.get("within") != profile["nation_name"]:
+            continue
+        if ranking.get("sort_by") != "overall" or ranking.get("filters"):
+            continue
+        if ranking.get("direction") == "best":
+            for row in ranking.get("results") or []:
+                if row["code"] == code:
+                    return row["rank"]
+    return None
 
 
 def _plain(text: str) -> str:
@@ -900,7 +932,11 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     if expect.get("percentile_of_its_score"):
         out.append(PercentileOfItsScore())
     if expect.get("percentile_base"):
-        out.append(PercentileOfTheBase(base=expect["percentile_base"]))
+        out.append(
+            PercentileOfTheBase(
+                base=expect["percentile_base"], or_its_rank=expect.get("or_its_rank", False)
+            )
+        )
     if expect.get("counts_within"):
         out.append(CountsWithin())
     if expect.get("cheapest_named"):
