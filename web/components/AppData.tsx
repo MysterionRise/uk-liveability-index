@@ -22,6 +22,7 @@ import {
 
 import { searchPlaces } from "@/lib/api";
 import {
+  LoadError,
   type Manifest,
   type ScoreData,
   headlineWithin,
@@ -51,10 +52,14 @@ import { readHash, writeHash } from "@/lib/urlState";
 interface DataContext {
   manifest: Manifest | null;
   scores: ScoreData | null;
-  error: string | null;
+  /** Why the data is not here after the last try. Never set over scores that are */
+  error: LoadError | null;
+  /** The visitor asked for another try, and it is under way */
+  retrying: boolean;
+  retry: () => void;
 }
 
-const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: null });
+const Ctx = createContext<DataContext>({ manifest: null, scores: null, error: null, retrying: false, retry: () => {} });
 
 /** Fired when a link pasted into an open tab was followed; detail is the selected area. */
 export const LINK_ARRIVED = "lix:link-arrived";
@@ -63,28 +68,53 @@ export const LINK_ARRIVED = "lix:link-arrived";
 // text (and the not-found page) need the manifest alone (#188)
 const MAP_ROUTE = /^\/?$/;
 
+const scoresOf = (manifest: Manifest | null) => manifest?.files?.["scores.parquet"]?.sha256;
+
+/** The manifest and the scores of one build. Once they are here they stay until those of
+ * another build are here too: a check that fails on the way back from a page of text used to
+ * put an error in place of a map that worked (#367). */
 export function DataProvider({ children }: { children: React.ReactNode }) {
-  const [value, setValue] = useState<DataContext>({ manifest: null, scores: null, error: null });
+  const [value, setValue] = useState<Omit<DataContext, "retry">>({ manifest: null, scores: null, error: null, retrying: false });
+  const [attempt, setAttempt] = useState(0);
+  const here = useRef(value);
+  useEffect(() => {
+    here.current = value;
+  }, [value]);
   const pathname = usePathname();
   const docsOnly = !MAP_ROUTE.test(pathname ?? "/");
   useEffect(() => {
+    // A page of text is about the build that the tab holds
+    if (docsOnly && here.current.manifest) return;
     const stop = new AbortController();
     const { signal } = stop;
+    const settle = (news: Partial<DataContext>) => {
+      if (!signal.aborted) setValue((v) => ({ ...v, error: null, retrying: false, ...news }));
+    };
     (async () => {
+      const { manifest: old, scores: drawn } = here.current;
       try {
-        const manifest = await loadManifest();
-        if (signal.aborted) return;
-        setValue((v) => ({ ...v, manifest, error: null }));
-        if (docsOnly) return;
-        const scores = await loadScores(manifest, signal);
-        if (!signal.aborted) setValue({ manifest, scores, error: null });
+        const manifest = await loadManifest(signal);
+        if (docsOnly) return settle({ manifest });
+        if (drawn && scoresOf(manifest) && scoresOf(manifest) === scoresOf(old)) {
+          return settle(manifest.generated_at === old?.generated_at ? {} : { manifest });
+        }
+        // Half of it is here, and the page with it; an old failure of the scores stands
+        // until they come
+        if (!drawn && !signal.aborted) setValue((v) => ({ ...v, manifest, error: v.manifest && v.error }));
+        settle({ manifest, scores: await loadScores(manifest, signal) });
       } catch (e) {
-        if (!signal.aborted) setValue((v) => ({ ...v, error: String(e) }));
+        // A page of text says nothing of it: the map asks again
+        settle(drawn || docsOnly ? {} : { error: e instanceof LoadError ? e : new LoadError(String((e as Error)?.message ?? e)) });
       }
     })();
     return () => stop.abort();
-  }, [docsOnly]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  }, [docsOnly, attempt]);
+  const retry = useCallback(() => {
+    setValue((v) => ({ ...v, retrying: true }));
+    setAttempt((n) => n + 1);
+  }, []);
+  const context = useMemo(() => ({ ...value, retry }), [value, retry]);
+  return <Ctx.Provider value={context}>{children}</Ctx.Provider>;
 }
 
 export const useData = () => useContext(Ctx);

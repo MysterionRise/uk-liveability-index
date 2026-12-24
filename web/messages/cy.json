@@ -55,7 +55,6 @@
     "sources": "Ffynonellau",
     "about": "Ynglŷn â",
     "loading": "Yn llwytho'r cymdogaethau…",
-    "loadError": "Methwyd llwytho'r sgoriau ({error}). A yw'r API yn rhedeg (<code>make api</code>) ac a yw <code>make score tiles</code> wedi'i redeg?",
     "language": "Iaith",
     "theme": "Thema"
   },
@@ -481,5 +480,14 @@
       "4": "Da",
       "5": "Uchel"
     }
+  },
+  "Failure": {
+    "noData": "Methwyd llwytho'r data, felly does dim map i'w ddangos eto.",
+    "noScores": "Methwyd llwytho'r sgoriau, felly does dim lliwiau ar y map. Mae'r chwilio, y cardiau ardal a'r cynorthwyydd yn dal i weithio.",
+    "mayPass": "Os nad yw rhoi cynnig arall arni'n helpu, gwnewch yn siŵr bod yr ap yn dal i redeg: mae <code>make up</code> yn ei gychwyn (mewn copi datblygu, <code>make score tiles</code> ac yna <code>make api</code>).",
+    "replaced": "Mae'r ap yn rhedeg ond nid yw'n dod o hyd i'w ddata mwyach: cafodd y ffolder data ei disodli neu ei gwagio tra oedd yn rhedeg. Rhedwch <code>make down</code>, yna <code>make up</code>.",
+    "retry": "Rhoi cynnig arall arni",
+    "retrying": "Yn rhoi cynnig arall arni…",
+    "details": "Beth aeth o'i le"
   }
 }

@@ -168,6 +168,19 @@ export interface ScoreData {
   index: Map<string, number>;
 }
 
+/** Why the data is not here, by what there is to do about it. */
+export class LoadError extends Error {
+  constructor(
+    message: string,
+    /** The pack is of another layout, and the message says what to run · the app does not see
+     * the data folder any more · anything else, which may pass */
+    public readonly reason: "schema" | "replaced" | "other" = "other",
+  ) {
+    super(message);
+    this.name = "LoadError";
+  }
+}
+
 /**
  * Throws a message that says what to do when the data pack is from another layout: the
  * remedy depends on which is newer, since `make data-download` follows the checkout's
@@ -177,30 +190,57 @@ export function assertSchema(manifest: { schema_version?: number }): void {
   const found = manifest.schema_version ?? 1;
   if (found === SCHEMA_VERSION) return;
   if (found > SCHEMA_VERSION) {
-    throw new Error(
+    throw new LoadError(
       `Data pack schema v${found} is newer than this app reads (v${SCHEMA_VERSION}): ` +
         `update the app to the newest release (README.md, Upgrading), or take a pack of ` +
         `schema v${SCHEMA_VERSION} ` +
         `(make data-download DATA_TAG=<a data release of schema ${SCHEMA_VERSION}>)`,
+      "schema",
     );
   }
-  throw new Error(
+  throw new LoadError(
     `Data pack schema v${found} is older than this app reads (v${SCHEMA_VERSION}): ` +
       "make down, make data-download, make up",
+    "schema",
   );
 }
 
-export async function loadManifest(): Promise<Manifest> {
-  // Always fresh: it says which build the other files belong to
-  const res = await fetch(`${DATA_URL}/manifest.json`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`manifest.json: HTTP ${res.status}`);
-  const manifest = (await res.json()) as Manifest;
-  assertSchema(manifest);
-  return manifest;
+/** Pauses before another try (ms). */
+const PAUSES = [1_000, 3_000, 9_000];
+
+/** Does the work, and does it again after each pause while it fails. A pack of another layout
+ * is no better the second time. */
+async function persist<T>(work: (attempt: number) => Promise<T>, pauses: number[], signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work(attempt);
+    } catch (e) {
+      if (signal?.aborted || attempt >= pauses.length || (e instanceof LoadError && e.reason === "schema")) throw e;
+      console.warn(`${e}; asking again`);
+      await new Promise((r) => setTimeout(r, pauses[attempt]));
+    }
+  }
 }
 
-/** Pauses before another try at the scores file (ms). */
-const PAUSES = [1_000, 3_000, 9_000];
+/** The manifest, asked for up to three times: nothing on the page works without it, and one
+ * refused request ended the visit (#367). */
+export function loadManifest(signal?: AbortSignal): Promise<Manifest> {
+  return persist(
+    async () => {
+      // Always fresh: it says which build the other files belong to
+      const res = await fetch(`${DATA_URL}/manifest.json`, { cache: "no-store", signal });
+      // The API answers and has no pack to serve: a folder that was swapped under a running
+      // container is still the old one, emptied, inside it
+      if (res.status === 404) throw new LoadError("manifest.json: HTTP 404", "replaced");
+      if (!res.ok) throw new LoadError(`manifest.json: HTTP ${res.status}`);
+      const manifest = (await res.json()) as Manifest;
+      assertSchema(manifest);
+      return manifest;
+    },
+    PAUSES.slice(0, 2),
+    signal,
+  );
+}
 
 /**
  * The scores file, whole. It used to be read in seven ranges at a time, a few bytes apart,
@@ -209,21 +249,19 @@ const PAUSES = [1_000, 3_000, 9_000];
  * an empty range for columns without rows, so the map had measures with no data, or nothing.
  * Every column is needed anyway, and one reply has a length that the manifest knows.
  */
-async function fetchScores(url: string, bytes: number | undefined, signal?: AbortSignal): Promise<ArrayBuffer> {
-  for (let attempt = 0; ; attempt++) {
-    try {
+function fetchScores(url: string, bytes: number | undefined, signal?: AbortSignal): Promise<ArrayBuffer> {
+  return persist(
+    async (attempt) => {
       // After a first copy that was no good, not from the cache it may have come from
       const res = await fetch(url, { signal, cache: attempt ? "reload" : undefined });
-      if (!res.ok) throw new Error(`scores.parquet: HTTP ${res.status}`);
+      if (!res.ok) throw new LoadError(`scores.parquet: HTTP ${res.status}`);
       const file = await res.arrayBuffer();
-      if (bytes && file.byteLength !== bytes) throw new Error(`scores.parquet: ${file.byteLength} of ${bytes} bytes`);
+      if (bytes && file.byteLength !== bytes) throw new LoadError(`scores.parquet: ${file.byteLength} of ${bytes} bytes`);
       return file;
-    } catch (e) {
-      if (signal?.aborted || attempt >= PAUSES.length) throw e;
-      console.warn(`${e}; asking again`);
-      await new Promise((r) => setTimeout(r, PAUSES[attempt]));
-    }
-  }
+    },
+    PAUSES,
+    signal,
+  );
 }
 
 /** The file's columns by name. (As rows, of 241 columns each, they take five times as long to

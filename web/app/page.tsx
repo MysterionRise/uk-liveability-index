@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { useData } from "@/components/AppData";
+import { LoadFailure } from "@/components/LoadFailure";
 import { LocaleToggle } from "@/components/LocaleProvider";
 import { Onboarding } from "@/components/Onboarding";
 import { PanelProvider } from "@/components/PanelContext";
@@ -23,15 +24,19 @@ export default function Home() {
   const t = useTranslations("Header");
   const coverageIn = useCoverageIn();
   const count = manifest?.lsoa_count ?? 0;
+  // Without the manifest nothing here works: no measure to weigh, no area to name (#367)
+  const nothing = error !== null && !manifest;
   return (
     <PanelProvider>
       {/* minmax(0, …) columns: content can't widen the page past a phone screen */}
       <main className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] bg-[var(--page)] text-[var(--text-primary)]">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-2">
           <h1 className="text-base font-semibold">{t("title")}</h1>
-          <span className="hidden text-xs text-[var(--text-secondary)] lg:inline">
-            {manifest?.demo ? t("demoBlurb", { count }) : t("blurb", { count, coverageIn })}
-          </span>
+          {manifest && (
+            <span className="hidden text-xs text-[var(--text-secondary)] lg:inline">
+              {manifest.demo ? t("demoBlurb", { count }) : t("blurb", { count, coverageIn })}
+            </span>
+          )}
           {manifest?.demo && (
             <span
               className="rounded border border-[var(--border)] px-1.5 py-0.5 text-xs text-[var(--text-secondary)]"
@@ -42,7 +47,7 @@ export default function Home() {
             </span>
           )}
           <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto">
-            <SearchBox />
+            {!nothing && <SearchBox />}
           </div>
           <nav className="ml-auto flex flex-wrap items-center gap-x-3 text-xs text-[var(--text-secondary)] sm:ml-0" aria-label={t("about")}>
             <Link className="underline" href="/methodology">
@@ -55,16 +60,15 @@ export default function Home() {
             <ThemeToggle label={t("theme")} />
           </nav>
         </header>
-        <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1">
-          <div className="relative min-h-0" data-testid="map-column">
-            {error ? (
-              <div className="p-6 text-sm text-[var(--text-secondary)]" role="alert">
-                {t.rich("loadError", { error, code: (chunks) => <code>{chunks}</code> })}
-              </div>
-            ) : (
-              <>
+        {nothing ? (
+          <LoadFailure />
+        ) : (
+          <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1">
+            <div className="flex min-h-0 flex-col" data-testid="map-column">
+              {error && <LoadFailure />}
+              <div className="relative min-h-0 flex-1">
                 <LiveabilityMap />
-                {!scores && (
+                {!scores && !error && (
                   <div
                     className="absolute inset-0 z-10 grid place-items-center bg-[var(--page)]/60 text-sm text-[var(--text-secondary)]"
                     role="status"
@@ -74,13 +78,13 @@ export default function Home() {
                   </div>
                 )}
                 <Onboarding />
-              </>
-            )}
+              </div>
+            </div>
+            <div className="min-h-0">
+              <SidePanel />
+            </div>
           </div>
-          <div className="min-h-0">
-            <SidePanel />
-          </div>
-        </div>
+        )}
       </main>
     </PanelProvider>
   );

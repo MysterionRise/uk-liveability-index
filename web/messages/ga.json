@@ -55,7 +55,6 @@
     "sources": "Foinsí",
     "about": "Maidir leis",
     "loading": "Na comharsanachtaí á lódáil…",
-    "loadError": "Níorbh fhéidir linn na scóir a lódáil ({error}). An bhfuil an API ag rith (<code>make api</code>) agus ar ritheadh <code>make score tiles</code>?",
     "language": "Teanga",
     "theme": "Dreach"
   },
@@ -481,5 +480,14 @@
       "4": "Maith",
       "5": "Ard"
     }
+  },
+  "Failure": {
+    "noData": "Níorbh fhéidir linn na sonraí a lódáil, mar sin níl aon léarscáil le taispeáint fós.",
+    "noScores": "Níorbh fhéidir linn na scóir a lódáil, mar sin níl dathanna ar an léarscáil. Oibríonn an cuardach, na cártaí ceantair agus an cúntóir fós.",
+    "mayPass": "Mura gcabhraíonn triail eile, cinntigh go bhfuil an aip fós ag rith: tosaíonn <code>make up</code> í (i gcóip forbartha, <code>make score tiles</code> agus ansin <code>make api</code>).",
+    "replaced": "Tá an aip ag rith ach ní aimsíonn sí a cuid sonraí a thuilleadh: cuireadh fillteán eile in áit an fhillteáin sonraí, nó folmhaíodh é, agus í ag rith. Rith <code>make down</code>, ansin <code>make up</code>.",
+    "retry": "Bain triail eile as",
+    "retrying": "Ag baint triail eile as…",
+    "details": "Cad a chuaigh amú"
   }
 }

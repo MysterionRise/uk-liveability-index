@@ -18,7 +18,7 @@ interface Loaded {
 /** The area selected on the map (or by the assistant), fetched for the current preset. */
 export function AreaPanel() {
   const { state } = useLiveability();
-  const { manifest, error } = useData();
+  const { manifest } = useData();
   const { searched } = usePanel();
   const t = useTranslations("AreaPanel");
   const locale = useLocale();
@@ -29,8 +29,8 @@ export function AreaPanel() {
   const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}`;
 
   // The weights are the manifest's themes and measures once it is here, and the API refuses
-  // any other; without a manifest the page says what is wrong and the card still opens
-  const ready = manifest !== null || error !== null;
+  // any other
+  const ready = manifest !== null;
   useEffect(() => {
     if (!code || !ready) return;
     let cancelled = false;

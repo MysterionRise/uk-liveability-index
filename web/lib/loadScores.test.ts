@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type Manifest, loadScores } from "./data";
+import { type Manifest, loadManifest, loadScores } from "./data";
 
 const serve = (name: string) => readFileSync(path.join(import.meta.dirname, "../../fixtures/demo/serve", name));
 const manifest = JSON.parse(serve("manifest.json").toString()) as Manifest;
@@ -64,5 +64,49 @@ describe("the scores file", () => {
     const { error } = await load();
     expect(error?.message).toBe(`scores.parquet: 1000 of ${file.length} bytes`);
     expect(asked).toHaveLength(4);
+  });
+});
+
+describe("the manifest", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+  const good = () => new Response(serve("manifest.json").toString());
+
+  /** Loads it from a server that gives these replies in turn, the last one for good. */
+  async function load(...replies: (() => Response)[]) {
+    const fetch = vi.fn(async () => (replies.length > 1 ? replies.shift()! : replies[0])());
+    vi.stubGlobal("fetch", fetch);
+    const result = loadManifest().then(
+      (m) => ({ manifest: m, error: null }),
+      (error: Error & { reason?: string }) => ({ manifest: null, error }),
+    );
+    await vi.runAllTimersAsync();
+    return { ...(await result), asked: fetch.mock.calls.length };
+  }
+  const refused = (status: number) => () => new Response("", { status });
+  const lost = () => {
+    throw new TypeError("Failed to fetch");
+  };
+
+  it("is asked for again when it is refused or lost (#367)", async () => {
+    for (const bad of [refused(502), refused(404), lost, () => new Response("<html>")]) {
+      const { manifest: found, asked } = await load(bad, good);
+      expect(found?.lsoa_count).toBe(manifest.lsoa_count);
+      expect(asked).toBe(2);
+    }
+  });
+
+  it("is given up after three tries, with what there is to do about it", async () => {
+    expect(await load(refused(502))).toMatchObject({ asked: 3, error: { message: "manifest.json: HTTP 502", reason: "other" } });
+    expect(await load(refused(404))).toMatchObject({ asked: 3, error: { message: "manifest.json: HTTP 404", reason: "replaced" } });
+    expect(await load(lost)).toMatchObject({ asked: 3, error: { message: "Failed to fetch" } });
+  });
+
+  it("of another layout is not asked for again: it stays what it is", async () => {
+    const other = () => new Response(JSON.stringify({ ...manifest, schema_version: 999 }));
+    expect(await load(other)).toMatchObject({ asked: 1, error: { reason: "schema" } });
   });
 });
