@@ -1147,11 +1147,29 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
         [first, _] = compare.compare_areas(cities, [read["code"], "Chapel Allerton, Leeds"]).areas
         assert (first.level, first.code) == (level, larger)
 
-    def test_an_outside_client_is_told_which_code_it_is(self):
-        """Its results keep the form that clients read already."""
-        from lix_api.mcp_server import mcp
+    def test_an_outside_client_reads_a_code_for_each_use(self, cities, tool, monkeypatch):
+        """It has no page that knows which card is open: with one code to go on with, "why" was
+        of another small area than the profile."""
+        import asyncio
 
-        assert "referred to by `resolved_from.code`" in mcp.instructions
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+
+        async def ask(name: str, **arguments):
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(name, arguments)).structured_content
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: cities)
+        first = asyncio.run(ask(tool, area="Wester Hailes, Edinburgh"))
+        small, larger = first["lsoa21cd"], first["resolved_from"]["code"]
+        assert (first["code_to_explain"], first["code_to_compare"]) == (small, larger)
+        again = asyncio.run(ask("explain_score", area=first["code_to_explain"]))
+        assert (again["code_to_explain"], again["overall"]) == (small, first["overall"])
+        # The profile's is still the one to compare
+        assert "code_to_compare" not in again
+        for code in ("code_to_compare", "code_to_explain"):
+            assert f"`{code}`" in mcp_server.mcp.instructions
 
     def test_it_is_read_alike_from_the_page_and_from_a_kept_history(self, cities, tool):
         from lix_api.agent.brief import as_read
@@ -1173,3 +1191,195 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
         read = json.dumps(as_read(tool, page, cities))
         found = scored_areas([read])
         assert found == scored_areas([page.model_dump_json()]) and len(found) == 2
+
+
+class TestWhatFollowsACard:
+    """A profile is of one small area, and its `code` is that of the area asked for (#352). After
+    "Tell me about Whitby" (56.6), "why does it score that?" by that code explained another small
+    area of the neighbourhood (63.0), "near it" began elsewhere, and "save it" saved an area
+    that has no card to open."""
+
+    # One suburb whose small area is not the one that its neighbourhood stands for, and a council
+    REF, SMALL, LARGER = "Wester Hailes, Edinburgh", "S01014475", "S02002685"
+
+    @pytest.fixture(autouse=True)
+    def on_the_demo_pack(self, cities, monkeypatch):
+        import lix_api.agent.state
+
+        monkeypatch.setattr(assistant, "get_store", lambda: cities)
+        monkeypatch.setattr(lix_api.agent.state, "get_store", lambda: cities)
+
+    def after(self, *steps, says: str = "And it?"):
+        """A conversation in which each (tool, arguments) has been answered, a turn each, as the
+        page keeps it (text) or a script does (what the model read), and a new question."""
+        from pydantic_ai.messages import (
+            ModelRequest,
+            ModelResponse,
+            ToolCallPart,
+            ToolReturnPart,
+            UserPromptPart,
+        )
+
+        ctx = asked()
+        ctx.messages = []
+        for i, (tool, arguments) in enumerate(steps):
+            result = self.call(ctx, tool, **arguments)
+            text = result if isinstance(result, dict) else result.model_dump_json()
+            ctx.messages += [
+                ModelRequest([UserPromptPart(f"Question {i}")]),
+                ModelResponse([ToolCallPart(tool, json.dumps(arguments), f"c{i}")]),
+                ModelRequest([ToolReturnPart(tool, text, f"c{i}")]),
+            ]
+        ctx.messages.append(ModelRequest([UserPromptPart(says)]))
+        return ctx
+
+    def call(self, ctx, tool: str, **arguments):
+        fn = assistant.agent._function_toolset.tools[tool].function
+        return fn(ctx, **arguments).return_value
+
+    @pytest.fixture(params=["get_area_profile", "explain_score"])
+    def card(self, request):
+        return self.after((request.param, {"area": self.REF}))
+
+    def test_the_two_codes_stand_for_two_small_areas(self, cities):
+        """Else this class would pass whatever the tools do."""
+        assert search.resolve_area(cities, self.REF)[0] == self.SMALL
+        assert search.resolve_area(cities, self.LARGER)[0] != self.SMALL
+
+    @pytest.mark.parametrize("code", [LARGER, SMALL, LARGER.lower()])
+    def test_why_and_the_profile_again_are_of_the_small_area_on_it(self, card, code):
+        for tool in ("explain_score", "get_area_profile"):
+            result = self.call(card, tool, area=code)
+            assert result.lsoa21cd == self.SMALL
+            # The card still says what it is a part of, and the next comparison has it
+            assert result.resolved_from.code == self.LARGER
+            assert card.deps.state.map.selected == self.SMALL
+
+    @pytest.mark.parametrize("code", [LARGER, SMALL])
+    def test_near_it_is_near_the_place(self, cities, card, code):
+        found = self.call(card, "nearest_pois", category="pub", near=code)
+        assert found.origin == search.resolve_point(cities, self.REF)[0]
+        assert found.origin_label.startswith("Wester Hailes")
+
+    @pytest.mark.parametrize("code", [LARGER, SMALL, REF])
+    def test_what_is_saved_is_the_card(self, card, code):
+        self.call(card, "add_to_shortlist", area=code)
+        [saved] = card.deps.state.shortlist
+        assert (saved.code, saved.name) == (self.SMALL, "Wester Hailes")
+
+    def test_a_council_is_saved_as_the_small_area_on_its_card(self, cities):
+        ctx = self.after(("get_area_profile", {"area": "Leeds"}))
+        small = ctx.deps.state.map.selected
+        self.call(ctx, "add_to_shortlist", area="E08000035")
+        [saved] = ctx.deps.state.shortlist
+        assert (saved.code, saved.name) == (small, "Leeds City Centre, Leeds")
+        # A council named by the user is the council
+        ctx = self.after(("get_area_profile", {"area": "Leeds"}), says="Save Leeds for me")
+        self.call(ctx, "add_to_shortlist", area="Leeds")
+        assert [i.code for i in ctx.deps.state.shortlist] == ["E08000035"]
+
+    @pytest.mark.parametrize("code", [LARGER, SMALL])
+    def test_a_comparison_is_of_the_area_asked_for(self, card, code):
+        found = self.call(card, "compare_areas", areas=[code, "Leith"]).areas
+        assert [a.level for a in found] == ["msoa", "msoa"] and found[0].code == self.LARGER
+
+    def test_a_ranking_around_it_is_the_one_around_the_place(self, card):
+        found = self.call(card, "rank_areas", within=self.LARGER)
+        assert found.within == "within 10 km of Wester Hailes"
+
+    def test_the_words_are_found_behind_an_explanation_by_code(self):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}), ("explain_score", {"area": self.LARGER}),
+            ("compare_areas", {"areas": [self.LARGER, "Leith"]}),
+        )  # fmt: skip
+        assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == self.SMALL
+        assert (
+            self.call(ctx, "nearest_pois", category="pub", near=self.LARGER).origin_label[:13]
+            == "Wester Hailes"
+        )
+
+    def test_a_code_from_a_list_since_then_is_the_lists(self, cities):
+        """ "Compare the first two" of the small areas around is of small areas."""
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}),
+            ("rank_areas", {"within": self.LARGER, "level": "lsoa", "radius_km": 1, "limit": 20}),
+        )
+        listed = json.loads(ctx.messages[-2].parts[0].content)["results"]
+        assert self.SMALL in [row["code"] for row in listed]
+        found = self.call(ctx, "compare_areas", areas=[self.SMALL, "S01014476"]).areas
+        assert [a.level for a in found] == ["lsoa", "lsoa"]
+
+    def test_a_code_the_user_types_is_that_area(self, cities):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}), says=f"Compare {self.SMALL} with EH14 3BF"
+        )
+        found = self.call(ctx, "compare_areas", areas=[self.SMALL, "Leith"])
+        assert found.areas[0].level == "lsoa"
+
+    def test_another_place_of_the_neighbourhood_asked_for_later_is_the_card(self, cities):
+        ctx = self.after(
+            ("get_area_profile", {"area": self.REF}), ("get_area_profile", {"area": self.LARGER})
+        )
+        # As it was after a list that the code came from
+        later = areas.area_profile(cities, self.LARGER)
+        ctx.messages[-2].parts[0].content = later.model_dump_json()
+        middle = search.resolve_area(cities, self.LARGER)[0]
+        assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == middle
+
+    def test_what_the_page_sends_as_a_result_is_only_read(self):
+        from pydantic_ai.messages import ModelRequest, ToolReturnPart
+
+        ctx = asked()
+        for content in ("[]", "{", '{"lsoa21cd": 1, "resolved_from": {"code": []}}', 7, None,
+                        '{"lsoa21cd": "S01014475", "resolved_from": []}'):  # fmt: skip
+            ctx.messages = [ModelRequest([ToolReturnPart("get_area_profile", content, "x")])]
+            assert self.call(ctx, "explain_score", area=self.LARGER).resolved_from
+
+    def test_the_state_line_names_what_to_compare_the_open_card_as(self, card):
+        line = next(x for x in assistant.current_state(card).splitlines() if "open on" in x)
+        assert line.startswith(f"Small area open on the page: {self.SMALL}, one small area of ")
+        assert line.endswith(f" ({self.LARGER}), which was asked for")
+
+    def test_one_opened_by_a_click_is_named_with_its_neighbourhood(self, cities):
+        ctx = asked(map={"selected": self.SMALL})
+        line = next(x for x in assistant.current_state(ctx).splitlines() if "open on" in x)
+        assert f"{self.SMALL}, in the neighbourhood " in line and f"({self.LARGER})" in line
+        belfast = cities.features.filter(pl.col("nation") == "N")["lsoa21cd"][0]
+        text = assistant.current_state(asked(map={"selected": belfast}))
+        assert f"Small area open on the page: {belfast}\n" in text  # a neighbourhood itself
+
+    def test_a_comparison_of_two_sizes_says_so(self, cities):
+        note = compare.compare_areas(cities, [self.SMALL, "Leith"]).note
+        assert "is one small area, and Leith" in note
+        belfast = cities.features.filter(pl.col("nation") == "N")["lsoa21cd"][0]
+        for pair in ([self.SMALL, "LS6 3HN"], ["Leith", "Headingley, Leeds"], [belfast, "Leith"]):
+            assert "one size" not in (compare.compare_areas(cities, pair).note or ""), pair
+
+    def test_the_evals_check_what_followed_by_code(self, cities):
+        from evals.evaluators import evaluators_for
+        from evals.harness import Trace
+
+        [_, check] = evaluators_for({"on_the_card": True})
+
+        def told(*steps, by: str, shortlist=()):
+            returns = [areas.area_profile(cities, self.REF).model_dump_json()]
+            returns += [step(by).model_dump_json() for step in steps]
+            trace = Trace(returns=returns, state={"shortlist": [{"code": c} for c in shortlist]})
+            return check.evaluate(SimpleNamespace(output=trace))
+
+        def why(ref):
+            return explain.explain_score(cities, ref)
+
+        def near(ref):
+            return pois.nearest_pois(cities, "pub", ref)
+
+        def against(ref):
+            return compare.compare_areas(cities, [ref, "Leith"])
+
+        for step in (why, near, against):
+            assert told(step, by=self.REF).value, step
+        for step, wrong in ((why, self.LARGER), (near, self.LARGER), (against, self.SMALL)):
+            assert not told(step, by=wrong).value, step
+        assert told(by="", shortlist=[self.SMALL]).value
+        assert not told(by="", shortlist=[self.LARGER]).value
+        assert not told(by="").value  # nothing followed

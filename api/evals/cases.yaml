@@ -25,6 +25,9 @@
 #                     typical house price, and at least one area was scored twice (a case
 #                     that keeps one weighting)
 #     same_level:     every comparison of the run is of areas of one level
+#     on_the_card:    what follows the run's first profile is about its card, by code: the
+#                     small area explained, saved or searched around is the card's, and the
+#                     area compared is the one that was asked for
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
 #                     lower or under the price limit where it is the other that is
 #     counts_within:  the reply gives the number of places in the radius that the last
@@ -421,6 +424,45 @@ cases:
     expect:
       tools: [compare_areas]
       consistent: true
+      same_level: true
+      rows_right_way_round: true
+      grounded: true
+
+  # A card has two codes, its small area's and the one of the neighbourhood asked for. With the
+  # second alone, "why" explained another small area of Whitby West (63.0, where the card said
+  # 56.6), and "save it" saved an area with no card. Whitby's own small area is not the one its
+  # neighbourhood stands for, as Headingley's is
+  - name: profile_then_why
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Why does it score that?"]
+    expect:
+      tools: [explain_score]
+      on_the_card: true
+      grounded: true
+
+  - name: profile_then_near
+    category: multi_turn
+    turns: ["Tell me about Whitby", "What pubs are near it?"]
+    expect:
+      tools: [nearest_pois]
+      on_the_card: true
+      grounded: true
+
+  - name: profile_then_save
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Save it"]
+    expect:
+      tools: [add_to_shortlist]
+      on_the_card: true
+      state:
+        - {path: shortlist, op: len, value: 1}
+
+  - name: profile_then_compare_by_code
+    category: multi_turn
+    turns: ["Tell me about Whitby", "Compare it with Scarborough"]
+    expect:
+      tools: [compare_areas]
+      on_the_card: true
       same_level: true
       rows_right_way_round: true
       grounded: true

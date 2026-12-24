@@ -284,7 +284,7 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     return brief | ({"note": content.note} if content.note else {})
 
 
-def _object(content: object) -> dict | None:
+def as_object(content: object) -> dict | None:
     """A tool's result, given as the object, a dictionary or JSON text, as a dictionary."""
     if isinstance(content, str):
         try:
@@ -304,7 +304,7 @@ def with_its_code(content: object) -> dict | None:
     ``resolved_from``. "Tell me about Headingley", then "compare it with Chapel Allerton", set
     one small area of Headingley against the whole of Chapel Allerton North in 21 of 24 runs
     on Haiku, told to pass on the code a tool had returned. None for anything else."""
-    content = _object(content)
+    content = as_object(content)
     if content is None or not isinstance(small := content.get("lsoa21cd"), str):
         return None
     named = content.get("resolved_from")
@@ -328,7 +328,7 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     Asked "is Exmouth prone to flooding?" after a ranking with Exmouth Brixington in it, Haiku
     answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
     (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
-    content = _object(content)
+    content = as_object(content)
     if content is None or not isinstance(content.get("resolved_from"), dict):
         return None
     named = content["resolved_from"]

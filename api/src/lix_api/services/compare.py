@@ -231,6 +231,20 @@ def compare_areas(
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
         excludes_note(store, excludes),
     ]
+    # A small area of 1,500 residents beside a neighbourhood of 8,000 (or in Northern Ireland,
+    # where the two are one, beside nothing larger)
+    parts = {
+        code
+        for code, _, level, *_ in picked
+        if level == "lsoa" and store.features["msoa21cd"][store.lsoa_index[code]] != code
+    }
+    if parts and len(parts) < len(areas):
+        small = " and ".join(a.name for a in areas if a.code in parts)
+        whole = " and ".join(a.name for a in areas if a.code not in parts)
+        notes.append(
+            f"Not areas of one size: {small} is one small area, and {whole} a whole "
+            "neighbourhood or council. Say so."
+        )
     comparison = Comparison(
         preset=name,
         areas=areas,

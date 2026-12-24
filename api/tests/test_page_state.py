@@ -321,7 +321,7 @@ def test_the_instructions_name_a_shortlisted_area_as_the_pack_does(store, area):
         )
     )
     assert f"Shortlist: Headingley, Leeds ({area}), LS6\n" in text
-    assert f"Small area open on the page: {area}\n" in text
+    assert f"Small area open on the page: {area}, in the neighbourhood Headingley (E0" in text
     assert MARK not in text
 
 

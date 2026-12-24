@@ -438,6 +438,47 @@ class SameLevel(Evaluator):
         return _ok(compared > 0, "" if compared else "nothing was compared")
 
 
+@dataclass
+class OnTheCard(Evaluator):
+    """After a profile, whatever follows is about its card, by code: an explanation or another
+    profile is of the same small area, "near it" starts inside that small area, what is saved is
+    it, and a comparison has the larger area that was asked for. "Why does it score that?" after
+    a profile of Whitby (56.6) explained another small area (63.0), and no words show it. It
+    fails too when nothing followed the first profile."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        card, followed, saved = None, [], ctx.output.state.get("shortlist") or []
+        for raw in ctx.output.returns:
+            try:
+                data = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            small = data.get("lsoa21cd") or data.get("small_area_code")
+            if card is None:
+                if small and data.get("bbox"):
+                    larger = (data.get("resolved_from") or {}).get("code") or small
+                    card = (small, larger, data["bbox"])
+                continue
+            if small:
+                followed.append(("explained", small, small == card[0]))
+            elif "origin" in data:
+                lat, lon = data["origin"]["lat"], data["origin"]["lon"]
+                west, south, east, north = card[2]
+                inside = west <= lon <= east and south <= lat <= north
+                followed.append(("near", data.get("origin_label"), inside))
+            elif isinstance(data.get("rows"), dict | list) and data.get("areas"):
+                codes = [a.get("code") for a in data["areas"]]
+                followed.append(("compared", ", ".join(codes), card[1] in codes))
+        if card:
+            followed += [("saved", i.get("code"), i.get("code") == card[0]) for i in saved]
+        for what, which, right in followed:
+            if not right:
+                return _ok(False, f"{what} {which}, and the card is {card[0]} of {card[1]}")
+        return _ok(bool(followed), "" if followed else "nothing followed a profile")
+
+
 def _written(score: float) -> set[str]:
     """A score as a reply may write it: 68.28, 68.3, 68 (and 70 or 69 for 69.5)."""
     whole = {str(int(score)), str(int(score + 0.5))}
@@ -627,6 +668,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(ConsistentScores())
     if expect.get("same_level"):
         out.append(SameLevel())
+    if expect.get("on_the_card"):
+        out.append(OnTheCard())
     if expect.get("rows_right_way_round"):
         out.append(RowsRightWayRound())
     if expect.get("percentile_of_its_score"):
