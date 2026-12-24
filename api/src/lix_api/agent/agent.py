@@ -328,6 +328,12 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
         if described or s.profile.rationale:
             name, why = s.profile.name, s.profile.rationale
             lines.append(f"  the profile on the page now: '{name}': {why}{described}")
+            if why:
+                # "Schools count more" stood beside a weight of 0 that the user had set since
+                lines.append(
+                    "  (that sentence is from before any slider was moved: where the weights "
+                    "above differ from it, they hold)"
+                )
         else:
             lines.append("  the weights are a profile's, shared or saved without a description")
     lines.append(f"Mode: {s.mode}" + (" (SQL and charts available)" if s.mode == "analyst" else ""))

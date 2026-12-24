@@ -165,6 +165,15 @@ class TestEverythingTheUserCanSet:
         assert "the profile on the page now: 'First flat': Housing first." in text
         assert "later than every tool result of an earlier turn" in text
 
+    def test_the_weights_hold_against_a_profiles_sentence(self, store):
+        """The user had put Schools to 0 since, and was told that they count more."""
+        told_ = "from before any slider was moved: where the weights above differ from it, they"
+        profile = {"name": "Family", "rationale": "Schools & childcare counts more."}
+        text = told(theme_weights={"education": 0}, profile=profile)
+        assert text.index("'education': 0") < text.index("counts more.") < text.index(told_)
+        assert told_ not in told(profile={"name": "Shared", "description": "two kids"})
+        assert told_ not in told(theme_weights={"education": 0})
+
     def test_weights_are_not_put_down_to_the_user(self, store):
         """The assistant sets them too; the user's own were then "the earlier settings"."""
         assert "by the user" not in told(theme_weights={"safety": 2})
