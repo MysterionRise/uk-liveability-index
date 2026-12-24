@@ -255,6 +255,27 @@ INCOME_STEMS: dict[str, tuple[str, ...]] = {
     "ga": ("ioncam", "ioncaim", "diothacht", "bocht", "saibhir", "saibhr", "rachmas",
            "difhostaiocht"),
 }  # fmt: skip
+# The Community theme goes the same way: what it scores is income and health, its rank within
+# England is the reverse of income deprivation's (-0.95) and goes with house prices (0.61), and
+# the model raised it in 93 of 100 profiles for "We have little money and two small children".
+# So its raise needs a wish too: one of the above, or these beside the plain words of
+# ``THEME_WORDS``. Not "community" alone in English: that is a nurse, a centre or a college
+COMMUNITY_WISHES: dict[str, tuple[str, ...]] = {
+    "en": (
+        *(f"{kind} community"
+          for kind in ("friendly", "good", "healthy", "strong", "close knit", "tight knit",
+                       "welcoming", "supportive", "real", "sense of")),
+        "community spirit", "community feel", "community matters", "community is important",
+        "good neighbours", "friendly neighbours", "nice neighbours",
+    ),
+    "cy": ("cymdogion da", "cymdogion cyfeillgar"),
+    "gd": ("nàbaidhean math", "nàbaidhean càirdeil"),
+    "ga": ("comharsana maithe", "comharsana cairdiúla", "dea chomharsana"),
+}  # fmt: skip
+COMMUNITY_STEMS: dict[str, tuple[str, ...]] = {
+    "en": ("communit", "wellbeing"), "cy": ("cymuned",), "gd": ("coimhearsnachd",),
+    "ga": ("pobal", "pobail"),
+}  # fmt: skip
 
 # Words that turn a plain theme or indicator word around within its clause, of two
 # kinds. Indifference ("not bothered about schools", "dim ots am ysgolion", "schools
@@ -494,6 +515,9 @@ def _phrase_table(store: Store, locale: str = "en") -> list[tuple[str, list[tupl
         for wish in INCOME_WISHES.get(language, ()):
             if "income_deprivation" in store.indicators:
                 add(wish, "indicator", "income_deprivation", language)
+        for wish in COMMUNITY_WISHES.get(language, ()):
+            if "community" in store.themes:
+                add(wish, "theme", "community", language)
     for word, theme in THEME_WORDS_BY_LOCALE.get(locale, {}).items():
         if theme in store.themes:
             add(word, "theme", theme, locale)
@@ -1162,34 +1186,53 @@ def _hold_to_description(
     return corrected
 
 
-@lru_cache(maxsize=8)
-def _of_incomes(locale: str) -> re.Pattern[str]:
+def _speaks_of(stems: dict[str, tuple[str, ...]], sentence: str, locale: str) -> bool:
+    """Whether a sentence has a word that begins with one of ``stems``, in English or in
+    ``locale`` with its mutated forms."""
     from lix_api.services.mutations import variants
 
-    stems = set(INCOME_STEMS["en"])
-    for stem in INCOME_STEMS.get(locale, ()) if locale != "en" else ():
+    starts = set(stems["en"])
+    for stem in stems.get(locale, ()) if locale != "en" else ():
         whole = " " if stem.endswith(" ") else ""
-        stems |= {form + whole for form in variants(stem, locale)}
-    return re.compile(rf"\b(?:{'|'.join(sorted(map(re.escape, stems)))})")
+        starts |= {form + whole for form in variants(stem, locale)}
+    begins = "|".join(sorted(map(re.escape, starts)))
+    return re.search(rf"\b(?:{begins})", f"{tokenise(sentence)} ") is not None
 
 
 def _hold_to_incomes(
-    matches: Matches, multipliers: dict[str, float], rationale: str, locale: str
+    matches: Matches,
+    base: dict[str, float],
+    overrides: dict[str, float],
+    multipliers: dict[str, float],
+    rationale: str,
+    locale: str,
 ) -> str:
     """The draft's sentence, or "" for one that has to be written again. In place, the
     multipliers of ``INCOME_MEASURES`` that a draft raised go, unless the description asks for
-    a well-off area; one that it lowered stays. A sentence that speaks of incomes goes as
-    well, whatever the draft did: one in five said "lower-income areas also favoured" or the
-    like, and one draft in twelve had raised them (#511)."""
-    if any(matches.indicators.get(m, 0.0) > 1 for m in INCOME_MEASURES):
-        return rationale
-    raised = sorted(m for m in INCOME_MEASURES if multipliers.get(m, 1.0) > 1)
-    for measure in raised:
-        del multipliers[measure]
+    a well-off area; and the Community theme goes back to the preset's weight, unless it asks
+    for that or for a community. What a draft lowered stays. A sentence that speaks of incomes
+    goes as well, whatever the draft did: one in five said "lower-income areas also favoured" or
+    the like, and one draft in twelve had raised them (#511). So does one that speaks of a
+    community that the draft did not lower."""
+    well_off = any(matches.indicators.get(m, 0.0) > 1 for m in INCOME_MEASURES)
+    community = well_off or matches.theme_deltas.get("community", 0.0) > 0
+    own = base.get("community", 1.0)
+    raised = []
+    if not well_off:
+        raised = sorted(m for m in INCOME_MEASURES if multipliers.get(m, 1.0) > 1)
+        for measure in raised:
+            del multipliers[measure]
+    if not community and overrides.get("community", own) > own:
+        del overrides["community"]
+        raised.append("community")
     if raised:
         logger.info(f"profile draft raised what nobody asked for: {', '.join(raised)}")
-    said = _of_incomes(locale).search(f"{tokenise(rationale)} ")
-    return "" if raised or said else rationale
+    if raised or (not well_off and _speaks_of(INCOME_STEMS, rationale, locale)):
+        return ""
+    lowered = overrides.get("community", own) < own
+    if not community and not lowered and _speaks_of(COMMUNITY_STEMS, rationale, locale):
+        return ""
+    return rationale
 
 
 def _from_draft(
@@ -1234,7 +1277,7 @@ def _from_draft(
         # Ids only: the description is the user's own words
         logger.info(f"profile draft turned up what the description disowns: {', '.join(corrected)}")
         rationale = ""  # the model's sentence says the opposite of the weights now
-    rationale = _hold_to_incomes(matches, multipliers, rationale, locale)
+    rationale = _hold_to_incomes(matches, base, overrides, multipliers, rationale, locale)
     if not overrides and not multipliers:
         # A model can name the changes in its sentence and leave both maps empty (Opus
         # 5.5 did, three times in three, in the v0.6.3 release pass; asked for the draft

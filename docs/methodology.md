@@ -332,8 +332,9 @@ the no-key demo, a deterministic word-matching engine in
 does the same from curated phrases in the four interface languages, and the result
 says which engine ran. Steering by a protected characteristic is ignored by both. The
 measures of what an area's residents earn count for more only where the description asks for a
-well-off area or low unemployment: they favour the better-off areas, which is not what "a
-tight budget" asks for.
+well-off area or low unemployment, and the Community theme, which rests on them, only for that
+or for a community: they favour the better-off areas, which is not what "a tight budget" asks
+for.
 
 ## 5. Missing and imperfect data
 

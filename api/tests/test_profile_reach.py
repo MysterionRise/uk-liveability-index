@@ -10,6 +10,7 @@ import pytest
 from lix_api.agent.messages import MESSAGES
 from lix_api.models import ProfileDraft
 from lix_api.services.profiles import (
+    COMMUNITY_WISHES,
     INCOME_MEASURES,
     INCOME_WISHES,
     PROFILE_INSTRUCTIONS,
@@ -359,3 +360,108 @@ class TestTheNeighboursIncomes:
     def test_no_rule_about_a_life_raises_them(self):
         for rule in PROFILE_RULES:
             assert not INCOME_MEASURES & rule.indicators.keys()
+
+
+class TestTheCommunityTheme:
+    """What it scores is the residents' income and health, and it goes with house prices. Of 100
+    profiles for "We have little money and two small children" 93 raised it (#511)."""
+
+    FAMILY, STUDENT = "We have little money and two small children", "Student on a tight budget"
+
+    def draft(
+        self, store, themes, words, rationale="It counts more.", preset="family", locale="en"
+    ):
+        draft = ProfileDraft(
+            preset=preset, theme_weights=themes, indicator_weights={}, name="x",
+            rationale=rationale,
+        )  # fmt: skip
+        return _from_draft(store, draft, locale, "model", description=words)
+
+    @pytest.mark.parametrize("words, preset", [(FAMILY, "family"), (STUDENT, "balanced")])
+    def test_little_money_does_not_raise_it(self, cities, caplog, words, preset):
+        with caplog.at_level(logging.INFO):
+            p = self.draft(
+                cities, {"housing": 2, "community": 1.5}, words,
+                "Housing counts more, and the community a little.", preset,
+            )  # fmt: skip
+        assert p.theme_weights == {"housing": 2} and p.engine_reason is None
+        assert "Community" not in p.rationale and p.rationale.startswith("Starts from ")
+        (line,) = [r.getMessage() for r in caplog.records if "nobody asked" in r.getMessage()]
+        assert line.endswith(": community")
+
+    def test_it_goes_back_to_the_presets_own_weight(self, cities):
+        """A half for a young professional, and not to 1."""
+        assert cities.presets["young_professional"].themes["community"] == 0.5
+        for raised in (0.75, 1, 2):
+            p = self.draft(
+                cities, {"housing": 2, "community": raised}, self.STUDENT,
+                preset="young_professional",
+            )  # fmt: skip
+            assert p.theme_weights == {"housing": 2}
+            _, themes, _ = resolve_weights(cities, p.preset, p.theme_weights)
+            assert themes["community"] == 0.5
+
+    def test_lowering_it_is_allowed_and_may_be_said(self, cities):
+        said = "Housing counts more, and community is eased off since it matters less here."
+        p = self.draft(cities, {"housing": 2, "community": 0.5}, self.STUDENT, said)
+        assert p.theme_weights == {"housing": 2, "community": 0.5} and p.rationale == said
+
+    @pytest.mark.parametrize(
+        "locale, sentence",
+        [
+            ("en", "Housing counts more, with community raised a little."),
+            ("cy", "Mae tai yn cyfrif mwy, a'r gymuned hefyd."),
+            ("gd", "Tha taigheadas a' cunntadh barrachd, agus a' choimhearsnachd."),
+            ("ga", "Tá tithíocht níos tábhachtaí, agus an pobal freisin."),
+        ],
+    )
+    def test_a_sentence_does_not_say_it_when_nothing_was_raised(self, cities, locale, sentence):
+        p = self.draft(cities, {"housing": 2}, self.STUDENT, sentence, locale=locale)
+        assert p.theme_weights == {"housing": 2} and p.rationale != sentence
+
+    @pytest.mark.parametrize(
+        "locale, wish",
+        [
+            ("en", "We have little money and want a friendly community for two small children"),
+            ("en", "a close-knit community"), ("en", "good neighbours"), ("en", "wellbeing"),
+            ("en", "somewhere with low unemployment"), ("en", "a well-off area"),
+            ("cy", "cymuned gyfeillgar"), ("cy", "cymdogion da"), ("cy", "ardal gefnog"),
+            ("gd", "coimhearsnachd chàirdeil"), ("gd", "nàbaidhean math"),
+            ("ga", "pobal cairdiúil"), ("ga", "comharsana maithe"),
+        ],
+    )  # fmt: skip
+    def test_a_wish_for_it_lets_the_draft_stand(self, cities, locale, wish):
+        said = "Community counts more."
+        p = self.draft(cities, {"community": 1.5}, wish, said, locale=locale)
+        assert p.theme_weights == {"community": 1.5} and p.rationale.startswith(said)
+
+    def test_a_wish_for_neighbours_is_none_for_what_they_earn(self, cities):
+        draft = ProfileDraft(
+            preset="balanced", theme_weights={"community": 1.5}, name="x",
+            indicator_weights={"income_deprivation": 2, "house_price": 2},
+            rationale="Community counts more, with higher incomes.",
+        )  # fmt: skip
+        p = _from_draft(cities, draft, "en", "model", description="good neighbours, cheap")
+        assert p.theme_weights == {"community": 1.5}
+        assert p.indicator_weights == {"house_price": 2}
+        assert "incomes" not in p.rationale and "Community" in p.rationale
+
+    def test_every_wish_is_read_and_turned_round(self, cities):
+        for locale, wishes in COMMUNITY_WISHES.items():
+            for wish in wishes:
+                deltas = match_rules(cities, wish, locale).theme_deltas
+                assert deltas == {"community": 1}, wish
+                away = match_rules(cities, f"not bothered about {wish}", locale)
+                assert away.theme_deltas == {"community": -1}, wish
+
+    @pytest.mark.parametrize(
+        "locale, words",
+        [
+            ("en", FAMILY), ("en", STUDENT), ("en", "cheap"), ("en", "I'm a community nurse"),
+            ("en", "near the community college"), ("cy", "cyllideb dynn"),
+            ("gd", "buidseat teann"), ("ga", "buiséad teann"),
+        ],
+    )  # fmt: skip
+    def test_the_rules_do_not_raise_it_either(self, cities, locale, words):
+        assert "community" not in profile_by_rules(cities, words, locale).theme_weights
+        assert all("community" not in rule.themes for rule in PROFILE_RULES)
