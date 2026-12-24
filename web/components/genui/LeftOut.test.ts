@@ -46,12 +46,12 @@ const profile = (themes: object[]) =>
   });
 
 const measure = (id: string, role: string, quality: string, value: number | null) => ({ id, label: id, theme: "health", unit: "metres", role, quality, value, score: value });
-const explanation = (score: number | null, indicators: object[]) =>
+const explanation = (score: number | null, indicators: object[], left_out?: string[]) =>
   createElement(MethodExplainer, {
     explanation: {
       lsoa21cd: "I01007100", name: "Portlaoighise Rural 013", preset: "balanced", overall: 55, overall_percentile: 40, caveats: [], sources: [],
       contributions: [
-        { theme: "health", label: "Health services", weight_share: 0.5, score, contribution: 50, indicators },
+        { theme: "health", label: "Health services", weight_share: 0.5, score, contribution: 50, indicators, left_out },
         { theme: "safety", label: "Safety", weight_share: 0.5, score: 20, contribution: 10, indicators: [] },
       ],
     } as unknown as Explanation,
@@ -81,11 +81,10 @@ describe("a theme's score that is without one of the theme's measures", () => {
 
   it("has one on the card that explains the score, whether the theme is open or not", () => {
     const without = measure("gp_distance", "scored", "missing", null);
-    expect(lines(render(explanation(100, [without])))).toEqual(["Left out, no data here: Distance to nearest GP practice"]);
-    // What a whole nation lacks, what is not scored, and a theme with no score at all
-    const others = [measure("gp_quality", "scored", "not_available", null), measure("gp_quality", "context", "missing", null), measure("gp_distance", "scored", "ok", 90)];
-    expect(lines(render(explanation(100, others)))).toEqual([]);
-    expect(lines(render(explanation(null, [without])))).toEqual([]);
+    expect(lines(render(explanation(100, [without], ["gp_distance"])))).toEqual(["Left out, no data here: Distance to nearest GP practice"]);
+    // The API says which: with a weight of 0 a measure without a figure is not in the score anyway
+    expect(lines(render(explanation(100, [without], [])))).toEqual([]);
+    expect(lines(render(explanation(100, [without])))).toEqual([]);
   });
 
   it("is marked in a comparison, which names the area and says for how many", () => {

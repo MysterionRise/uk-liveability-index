@@ -464,6 +464,9 @@ class Contribution(BaseModel):
     weight_share: float = Field(description="Share of the overall weight, 0–1")
     score: float | None
     contribution: float | None = Field(None, description="weight_share × score")
+    left_out: list[str] = Field(
+        default_factory=list, description="As in ThemeScore: the measures the score is without"
+    )
     indicators: list[IndicatorValue]
 
 

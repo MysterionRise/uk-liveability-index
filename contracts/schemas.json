@@ -594,6 +594,14 @@
           "title": "Label",
           "type": "string"
         },
+        "left_out": {
+          "description": "As in ThemeScore: the measures the score is without",
+          "items": {
+            "type": "string"
+          },
+          "title": "Left Out",
+          "type": "array"
+        },
         "score": {
           "anyOf": [
             {

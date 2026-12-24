@@ -339,16 +339,8 @@ def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str
         return [r for r in listed if isinstance(r, dict)] if isinstance(listed, list) else []
 
     without: list[tuple[str, object, str]] = []  # whose score, the measures, for how many
-    for th in dicts(content.get("themes")):
+    for th in dicts(content.get("themes")) + dicts(content.get("contributions")):
         without.append((str(th.get("label")), th.get("left_out"), ""))
-    for c in dicts(content.get("contributions")):
-        # A short form has no roles: only what is scored is in it
-        gone = [
-            v.get("id")
-            for v in dicts(c.get("indicators"))
-            if v.get("quality") == "missing" and v.get("role", "scored") == "scored"
-        ]
-        without.append((str(c.get("label")), gone if c.get("score") is not None else None, ""))
     themes = content.get("theme_labels")
     for area in dicts(content.get("areas")) if isinstance(themes, dict) else []:
         shares = area.get("left_out")

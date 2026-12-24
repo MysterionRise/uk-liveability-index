@@ -59,11 +59,23 @@ def test_a_theme_without_a_score_leaves_nothing_out(no_gp):
     assert gaps(dalkey) == {}
     compared = compare_areas(no_gp, ["I01000003", "E01000001"])
     assert [a.left_out for a in compared.areas] == [{}, {}]
+    assert [
+        c.left_out for c in explain_score(no_gp, "I01000003", theme="health").contributions
+    ] == [[]]
 
 
 def test_a_measure_that_the_weights_switch_off_is_not_left_out(no_gp):
-    dalkey = area_profile(no_gp, "I01000003", indicator_weights={"gp_distance": 0})
-    assert gaps(dalkey) == {}
+    """Nor in the explanation, which named it from its list of measures: the card and the
+    comparison did not, for the same weights."""
+    for weights, gone in (({"gp_distance": 0}, []), ({"gp_quality": 0}, ["gp_distance"])):
+        dalkey = area_profile(no_gp, "I01000003", indicator_weights=weights)
+        assert gaps(dalkey) == ({"health": gone} if gone else {})
+        compared = compare_areas(no_gp, ["Dalkey", "Headingley"], indicator_weights=weights)
+        assert [list(a.left_out) for a in compared.areas] == [gone, []]
+        explained = explain_score(no_gp, "I01000003", indicator_weights=weights)
+        assert {c.theme: c.left_out for c in explained.contributions if c.left_out} == gaps(dalkey)
+        for tool, result in (("explain_score", explained), ("compare_areas", compared)):
+            assert ("left_out" in (as_read(tool, result, no_gp) or {})) is bool(gone), tool
 
 
 def test_a_comparison_gives_the_share_of_the_residents(no_gp):
@@ -127,7 +139,7 @@ def test_where_every_score_has_its_measures_the_model_reads_nothing_of_it(no_gp)
     "content",
     [
         '{"themes": [1, {"left_out": "gp_distance"}, {"left_out": [["gp_distance"]]}]}',
-        '{"contributions": [{"score": 1, "indicators": [1, {"quality": "missing", "id": {}}]}]}',
+        '{"contributions": [1, {"score": 1, "left_out": [{}]}, {"left_out": {"gp_distance": 1}}]}',
         '{"areas": [{"left_out": {"gp_distance": "half"}}], "theme_labels": {}}',
         '{"areas": [{"left_out": {"gp_distance": 0.5}}], "theme_labels": [1]}',
         '{"areas": [{"left_out": {"no_such_measure": 1}}], "theme_labels": {}}',

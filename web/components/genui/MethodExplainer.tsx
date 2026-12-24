@@ -64,9 +64,7 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
               </span>
             </button>
             {/* The nation has the measure and this area has no figure: the score is without it */}
-            {c.score != null && (
-              <LeftOut measures={c.indicators.filter((i) => i.role === "scored" && i.quality === "missing").map((i) => i.id)} />
-            )}
+            <LeftOut measures={c.left_out} />
             {open === c.theme && (
               <table className="mb-2 w-full text-xs">
                 <thead>

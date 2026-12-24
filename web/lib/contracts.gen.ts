@@ -213,6 +213,10 @@ export type Rows = ComparedRow[];
 export type Contribution1 = number | null;
 export type Indicators1 = IndicatorValue[];
 export type Label3 = string;
+/**
+ * As in ThemeScore: the measures the score is without
+ */
+export type LeftOut2 = string[];
 export type Score2 = number | null;
 export type Theme2 = string;
 /**
@@ -722,6 +726,7 @@ export interface Contribution {
   contribution?: Contribution1;
   indicators: Indicators1;
   label: Label3;
+  left_out?: LeftOut2;
   score: Score2;
   theme: Theme2;
   weight_share: WeightShare;
