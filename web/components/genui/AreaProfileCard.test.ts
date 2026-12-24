@@ -183,21 +183,31 @@ describe("the card's band", () => {
 });
 
 describe("a caveat on themes left out", () => {
-  // Rathmines in Dublin: the API's own sentence in each language, and the catalogue's line,
-  // which says "one theme" (#412)
+  // Rathmines in Dublin. The API names them in the language the page had when it asked, and the
+  // data's catalogue, for every other language, says "one theme" (#412)
   it.each([
-    ["en", en, "This nation publishes too little open data for Schools & childcare, Housing & affordability to be scored."],
-    ["cy-GB", cy, "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio Ysgolion a gofal plant, Tai a fforddiadwyedd."],
-    ["gd-GB", gd, "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson Sgoiltean agus cùram-chloinne, Taigheadas agus cosgaisean a sgòradh."],
-    ["ga-IE", ga, "Foilsíonn an náisiún seo rófhuar sonraí oscailte chun Scoileanna agus cúram leanaí, Tithíocht agus inacmhainneacht a scóráil."],
-  ])("is the API's sentence, which names them, in %s", (locale, messages, sentence) => {
-    const line = { flags: { theme_gap: "one theme" } };
-    page.manifest = { default_preset: "balanced", presets: { balanced: {} }, themes: {}, indicators: [], i18n: { cy: line, gd: line, ga: line } };
-    const caveats = (flags: string[]) =>
-      card({ nation: "I", flag_codes: ["theme_gap"], flags }, undefined, [locale, messages]).match(/<ul class="mt-2 list-disc[^>]*>(.*?)<\/ul>/s)?.[1];
-    const plain = caveats([sentence])?.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replaceAll("&#x27;", "'");
-    expect(plain).toBe(sentence);
-    // The catalogue is for a caveat that came without its text
-    if (locale !== "en") expect(caveats([""])).toBe("<li>one theme</li>");
+    ["en", en, "This nation publishes too little open data for Schools & childcare, Housing & affordability to be scored"],
+    ["cy-GB", cy, "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio Ysgolion a gofal plant, Tai a fforddiadwyedd"],
+    ["gd-GB", gd, "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson Sgoiltean agus cùram-chloinne, Taigheadas agus cosgaisean a sgòradh"],
+    ["ga-IE", ga, "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun Scoileanna agus cúram leanaí, Tithíocht agus inacmhainneacht a scóráil"],
+  ])("names them all in the page's language, whatever the card was asked for in: %s", (locale, messages, sentence) => {
+    const themes = {
+      education: { label: "Schools & childcare" },
+      housing: { label: "Housing & affordability" },
+    };
+    const line = (education: string, housing: string) => ({ flags: { theme_gap: "one theme" }, themes: { education: { label: education }, housing: { label: housing } } });
+    page.manifest = {
+      default_preset: "balanced", presets: { balanced: {} }, themes, indicators: [],
+      geography: { active: ["I"], nations: { I: { country: "IE", theme_gaps: ["education", "housing"] } } },
+      i18n: {
+        cy: line("Ysgolion a gofal plant", "Tai a fforddiadwyedd"),
+        gd: line("Sgoiltean agus cùram-chloinne", "Taigheadas agus cosgaisean"),
+        ga: line("Scoileanna agus cúram leanaí", "Tithíocht agus inacmhainneacht"),
+      },
+    };
+    const html = card({ nation: "I", flag_codes: ["theme_gap"], flags: ["(in the language before)"] }, undefined, [locale, messages]);
+    const caveats = html.match(/<ul class="mt-2 list-disc[^>]*>(.*?)<\/ul>/s)?.[1] ?? "";
+    const plain = caveats.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&").replaceAll("&#x27;", "'");
+    expect(plain.split(":")[0]).toBe(sentence);
   });
 });

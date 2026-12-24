@@ -316,7 +316,8 @@
     "asAWhole": "Tha {name} gu h-iomlan a' faighinn {overall}.",
     "bandOverall": "{band} gu h-iomlan.",
     "amongBest": "Am measg an fheadhainn as fheàrr: {themes}.",
-    "amongLowest": "Am measg an fheadhainn as ìsle: {themes}."
+    "amongLowest": "Am measg an fheadhainn as ìsle: {themes}.",
+    "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan."
   },
   "Poi": {
     "phases": {

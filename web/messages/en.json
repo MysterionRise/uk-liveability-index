@@ -316,7 +316,8 @@
     "asAWhole": "{name} scores {overall} as a whole.",
     "bandOverall": "{band} overall.",
     "amongBest": "Among the best for {themes}.",
-    "amongLowest": "Among the lowest for {themes}."
+    "amongLowest": "Among the lowest for {themes}.",
+    "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall."
   },
   "Poi": {
     "phases": {
