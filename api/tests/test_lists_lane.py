@@ -717,33 +717,60 @@ class TestEveryRowSaysWhichWayIsBetter:
         affordability": 6 replies of 21 called it the more affordable."""
         label = compare.compare_areas(cities, list(self.TWO)).theme_labels["housing"]
         prices = {"house_price": (280_631, 288_542)}
+        yet = ", yet dearer to buy"
 
-        def said(*more, **figures):
-            return self.reread(cities, *self.TWO, *more, **figures)["to_buy"]
+        def better(read) -> list[str]:
+            return sum((a["better_than_the_other_on"] for a in read["areas"]), [])
 
-        warning = f"scores higher on {label}, which counts more than the price: don't call it"
-        assert f"(£280,631). Chapel Allerton North {warning} more affordable. Say " in said(
-            housing=(52.5, 62.8), **prices
-        )
-        row = f"{label}: 62.8 against 52.5"
-        for score, yet in (((52.5, 62.8), ", yet dearer to buy"), ((62.8, 52.5), "")):
+        read = self.reread(cities, *self.TWO, housing=(52.5, 62.8), **prices)
+        assert (
+            f"(£280,631). Chapel Allerton North scores higher on {label}, a score and not a price: "
+            "don't call it more affordable to buy. Say cheaper only"
+        ) in read["to_buy"]
+        # In the score's own row and in no other
+        assert [row for row in better(read) if yet in row] == [f"{label}: 62.8 against 52.5{yet}"]
+        # The cheaper has the better score, one has none, or the two are level as they are shown
+        for score in ((62.8, 52.5), (None, 62.8), (52.5, None), (None, None), (52.49, 52.51)):
             read = self.reread(cities, *self.TWO, housing=score, **prices)
-            assert row + yet in sum((a["better_than_the_other_on"] for a in read["areas"]), [])
-        level = self.reread(
-            cities, *self.TWO, housing=(52.5, 62.8), house_price=(3e5 + 0.1, 3e5 + 0.2)
+            assert "affordable to buy" not in read["to_buy"] and yet not in str(read), score
+        level = (300_000.1, 300_000.2)
+        assert yet not in str(
+            self.reread(cities, *self.TWO, housing=(52.5, 62.8), house_price=level)
         )
-        assert "dearer to buy" not in json.dumps(level)
-        # The cheaper one has the better score, the two are level as they are shown, one has none
-        for score in ((62.8, 52.5), (52.51, 52.49), (None, 62.8), (52.5, None), (None, None)):
-            assert "affordable" not in said(housing=score, **prices), score
-        three = said(
-            "Harehills, Leeds", housing=(50, 60, 40), house_price=(200_000, 300_000, 250_000)
-        )
-        assert f"Chapel Allerton North scores highest on {label}" in three
-        level = said(
-            "Harehills, Leeds", housing=(50, 40, 60), house_price=(200_000, 300_000, 200_000)
-        )
-        assert "affordable" not in level  # Harehills is one of the two cheapest
+
+    def test_the_best_housing_score_of_three_is_not_the_lowest_price(self, cities):
+        def said(housing, prices) -> str:
+            areas = (*self.TWO, "Harehills, Leeds")
+            return self.reread(cities, *areas, housing=housing, house_price=prices)["to_buy"]
+
+        warning = "Chapel Allerton North scores highest on "
+        assert warning in said((50, 60, 40), (200_000, 300_000, 250_000))
+        assert "affordable to buy" not in said((50, 40, 60), (200_000, 300_000, 200_000))
+        # An area without a price has no part in it, whatever its score
+        higher = warning.replace("highest", "higher")
+        assert higher in said((50, 60, 90), (200_000, 300_000, None))
+        assert "affordable to buy" not in said((50, 40, 90), (200_000, 300_000, None))
+
+    def test_the_mark_goes_by_the_pages_own_word_for_housing(self, cities):
+        """On the page in Welsh the theme has its Welsh name."""
+        from lix_api.agent.brief import as_read
+
+        page = compare.compare_areas(cities, list(self.TWO)).model_dump(mode="json")
+        page["theme_labels"]["housing"] = "Tai a fforddiadwyedd"
+        for a, score, price in zip(page["areas"], (50, 60), (200_000, 300_000), strict=True):
+            a["themes"]["housing"], a["indicators"]["house_price"] = score, price
+        read = as_read("compare_areas", json.dumps(page), cities)
+        assert "scores higher on Tai a fforddiadwyedd, a score" in read["to_buy"]
+        assert str(read).count("yet dearer to buy") == 1
+
+    def test_a_figure_without_end_is_passed_over(self, cities):
+        """JSON as python writes it has "Infinity", and a price of it ended the turn."""
+        from lix_api.agent.brief import as_read
+
+        page = compare.compare_areas(cities, list(self.TWO)).model_dump(mode="json")
+        page["areas"][0]["indicators"]["house_price"] = float("inf")
+        text = json.dumps(page)
+        assert as_read("compare_areas", text, cities) == text
 
     def test_a_crime_that_goes_against_the_safety_score_is_named(self, cities):
         """Gosforth has the better score and the more violent crime."""

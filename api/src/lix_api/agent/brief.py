@@ -471,8 +471,8 @@ def _to_buy(
     if first := _no_cheaper(prices, score or {}):
         higher = "highest" if len(prices) > 2 else "higher"
         split = (
-            f"{first} scores {higher} on {label}, which counts more than the price: don't call it "
-            "more affordable. "
+            f"{first} scores {higher} on {label}, a score and not a price: don't call it more "
+            "affordable to buy. "
         )
     return (
         f"{of_these}{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy "
@@ -730,7 +730,7 @@ def as_read(
             # Last, where a reply still has it in mind
             brief = (as_object(content) if brief is None else brief) | {"left_out": said}
             to_json(brief)
-    except (TypeError, ValueError, RecursionError):
+    except (TypeError, ValueError, OverflowError, RecursionError):
         return content
     return content if brief is None else brief
 
