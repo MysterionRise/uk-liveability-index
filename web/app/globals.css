@@ -239,6 +239,36 @@ input[type="checkbox"] {
   outline: none;
 }
 
+/* Below 768 px CopilotKit always gives the chat's box a second row, for its button alone, and
+   on a phone that was the room of two lines of the answer (#512). The button goes beside the
+   text, at the foot of it when it is long. The first cell is for a menu that we don't have.
+   In both of its layouts: it measures a line in the other one, before it changes to this. */
+@media (width < 48rem) {
+  [data-testid="copilot-chat-input"] > [data-layout] {
+    grid-template-rows: auto;
+    align-items: end;
+  }
+  [data-testid="copilot-chat-input"] > [data-layout] > * {
+    grid-area: 1 / 1 / auto / 3;
+  }
+  [data-testid="copilot-chat-input"] > [data-layout] > :last-child {
+    grid-area: 1 / 3;
+    min-height: 50px;
+  }
+  [data-testid="copilot-chat-input"] textarea {
+    padding-inline: 20px 0;
+  }
+  /* The box is as high as what is in it, and these words are cut rather than wrapped */
+  [data-testid="copilot-chat-input"] textarea::placeholder {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  /* It lay on two of the four lines that a small phone shows, and a finger does what it does */
+  [data-testid="copilot-scroll-to-bottom"] {
+    display: none;
+  }
+}
+
 /* MapLibre's zoom buttons and attribution take the chrome's dark tokens */
 :root.dark .maplibregl-ctrl-group,
 :root.dark .maplibregl-ctrl.maplibregl-ctrl-attrib {

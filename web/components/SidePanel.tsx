@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLiveability } from "@/components/AppData";
 import { Answering, EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
 import { useLocaleChoice } from "@/components/LocaleProvider";
+import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
 import { AnalystPanel } from "@/components/panels/AnalystPanel";
@@ -59,7 +60,7 @@ export function SidePanel() {
   // nothing in the box. Whoever had just pressed it from the keyboard was left on nothing
   // (#372): the box takes the focus, in the same turn, before the browser drops it
   const chat = useRef<HTMLDivElement>(null);
-  useNewestInView(chat, tab === "assistant");
+  useNewestInView(chat, tab === "assistant", useMapFold().foldedFor);
   useEffect(() => {
     if (!chat.current) return;
     const watch = new MutationObserver((changes) => {
@@ -91,6 +92,12 @@ export function SidePanel() {
     // On a touch screen the box would bring the keyboard up, and the button goes away
     if (!window.matchMedia("(pointer: fine)").matches) document.getElementById("tab-assistant")?.focus();
   };
+  // On a phone the box that keeps the focus keeps the keyboard up, over the answer (#512)
+  useEffect(() => {
+    if (!conversation.questions || !window.matchMedia("(width < 48rem) and (pointer: coarse)").matches) return;
+    const input = chat.current?.querySelector("textarea");
+    if (input && input === document.activeElement) input.blur();
+  }, [conversation.questions]);
   // The box had the focus when the last answer began, and is gone when it ends
   const again = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -189,15 +196,18 @@ export function SidePanel() {
             if (e.target instanceof Element && e.target.closest('[data-testid="copilot-send-button"]')) askRefocus();
           }}
         >
-          {conversation.questions > 0 && !full && (
-            <div className="flex justify-end border-b border-[var(--border)] px-3 py-1">
-              <button
-                data-testid="new-conversation"
-                onClick={startAgain}
-                className="text-xs text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
-              >
-                {t("newConversation")}
-              </button>
+          {conversation.questions > 0 && (
+            <div className={`flex flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 text-xs ${full ? "md:hidden" : ""}`}>
+              <MapFoldButton />
+              {!full && (
+                <button
+                  data-testid="new-conversation"
+                  onClick={startAgain}
+                  className="ml-auto py-1 text-[var(--text-secondary)] underline-offset-2 hover:text-[var(--text-primary)] hover:underline"
+                >
+                  {t("newConversation")}
+                </button>
+              )}
             </div>
           )}
           {(unreachable || conversation.unanswered) && (

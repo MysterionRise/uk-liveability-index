@@ -1,0 +1,297 @@
+import { type Page, expect, test } from "@playwright/test";
+import en from "../messages/en.json" with { type: "json" };
+import { gate, replay, say } from "./replay";
+import { send } from "./send";
+
+/**
+ * The page on a phone, where the map and the conversation share one column (v0.7.4). Every
+ * case holds on the demo dataset, which CI runs on, and on a full build.
+ */
+
+const LOCALES = ["en", "cy", "gd", "ga"];
+const LEEDS: [number, number, number, number] = [-1.8, 53.7, -1.29, 53.95];
+const HEADINGLEY: [number, number] = [-1.577, 53.82];
+const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
+
+test.use({ hasTouch: true, viewport: { width: 390, height: 664 } });
+
+async function open(page: Page, { locale = "en", path = "/", welcomed = true } = {}) {
+  await page.addInitScript(
+    ([l, w]) => {
+      localStorage.setItem("lix.locale", l);
+      if (w) localStorage.setItem("lix.welcomed", w);
+    },
+    [locale, welcomed ? "1" : ""],
+  );
+  await page.goto(path);
+  await expect(page.getByTestId("legend")).toBeAttached({ timeout: 30_000 });
+}
+
+const box = (page: Page) => page.getByTestId("chat").locator("textarea");
+const map = (page: Page) => page.getByTestId("map");
+const fold = (page: Page) => page.getByTestId("map-fold");
+
+/** The lines of the newest answer's text, and which of them a visitor can read: they are not
+ * cut, nothing lies on them, and they end above the box. What is below the box shows through
+ * the disclaimer there, which lets a press through and so is not found at a point. */
+const lines = (page: Page) =>
+  page.getByTestId("copilot-assistant-message").last().locator("p").first().evaluate((text) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const all = [...range.getClientRects()].filter((r) => r.width > 40);
+    const clear = (x: number, y: number) => text.contains(document.elementFromPoint(x, y));
+    const foot = document.querySelector('[data-testid="copilot-chat-input"]')!.getBoundingClientRect().top;
+    const read = all.map((r) => r.bottom <= foot && [r.left + 4, r.left + r.width / 2, r.right - 4].every((x) => clear(x, r.top + 3) && clear(x, r.bottom - 3)));
+    return { all: all.length, read };
+  });
+
+/** The lines that can be read somewhere on the way from the top of the chat to its end. */
+async function readByScrolling(page: Page) {
+  const seen = new Set<number>();
+  const pane = page.getByTestId("copilot-assistant-message").last();
+  for (let at = 0, end = 1; at <= end; at += 20) {
+    end = await pane.evaluate((el, y) => {
+      let up = el.parentElement!;
+      while (getComputedStyle(up).overflowY !== "auto") up = up.parentElement!;
+      up.scrollTop = y;
+      return up.scrollHeight - up.clientHeight;
+    }, at);
+    (await lines(page)).read.forEach((is, n) => is && seen.add(n));
+  }
+  return seen.size;
+}
+
+const ANSWER = "Leeds is in Yorkshire, and it has many parks. ".repeat(12);
+
+for (const [width, height, atOnce] of [
+  [360, 640, 3],
+  [375, 667, 3],
+  [390, 664, 3],
+  [412, 732, 3],
+  [390, 844, 3],
+  [320, 568, 0],
+  // On its side
+  [667, 375, 0],
+]) {
+  test(`an answer can be read at ${width}×${height}, in every language`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    for (const locale of LOCALES) {
+      await open(page, { locale });
+      const runs = await replay(page, (n) => say(`${locale}${n}`, ANSWER));
+      await send(box(page), "Is Leeds a good place to live with children?");
+      await expect.poll(() => runs.length, { timeout: 15_000 }).toBe(1);
+      await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+      // The question is brought to the top with a smooth scroll
+      await page.waitForTimeout(600);
+      const { all, read } = await lines(page);
+      expect(all, `lines in ${locale}`).toBeGreaterThan(5);
+      expect(read.filter(Boolean).length, `lines in view at once, ${locale}`).toBeGreaterThanOrEqual(atOnce);
+      expect(await readByScrolling(page), `lines in view by scrolling, ${locale}`).toBe(all);
+      // A new visit, without the conversation
+      await page.goto("about:blank");
+    }
+  });
+}
+
+/** Whether the map is on show, and holds still over a place. */
+const shows = (page: Page, at: [number, number]) =>
+  page.evaluate((place) => {
+    const m = (window as any).__map;
+    return !m.isMoving() && m.getZoom() > 8 && m.getBounds().contains(place);
+  }, at);
+
+/** An answer that sends the map to Leeds, as a ranking or a card of an area does. */
+const toLeeds = (state: { map: object }) => ({ type: "STATE_SNAPSHOT", snapshot: { ...state, map: { ...state.map, bbox: LEEDS } } });
+
+test("the map comes back with one press, at the place that the answer sent it to", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => void ((window as any).__first = (window as any).__map));
+  const moves = gate();
+  await replay(page, async function* (n, { state }) {
+    yield* say(`a${n}`, n > 1 ? ANSWER : "Leeds is in Yorkshire.");
+    if (n > 1) return;
+    await moves.passed;
+    yield toLeeds(state);
+  });
+  await expect(fold(page)).toHaveCount(0);
+  await send(box(page), "Where is Leeds?");
+  await expect(page.getByTestId("copilot-assistant-message")).toBeVisible({ timeout: 15_000 });
+  await expect(map(page)).toBeHidden();
+  // Nor can its buttons be reached with the Tab key, or by a screen reader
+  await expect(page.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  const show = page.getByRole("button", { name: en.SidePanel.showMap, expanded: false });
+  await expect(show).toBeVisible();
+  const status = page.getByRole("status").and(page.getByTestId("map-moved"));
+  await expect(status).toHaveText("");
+  moves.open();
+  await expect(status).toHaveText(en.SidePanel.mapMoved);
+
+  await show.focus();
+  await page.keyboard.press("Enter");
+  await expect(map(page)).toBeVisible();
+  await expect(status).toHaveText("");
+  const hide = page.getByRole("button", { name: en.SidePanel.hideMap, expanded: true });
+  await expect(hide).toBeFocused();
+  await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
+  // The same map: it has not been made again
+  expect(await page.evaluate(() => (window as any).__first === (window as any).__map)).toBe(true);
+  // At the height it has beside an empty chat, and with the answer's place all in it
+  expect((await map(page).boundingBox())!.height).toBeCloseTo(0.45 * 664, -1);
+  const [west, south, east, north] = await page.evaluate(() => (window as any).__map.getBounds().toArray().flat());
+  expect([west < LEEDS[0], south < LEEDS[1], east > LEEDS[2], north > LEEDS[3]]).toEqual([true, true, true, true]);
+
+  await hide.press("Enter");
+  await expect(map(page)).toBeHidden();
+  // What the visitor has seen is no news
+  await expect(status).toHaveText("");
+  // The map stays while it is asked for, and goes for the next answer, which has it to the top
+  await fold(page).tap();
+  await expect(map(page)).toBeVisible();
+  await send(box(page), "And where is Yorkshire?");
+  await expect(map(page)).toBeHidden({ timeout: 15_000 });
+  const asked = page.getByTestId("copilot-user-message").last();
+  await expect(asked).toContainText("And where");
+  await expect(page.getByTestId("copilot-assistant-message").last()).toContainText("Yorkshire", { timeout: 15_000 });
+  const row = (await fold(page).boundingBox())!;
+  await expect.poll(async () => (await asked.getByText("And where").boundingBox())!.y - row.y - row.height).toBeLessThan(40);
+  expect((await lines(page)).read.filter(Boolean).length).toBeGreaterThanOrEqual(3);
+
+  // A new conversation has nothing to read yet
+  await page.getByTestId("new-conversation").tap();
+  await expect(map(page)).toBeVisible();
+  await expect(fold(page)).toHaveCount(0);
+});
+
+/** A question with its answer on show, and the map folded away for it. */
+async function talk(page: Page, options = {}) {
+  await open(page, options);
+  await send(box(page), "What are the best areas in Leeds?");
+  await expect(page.getByTestId("ranked-list").first()).toBeVisible({ timeout: 30_000 });
+  await expect(map(page)).toBeHidden();
+}
+
+test("another tab has the map, and the conversation has its room again after it", async ({ page }) => {
+  await talk(page);
+  await page.getByTestId("tab-weights").tap();
+  await expect(map(page)).toBeVisible();
+  await page.getByTestId("tab-assistant").tap();
+  await expect(map(page)).toBeHidden();
+});
+
+test("what the visitor asks to see on the map brings it back", async ({ page }) => {
+  await talk(page);
+  const input = page.getByTestId("search").locator("input");
+  const found = page.getByTestId("search").getByRole("option");
+  // A council has no card of its own, so no tab opens for it
+  await input.fill("Cardiff");
+  await found.filter({ hasText: /council|unitary|authority/i }).first().click();
+  await expect(map(page)).toBeVisible();
+  await expect(page.getByTestId("tab-assistant")).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => shows(page, [-3.18, 51.48])).toBe(true);
+  // A row of the ranking
+  await fold(page).tap();
+  await expect(map(page)).toBeHidden();
+  await page.getByTestId("ranked-list").getByRole("button").first().tap();
+  await expect(map(page)).toBeVisible();
+  await expect.poll(() => shows(page, HEADINGLEY)).toBe(false);
+  // The search box again, for a small area: its card opens under the map
+  await page.getByTestId("tab-assistant").tap();
+  await fold(page).tap();
+  await expect(map(page)).toBeHidden();
+  await input.fill("LS6 3AA");
+  await found.first().click();
+  await expect(page.getByTestId("tab-area")).toHaveAttribute("aria-selected", "true");
+  await expect(map(page)).toBeVisible();
+});
+
+test("a link followed in an open tab brings the map back, readable or not", async ({ page }) => {
+  await talk(page);
+  await page.evaluate((h) => void (location.hash = h), hash({ p: "family" }).slice(2));
+  await expect(map(page)).toBeVisible();
+  await expect(page.getByTestId("tab-assistant")).toHaveAttribute("aria-selected", "true");
+  await fold(page).tap();
+  await expect(map(page)).toBeHidden();
+  await page.evaluate(() => void (location.hash = "%7B%22p"));
+  await expect(page.getByTestId("link-unread")).toHaveText(en.Header.linkUnread);
+  await expect(page.getByTestId("link-unread")).toBeVisible();
+});
+
+test("a link to an area opens on its card, with the map", async ({ page }) => {
+  await open(page, { path: hash({ s: "E01011350" }) });
+  await expect(page.getByTestId("tab-area")).toHaveAttribute("aria-selected", "true");
+  await expect(map(page)).toBeVisible();
+});
+
+test("shapes refused behind a conversation are spoken of on the map, and not over the answer", async ({ page }) => {
+  let refused = 0;
+  await page.route("**/data/tiles/lsoa.pmtiles", (route) => {
+    refused++;
+    return route.fulfill({ status: 502 });
+  });
+  await talk(page);
+  // The ranking has sent the map to where the small areas are drawn
+  await expect.poll(() => refused, { timeout: 15_000 }).toBeGreaterThan(2);
+  const message = page.getByTestId("load-failure");
+  await expect(message).toBeAttached({ timeout: 15_000 });
+  await expect(message).toBeHidden();
+  await expect(page.getByTestId("ranked-list").first()).toBeVisible();
+  await fold(page).tap();
+  await expect(message).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: en.Failure.noShapes })).toBeVisible();
+  await message.getByRole("button", { name: en.Failure.retry }).click({ trial: true });
+});
+
+test("the map stays under the welcome card until that is closed", async ({ page }) => {
+  await open(page, { welcomed: false });
+  await replay(page, (n) => say(`a${n}`, ANSWER));
+  await send(box(page), "Where is Leeds?");
+  await expect(page.getByTestId("copilot-assistant-message")).toBeAttached({ timeout: 15_000 });
+  await expect(page.getByTestId("onboarding")).toBeVisible();
+  await page.getByTestId("onboarding").getByRole("button", { name: en.Onboarding.skip }).click();
+  await expect(map(page)).toBeHidden();
+});
+
+test("the chat's box is one row on a phone, and grows with the text", async ({ page }) => {
+  await open(page);
+  // CopilotKit gives it a second row here, for the button alone, and our rule goes by its names
+  const pill = page.getByTestId("copilot-chat-input");
+  const height = async () => (await pill.boundingBox())!.height;
+  await expect.poll(height).toBeLessThan(72);
+  const [text, button] = [(await box(page).boundingBox())!, (await page.getByTestId("copilot-send-button").boundingBox())!];
+  expect(button.x).toBeGreaterThanOrEqual(text.x + text.width - 1);
+  await box(page).fill("Where can we live with two children, near a good school and a park, for less than £300,000?");
+  await expect.poll(height).toBeGreaterThan(90);
+  const foot = (await page.getByTestId("copilot-send-button").boundingBox())!;
+  const whole = (await pill.boundingBox())!;
+  expect(whole.y + whole.height - (foot.y + foot.height)).toBeLessThan(20);
+});
+
+test.describe("with a keyboard on the screen", () => {
+  test.use({ isMobile: true });
+
+  test("a question that is sent lets go of the box, so that the keyboard goes", async ({ page }) => {
+    await open(page);
+    const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
+    // The first one is asked in the box of the empty chat, which goes away
+    for (const [n, text] of ["Where is Leeds?", "And where is Yorkshire?"].entries()) {
+      await box(page).tap();
+      await expect(box(page)).toBeFocused();
+      await send(box(page), text);
+      await expect.poll(() => runs.length, { timeout: 15_000 }).toBe(n + 1);
+      await expect(box(page)).not.toBeFocused();
+    }
+  });
+});
+
+for (const [width, height] of [[768, 1024], [844, 390], [1400, 900]]) {
+  test(`the map stays beside a conversation at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await send(box(page), "What are the best areas in Leeds?");
+    await expect(page.getByTestId("ranked-list").first()).toBeAttached({ timeout: 30_000 });
+    await expect(map(page)).toBeVisible();
+    await expect(page.getByTestId("new-conversation")).toBeVisible();
+    await expect(fold(page)).toBeHidden();
+  });
+}

@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useData, useLiveability } from "@/components/AppData";
 import { LoadFailure } from "@/components/LoadFailure";
 import { LocaleToggle } from "@/components/LocaleProvider";
+import { useFoldedMap } from "@/components/MapFold";
 import { Onboarding } from "@/components/Onboarding";
 import { PartBoundary } from "@/components/PartFailure";
 import { SearchBox } from "@/components/SearchBox";
@@ -24,6 +25,7 @@ export default function Home() {
   const { unread } = useLiveability();
   const t = useTranslations("Header");
   const coverageIn = useCoverageIn();
+  const folded = useFoldedMap();
   const count = manifest?.lsoa_count ?? 0;
   // Without the manifest nothing here works: no measure to weigh, no area to name (#367)
   const nothing = error !== null && !manifest;
@@ -64,8 +66,10 @@ export default function Home() {
         {nothing ? (
           <LoadFailure />
         ) : (
-          <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1">
-            <div className="flex min-h-0 flex-col" data-testid="map-column">
+          <div
+            className={`relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
+          >
+            <div id="map-column" className={`flex min-h-0 flex-col ${folded.map}`} data-testid="map-column">
               {/* There before its words are: a screen reader is told of a change */}
               <div role="status" data-testid="link-unread" className="text-sm">
                 {unread && <p className="border-b border-[var(--border)] bg-[var(--surface-1)] px-3 py-2">{t("linkUnread")}</p>}

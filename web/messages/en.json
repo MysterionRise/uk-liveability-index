@@ -94,6 +94,9 @@
     },
     "copyMessage": "Copy",
     "newConversation": "New conversation",
+    "showMap": "Show the map",
+    "hideMap": "Hide the map",
+    "mapMoved": "The map has moved.",
     "chatFull": "This conversation has reached its limit of {turns} questions. The map, your weights and your shortlist stay as they are in a new one.",
     "stopped": "Stopped.",
     "chatNoAnswer": "Your last question got no answer. Ask it again, or put it another way."

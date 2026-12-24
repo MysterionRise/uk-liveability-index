@@ -96,8 +96,9 @@ export function useIsOnItsWay(call: string): boolean {
 /** Brings the newest question to the top of the chat when the chat comes on show. CopilotKit
  * does so when a question is sent, and after a page of text, but there it aims before the
  * answers have their text, and lands some questions too early. So the question is kept in its
- * place while the messages above it grow, until the visitor scrolls or types. */
-export function useNewestInView(chat: RefObject<HTMLElement | null>, shown: boolean) {
+ * place while the messages above it grow, until the visitor scrolls or types. The same when a
+ * question folds the map away (`foldedFor`): CopilotKit has aimed by then, in the lower chat. */
+export function useNewestInView(chat: RefObject<HTMLElement | null>, shown: boolean, foldedFor: number) {
   const { agent } = useAgent({ updates: RUNS });
   useLayoutEffect(() => {
     const panel = chat.current;
@@ -135,5 +136,5 @@ export function useNewestInView(chat: RefObject<HTMLElement | null>, shown: bool
       stop();
       for (const touch of touches) panel.removeEventListener(touch, stop);
     };
-  }, [agent, chat, shown]);
+  }, [agent, chat, shown, foldedFor]);
 }
