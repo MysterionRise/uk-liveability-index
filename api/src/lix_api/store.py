@@ -217,6 +217,21 @@ class Store:
         return {fold(county): county for county, _, _ in self._county_pairs}
 
     @cached_property
+    def county_council(self) -> dict[str, str]:
+        """Folded county name → the code of the council that is all of it and nothing more:
+        Orkney is Orkney Islands, and the City of Glasgow is Glasgow City."""
+        from lix_api.services.text import fold
+
+        if "county" not in self.features.columns:  # a pack from before the column
+            return {}
+        small_areas = self.features.select("county", "lad_cd").drop_nulls()
+        in_council = small_areas.group_by("lad_cd").len("whole")
+        only = small_areas.group_by("county").agg(pl.len(), pl.col("lad_cd").unique())
+        only = only.filter(pl.col("lad_cd").list.len() == 1).explode("lad_cd")
+        whole = only.join(in_council, on="lad_cd").filter(pl.col("len") == pl.col("whole"))
+        return {fold(c): code for c, code in whole.select("county", "lad_cd").iter_rows()}
+
+    @cached_property
     def county_nations(self) -> dict[str, set[str]]:
         """Folded county name → the nations it lies in."""
         from lix_api.services.text import fold

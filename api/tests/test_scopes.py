@@ -391,6 +391,22 @@ class TestAlsoInASearch:
     def names(self, store: Store, words: str) -> list[tuple[str, str | None]]:
         return [(p.name, p.detail) for p in search.search_place(store, words, 1)]
 
+    @pytest.mark.parametrize(
+        "county, council",
+        [("City of Dundee", "Dundee City"), ("Western Isles", "Na h-Eileanan Siar")],
+    )
+    def test_a_county_that_is_one_council_is_that_council(self, country, county, council):
+        """ "Tell me about Orkney" was refused: "a county, not an area: name a council"."""
+        [first, *others] = search.search_place(country, county)
+        assert (first.kind, first.name) == ("lad", council)
+        assert first.code not in [p.code for p in others]
+        assert search.resolve_area(country, county)[1].name == council
+        assert ranked(country, county)[1] == {council}
+        # Of a county that is more than one council, or a part of one, it is still said
+        with pytest.raises(LookupError, match="Kent is a county, not an area"):
+            search.resolve_area(country, "Kent")
+        assert "cavan" in country.county_council and "dublin" not in country.county_council
+
     def test_an_airport_is_the_town_it_is_named_for(self, country):
         assert self.names(country, "Edinburgh Airport")[0][0] == "Edinburgh"
         assert self.names(country, "Heathrow Airport") != [("Airport", "Fingal")]

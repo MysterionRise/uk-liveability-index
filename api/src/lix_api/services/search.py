@@ -509,6 +509,10 @@ def _best_known_first(store: Store, asked: str, ranked: list[tuple]) -> list[tup
     return out
 
 
+# A neighbourhood of Northern Ireland, one of a dozen around a town: "Newry A"
+_LETTERED = re.compile(r" [a-z]$")
+
+
 def _candidates(
     store: Store, query: str, limit: int | None = 40, locale: str | None = None
 ) -> list[Place]:
@@ -547,6 +551,9 @@ def _candidates(
             if fits:
                 if folded != bare:  # "The Lake" is itself before it is Lake
                     score = 100.0 if name == folded else min(score, 92.0)
+                if name != bare and _LETTERED.search(name):
+                    # "Newry A" to "Newry M" come after "Newry, Mourne and Down"
+                    score = min(score, 92.0)
                 hits.append((t, name, score, idx))
                 whole = whole or fits == "all"
                 if f"{ARTICLE.sub('', name)} ".startswith(f"{bare} "):
@@ -1281,19 +1288,28 @@ def search_place(
 def _told_apart(store: Store, places: list[Place], locale: str | None) -> list[Place]:
     """Two villages of one name and council were two rows alike in every word ("Newbiggin,
     Westmorland and Furness"): each says its neighbourhood, or its small area where that is
-    one as well."""
+    one as well. What is still alike has a code: two villages called Ballingarry are in two
+    small areas called Ballingarry 001, and two neighbourhoods may share their Irish name."""
 
-    def alike() -> set[int]:
-        rows = [(p.name, p.place_type, p.detail) for p in places]
-        return {i for i, p in enumerate(places) if p.kind == "place" and rows.count(rows[i]) > 1}
+    def alike() -> list[int]:
+        rows = [(p.kind, p.name, p.place_type, p.detail) for p in places]
+        return [i for i, row in enumerate(rows) if rows.count(row) > 1]
 
     for column in ("msoa_name", "lsoa21nm"):
         for i in alike():
             p = places[i]
+            if p.kind != "place":
+                continue
             row = store.features.row(store.lsoa_index[p.lsoa21cd], named=True)
             council = p.detail.split(" (")[0]
             detail = f"{council} ({localised(row, column, locale)})"
             places[i] = p.model_copy(update={"detail": detail})
+    for i in alike():
+        p = places[i]
+        code = p.lsoa21cd if p.kind == "place" else p.code
+        inside = (p.detail or "").removesuffix(")")
+        detail = f"{inside}, {code})" if inside != (p.detail or "") else f"{inside} ({code})"
+        places[i] = p.model_copy(update={"detail": detail})
     return places
 
 
@@ -1305,9 +1321,11 @@ def _meant(store: Store, query: str, limit: int, locale: str | None) -> list[Pla
         # has the name itself, unless that is all of it (the county Bristol is the city)
         name = fold(county.name)
         first = found[:1] if name in store.town_names or name in store.council_codes else []
-        if not first or councils_of(store, first[0]) != store.county_councils[name]:
-            return [*first, county, *(p for p in found if p not in first)][:limit]
-        return found
+        if first and councils_of(store, first[0]) == store.county_councils[name]:
+            return found
+        county = _council_that_is(store, name, locale) or county
+        before = [(p.kind, p.code) for p in (*first, county)]
+        return [*first, county, *(p for p in found if (p.kind, p.code) not in before)][:limit]
     printed = lookup_label(store, query, locale)
     own = [(p.kind, p.code) for p in printed]
     if found and (found[0].kind, found[0].code) in own:
@@ -1319,6 +1337,26 @@ def _meant(store: Store, query: str, limit: int, locale: str | None) -> list[Pla
         if fold(found[0].name) in {fold(p.name) for p in printed}:
             return found
     return [*printed, *(p for p in found if (p.kind, p.code) not in own)][:limit]
+
+
+# What a council's name has beside a county's: "Orkney Islands", "Herefordshire, County of"
+_BESIDE = re.compile(r"\b(?:the|city|county|of|islands)\b|\W")
+
+
+def _council_that_is(store: Store, county: str, locale: str | None) -> Place | None:
+    """The council that a county (folded) is, under another name: Orkney was "a county, not an
+    area: name a council". The names decide with the borders, for in a pack of a few councils
+    Leeds may be all there is of West Yorkshire."""
+    code = store.county_council.get(county)
+    if code is None:
+        return None
+    row = store.areas.filter((pl.col("code") == code) & (pl.col("level") == "lad"))
+    if not row.height:
+        return None
+    council = row.row(0, named=True)
+    alike = _BESIDE.sub("", county) == _BESIDE.sub("", fold(council["name"]))
+    known = [store.council_codes.get(fold(name)) for name in INFORMAL.get(county, ())]
+    return _area_place(council, store=store, locale=locale) if alike or known == [code] else None
 
 
 def refuse_shared(store: Store, ref: str, place: Place) -> None:
@@ -1478,8 +1516,11 @@ def _first(store: Store, ref: str, what: str) -> Place:
     a neighbourhood nor a point: say so."""
     wide = county_scope(store, bare_scope(store, ref))
     if wide and len(wide.values) > 1:  # "Yorkshire", which was a village of that ending
+        several = f"{len(wide.values)} {'counties' if wide.column == 'county' else 'regions'}"
+        asked = _reference(ref)
+        meant = several if fold(asked) == fold(wide.label) else wide.label
         raise LookupError(
-            f"{_reference(ref)} is {wide.label}, not one area: rank within it, or name a place, "
+            f"{asked} is {meant}, not one area: rank within it, or name a place, "
             "a postcode or a council"
         )
     places = search_place(store, ref, limit=1)

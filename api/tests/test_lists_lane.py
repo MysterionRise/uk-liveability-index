@@ -1788,6 +1788,25 @@ class TestACountyIsAResult:
             with pytest.raises(LookupError, match=f"{asked} is a county, not an area.*within it"):
                 resolve(cities, asked)
 
+    @pytest.mark.parametrize(
+        "asked, said",
+        [
+            ("Sussex", "Sussex is East Sussex and West Sussex, not one area"),
+            # It was "East Sussex and West Yorkshire is East Sussex and West Yorkshire"
+            ("East Sussex and West Yorkshire", "West Yorkshire is 2 counties, not one area"),
+        ],
+    )
+    def test_two_counties_are_said_to_be_two(self, cities, asked, said):
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        first = pl.col("lsoa21cd") == cities.features["lsoa21cd"][0]
+        other.features = cities.features.with_columns(
+            county=pl.when(first).then(pl.lit("West Sussex")).otherwise("county")
+        )
+        with pytest.raises(LookupError, match=said):
+            search.resolve_area(other, asked)
+
     def test_the_card_of_a_county_is_not_found(self, store):
         from lix_api.main import app
 
@@ -1821,6 +1840,46 @@ class TestOneListSpellsACouncilOneWay:
         for name in ("Kemptown", "Hove"):
             details = {p.detail for p in search.search_place(cities, name) if p.kind != "lad"}
             assert details and details <= councils
+
+    def test_a_council_is_not_pushed_out_by_lettered_neighbourhoods(self, cities):
+        """ "Newry" listed the town and "Newry A" to "Newry G", and no more its council."""
+        from lix_api.store import Store
+
+        council = cities.areas.filter(pl.col("code") == "E08000035")
+        around = cities.areas.filter(pl.col("level") == "msoa").head(9)
+        other = Store(serve_dir=cities.serve_dir)
+        other.areas = pl.concat([
+            cities.areas.filter(~pl.col("code").is_in(around["code"].to_list())),
+            council.with_columns(name=pl.lit("Newry, Mourne and Down"), code=pl.lit("N09000010")),
+            around.with_columns(name=pl.Series([f"Newry {x}" for x in "ABCDEFGHI"])),
+        ])  # fmt: skip
+        found = [p.name for p in search.search_place(other, "Newry")]
+        assert found[:3] == ["Newry, Mourne and Down", "Newry A", "Newry B"] and len(found) == 8
+        assert search.search_place(other, "Newry C")[0].name == "Newry C"
+
+    def test_what_names_cannot_tell_apart_has_a_code(self, cities):
+        """Two villages called Ballingarry, in two small areas called Ballingarry 001; and two
+        neighbourhoods of Cork County that share their Irish name."""
+        from lix_api.models import Place
+        from lix_api.store import Store
+
+        other = Store(serve_dir=cities.serve_dir)
+        codes = ["E01011435", "E01011380"]
+        both = pl.col("lsoa21cd").is_in(codes)
+        other.features = cities.features.with_columns(
+            pl.when(both).then(pl.lit(name)).otherwise(pl.col(column)).alias(column)
+            for column, name in (("msoa_name", "Twin"), ("lsoa21nm", "Twin 001"))
+        )
+        villages = [Place(kind="place", name="Twin", detail="Leeds", place_type="Village",
+                          lsoa21cd=code) for code in codes]  # fmt: skip
+        areas_ = [Place(kind="msoa", name="Twin", detail="Leeds", code=code)
+                  for code in ("E02002373", "E02002345")]  # fmt: skip
+        alone = Place(kind="place", name="Twin", detail="Bradford", place_type="Village")
+        found = search._told_apart(other, [*villages, *areas_, alone], None)
+        assert [p.detail for p in found] == [
+            "Leeds (Twin 001, E01011435)", "Leeds (Twin 001, E01011380)",
+            "Leeds (E02002373)", "Leeds (E02002345)", "Bradford",
+        ]  # fmt: skip
 
     def test_a_place_on_a_border_is_found_in_either_council(self, cities):
         [name] = cities.places.filter(pl.col("local_authority").str.contains("Antrim"))["name"]
