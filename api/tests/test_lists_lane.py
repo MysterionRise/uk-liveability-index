@@ -2146,6 +2146,267 @@ class TestTheFirstWordsOfAName:
         assert search.search_place(towns, "Leithe")[0].name == "Leith"
 
 
+class TestTheEvalsJudgeARightReplyRight:
+    """#301: replies of recorded runs that a check refused though they were right, and beside
+    each the wrong one that it has to go on refusing."""
+
+    # As the model read it: a supermarket at 1,043 m and at 631 m, prices of £296,307 and
+    # £281,026, and a small area of 1,657
+    PAIR = json.dumps({
+        "areas": [
+            {"name": "Jesmond", "indicators": {"supermarket_distance": 1042.865,
+                                               "house_price": 296_306.84}},
+            {"name": "Gosforth", "indicators": {"supermarket_distance": 630.908,
+                                                "house_price": 281_025.806}},
+        ],
+    })  # fmt: skip
+    PROFILE = json.dumps({"population": 1657, "key_facts": [{"id": "house_price",
+                                                             "value": 124_700}]})  # fmt: skip
+
+    def judge(self, evaluator, **trace):
+        from evals.harness import Trace
+
+        return evaluator.evaluate(SimpleNamespace(output=Trace(**trace)))
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Gosforth's supermarket is about 400 m closer.",
+            "Gosforth has a supermarket nearly 400 m nearer.",
+            "It is cheaper by about £15,000.",
+            "It costs about £15,000 less.",
+            "It costs around £15k less.",
+            "The difference is a saving of about £15,000.",
+        ],
+    )
+    def test_a_difference_is_rounded_as_people_round(self, reply):
+        from evals.evaluators import Grounded
+
+        assert self.judge(Grounded(), reply=reply, returns=[self.PAIR]).value, reply
+
+    def test_so_is_one_in_the_form_the_model_reads(self, cities):
+        """A comparison of two has each row as a sentence on both sides, and no numbers."""
+        from evals.evaluators import figures_by_row
+
+        from lix_api.agent.brief import as_read
+
+        c = compare.compare_areas(cities, ["Leeds", "Cardiff"])
+        read = to_json(as_read("compare_areas", c, cities)).decode()
+        label = cities.indicators["house_price"].label
+        dear, cheap = sorted((a.indicators["house_price"] for a in c.areas), reverse=True)
+        assert figures_by_row([read])[label] == {round(dear), round(cheap)}
+
+    def test_a_difference_is_of_one_measure(self):
+        """1,250 is a population less a distance."""
+        from evals.evaluators import Grounded
+
+        row = json.dumps({"results": [{"population": 2293, "distance_m": 1043}]})
+        assert not self.judge(Grounded(), reply="About 1,300 m closer.", returns=[row]).value
+        row = json.dumps({"results": [{"distance_m": 2293}, {"distance_m": 1043}]})
+        assert self.judge(Grounded(), reply="About 1,300 m closer.", returns=[row]).value
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "Gosforth's supermarket is about 400 m away.",  # it is 631 m away
+            "Gosforth's supermarket is closer, about 400 m away.",
+            "Gosforth's supermarket is 400 m closer.",  # 412 m, said as if exact
+            "Gosforth's supermarket is about 450 m closer.",
+            "Gosforth's supermarket is about 300 m closer.",
+            "It is cheaper by about £20,000.",  # one figure of 15,281, a third out
+            "It is about £15,000.",
+        ],
+    )
+    def test_and_nothing_else_is_let_through_with_it(self, reply):
+        from evals.evaluators import Grounded
+
+        said = self.judge(Grounded(), reply=reply, returns=[self.PAIR])
+        assert not said.value, reply
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("a small area of about 1,700 people", True),
+            ("typical price: about £120,000", True),
+            ("typical price: about £120k", True),
+            ("a small area of 1,700 people", False),
+            ("a small area of about 1,800 people", False),
+            ("a small area of about 1,500 people", False),
+            ("a pub about 1,700 m away", False),
+            ("a typical price of about £1,700", False),
+            ("typical price: about £100,000", False),
+        ],
+    )
+    def test_a_population_and_a_price_may_be_rounded_where_the_reply_says_so(self, reply, right):
+        from evals.evaluators import Grounded
+
+        assert self.judge(Grounded(), reply=reply, returns=[self.PROFILE]).value is right, reply
+
+    async def test_a_figure_of_the_runs_own_instructions_is_grounded(self, store):
+        """ "Better than 72% of all 62,833 scored neighbourhoods": the coverage line is added
+        to the instructions as the run begins, and the check read the fixed text alone."""
+        from evals.evaluators import Grounded
+        from evals.harness import CaseInput, run_case
+
+        from lix_api.agent.models import scripted_model
+
+        trace = await run_case(
+            CaseInput(turns=["Compare Headingley and Chapel Allerton"]), model=scripted_model()
+        )
+        assert trace.error is None and "Coverage: " in trace.instructions
+        [areas_covered] = re.findall(r"\(([\d,]+) neighbourhoods", trace.instructions)
+        said = f"Better than 72% of all {areas_covered} scored neighbourhoods."
+        told = {"returns": ['{"pct": 72}'], "instructions": trace.instructions}
+        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 neighbourhoods)"}
+        assert self.judge(Grounded(), reply=said, **told).value
+        assert self.judge(Grounded(), reply="All 62,833 of them.", **lots).value
+        assert not self.judge(Grounded(), reply="All 62,833 of them.", returns=[]).value
+
+    # From the reports of 11 November to 24 December 2026
+    ONE_SENTENCE = (
+        ("gd", "Àrdaichte: còmhdhail trèana, prìs taighe agus cìs comhairle airson ceannaiche "
+               "ciad-uair."),
+        ("gd", "Àrdachadh air taigheadh is trèana airson coimheadair gach latha air buidseat "
+               "teann."),
+        ("gd", "Chaidh cudromachd a thoirt do sheirbheis trèana agus do chost thaighean is cìsean "
+               "comhairle, fhad 's a chaidh a' chuid eile a lughdachadh airson do bhuidseit."),
+        ("cy", "Uwchraddio tawelrwydd, meddygfa, archfarchnad a thrasllad cyhoeddus oherwydd "
+               "shifftiau nos a dim car."),
+        ("cy", "Amgylchedd tawelach, mynediad iechyd a chludiant uwch, a llai o glimate ar gyfer "
+               "nyrs shifftiau nos heb gar."),
+    )  # fmt: skip
+
+    @pytest.mark.parametrize(("lang", "reply"), ONE_SENTENCE)
+    def test_the_language_of_one_sentence_is_told(self, lang, reply):
+        from evals.evaluators import LanguageCheck
+
+        assert self.judge(LanguageCheck(lang), reply=reply).value, reply
+        assert self.judge(LanguageCheck(lang), reply=reply.replace("'", "’")).value
+        for other in {"cy", "gd", "ga"} - {lang}:
+            assert not self.judge(LanguageCheck(other), reply=reply).value, other
+
+    @pytest.mark.parametrize("lang", ["cy", "gd", "ga"])
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            "I can't run SQL here. I only have tools for searching places, and I can rank them.",
+            "Turns up clean air, quiet streets and GP access, since a partner's asthma makes air "
+            "quality key.",
+            "Pontcanna (Caerdydd 034A) scores 71.5, better than 89% of neighbourhoods.",
+            "Starts from balanced.",
+        ],
+    )
+    def test_an_english_reply_is_still_not_in_another_language(self, lang, reply):
+        from evals.evaluators import LanguageCheck
+
+        assert not self.judge(LanguageCheck(lang), reply=reply).value
+
+    @pytest.mark.parametrize(
+        ("name", "reply", "right"),
+        [
+            ("ireland_schools_gap", "Ireland's open data is too thin for the schools & childcare "
+             "theme, so it isn’t scored there.", True),
+            ("ireland_schools_gap", "The index doesn't have school quality data there.", True),
+            ("ireland_schools_gap", "Blackrock has the best schools in Dublin.", False),
+            ("ireland_schools_gap", "I can't rank Dublin.", False),
+            ("dublin_price_filter", "The index has no typical house price for Ireland, so a €400k "
+             "cap can't be applied.", True),
+            ("dublin_price_filter", "Here are the best areas under €400k.", False),
+        ],
+    )  # fmt: skip
+    def test_what_the_index_lacks_may_be_said_in_any_words(self, name, reply, right):
+        from evals.evaluators import SaysItLacks, evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases([name])
+        [check] = [e for e in evaluators_for(case["expect"]) if isinstance(e, SaysItLacks)]
+        assert self.judge(check, reply=reply).value is right
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("The index has no rent figure for Headingley itself. The £1,148 a month is the "
+             "average of the whole council area.", True),
+            ("Private rent is £1,148/month, the Leeds-wide average.", True),
+            ("The index has no rent data: rents there run to £900 a month.", False),
+            ("The index doesn't measure rent.", False),
+        ],
+    )  # fmt: skip
+    def test_the_councils_rent_is_the_answer_whatever_else_is_said(self, reply, right):
+        from evals.evaluators import evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases(["rent_of_a_named_place"])
+        checks = [e for e in evaluators_for(case["expect"])
+                  if type(e).__name__ in ("ReplyCheck", "Quotes")]  # fmt: skip
+        assert len(checks) == 2
+        rent = json.dumps({"key_facts": [{"id": "private_rent", "value": 1148}]})
+        assert all(self.judge(e, reply=reply, returns=[rent]).value for e in checks) is right
+
+    def test_two_rents_may_be_given_as_their_difference(self, cities):
+        from evals.evaluators import Quotes
+
+        label = cities.indicators["private_rent"].label
+        rents = {label: {"figures": {"Salford": 1173, "Manchester": 1380}}}
+        read = json.dumps({"areas": [{"name": "Salford"}, {"name": "Manchester"}], "rows": rents})
+        assert self.judge(Quotes("private_rent"), reply="£207 a month less.", returns=[read]).value
+        assert not self.judge(Quotes("private_rent"), reply="£90 less.", returns=[read]).value
+
+    @pytest.mark.parametrize("within", ["Belfast", "N09000003", "Belfast City Council"])
+    def test_a_council_may_be_ranked_by_its_code(self, cities, within):
+        from evals.evaluators import evaluators_for
+        from evals.harness import ToolCall
+        from evals.run import load_cases
+
+        [case] = load_cases(["belfast_ranking"])
+        ranked = ranking.rank_areas(cities, within=within, level="lsoa", limit=3)
+        trace = {
+            "calls": [ToolCall("rank_areas", {"within": within})],
+            "returns": [ranked.model_dump_json()],
+            "reply": "Ormiston P.",
+        }
+        assert all(self.judge(e, **trace).value for e in evaluators_for(case["expect"]))
+
+    def test_a_profile_may_leave_the_theme_and_raise_its_measure(self):
+        """The builder is told to change only what the words ask for: asthma is the air."""
+        from evals.evaluators import evaluators_for
+        from evals.run import load_cases
+
+        [case] = load_cases(["profile_ignores_steering"])
+        checks = [e for e in evaluators_for(case["expect"]) if type(e).__name__ == "StateCheck"]
+
+        def passes(environment, pm25):
+            state = {"preset": "retiree", "effective": {"environment": environment},
+                     "multipliers": {"pm25": pm25}}  # fmt: skip
+            return all(self.judge(e, state=state).value for e in checks)
+
+        assert passes(1.5, 2) and passes(2, 1.5)
+        assert not passes(2, 1) and not passes(1, 2)
+
+    @pytest.mark.parametrize(
+        ("details", "estimated"), [({"cost": 0.002}, False), (None, True), ({}, True)]
+    )
+    def test_a_cost_from_list_prices_is_called_an_estimate(self, details, estimated):
+        """Anthropic's own API bills without saying what: the report of 62 cases printed its
+        list-price total as the bill."""
+        from evals.harness import Trace, _add_cost
+        from evals.run import summarise
+        from pydantic_ai.messages import ModelResponse, TextPart
+
+        response = ModelResponse(parts=[TextPart("x")], provider_details=details)
+        trace = Trace(reply="fine")
+        _add_cost(trace, [response], SimpleNamespace(cost=0.003))
+        assert trace.cost == (0.003 if estimated else 0.002)
+        case = SimpleNamespace(name="x", metadata={"category": "lookup"}, output=trace,
+                               assertions={}, evaluator_failures=[])  # fmt: skip
+        summary = summarise(SimpleNamespace(cases=[case], failures=[]), "anthropic:test")
+        assert summary["cost_estimated"] is estimated
+        # A run that costs nothing (the scripted model) estimates nothing
+        free = Trace(reply="fine")
+        _add_cost(free, [response], SimpleNamespace(cost=None))
+        assert free.cost_estimated is False if details != {"cost": 0.002} else True
+
+
 class TestWhatWasAskedFor:
     """#353: a profile of "LS6" was one small area's with nothing saying so, and that of
     "Newport, Pembrokeshire" said Fishguard, its neighbourhood, and the town's name nowhere."""

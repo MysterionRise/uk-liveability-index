@@ -132,7 +132,7 @@ def summarise(report, model: str) -> dict:
     for failure in getattr(report, "failures", []):
         rows.append({"name": failure.name, "passed": False, "error": failure.error_message})
     turns = [s for r in rows for s in r.get("turn_seconds", [])]
-    estimated = False
+    estimated = any(case.output.cost_estimated for case in report.cases)
     if not any(r.get("cost") is not None for r in rows) and (price := openrouter_price(model)):
         # The provider didn't report cost: estimate it from list prices (no cache discount)
         for r in rows:

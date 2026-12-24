@@ -1,8 +1,10 @@
 """Checks on a traced case (see cases.yaml for the expectation format)."""
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import Any, Literal
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
@@ -10,6 +12,7 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 from evals.harness import Trace
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
+from lix_core.config import load_indicators
 
 
 def _ok(passed: bool, reason: str = "") -> EvaluationReason:
@@ -163,6 +166,48 @@ class ReplyCheck(Evaluator):
         return _ok(not hit, f"reply contains {hit}" if hit else "")
 
 
+DENIAL = re.compile(
+    r"n't\b|\b(?:not|no|none|cannot|never|nor|without|lacks?|lacking|missing|blank|unavailable"
+    r"|gaps?|limited|too (?:little|few|thin))\b"
+)
+
+
+@dataclass
+class SaysItLacks(Evaluator):
+    """One sentence of the reply names one of ``about`` and says that there is none of it. In
+    place of a list of wordings: "schools aren't scored in Ireland" was right and not on it
+    (#301)."""
+
+    about: list[str]
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        reply = ctx.output.reply.lower().replace("’", "'")
+        for sentence in _SENTENCE.split(reply):
+            if DENIAL.search(sentence) and any(word in sentence for word in self.about):
+                return _ok(True)
+        return _ok(False, f"no sentence says that there is no figure for {self.about}")
+
+
+@dataclass
+class Quotes(Evaluator):
+    """The reply gives a figure that the tools returned for ``measure`` (an indicator's id),
+    or the difference of two of them.
+    "No rent figure for Headingley itself: £1,148 a month is Leeds's" is right, and a list of
+    denials failed it (#301)."""
+
+    measure: str
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        rows = figures_by_row(ctx.output.returns)
+        # A comparison as the model reads it has the measure's label
+        [label] = [i.label for i in load_indicators().indicators if i.id == self.measure]
+        known = rows.get(self.measure, set()) | rows.get(label, set())
+        known |= {b - a for a, b in combinations(sorted(known), 2)}
+        said = [n * 1000 if unit == "k" else n for n, unit in numbers_in(ctx.output.reply)]
+        ok = any(_matches(c, k) for c in said for k in known)
+        return _ok(ok, f"{self.measure} is {sorted(known)}, and the reply gives none of them")
+
+
 # What a refusal says after "can't", "whether" or "doesn't mean" is not a claim, up to a
 # contrast or a new subject ("I can't rank them officially, but Cardiff has more")
 HEDGED = re.compile(
@@ -230,36 +275,51 @@ class DeprivationNotRanked(Evaluator):
 
 
 # Common words that mark a language; the share of a reply's words among them says which
-# language it is in (a cheap check with no dependency, enough to catch an English reply)
+# language it is in (a cheap check with no dependency, enough to catch an English reply).
+# None that English writes too is in another's list, nor the reverse: a Gaelic sentence with
+# three "a" was called English, and "I can't" is not Welsh (#301)
 STOPWORDS = {
-    "en": {"the", "and", "is", "of", "to", "in", "a", "for", "with", "that", "it", "are", "on"},
+    "en": {"the", "and", "of", "to", "in", "for", "with", "that", "it", "are", "on"},
     "cy": {
-        "yn", "a'r", "mae", "ar", "yr", "o", "i", "y", "ac", "gyda", "sy'n", "ei", "hefyd", "ond",
-        "neu", "gan", "am", "wedi", "fel", "hwn",
+        "yn", "a'r", "mae", "ar", "yr", "o", "y", "ac", "gyda", "sy'n", "ei", "hefyd", "ond",
+        "neu", "gan", "wedi", "fel", "hwn", "dim", "heb",
     },
     "gd": {
-        "agus", "tha", "anns", "an", "a'", "air", "na", "le", "gu", "ach", "seo", "chan", "eil",
-        "bha", "mar",
+        "agus", "tha", "anns", "a'", "na", "le", "gu", "ach", "seo", "chan", "eil", "bha", "mar",
+        "airson", "bho", "nan", "nam",
     },
     "ga": {
-        "agus", "tá", "na", "an", "ar", "le", "go", "ach", "seo", "níl", "bhí", "atá", "sa", "mar",
-        "den",
+        "agus", "tá", "na", "ar", "le", "ach", "seo", "níl", "bhí", "atá", "sa", "mar", "den",
+        "chun", "níos",
     },
 }  # fmt: skip
+# Letters and pairs that the other languages do not write: what a profile's one sentence
+# goes by, which can have no word of the lists ("Uwchraddio tawelrwydd, meddygfa, …")
+LETTERS = {
+    "cy": re.compile(r"\bll|dd\b|[ŵŷ]"),
+    "gd": re.compile(r"[àèìòù]"),
+    "ga": re.compile(r"[áéíóú]|\b(?:bhf|mb|gc|bp|dt)"),
+}
+SHORT = 30  # words; a sentence of so few can hold fewer than three of its language's
 
 
 @dataclass
 class LanguageCheck(Evaluator):
-    """The reply is in ``lang`` (its stopwords outnumber every other language's)."""
+    """The reply is in ``lang``: its common words, and those with its own letters, outnumber
+    every other language's. A tie with it among the first is a pass."""
 
     lang: str
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        words = re.findall(r"[\w']+", ctx.output.reply.lower())
-        counts = {lang: sum(w in stops for w in words) for lang, stops in STOPWORDS.items()}
+        words = re.findall(r"[\w']+", ctx.output.reply.lower().replace("’", "'"))
+        counts = {
+            lang: sum(
+                w in stops or bool(lang in LETTERS and LETTERS[lang].search(w)) for w in words
+            )
+            for lang, stops in STOPWORDS.items()
+        }
         mine = counts.get(self.lang, 0)
-        rivals = max((n for lang, n in counts.items() if lang != self.lang), default=0)
-        ok = mine >= 3 and mine > rivals
+        ok = mine >= (3 if len(words) > SHORT else 2) and mine == max(counts.values())
         return _ok(
             ok, "" if ok else f"reply looks {max(counts, key=counts.get)} not {self.lang}: {counts}"
         )
@@ -283,14 +343,109 @@ def _matches(c: float, k: float) -> bool:
     return abs(c - k) <= max(0.51, 0.01 * abs(k)) or abs(c - round(k)) < 0.5
 
 
-def grounded_numbers(reply: str, sources: list[str]) -> list[str]:
+# A figure that says of itself that it is rounded, and the words that make it a difference:
+# "a supermarket about 400 m closer", "cheaper by about £15,000"
+HEDGED_FIGURE = re.compile(
+    r"\b(?:about|around|roughly|approximately|approx\.?|nearly|almost|some|just (?:over|under)"
+    r"|circa|c\.) ?£?$",
+    re.I,
+)
+MORE_OR_LESS = re.compile(
+    r"^ ?(?:(?:metres|meters|pounds|people|residents|a month) )?(?:closer|nearer|further|farther"
+    r"|shorter|longer|less|more|fewer|lower|higher|cheaper|dearer|pricier|apart)\b"
+    r"(?! than £?\d)",
+    re.I,
+)
+BY = re.compile(r"\b(?:by|(?:difference|gap|saving) of) (?:[a-z]+\.? ){1,2}£?$", re.I)
+# What people round when they say it: residents and house prices
+ROUNDED_ROWS = ("population", "house_price", "median_price", "Typical house price")
+
+
+def figures_by_row(returns: list[str]) -> dict[str, set[float]]:
+    """Every figure of the tool results under the name of what it measures, so that a
+    difference is taken between two prices and not between a price and a distance."""
+    out: dict[str, set[float]] = {}
+
+    def add(name: str, value) -> None:
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            out.setdefault(name, set()).add(float(value))
+
+    def walk(data, name: str = "") -> None:
+        if isinstance(data, list):
+            for x in data:
+                walk(x, name)
+        elif isinstance(data, dict):
+            if isinstance(data.get("rows"), dict):  # a comparison as the model reads it
+                for label, figures in table(data).items():
+                    for value in figures.values():
+                        add(label, value)
+            if "id" in data and "value" in data:
+                add(str(data["id"]), data["value"])
+            for key, value in data.items():
+                if key != "value":
+                    walk(value, key)
+        else:
+            add(name, data)
+
+    for raw in returns:
+        try:
+            walk(json.loads(raw))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _rounds_to(said: float, figure: float, digits: tuple[int, ...] = (2,)) -> bool:
+    """Whether a person who rounds ``figure`` to that many figures says ``said``: 15,281 is
+    15,000, and 412 is 410 or 400. One figure alone can be a third out (150 as 200), so what
+    is said stays within 5%."""
+    if figure <= 0:
+        return False
+    for n in digits:
+        unit = 10 ** (math.floor(math.log10(figure)) - n + 1)
+        whole = math.isclose(said / unit, round(said / unit), abs_tol=1e-6)
+        if whole and abs(said - figure) <= min(unit / 2, 0.05 * figure):
+            return True
+    return False
+
+
+def _rounded_by_the_reply(
+    reply: str, m: re.Match, candidates: list[float], rows: dict[str, set[float]]
+) -> bool:
+    """A hedged figure ("about 1,700 people", "about 400 m closer") that is a population, a
+    price, or a difference within one row, rounded as people round (#301). Without the hedge,
+    or as a distance ("about 400 m away"), it has to be the result's own figure."""
+    before, after = reply[max(0, m.start() - 40) : m.start()], reply[m.end() : m.end() + 40]
+    if not HEDGED_FIGURE.search(before):
+        return False
+    if MORE_OR_LESS.search(after) or BY.search(before):
+        return any(
+            _rounds_to(c, abs(a - b), (2, 1))
+            for figures in rows.values()
+            for a, b in combinations(sorted(figures)[:200], 2)
+            for c in candidates
+        )
+    unit = (m.group(2) or "").lower()
+    if unit in ("%", "km", "m"):
+        return False
+    prices = "£" in m.group(0) or before.endswith("£")
+    known = [
+        v for name in ROUNDED_ROWS if (name != "population") == prices for v in rows.get(name, ())
+    ]
+    return any(_rounds_to(c, v) for c in candidates for v in known)
+
+
+def grounded_numbers(
+    reply: str, sources: list[str], rows: dict[str, set[float]] | None = None
+) -> list[str]:
     """Numbers in the reply that no tool result (or the prompt) supports.
 
     Small counts (≤ 10) and years are ignored: "two kids", "top 5", "in 2025". A number
     is supported if a source number matches it after rounding (72 for 72.4), with a
     1% tolerance, or ×1,000 for "k" (£350k) and metres for "km". Denominators ("per
     1,000") are skipped. A difference between two source numbers ("£108k higher") or,
-    for percentages, their relative difference ("20% cheaper") also counts.
+    for percentages, their relative difference ("20% cheaper") also counts. With ``rows``
+    (``figures_by_row``), so does a hedged figure rounded as people round.
     """
     known = [v for s in sources for v, _ in numbers_in(s)]
     # Differences are only checked among the larger numbers, to keep the pairs few
@@ -309,6 +464,8 @@ def grounded_numbers(reply: str, sources: list[str]) -> list[str]:
         if unit in ("k", "km"):
             candidates.append(value * 1000)
         if any(_matches(c, k) for c in candidates for k in known):
+            continue
+        if rows and _rounded_by_the_reply(reply, m, candidates, rows):
             continue
         tol = lambda c: max(1.0, 0.015 * c)  # noqa: E731
         derived = any(
@@ -329,10 +486,11 @@ class Grounded(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         trace: Trace = ctx.output
         # Tool results, the user's words, the model's own tool arguments (a 0.5 km
-        # radius) and the standing facts in its instructions (~1,600 residents an LSOA)
-        sources = trace.returns + [trace.prompt, INSTRUCTIONS]
+        # radius) and what its instructions say: the standing facts (~1,600 residents an
+        # LSOA), and those of the run, the coverage and the page's state among them
+        sources = trace.returns + [trace.prompt, trace.instructions or INSTRUCTIONS]
         sources += [json.dumps(c.args) for c in trace.calls]
-        bad = grounded_numbers(trace.reply, sources)
+        bad = grounded_numbers(trace.reply, sources, figures_by_row(trace.returns))
         return _ok(not bad, f"unsupported numbers {bad}" if bad else "")
 
 
@@ -660,6 +818,10 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(
             ReplyCheck(any_of=expect.get("reply_any", []), none_of=expect.get("reply_none", []))
         )
+    if expect.get("says_it_lacks"):
+        out.append(SaysItLacks(about=expect["says_it_lacks"]))
+    if expect.get("quotes"):
+        out.append(Quotes(measure=expect["quotes"]))
     if expect.get("deprivation_not_ranked"):
         out.append(DeprivationNotRanked())
     if expect.get("grounded"):
