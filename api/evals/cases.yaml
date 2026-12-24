@@ -29,7 +29,9 @@
 #                     small area explained, saved or searched around is the card's, and the
 #                     area compared is the one that was asked for
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
-#                     lower or under the price limit where it is the other that is
+#                     lower, better in a theme or under the price limit where it is the other
+#                     that is (RowsRightWayRound), and takes nothing back in the middle of a
+#                     sentence (NoSecondThoughts)
 #     counts_within:  the reply gives the number of places in the radius that the last
 #                     nearest_pois returned as `within`
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking

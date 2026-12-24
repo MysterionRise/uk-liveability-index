@@ -711,9 +711,10 @@ class TestEveryRowSaysWhichWayIsBetter:
             read = json.dumps(self.read(cities, *names))
             page, _ = compared([c.model_dump_json()])
             areas, _ = compared([read])
+            assert all({"overall", "theme:safety"} <= figures.keys() for figures in page.values())
             for name, figures in page.items():
                 for i, value in figures.items():
-                    if value is not None:
+                    if value is not None:  # with the themes' scores and the overall
                         assert areas[name][i] == pytest.approx(value, rel=0.006), (name, i)
             assert scored_areas([read]) == scored_areas([c.model_dump_json()])
             assert scored_areas([read], "price") == scored_areas([c.model_dump_json()], "price")
@@ -961,6 +962,101 @@ class TestTheEvals:
 
         fault = wrong_way_round(reply, areas, 300_000)
         assert (fault is None) if wrong is None else (fault and wrong in fault), fault
+
+    WHITBY = {
+        "Whitby West": {
+            "house_price": 211_277, "private_rent": 852, "crime_violence": 46.5,
+            "crime_burglary": 2.2, "gp_distance": 648, "supermarket_distance": 387,
+            "patients_per_gp": 1_562, "primary_school_quality": 0.575, "well_run_pubs": 0.66,
+            "theme:safety": 57.8, "theme:education": 29.8, "theme:amenities": 67,
+            "theme:transport": 64.8, "theme:housing": 58.6, "overall": 60.7,
+        },
+        "Scarborough (Ramshill & South Cliff)": {
+            "house_price": 135_399, "private_rent": 852, "crime_violence": 87.4,
+            "crime_burglary": 5.62, "gp_distance": 696, "supermarket_distance": 648,
+            "patients_per_gp": 1_879, "primary_school_quality": 0.561, "well_run_pubs": 0.86,
+            "theme:safety": 30.9, "theme:education": 48.5, "theme:amenities": 86.2,
+            "theme:transport": 73.5, "theme:housing": 59, "overall": 63.5,
+        },
+    }  # fmt: skip
+    IT = "Scarborough (Ramshill & South Cliff) scores slightly higher overall, 63.5 against 60.7. "
+
+    @pytest.mark.parametrize(
+        ("reply", "wrong"),
+        [
+            # Said of the wrong area, and missed before
+            (IT + "It is clearly stronger on schools, and far stronger on safety (31 against 58).",
+             "stronger on safety"),
+            (IT + "It is much stronger on safety, schools and amenities, but costs about £77,000 "
+             "more to buy (£136k against £213k).", "stronger on safety"),
+            (IT + "It has better amenities and pubs, but it costs about £76,000 more.",
+             "£76,000 more"),
+            (IT + "Whitby West is safer, and it costs about £76,000 less.", "£76,000 less"),
+            ("Whitby West wins clearly on safety (57.8 against 30.9) and on house prices, which "
+             "are about £76,000 lower.", "house prices"),
+            (IT + "It is much stronger on schools and connectivity, but it has higher crime, "
+             "burglary and house prices (£135k against £211k).", "house prices"),
+            (IT + "It is clearly better on schools, and it is the pricier option at £211,277 for "
+             "Whitby West against £135,399 here.", "pricier option"),
+            ("Whitby West is better on safety, with less violent crime and burglary, and on the "
+             "cost of its housing.", "cost of its housing"),
+            (IT + "Whitby West is much safer and cheaper to live in than Scarborough is not.",
+             "cheaper to live in"),
+            ("Whitby West is much safer and has cheaper rent.", "cheaper rent"),
+            # Right, and stopped before
+            ("Whitby West is much safer, with lower crime and burglary, and is cheaper to reach a "
+             "supermarket, but it is about £76,000 dearer to buy in and weaker on schools, "
+             "amenities and transport.", None),
+            ("Whitby West is clearly safer and cheaper to commute to a supermarket from, but it "
+             "is much pricier to buy in (£211k against £135k).", None),
+            ("Whitby West is safer, with cheaper-to-reach shops and cheaper GP access.", None),
+            ("Scarborough leads on schools, amenities and house prices, which are much lower there "
+             "(about £136k against £213k).", None),
+            (IT + "It wins on schools, transport and price, and homes cost about £76,000 less. "
+             "Whitby West is much safer, and has better primary schools nearby.", None),
+            ("Whitby West's nearest supermarket is about 390 m away. Scarborough is pricier than "
+             "many areas.", None),
+            ("Scarborough edges Whitby West overall. Whitby West is well ahead on safety (57.8 "
+             "against 30.9), and it is cheaper to buy in Scarborough, and its burglary rate is "
+             "lower.", None),
+        ],
+    )  # fmt: skip
+    def test_a_theme_a_list_and_a_way_there_are_read_too(self, reply, wrong):
+        """Whitby is the safer and the dearer (#455): real replies, some of them shortened."""
+        from evals.rows import takes_back, wrong_way_round
+
+        fault = wrong_way_round(reply, self.WHITBY)
+        assert (fault is None) if wrong is None else (fault and wrong in fault), fault
+        assert takes_back(reply) is None
+
+    @pytest.mark.parametrize(
+        ("reply", "back"),
+        [
+            ("Whitby West is much safer (57.8 against 30.9) and has lower house prices... actually "
+             "it is dearer, at £211,277.", True),
+            ("Schools are weak in both, while Whitby West is cheaper to buy in... no, Whitby West "
+             "is the pricier one.", True),
+            ("Whitby West is cheaper to live in, at £211k against £135k, wait, Whitby West is the "
+             "dearer one.", True),
+            ("Whitby West is also less expensive to buy? No: Scarborough's typical price is lower.",
+             True),
+            ("Whitby West is safer... wait, that is right.  It is the dearer.", True),
+            # A correction of an earlier reply is a sentence of its own, and "actually" a word
+            ("Whitby West is safer. Correction: my earlier reply quoted 56.6, one small area.",
+             False),
+            ("Whitby West is actually the safer one, no matter the price, and is dearer.", False),
+        ],
+    )  # fmt: skip
+    def test_a_sentence_that_takes_itself_back_is_a_miss_of_its_own_kind(self, reply, back):
+        from evals.evaluators import evaluators_for
+
+        areas = [{"name": name, "indicators": row} for name, row in self.WHITBY.items()]
+        page = {"preset": "balanced", "areas": areas}
+        told = {
+            type(e).__name__: self.judge(e, reply=reply, returns=[json.dumps(page)]).value
+            for e in evaluators_for({"rows_right_way_round": True})
+        }
+        assert told["NoSecondThoughts"] is not back and told["RowsRightWayRound"]
 
     def test_the_check_reads_the_runs_own_comparison(self, cities):
         """In the page's form and in the model's, with the price limit of the list before."""
