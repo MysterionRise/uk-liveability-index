@@ -1489,6 +1489,7 @@ class TestAlsoInASearch:
         )
         monkeypatch.setattr(compare, "scores_for", lambda *_: scores)
         monkeypatch.setattr(compare, "COMPARE_INDICATORS", [])
+        monkeypatch.setattr(compare, "left_out", lambda *_: {})
         there, city = compare.compare_areas(country, [words, whole]).areas
         assert (there.level, there.name) == ("msoa", centre)
         assert (city.level, city.name) == ("lad", whole)

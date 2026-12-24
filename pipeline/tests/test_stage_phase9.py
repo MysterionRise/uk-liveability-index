@@ -177,6 +177,35 @@ def test_a_departure_is_counted_once_however_many_copies_of_the_timetable_say_so
     assert df.select("stop_id", "departures").rows() == [("A", 5)]
 
 
+@pytest.mark.parametrize("missing", [2, 3])
+def test_a_feed_that_lacks_stop_times_is_refused(data, missing):
+    """#528: a third of the trips in the file of 24 December 2026 had no stop times, and
+    London's buses fell by a third without a word. One in a hundred may lack them."""
+    root = data / "raw" / "bods_gtfs"
+    days = "monday,tuesday,wednesday,thursday,friday,saturday,sunday"
+    _write(root / "calendar.txt",
+           f"service_id,{days},start_date,end_date\n"
+           "weekday,1,1,1,1,1,0,0,20261007,20270707\n"
+           "sunday,0,0,0,0,0,0,1,20261007,20270707\n")  # fmt: skip
+    _write(root / "calendar_dates.txt", "service_id,date,exception_type\n")
+    # 200 trips run on the day; Sunday's have no stop times either, and are not of the day
+    _write(root / "trips.txt", "route_id,service_id,trip_id\n"
+           + "".join(f"r,weekday,t{i}\n" for i in range(200))
+           + "".join(f"r,sunday,s{i}\n" for i in range(50)))  # fmt: skip
+    # A trip outside the daytime, or without boarding, has its stop times all the same
+    _write(root / "stop_times.txt",
+           "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type\n"
+           "t0,05:00:00,05:00:00,A,1,0\nt1,09:00:00,09:00:00,A,1,1\n"
+           + "".join(f"t{i},09:{i // 60:02d}:{i % 60:02d},09:{i // 60:02d}:{i % 60:02d},A,1,0\n"
+                     for i in range(2, 200 - missing)))  # fmt: skip
+    _write(root / "stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,High St,53.8,-1.55\n")
+    if missing == 2:
+        assert stage_bods_gtfs().collect()["departures"].to_list() == [196]
+    else:
+        with pytest.raises(ValueError, match="bods_gtfs: 3 of the 200 trips .* last edition"):
+            stage_bods_gtfs()
+
+
 ORIGINS = pl.DataFrame({
     "lsoa21cd": ["E01000001", "E01000001", "E01000002"],
     "east1m": [500_000, 500_100, 520_000], "north1m": [200_000, 200_000, 200_000],

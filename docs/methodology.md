@@ -190,7 +190,9 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   the feed say so: a feed holds overlapping copies of a timetable, and counting its rows
   made some cities' buses double. The Tuesday is the one two weeks into the feed unless
   the feed runs far fewer trips on it than on the Tuesdays around it, when the nearest
-  normal one is taken.
+  normal one is taken. Translink's files for Northern Ireland hold one timetable after
+  another, with those of the days around Christmas: only journeys that run on the Tuesday
+  count.
 - **School results nearby** (shown on their own as context) average the results of
   nearby schools (key stage 2 within 2km, Attainment 8 within 5km), weighted by
   distance. Results reflect pupils' backgrounds as well as teaching, and progress
@@ -355,6 +357,12 @@ for. How friendly the neighbours are has no measure in the index, and a profile 
 | An indicator is not built for a nation (OHID life expectancy, Ofsted childcare, GP capacity and ratings and primary school quality are England-only; the DfT connectivity metric and police.uk crime stop at the border, where the SIMD, the PSNI and NIMDM, and the Garda statistics, Pobal and bus frequency stand in) | No value; the profile says "not available in this nation" unless a substitute stands in, and the theme uses the indicators it has | `not_available` |
 | Nothing within a distance indicator's search (50 km, or the indicator's own cap: 20 km for libraries and post offices, 100 km for bathing waters, 200 km for the coast) | The home counts as that distance, so the area's mean is a floor, not a measurement | `capped` (most of the area's homes) |
 | Wales publishes no per-school results or inspection grades | Secondary school quality takes the local authority's Capped 9 points score, as a percentile among Welsh authorities, copied to its neighbourhoods; primary school quality has no Welsh value (Scotland publishes per-school leaver tariffs, so its secondaries are scored one by one, without grades) | `broadcast_lad` |
+
+Where an area has no value for a measure that its nation has (`missing` above), the theme's score
+is the mean of the measures it has: health in Portlaoise rests on three distances and not on a
+GP's. The area's card, the explanation of its score, a comparison and the assistant then name the
+measure that is left out. A neighbourhood's or a council's score is an average of small areas', and
+a measure is named there once it is missing for a tenth of the residents or more.
 
 ### School quality across Ofsted's framework changes
 

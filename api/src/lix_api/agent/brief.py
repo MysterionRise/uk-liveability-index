@@ -519,6 +519,40 @@ def _as_returned(content: object) -> object:
     return content
 
 
+# The tools whose results have a small number of areas with a score for each theme
+THEME_SCORES = ("get_area_profile", "explain_score", "compare_areas")
+
+
+def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str | None:
+    """What to say of a theme's score that is without one of the theme's measures, in a
+    profile, an explanation or a comparison; None where every score has all of its own.
+
+    Health is 100 in Portlaoise, where no GP practice is on the map: the score is the mean of
+    the distances to a pharmacy, a dentist and an emergency department, and a model that reads
+    the score alone cannot say so (#524)."""
+    content = as_object(content) or {}
+
+    def dicts(listed: object) -> list[dict]:
+        return [r for r in listed if isinstance(r, dict)] if isinstance(listed, list) else []
+
+    without: list[tuple[str, object, str]] = []  # whose score, the measures, for how many
+    for th in dicts(content.get("themes")) + dicts(content.get("contributions")):
+        without.append((str(th.get("label")), th.get("left_out"), ""))
+    themes = content.get("theme_labels")
+    for area in dicts(content.get("areas")) if isinstance(themes, dict) else []:
+        shares = area.get("left_out")
+        for i, share in shares.items() if isinstance(shares, dict) else []:
+            theme = themes.get(specs[i].theme) if i in specs else None
+            some = f" for {share:.0%} of its residents" if share < 1 else ""
+            without.append((f"{theme} in {area.get('name')}", [i], some))
+    said = [
+        f"The score for {of} is without {_and(labels)}{some}"
+        for of, gone, some in without
+        if isinstance(gone, list) and (labels := [specs[i].label for i in gone if i in specs])
+    ]
+    return f"{'; '.join(said)}: no figure there. Say so where you give it." if said else None
+
+
 def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]]]) -> dict | None:
     """A profile or an explanation that says it is of one part of a town, where it is.
 
@@ -607,6 +641,10 @@ def as_read(
     try:
         brief = _other_form(tool, content, store, earlier, base)
         to_json(brief)  # half a character, or lists too deep, cannot be written out again
+        if tool in THEME_SCORES and (said := what_is_left_out(content, store.indicators)):
+            # Last, where a reply still has it in mind
+            brief = (as_object(content) if brief is None else brief) | {"left_out": said}
+            to_json(brief)
     except (TypeError, ValueError, RecursionError):
         return content
     return content if brief is None else brief

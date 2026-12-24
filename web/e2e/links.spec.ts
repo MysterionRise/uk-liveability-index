@@ -163,6 +163,47 @@ for (const [path, link] of [["methodology", en.Header.howScoresWork], ["about", 
   });
 }
 
+test("Back returns to the view of a link that was pasted into the open tab", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lix.welcomed", "1"));
+  await page.goto("/");
+  await drawn(page);
+  const [map, text] = [page.getByTestId("map"), page.locator(".doc").first()];
+  await page.evaluate((h) => void (window.location.hash = h), hash(VIEW));
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+  for (const _again of [1, 2]) {
+    await expect(text).toBeVisible({ timeout: 15_000 });
+    await page.goBack();
+    await expect(map).toBeVisible({ timeout: 15_000 });
+    await expect(text).toHaveCount(0);
+    expect(viewIn(page.url())).toEqual(VIEW);
+    await page.goForward();
+  }
+});
+
+test("Back returns to a heading of a page of text that a link there led to", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("lix.welcomed", "1"));
+  await page.goto("/");
+  await drawn(page);
+  const [map, text] = [page.getByTestId("map"), page.locator(".doc").first()];
+  await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+  const heading = page.locator('.doc a[href^="#"]').first();
+  // Twice: the second time the address is the same
+  for (const _again of [1, 2]) await heading.click();
+  await expect(page).toHaveURL(/\/methodology#.+/);
+  await page.getByRole("link", { name: en.Docs.backToMap }).click();
+  await expect(map).toBeVisible({ timeout: 15_000 });
+  for (const address of [/\/methodology#.+/, /\/methodology$/]) {
+    await page.goBack();
+    await expect(page).toHaveURL(address);
+    await expect(text).toBeVisible({ timeout: 15_000 });
+    await expect(map).toHaveCount(0);
+  }
+  await page.goBack();
+  await expect(map).toBeVisible({ timeout: 15_000 });
+  await expect(text).toHaveCount(0);
+});
+
 test("what is no view makes way for the view on show, and the page says so", async ({ browser }) => {
   const page = await visitor(browser, "en-GB");
   await page.goto(`/${hash(VIEW)}`);

@@ -341,6 +341,14 @@
           "title": "Indicators",
           "type": "object"
         },
+        "left_out": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The scored measures that the theme scores are without, though the area's nation has them (indicator id \u2192 the share of its residents, 0\u20131, whose small area has no figure); under a tenth is not said",
+          "title": "Left Out",
+          "type": "object"
+        },
         "level": {
           "enum": [
             "lsoa",
@@ -596,6 +604,14 @@
         "label": {
           "title": "Label",
           "type": "string"
+        },
+        "left_out": {
+          "description": "As in ThemeScore: the measures the score is without",
+          "items": {
+            "type": "string"
+          },
+          "title": "Left Out",
+          "type": "array"
         },
         "score": {
           "anyOf": [
@@ -2202,6 +2218,14 @@
         "label": {
           "title": "Label",
           "type": "string"
+        },
+        "left_out": {
+          "description": "The scored measures of the theme that the score is without: the area has no figure for them, though its nation has the measure. The score is the mean of the others",
+          "items": {
+            "type": "string"
+          },
+          "title": "Left Out",
+          "type": "array"
         },
         "local_median": {
           "anyOf": [

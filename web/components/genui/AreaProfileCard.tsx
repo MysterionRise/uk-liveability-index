@@ -6,6 +6,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useData, useLiveability } from "@/components/AppData";
 import type { Searched } from "@/components/PanelContext";
 import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
+import { LeftOut } from "@/components/genui/LeftOut";
 import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
 import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
@@ -351,6 +352,7 @@ export function AreaProfileCard({
           {th.score == null && gaps.has(th.theme) && (
             <p className="mb-1 text-[10px] text-[var(--text-muted)]">{t("limitedData")}</p>
           )}
+          <LeftOut measures={th.left_out} />
           </Fragment>
         ))}
         <p className="mt-1 flex gap-3 text-[10px] text-[var(--text-muted)]">

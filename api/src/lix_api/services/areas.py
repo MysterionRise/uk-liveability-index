@@ -161,6 +161,38 @@ def nation_name_in(store: Store, nation: str, locale: str | None) -> str:
     return names.get(lang) or store.nation_names.get(nation, nation)
 
 
+# The least share of a larger area's residents that a measure has to be missing for to be named.
+# With the few of a city's small areas that have no GP rating, its health is scored as it was
+MIN_LEFT_OUT = 0.1
+
+
+def left_out(
+    store: Store, rows: pl.DataFrame, multipliers: dict[str, float]
+) -> dict[str, dict[str, float]]:
+    """Theme → the scored measures that its score is without in an area, given as the ``rows``
+    of its small areas, each with the share of the residents it is missing for.
+
+    A theme's score is the mean of the measures there are. OpenStreetMap has no GP practice in
+    Portlaoise, and its health was 100 with nothing beside it to say what of (#524). Only a
+    measure that the area's nation has is left out in this sense: what a whole nation lacks is
+    in none of its scores, and the flags say it (``not_available``, ``theme_gap``)."""
+    found = {}
+    people = pl.col("population")
+    for spec in store.scored:
+        if spec.weight * multipliers.get(spec.id, 1.0) <= 0:
+            continue
+        without = pl.col(f"n__{spec.id}").is_null() & pl.col("nation").is_in(
+            store.applicable[spec.id]
+        )
+        found[spec.id] = (people.filter(without).sum() / people.sum()).alias(spec.id)
+    shares = rows.select(**found).row(0, named=True)
+    out: dict[str, dict[str, float]] = {}
+    for spec in store.scored:
+        if (share := shares.get(spec.id) or 0) >= MIN_LEFT_OUT:
+            out.setdefault(spec.theme, {})[spec.id] = round(share, 2)
+    return out
+
+
 def _round(v: float | None, digits: int = 1) -> float | None:
     return None if v is None else round(v, digits)
 
@@ -258,6 +290,8 @@ def area_profile(
     local = every.filter(store.features["lad_cd"] == row["lad_cd"])
     nation = every.filter(store.features["nation"] == row["nation"])
 
+    gaps = left_out(store, store.features[store.lsoa_index[code]], multipliers)
+
     def median(df: pl.DataFrame, col: str) -> float | None:
         return _round(df[col].median()) if col in df.columns else None
 
@@ -270,6 +304,7 @@ def area_profile(
             percentile_nation=_pct(scores.get(f"theme_pct_nation__{t}")),
             percentile_urban_rural=_pct(scores.get(f"theme_pct_ruc_class__{t}")),
             percentile_all=_pct(scores.get(f"theme_pct_all__{t}", scores.get(f"theme_pct__{t}"))),
+            left_out=list(gaps.get(t, [])) if scores.get(f"theme__{t}") is not None else [],
             country_median=median(every, f"theme__{t}"),
             nation_median=median(nation, f"theme__{t}"),
             local_median=median(local, f"theme__{t}"),
