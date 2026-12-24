@@ -299,6 +299,10 @@ async function basemapServer(page: Page, down: "all" | "tiles" | null) {
             { id: "background", type: "background", paint: { "background-color": colour } },
             { id: "road", type: "line", source: "openmaptiles", "source-layer": "transportation" },
             { id: "street", type: "symbol", source: "openmaptiles", "source-layer": "transportation_name", layout: { "text-field": ["get", "name"] } },
+            { id: "sea", type: "symbol", source: "openmaptiles", "source-layer": "water_name", layout: { "text-field": "{name:latin}\n{name:nonlatin}" } },
+            { id: "country", type: "symbol", source: "openmaptiles", "source-layer": "place", layout: { "text-field": ["get", "name:latin"] } },
+            { id: "town", type: "symbol", source: "openmaptiles", "source-layer": "place", layout: { "text-field": ["get", "name:latin"] } },
+            { id: "shield", type: "symbol", source: "openmaptiles", "source-layer": "transportation_name", layout: { "text-field": ["get", "ref"] } },
           ],
         },
       });
@@ -642,3 +646,30 @@ for (const [width, height] of [[1400, 900], [390, 844]]) {
     await expect(card.getByRole("button", { name: en.Profile.inShortlist })).toBeVisible();
   });
 }
+
+test("every name on the map follows a change of language", async ({ page }) => {
+  await basemapServer(page, null);
+  await open(page);
+  /** The language each layer of names asks the tiles for, by layer. */
+  const languages = () =>
+    page.evaluate(() => {
+      const map = (window as any).__map;
+      const asked: Record<string, string> = {};
+      for (const { id, type } of map.getStyle().layers) {
+        if (type !== "symbol" || map.getLayoutProperty(id, "visibility") === "none") continue;
+        const field = JSON.stringify(map.getLayoutProperty(id, "text-field") ?? "");
+        if (field.includes("name")) asked[id] = /name:(?!latin|nonlatin)(\w+)/.exec(field)?.[1] ?? "none";
+      }
+      return asked;
+    });
+  await expect.poll(async () => Object.keys(await languages())).toEqual(expect.arrayContaining(["street", "sea", "country", "lix-place-city"]));
+  for (const [locale, language] of [["cy", "cy"], ["gd", "gd"], ["en", "en"]]) {
+    await page.getByTestId("locale-toggle").selectOption(locale);
+    // Our own names changed and the basemap's stayed: "Llundain" beside "United Kingdom" (#374)
+    await expect.poll(async () => [...new Set(Object.values(await languages()))]).toEqual([language]);
+  }
+  // The basemap's towns stay hidden under ours, and a road's number is no name
+  const left = await languages();
+  expect(left).not.toHaveProperty("town");
+  expect(left).not.toHaveProperty("shield");
+});
