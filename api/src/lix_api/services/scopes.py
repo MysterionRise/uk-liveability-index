@@ -73,9 +73,9 @@ _NOT_HELD = frozenset(
     "airport central centre center greater international railway region station train".split()
 )
 # "Leeds City Council", "London Borough of Camden", "Swale district"
-_A_COUNCIL = re.compile(
-    r"^(?:(?:royal|london|metropolitan) )?(?:city|borough|district) of "
-    r"| (?:(?:city|borough|district|county) ){0,2}council$| (?:city|borough|district)$"
+_COUNCIL_OF = re.compile(r"^(?:(?:royal|london|metropolitan) )?(?:city|borough|district) of ")
+_ITS_COUNCIL = re.compile(
+    r" (?:(?:city|borough|district|county) ){0,2}council$| (?:city|borough|district)$"
 )
 # How wide an area is, by its name: Yorkshire is several counties, and East Anglia as a region
 _COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
@@ -160,8 +160,15 @@ def _in_the_tables(store: Store, words: str, lang: str) -> Area | None:
         return Area(wide.label, pl.col(wide.column).is_in(list(wide.values)), wide.councils)
     if informal := without_a_border(store, words, lang):
         return informal
-    code = code or store.council_codes.get(_A_COUNCIL.sub("", folded))
+    code = code or _said_to_be_one(store, folded)
     return _council(store, code, lang) if code else None
+
+
+def _said_to_be_one(store: Store, folded: str) -> str | None:
+    """The code of the council in "Leeds City Council" or "London Borough of Camden". What is said
+    after the name goes first: "City of London council" has none of a council called London."""
+    name = _ITS_COUNCIL.sub("", folded)
+    return store.council_codes.get(name) or store.council_codes.get(_COUNCIL_OF.sub("", name))
 
 
 def _by_the_search(store: Store, words: str, lang: str, near: bool = True) -> Area | None:
@@ -632,7 +639,7 @@ def _is_name(store: Store, words: str) -> str | None:
 def _names_joined(name: str) -> tuple[str, ...]:
     """The names in a name, in any order: Armagh, Banbridge and Craigavon. Each as often as it is
     there, for "Siorrachd Àir a Deas agus Siorrachd Àir" is a list that goes on."""
-    names = (THE.sub("", fold(part)).removesuffix(" city") for part in _BETWEEN.split(name)[::2])
+    names = (_ITS_COUNCIL.sub("", THE.sub("", fold(p))) for p in _BETWEEN.split(name)[::2])
     return tuple(sorted(name for name in names if name))
 
 
@@ -818,9 +825,13 @@ def _has_a_name_in_it(store: Store, words: str) -> bool:
     """Whether one of the joined names is a council's, a county's or a region's by itself, as
     none is in "Bath and North East Somerset". "Cambridge and London" was Cambridge: "London"
     is said of many a place in it, and was no word that is missing."""
+    if CITY_AND_COUNTY.match(words):
+        return False  # "Cardiff city and county"
     names = (store.council_codes, store.city_councils, store.county_names, store.region_councils)
     parts = [fold(part) for part in _BETWEEN.split(words)[::2]]
-    return len(parts) > 1 and any(part in table for part in parts for table in names)
+    return len(parts) > 1 and any(
+        _said_to_be_one(store, part) or any(part in table for table in names) for part in parts
+    )
 
 
 def _is_a_name(store: Store, words: str) -> bool:

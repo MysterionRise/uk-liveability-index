@@ -774,6 +774,17 @@ class TestACouncilOfSeveralNames:
                 assert ranked(country, f"{name} and Leeds")[1] >= {council, "Leeds"}, name
 
     @pytest.mark.parametrize(
+        "words, label",
+        [
+            ("Barking council, Dagenham council and Leeds", "Barking and Dagenham and Leeds"),
+            ("Dagenham council and Barking council", "Barking and Dagenham"),
+        ],
+    )  # fmt: skip
+    def test_and_with_a_council_after_each_of_them(self, country, words, label):
+        """ "Barking council and Dagenham council" was ten kilometres around Barking."""
+        assert ranked(country, words)[::2] == (label, None)
+
+    @pytest.mark.parametrize(
         "words, label, note",
         [
             ("Bath and Leeds", "Bath and North East Somerset and Leeds",
@@ -865,12 +876,18 @@ class TestAListOfAnyLength:
         councils = "Leeds, Bradford, York, Medway, Swale, Hackney, Islington, Camden, Edinburgh"
         label, _, note = ranked(country, f"{councils} and Cumbria")
         assert label == f"{councils} and Cumbria" and note is None
-        assert work["search"] == 0
-        # Whatever kind they are said to be, with one search for all of the words
+        # Whatever kind they are said to be
         for kind in ("{} Council", "{} City Council", "London Borough of {}", "{} district"):
             six = " and ".join(map(kind.format, councils.split(", ")[:6]))
             assert ranked(country, six)[0] == "Leeds, Bradford, York, Medway, Swale and Hackney"
-        assert work["search"] == 2 * 4
+        assert work["search"] == 0
+
+    @pytest.mark.parametrize("council", ["City of London", "Bristol, City of"])
+    def test_a_citys_council_is_not_left_out(self, country, council):
+        """ "Leeds council and City of London council" was Leeds, with no word of the other."""
+        for words in ("Leeds council and {} council", "{} council, Medway council and Leeds"):
+            councils = ranked(country, words.format(council))[1]
+            assert councils - {"Medway"} == {"Leeds", council}, words
 
     def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
         with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):
