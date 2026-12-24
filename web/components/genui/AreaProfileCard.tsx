@@ -147,7 +147,12 @@ export function AreaProfileCard({
   // Themes this nation declares it cannot score (shown as limited data)
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
-  const names = (themes: string[]) => join(themes.map(labels.theme));
+  // "Sàbhailteachd agus Coimhearsnachd agus sunnd" are two: commas where a name has the "and"
+  // of its language in it
+  const names = (themes: string[]) => {
+    const words = themes.map(labels.theme);
+    return words.some((name) => / (a|ac|agus) /.test(name)) ? words.join(", ") : join(words);
+  };
   const presetName = usePresetLabel();
   // The API's caveats are sentences in the language the page had when it asked. For a card that
   // is older than the page's language there is the catalogue's line; of themes left out that

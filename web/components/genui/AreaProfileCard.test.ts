@@ -127,6 +127,15 @@ describe("the themes in words under the band (#404)", () => {
     expect(words(card({ themes: [theme("safety", 50, 3, 50)] }))).toBe("Top fifth overall. Compared with other areas in Scotland, among the lowest for Safety.");
   });
 
+  it("are apart from one another where a name has an \"and\" of its own", () => {
+    const named = { safety: label("Sàbhailteachd"), amenities: label("Goireasan"), climate: label("Coimhearsnachd agus sunnd") };
+    const presets = { balanced: { themes: { safety: 1, amenities: 1, climate: 1 }, indicators: {} } };
+    page.manifest = { ...page.manifest, presets, i18n: { gd: { themes: named } } };
+    const lowest = (...ids: string[]) => words(card({ themes: ids.map((id) => theme(id, 1, 50, 50)) }, undefined, ["gd", gd]));
+    expect(lowest("safety", "climate")).toContain("Sàbhailteachd, Coimhearsnachd agus sunnd.");
+    expect(lowest("safety", "amenities")).toContain("Sàbhailteachd agus Goireasan.");
+  });
+
   it("are not there when no theme that counts is far out", () => {
     page.compare_within = "nation";
     expect(words(card({ themes }))).toBeUndefined();
