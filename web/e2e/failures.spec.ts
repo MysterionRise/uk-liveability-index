@@ -1,5 +1,8 @@
-import { type Page, type Route, expect, test } from "@playwright/test";
+import { type Locator, type Page, type Route, expect, test } from "@playwright/test";
+import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
+import ga from "../messages/ga.json" with { type: "json" };
+import gd from "../messages/gd.json" with { type: "json" };
 import { replay, say, toolCall } from "./replay";
 import { send } from "./send";
 
@@ -273,6 +276,61 @@ test("a message about shapes is not brought back from a page of text", async ({ 
   await page.waitForFunction(() => "__map" in window);
   await expect.poll(await areasAt(page, "lad", 5), { timeout: 20_000 }).toBeGreaterThan(0);
   await expect(page.getByTestId("load-failure")).toHaveCount(0);
+});
+
+/** Whether two things on the page have a part in common. */
+async function overlap(a: Locator, b: Locator) {
+  const [p, q] = [(await a.boundingBox())!, (await b.boundingBox())!];
+  return p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height;
+}
+
+// In a row of its own the message took the map a third of its height. The tile at the edge was
+// not wanted any more, so the message went, the map grew and asked for the tile again
+test("on a phone the message about shapes stays until it is pressed, and leaves the map as it is", async ({ page }) => {
+  await welcomed(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await expect.poll(await areasAt(page, "lsoa", 12), { timeout: 20_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  const height = await page.locator(".maplibregl-canvas").evaluate((canvas) => canvas.clientHeight);
+  const seen = await refuse(page, tiles("lsoa"));
+  await page.evaluate(() => {
+    (window as unknown as { __map: { panBy: (by: number[], o: object) => void } }).__map.panBy([0, 360], { duration: 200 });
+  });
+  const failure = page.getByTestId("load-failure");
+  await expect(failure).toBeVisible({ timeout: 40_000 });
+  const { refused } = seen;
+  await page.waitForTimeout(3_000);
+  await expect(failure).toBeVisible();
+  expect(seen.refused).toBe(refused);
+  expect(await page.locator(".maplibregl-canvas").evaluate((canvas) => canvas.clientHeight)).toBe(height);
+
+  // Nothing that is pressed lies under it, in the longest words too
+  const credits = page.locator(".maplibregl-ctrl-attrib");
+  for (const [language, { Failure }] of Object.entries({ cy, ga, gd, en })) {
+    await page.getByTestId("locale-toggle").selectOption(language);
+    await expect(failure).toContainText(Failure.noShapes);
+    for (const other of [page.locator(".maplibregl-ctrl-group"), page.getByTestId("legend"), credits]) {
+      expect(await overlap(failure, other), language).toBe(false);
+    }
+  }
+  // The open credits lie over it
+  await credits.locator(".maplibregl-ctrl-attrib-button").click();
+  const words = credits.locator(".maplibregl-ctrl-attrib-inner");
+  await expect(words).toBeVisible();
+  if (await overlap(failure, words)) {
+    expect(
+      await words.evaluate((el) => {
+        const { left, top } = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(left + 5, top + 5));
+      }),
+    ).toBe(true);
+  }
+  await credits.locator(".maplibregl-ctrl-attrib-button").click();
+
+  await page.unroute(tiles("lsoa"));
+  await failure.getByRole("button", { name: en.Failure.retry }).click();
+  await expect(failure).toHaveCount(0, { timeout: 15_000 });
 });
 
 const input = (page: Page) => page.getByTestId("chat").locator("textarea");
