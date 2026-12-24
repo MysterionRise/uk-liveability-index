@@ -455,7 +455,7 @@ AE_COUNCIL_RESIDENTS = 80_000
 AE_COUNCIL_METRES = 14_000
 AE_COUNCIL_EXCEPTIONS = {
     "E07000147": "North Norfolk",  # Cromer has a minor injury unit; 17.5 km
-    "N09000009": "Mid Ulster",  # no hospital of its own on the list; 18.6 km, to Craigavon
+    "N09000009": "Mid Ulster",  # Mid Ulster has a minor injury unit; 18.6 km, to Craigavon
     "W06000023": "Powys",  # minor injury units only (StatsWales); 14.9 km
 }
 # A site further than this from its own postcode, or from the map object its row names, has

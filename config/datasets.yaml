@@ -2022,12 +2022,12 @@ ae_sites:
   theme: health
   access: {type: curated, path: config/data/ae_sites.csv}
   format: csv
-  description: Consultant-led emergency departments (type 1), those for children only (marked apart) and other urgent-care sites, compiled from NHS England's A&E attendances by site, StatsWales' attendances by hospital, Public Health Scotland's site list, the Northern Ireland trusts' departments and Ireland's 27 emergency departments and 7 injury units; every row names its source and when it was checked.
+  description: Consultant-led emergency departments (type 1), those for children only (marked apart) and other urgent-care sites, compiled from NHS England's A&E attendances by site with the postcodes of the NHS directory, StatsWales' attendances by hospital, the units that trusts, health boards and providers name, Public Health Scotland's site list, Northern Ireland's departments and minor injury units, and the HSE's 29 emergency departments and 15 injury units; every row names its source and when it was checked.
   licence: OGL-3.0
   attribution: "Contains NHS England, Welsh Government and Public Health Scotland data licensed under the Open Government Licence v3.0 and OpenStreetMap data © OpenStreetMap contributors (ODbL 1.0)."
   cadence: adhoc
-  size_hint: 90KB
-  notes: Kept by hand. `python -m lix_pipeline.curate.ae_sites` renews the Scottish rows after a PHS refresh, keeps the others and names tagged OpenStreetMap hospitals the list has no row for. Check England's rows against the site table of NHS England's monthly A&E return (the ECDS activity file) and Wales's against StatsWales; test_ae_sites.py holds both lists.
+  size_hint: 150KB
+  notes: Kept by hand. `python -m lix_pipeline.curate.ae_sites` renews the Scottish rows after a PHS refresh and names tagged OpenStreetMap hospitals the list has no row for; with `--return` and a finalised ECDS activity file it also renews the rows of England's urgent-care sites, and names those to check by hand. It keeps the others. Check England's rows against the site table of NHS England's monthly A&E return (the ECDS activity file) and Wales's against StatsWales; test_ae_sites.py holds both lists.
 
 council_names_gd:
   coverage: [S]

@@ -72,12 +72,24 @@ may be scored. The build's QA report lists scored indicators that correlate abov
 - **Distance to the nearest A&E** uses a list of consultant-led emergency departments
   kept by hand, each row with its source. England's are the sites with type 1 attendances
   in NHS England's monthly return, Wales's the major departments of StatsWales, Scotland's
-  Public Health Scotland's type 1 sites. Departments that see adults only (Chorley and
-  Southport among them), and those that close or are led by nurses at night (Cheltenham,
-  Chorley, Stafford, Weston-super-Mare) count. Departments for children only don't, here
-  or in the distance to urgent care, as they turn an adult away; nor do eye, dental and
-  women's hospitals, minor injury units and urgent treatment centres. The nearest one may
-  be across a border.
+  Public Health Scotland's type 1 sites. Departments that see adults only (Chorley,
+  Southport and Navan among them), those that close or are led by nurses at night
+  (Cheltenham, Chorley, Stafford, Weston-super-Mare), and Navan, which ambulances pass with
+  the critically ill, count. Departments for children only don't, here or in the distance to
+  urgent care, as they turn an adult away; nor do eye, dental and women's hospitals, minor
+  injury units and urgent treatment centres. The nearest one may be across a border.
+- **Distance to urgent care** (context) adds to that list, in every nation alike, the units
+  that the health service runs as an urgent treatment centre, a walk-in centre or a minor
+  injury unit and that see people on the same day, whether they walk in or are booked
+  through 111 or the unit's own line. They are England's sites with type 3 attendances in
+  the same return, each at its postcode in the NHS directory unless its trust or integrated
+  care board gives another, and the units in no return that they name; those the Welsh health
+  boards and NHS 111 Wales name; Public Health Scotland's other sites; nidirect's five units
+  in Northern Ireland; and the HSE's injury units. GP hubs and out-of-hours services with
+  booked slots only, private units and closed ones are left out. The distance takes no
+  account of opening hours: many units close at night, some see only people who ring or book
+  first, and an injury unit can turn away an illness or a child. The list is kept by hand, so
+  a small or new unit can be missing.
 - **Distance to the coast** (context) is the straight-line kilometres from each home to
   the nearest point of the mapped coastline (OS Boundary-Line's high water mark in Great
   Britain, Tailte Éireann's high water mark in Ireland, the OSNI outline in Northern
@@ -492,8 +504,9 @@ dentists and pharmacies, parks, play spaces and allotments from OpenStreetMap (t
 publishes no current lists); charging sites from OpenStreetMap, ESB's network and Open Charge Map; the
 National Inventory of Architectural Heritage at regional rating or above, standing in for
 the councils' Records of Protected Structures, which have no national open file; and a
-curated list of the 27 emergency departments and 7 injury units. Schools (no results or inspection grades) and housing (no neighbourhood
-prices or property tax) are declared gaps: limited data, outside the Irish overall. Ireland
+curated list of the HSE's 29 emergency departments (three for children only) and 15 injury
+units. Schools (no results or inspection grades) and housing (no neighbourhood prices or
+property tax) are declared gaps: limited data, outside the Irish overall. Ireland
 also lacks road danger (the RSA's collision data is suspended), flood risk (the OPW's maps
 are non-commercial), well-run pubs (no hygiene scheme), rail service levels and the health
 deprivation share, which is why its themes keep 50–86% of their weight in the table below;
