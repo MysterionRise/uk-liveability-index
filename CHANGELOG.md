@@ -6,6 +6,73 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-24
+
+**Upgrading from v0.7.3:** take the code, then `make up`. This release reads the data packs
+that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make data-download`,
+`make up`. [docs/data-releases.md](docs/data-releases.md) lists them.
+
+### Added
+
+- Rankings, comparisons, cards and explanations name the measures that a score is without
+  because the area has no figure for them. Health is 100 in part of Portlaoise, where the map
+  has no GP practice, and nothing said what it was 100 of (#524, #536).
+- The Area card says which neighbourhood its small area is part of, with that place's own
+  score, and names every theme in the top or bottom tenth. Saving, "Show on map" and "Copy
+  link" are in its first row (#404).
+- "New conversation" starts again without a reload, and a question can be stopped (#368, #295).
+- A ranking takes several places at once: "Leeds and Bradford", "Kent and Medway", "Shropshire,
+  Telford and Wrekin". It ranks all of them, or says which one it can't take (#466, #376).
+- Areas of one name in one council say what each lies around, in the search box and in the
+  assistant's question (#375).
+
+### Changed
+
+- One neighbourhood has one typical price, in a list, under a cap, in a comparison and on its
+  card: the geometric mean of its parts, weighted by residents (#284).
+- A ranking says what limited it: the price cap, how many places are left under it, and how
+  many have no price (#356, #409). A list of the nearest places gives the whole count (#355).
+- A comparison has the better figure of each row in bold, prices, crime rates and distances
+  included, and the assistant says in words which area is the dearer and which is the safer
+  (#410, #455).
+- On a phone the conversation has the map's room, and "Show the map" brings it back (#512).
+- The map follows the answer: to a comparison's areas, to a place picked from a list, and
+  every area of the answer is marked (#361, #362). Averages are called averages (#358).
+
+### Fixed
+
+- One failed request no longer ends a visit. A reply that cannot be read, a broken card or a
+  refused file says so in its own place, with "Try again" where that helps; the map is drawn
+  without its background if need be (#365, #366, #367, #383).
+- "Search is unavailable" can be read: it lay under the map. The Area tab has "Try again" too,
+  and with the assistant out of reach the chat no longer says that search still works (#558).
+- In a private window the map could lose its colours, or some measures, from the second visit
+  on (#500). First colours come sooner: 3.4 s, not 14, at phone size on a slowed processor.
+- A profile keeps to what was asked for in every nation that measures it (#369). "We have
+  little money" and "a wealthy area is too expensive for us" no longer favour better-off areas
+  (#511).
+- The assistant knows which area is open, what it is compared with, whose profile is on, and when
+  the weights have been changed since it set them or ranked with them (#417, #294). It gives
+  Scottish pubs no hygiene number (#482), and no longer calls the dearer of two areas "more
+  affordable" for its better housing score (#549).
+- "Newcastle", "Hull" and "Stoke" find the cities first, and "Londonderry" finds Derry (#375).
+- Choosing a council, county or region in the search box leaves nothing of the last place
+  (#353).
+- A theme with every measure switched off no longer fails a ranking (#505). Without a model
+  key, a recorded question asked twice has its card both times (#487).
+- A link opens in the language it was made in, Back returns to the page as it was left, and it
+  leaves "How scores work" (#371, #523, #531). A change of language changes every name on the
+  map (#374). The keyboard's focus can be seen on the map and in the search list (#372, #373).
+
+### For maintainers
+
+- The release build waits up to a minute for the registry to show the images it has just taken,
+  and one image that fails no longer cancels the other's job (#484).
+- `python -m evals.recordings` plays every recorded answer on the present data and names the
+  figures and places that its results do not have (#558).
+- The question set passes fewer wrong replies: it looks at which profile a reply names first, and
+  takes both names of a measure (#301, #417, #482).
+
 ## [0.7.3] - 2026-12-23
 
 **Upgrading from v0.7.2 or earlier.** This release reads a new data pack (serve schema 6),
@@ -1612,6 +1679,7 @@ Run it with `make quickstart` (Docker, make and curl; see the README).
 - Each source has its own date (shown in the app); the data pack was built on
   7 October 2026.
 
+[0.7.4]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.4
 [0.7.3]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.3
 [0.7.2]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.2
 [0.7.1]: https://github.com/MysterionRise/uk-liveability-index/releases/tag/v0.7.1

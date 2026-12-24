@@ -18,51 +18,65 @@ The assistant is tested with real models on the full build, using 105 cases in
 
 ## Results
 
-Recorded for v0.7.3. The cases added since then are run with the next release.
+Recorded for v0.7.4, on the data of 24 December 2026. The set has 27 cases more
+than for v0.7.3; the last one came after the runs of Opus and Qwen.
 
 | Model | Passed | Turn p50 | Turn p95 | Cost per question | Reply words (median) | Run |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | 76/78 | 4.96 s | 8.84 s | $0.0315 | 83 | 2026-12-23 |
-| Claude Haiku 5.5 (the default) | 77/78 | 3.04 s | 5.82 s | $0.0010 | 65 | 2026-12-23 |
-| Qwen 3.8 27B (open weights) | 69/78 | 3.81 s | 11.08 s | $0.0018 | 64 | 2026-12-23 |
+| Claude Opus 5.5 | 102/104 | 3.41 s | 7.57 s | $0.0382 | 82 | 2026-12-24 |
+| Claude Haiku 5.5 (the default) | 103/105 | 2.91 s | 5.48 s | $0.0012 | 62 | 2026-12-24 |
+| Qwen 3.8 27B (open weights) | 95/104 | 2.94 s | 8.30 s | $0.0023 | 67 | 2026-12-24 |
 
 Per-case detail (tools called, replies, failed checks) is in [docs/evals/](evals/).
 The two Claude models ran on Anthropic's own API, at its list prices, and Qwen through
-OpenRouter, at what it billed. Each row is the first full run of the v0.7.3 release
-branch. The checks are assertions on tool calls, arguments, the shared state and the reply
+OpenRouter, at what it billed. Each row is the first full run of the v0.7.4 release
+branch, for Haiku with the release test's last fixes in. The checks are assertions on tool calls, arguments, the shared state and the reply
 text (no model grades another), so a case can pass on one run and fail on the next: one
-run is a sample, not a pass rate. So the default ran again. Over three runs it passed 77,
-78 and 76 of the 78, and no case failed twice.
+run is a sample, not a pass rate. So the default ran again: each of three runs passed 103 of
+the 105, and one case failed twice.
 
-One case ran a second time on every model, and the table has that result:
-`profile_then_compare_agree` had failed in all five runs because its check looked for the
-scores where a comparison no longer keeps them. The check was put right, not the assistant.
 `python3 api/evals/repeats.py <run> <run> …` merges repeated runs into how often each case
 passed, and the `evals.yml` workflow does the same on demand.
 
-The misses on 23 December 2026:
+The misses on 24 December 2026:
 
-- **Haiku**, over the three runs, each once: `explain_safety_gmp` did not say that Greater
-  Manchester's crime figures are estimates; `welsh_profile` answered in English on the page in
-  Welsh; `young_professional_london` wrote "£435–475k", which the grounding check reads as
-  435 pounds.
-- **Opus:** `part_of_a_town_is_not_the_town` answered well ("It depends where in Exmouth") in
-  words that the case lacked and has now; `gaelic_profile` explained the score instead of
-  profiling the area, as it did in November.
-- **Qwen**, in one run: `brighton_street_level_budget` and `best_for_schools_after_a_why` ran
-  past the limit on requests; `family_leeds_budget` raised two weights instead of taking the
-  family preset; `least_noise_london` ranked by road and rail noise instead of all noise;
-  `irish_dublin_profile` profiled Rathfarnham for Ranelagh, and said so;
-  `profile_welsh_night_nurse` got its profile from the rules after a model error;
-  `rent_of_a_named_place` wrote "£1,148/month" and `well_run_pubs` "~500 m", which the checks
-  do not take; in `profile_gaelic_commuter_budget` a sentence was too short for the language
-  check to tell Gaelic from Irish.
-
-Several of those are the checks' own doing rather than the models' (#301). They are counted
-as misses here all the same.
+- **Haiku**, over the three runs: `cheapest_of_those` twice gave the cheapest of the top three
+  first and the cheapest of the whole list second. Asked 24 times on this code and 24 on the
+  code before it, it was right 18 and 19 times. Once each: `dublin_price_filter` said that
+  Dublin has no open prices and asked for priorities instead of ranking; `ambiguous_clapham`
+  asked which Clapham was meant instead of saying which it took; `young_professional_london`
+  rounded £491,000 up in "around £500–550k"; `family_leeds_budget` said "£340–350k", which is
+  right, but the check doesn't read the first figure of such a range as thousands (#557).
+- **Opus:** `gaelic_profile` explained the score instead of profiling the area, as it did
+  before; `rows_walkley_crookes` said "Safety is close: Walkley scores slightly higher
+  overall", which is right of safety and was read as the overall score.
+- **Qwen**, in one run: `brighton_street_level_budget` ran past the limit on tool calls;
+  `family_leeds_budget` raised two weights instead of taking the family preset;
+  `profile_retiree_asthma` raised the environment less than the case asks;
+  `gaelic_profile` as Opus; `dublin_price_filter` as Haiku. In four more the reply was
+  fair and the check strict: "£410–565k" and "well above £600k" for prices,
+  "GP-quality share" for the measure's name, "Scottish neighbourhoods" for Scotland.
 
 ## What the evals found and fixed
 
+- **An earlier ranking gave its weights as the page's present ones (0.7.4).** After a ranking
+  and two moved sliders, "what weights is the page using right now?" was answered from the
+  ranking: 0 of 12 right. A ranking made with other weights now loses them in what the model
+  reads, and says that they were changed since: 12 of 12 (#417).
+- **A better housing score was read as a lower price (0.7.4).** The Housing & affordability
+  score counts the homes' condition and the tax too, so the dearer of two areas can have the
+  better one. Haiku called it "more affordable" in 6 replies of 21. The comparison that the
+  model reads now says "yet dearer to buy" in the score's own row: 0 of 24. The same words at
+  the end of the comparison alone had left 1 or 2 of 18.
+- **Comparisons read the wrong way round (0.7.4).** From one block of figures for each area,
+  Haiku gave a row to the wrong area in about one comparison in three. The model now reads
+  what each area is better and worse on, with both figures in each line (#455): 4 replies of
+  60 had a mistake.
+- **A check that looks for a name passes a reply that uses it wrongly (0.7.4).** After the
+  user had chosen another profile, every reply to "which profile is the page using now?" named
+  the old one, and half of them passed because the right name came later. The check now looks at
+  the name that comes first, and the model is told when the weights have changed since it set
+  them: 18 of 18 (#417).
 - **"More than" was read as "and the other one less" (0.7.3).** With the commute's weight at
   1.5, "Crime matters more to us than the commute" raised safety and cut the commute to 0.5
   (0 of 18 right on Haiku over three wordings). A paragraph at the top of the tool's
@@ -131,8 +145,8 @@ as misses here all the same.
 ## Choosing the model
 
 Opus and Haiku pass all but one or two of the cases in a run; Qwen passes fewer, and
-half of what it fails is profiles.
-Claude Haiku 5.5 answers faster than Opus 5.5 at about 1/40 of the cost, with replies of
+half of what it fails is rankings.
+Claude Haiku 5.5 answers faster than Opus 5.5 at about 1/30 of the cost, with replies of
 similar quality; Opus frames trade-offs slightly
 more carefully. Haiku 5.5 is the default, with the open-weights Qwen 3.8 27B, served by
 a different provider, as the fallback (.env.example):
