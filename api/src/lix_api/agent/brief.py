@@ -172,23 +172,33 @@ def _in_words(
     low, high = WORDS.get(row.unit[:1], WORDS.get(row.unit, PLAIN_WORDS))
     order = sorted(figures, key=figures.get, reverse=row.better == "higher")
     word = high if row.better == "higher" else low
-    said = [_said(figures[name], row.unit) for name in order]
+    said = {name: _said(figures[name], row.unit) for name in order}
+    # "2.97 against 2.97" is no difference to a reader
+    level: dict[str, list[str]] = {}
+    for name in order:
+        level.setdefault(said[name], []).append(name)
+    if len(level) == 1:
+        return f"{_and(order)} are level at {said[order[0]]}"
     if len(order) == 2:
-        words = f"{order[0]} is the {word}: {said[0]} against {said[1]} in {order[1]}"
+        words = f"{order[0]} is the {word}: {said[order[0]]} against {said[order[1]]} in {order[1]}"
     else:
         most = word.removesuffix("er") + "est" if word != "further" else "furthest"
         words = f"From the {most}: " + ", ".join(
-            f"{name} {figure}" for name, figure in zip(order, said, strict=True)
+            f"{_and(names)} level at {figure}" if names[1:] else f"{names[0]} {figure}"
+            for figure, names in level.items()
         )
     # Walkley leads Crookes on safety and has the more violent crime: a reply that knows the
-    # one says the other of it
-    if lead and figures.get(order[0]) not in [figures.get(name) for name in lead]:
+    # one says the other of it. An area with no figure in the row is not part of it
+    lead = [name for name in lead if name in figures]
+    if lead and said[order[0]] not in [said[name] for name in lead]:
         verb = "score" if len(lead) > 1 else "scores"
-        words += (
-            f", though {' and '.join(lead)} {verb} {'higher' if len(order) == 2 else 'highest'}"
-        )
+        words += f", though {_and(lead)} {verb} {'higher' if len(order) == 2 else 'highest'}"
         words += f" on {theme}"
     return words
+
+
+def _and(names: list[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
 
 
 def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dict | None:

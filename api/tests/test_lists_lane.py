@@ -595,6 +595,30 @@ class TestEveryRowSaysWhichWayIsBetter:
         assert nearer.endswith(", though Headingley scores higher on Amenities & nightlife")
         assert "though" not in rows["Typical house price"]["in_words"]
 
+    def words(self, figures, lead=(), unit="per 1,000 residents a year"):
+        from lix_api.agent.brief import _in_words
+        from lix_api.models import ComparedRow
+
+        row = ComparedRow(measure="indicator:x", label="X", unit=unit, better="lower", best=[])
+        return _in_words(row, figures, list(lead), "Safety")
+
+    def test_figures_that_read_alike_are_level(self):
+        """ "A is the lower: 2.97 against 2.97 in B"."""
+        assert self.words({"A": 2.971, "B": 2.968}, ["A"]) == "A and B are level at 2.97".replace(
+            "A and B", "B and A"
+        )
+        assert self.words({"A": 2.5, "B": 2.971, "C": 2.968}, ["C"]) == (
+            "From the lowest: A 2.5, C and B level at 2.97, though C scores highest on Safety"
+        )
+        # Level with the first, C is not behind it
+        assert "though" not in self.words({"A": 2.971, "B": 3.5, "C": 2.968}, ["A"])
+
+    def test_an_area_without_a_figure_is_not_in_the_sentence(self):
+        assert self.words({"A": 1.0, "B": 2.0}, ["C"]) == "A is the lower: 1 against 2 in B"
+        assert self.words({"A": 1.0, "B": 2.0}, ["C", "B"]).endswith(
+            ", though B scores higher on Safety"
+        )
+
     def test_three_areas_are_put_in_order(self, cities):
         rows = self.read(cities, "Headingley", "Chapel Allerton, Leeds", "Harehills, Leeds")["rows"]
         words = rows["Typical house price"]["in_words"]
