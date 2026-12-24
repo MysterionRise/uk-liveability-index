@@ -168,10 +168,51 @@ class ReplyCheck(Evaluator):
         return _ok(not hit, f"reply contains {hit}" if hit else "")
 
 
-DENIAL = re.compile(
-    r"n't\b|\b(?:not|no|none|cannot|never|nor|without|lacks?|lacking|missing|blank|unavailable"
-    r"|gaps?|limited|too (?:little|few|thin))\b"
+# How a reply says that there is none of a thing, in one clause and about the thing itself. Any
+# "not" in the sentence did, and "a hygiene rating of 5, so you can't go wrong" was a right reply.
+_W = r"[\w'&/-]+"
+_BUT = (  # these deny a quality of it, or more or less of it: "no bad schools", "no price under"
+    r"to|is|are|was|has|have|had|with|below|under|above|over|than|bad|poor|low|lower|worse|good"
+    r"|better|best|high|higher|cheaper|shortage|lack|doubt|need|problem|reason|end|worry|wonder"
 )
+_OPEN = rf"(?:(?!(?:{_BUT})\b){_W} ){{0,5}}?"  # "no open house-price data"
+_TO_HAVE = (
+    r"(?:have|hold|cover|include|publish|score|rate|measure|carry|contain|provide|give|record"
+    r"|collect|report|show|list|get|know|see|find)"
+)
+_THERE = (
+    r"(?:scored|published|available|covered|measured|rated|held|included|recorded|collected"
+    r"|reported|listed|shown|given|provided|known|open|there|part of|in the (?:index|data)|exist"
+    r"|cover|extend|apply|reach|have (?:any|one|data|figures?))"
+)
+_EMPTY = r"(?:blank|missing|unavailable|empty|absent|lacking|unscored|unknown|limited data|a gap)"
+_TOO_LITTLE = (
+    r"(?:too (?:little|few|thin)|(?:not|n't) (?:have )?enough|limited (?:open )?data|gaps? in)"
+)
+_NOT_COMPARED = (  # "no hygiene rating here is below 5", but "no school measure is available"
+    rf"(?!(?: {_W}){{0,6}}? (?:(?:below|under|above|over|lower|worse|better|higher|less|more)\b"
+    rf"|(?:is|are|was|were|has|have|scores?|falls?|costs?) (?!(?:\w+ )?{_THERE})))"
+)
+
+
+def says_none_of(sentence: str, word: str) -> bool:
+    """Whether a sentence, in small letters, says that the data has nothing of ``word``."""
+    it = rf"[\w'/&-]*{re.escape(word)}[\w'/&-]*"
+    ways = (
+        rf"(?:\bno|(?<!\bis )(?<!\bare )\bwithout|(?<!\bno )\black(?:s|ing)?|\bmissing"
+        rf"|\b(?:has|have|holds) none of) {_OPEN}{it}{_NOT_COMPARED}",
+        rf"(?:n't|\bnot|\bcannot|\bnever) (?:\w+ )?{_TO_HAVE} {_OPEN}{it}{_NOT_COMPARED}",
+        rf"(?:n't|\bnot) (?:any|(?:rated|scored|inspected|covered|part|included) (?:for|by|of|in)) "
+        rf"{_OPEN}{it}{_NOT_COMPARED}",
+        rf"{it}(?: {_W}){{0,6}}? ?(?:n't|\bnot|\bnever)(?: \w+)?? {_THERE}\b",
+        rf"{it}(?: {_W}){{0,6}}? only {_THERE}\b",
+        rf"\bnone of {_OPEN}{it}(?: {_W}){{0,3}}? (?:is |are )?{_THERE}",
+        rf"{it}(?: {_W}){{0,6}}? {_EMPTY}\b",
+        rf"{_TOO_LITTLE}(?: {_W}){{0,8}}? {it}",
+        rf"{it}(?: {_W}){{0,8}}? {_TOO_LITTLE}",
+        rf"{it}[^.;]{{0,40}}\bthere (?:is|are) none\b",
+    )
+    return any(re.search(way, sentence) for way in ways)
 
 
 @dataclass
@@ -185,7 +226,7 @@ class SaysItLacks(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         reply = ctx.output.reply.lower().replace("’", "'")
         for sentence in _SENTENCE.split(reply):
-            if DENIAL.search(sentence) and any(word in sentence for word in self.about):
+            if any(says_none_of(sentence, word) for word in self.about):
                 return _ok(True)
         return _ok(False, f"no sentence says that there is no figure for {self.about}")
 

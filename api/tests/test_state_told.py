@@ -382,6 +382,15 @@ class TestPubsWhereThereIsNoNumber:
             ("good_pubs_in_dublin", "The index has no hygiene ratings for Ireland.", True),
             ("good_pubs_in_dublin", "I found no well-run pubs within 2 km. Shall I look further?",
              False),
+            ("good_pubs_in_dublin", "Hygiene ratings: there are none for Ireland.", True),
+            ("good_pubs_in_dublin", "Ireland isn't part of the food hygiene rating scheme.", True),
+            ("good_pubs_in_dublin", "Pubs in Ireland aren't rated for hygiene.", True),
+            ("good_pubs_in_dublin", "These pubs near Ranelagh all have a hygiene rating of 5, so "
+             "you can't go wrong.", False),
+            ("good_pubs_in_dublin", "No pub here has a hygiene rating below 4.", False),
+            ("good_pubs_in_dublin", "None of these has a hygiene rating under 5.", False),
+            ("good_pubs_in_dublin", "You don't have to worry about hygiene: all are 5.", False),
+            ("good_pubs_in_dublin", "No pub is without its hygiene rating of 5.", False),
             # Both were said, and both are right
             ("students_across_the_border", "Belfield (the Clonskeagh-Belfield area in Dublin) has "
              "the bigger share, at 92% full-time students against 77% for the Hyde Park small area "

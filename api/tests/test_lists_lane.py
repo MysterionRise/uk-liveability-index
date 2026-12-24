@@ -2366,6 +2366,24 @@ class TestTheEvalsJudgeARightReplyRight:
             ("dublin_price_filter", "The index has no typical house price for Ireland, so a €400k "
              "cap can't be applied.", True),
             ("dublin_price_filter", "Here are the best areas under €400k.", False),
+            # The word and a "not" in one sentence, and nothing said to be lacking
+            ("ireland_schools_gap", "Not all schools in Dublin are equal.", False),
+            ("ireland_schools_gap", "You can't go wrong with the schools in Blackrock.", False),
+            ("ireland_schools_gap", "There's no shortage of good schools in Dublin.", False),
+            ("ireland_schools_gap", "No school in Dublin scores below 60.", False),
+            ("dublin_price_filter", "Prices there aren't low, but these are under €400k.", False),
+            ("dublin_price_filter", "You won't find many under €400k: try Tallaght.", False),
+            ("dublin_price_filter", "No typical price here is over €400k.", False),
+            # And as the model puts it
+            ("ireland_schools_gap", "The education indicators only cover England, Wales, Scotland "
+             "and Northern Ireland, so there's no school measure for Dublin to rank on.", True),
+            ("ireland_schools_gap", "None of the school measures cover Ireland.", True),
+            ("ireland_schools_gap", "There isn't enough open data on Irish schools.", True),
+            ("ireland_schools_gap", "The schools theme has too little open data there.", True),
+            ("ireland_schools_gap", "Schools are a gap for Irish areas, not a low score.", True),
+            ("dublin_price_filter", "House price data isn't available in Ireland.", True),
+            ("dublin_price_filter", "Typical prices are only available for the UK nations.", True),
+            ("dublin_price_filter", "Their housing scores and prices are blank.", True),
         ],
     )  # fmt: skip
     def test_what_the_index_lacks_may_be_said_in_any_words(self, name, reply, right):
