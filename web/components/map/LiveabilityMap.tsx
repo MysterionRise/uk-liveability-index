@@ -178,6 +178,8 @@ function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"])
   });
 }
 
+type Nation = "E" | "W" | "S" | "N" | "I";
+
 /** The area under the mouse, and where the mouse is on the map. */
 interface Pointed {
   x: number;
@@ -202,6 +204,10 @@ export function LiveabilityMap() {
   const [pointed, setPointed] = useState<Pointed | null>(null);
   // The tier of areas in view, which the legend names
   const [level, setLevel] = useState<MapLevel>("lad");
+  // Northern Ireland's neighbourhoods are its small areas, with figures of their own, and at
+  // the neighbourhoods' zoom the legend called them averages (#358). Which of those in view
+  // have their own: none, all of them, or those of one nation
+  const [own, setOwn] = useState<"none" | "all" | Nation>("none");
   const dark = useTheme().mode === "dark";
   const locale = useLocale();
   const { manifest, scores } = useData();
@@ -241,7 +247,7 @@ export function LiveabilityMap() {
         ? tLegend(`against.${base}`, { coverageIn })
         : apart.length
           ? `${everyArea} · ${tLegend("ownNation", {
-              nations: apart.map((c) => tn(c as "E" | "W" | "S" | "N" | "I")).join(", "),
+              nations: apart.map((c) => tn(c as Nation)).join(", "),
               in: apart.map((c) => tn(`in_${c}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I")).join(", "),
             })}`
           : everyArea;
@@ -259,7 +265,7 @@ export function LiveabilityMap() {
     // The value is already within the nation or the urban/rural class when that is chosen
     // (#113), and always within the nation for a measure that is ranked there (#335). An
     // area's code starts with its nation's letter
-    const nation = code[0] as "E" | "W" | "S" | "N" | "I";
+    const nation = code[0] as Nation;
     const { key, pct, ownNation } = hoverWording(reading, v, state.compare_within, {
       // Nations whose headline compares within themselves (#147): "of Ireland"
       ownHeadline: headlineWithin(manifest)[nation] === "nation",
@@ -279,6 +285,12 @@ export function LiveabilityMap() {
     });
   };
   const hover = pointed && hoverText(pointed);
+  const tier =
+    level !== "msoa" || own === "none"
+      ? tLegend(`level.${level}`)
+      : own === "all"
+        ? tLegend("level.msoaOwn")
+        : tLegend("level.msoaMixed", { coverageIn: tn(`in_${own}`) });
   const appliedBbox = useRef<unknown>(null);
   // The basemap's server did not answer: the legend says so, and it is asked again
   const [basemapMissing, setBasemapMissing] = useState(false);
@@ -524,6 +536,23 @@ export function LiveabilityMap() {
     };
   }, [ready, styleVersion, outlined]);
 
+  // Looked up when the map is at rest: it takes the map some 20 ms
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !scores) return;
+    const look = () => {
+      if (levelAt(map.getZoom()) !== "msoa") return;
+      const codes = map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f) => String(f.id));
+      const theirs = codes.filter((code) => scores.index.has(code));
+      setOwn(!theirs.length ? "none" : theirs.length === codes.length ? "all" : (theirs[0][0] as Nation));
+    };
+    look();
+    map.on("idle", look);
+    return () => {
+      map.off("idle", look);
+    };
+  }, [ready, styleVersion, scores]);
+
   // Click to select; hover to see which area it is, and its value
   useEffect(() => {
     const map = mapRef.current;
@@ -603,7 +632,7 @@ export function LiveabilityMap() {
           {hover}
         </div>
       )}
-      {values && <MapLegend label={values.notice ?? values.label} against={against} level={level} reading={reading} dark={dark} basemapMissing={basemapMissing} />}
+      {values && <MapLegend label={values.notice ?? values.label} against={against} tier={tier} reading={reading} dark={dark} basemapMissing={basemapMissing} />}
     </div>
   );
 }

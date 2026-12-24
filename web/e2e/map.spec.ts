@@ -166,9 +166,17 @@ test("a council's and a neighbourhood's hover is an average, and the legend name
   await expect(legend).toContainText(en.Legend.level.lsoa);
   await expect(legend).not.toContainText("average");
   await expect(hover).toHaveText(/^Leeds \d+\w: better than \d+% of /);
-  // Northern Ireland has no tier between: its areas are the same ones at both zooms
+  // Northern Ireland has no tier between: its areas are the same ones at both zooms, and the
+  // legend says so of all in view, or of its own where others are beside them
+  const mixed = en.Legend.level.msoaMixed.replace("{coverageIn}", en.Nations.in_N);
   await look(page, BELFAST, 8);
   await expect(hover).toHaveText(/^[^:]+: better than \d+% of /);
+  await look(page, [-6.5, 54.8], 9.3);
+  await expect(legend.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoaOwn);
+  await look(page, [-6.2, 53.9], 7.6);
+  await expect(legend.getByTestId("legend-tier")).toHaveText(mixed);
+  await look(page, LEEDS, 8);
+  await expect(legend.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoa);
 });
 
 /** Types into the search box and takes the first result of a kind ("Council", "Place"). */

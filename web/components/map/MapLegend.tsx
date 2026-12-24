@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 
 import { gradientCss } from "@/lib/colors";
 import { type LayerReading, legendEnds } from "@/lib/layerWording";
-import type { MapLevel } from "@/lib/mapLayers";
 
 /**
  * The diverging ramp as it appears on the map: worse than typical ← typical → better, or
@@ -27,15 +26,15 @@ function usePhone(): boolean {
 export function MapLegend({
   label,
   against,
-  level,
+  tier,
   reading,
   dark,
   basemapMissing,
 }: {
   label: string;
   against: string;
-  /** The tier of areas in view */
-  level: MapLevel;
+  /** The areas in view, and what their figures are */
+  tier: string;
   reading: LayerReading;
   dark: boolean;
   basemapMissing: boolean;
@@ -70,7 +69,7 @@ export function MapLegend({
       )}
       <div id="legend-body" className={open ? "block" : "hidden sm:block"} data-testid="legend-body">
       <div className="text-[var(--text-muted)]" data-testid="legend-against">{against}</div>
-      <div className="mb-2 text-[var(--text-muted)]">{t(`level.${level}`)}</div>
+      <div className="mb-2 text-[var(--text-muted)]" data-testid="legend-tier">{tier}</div>
       <div className="h-2.5 rounded-sm" style={{ background: gradientCss(dark) }} />
       <div className="mt-1 grid grid-cols-3 text-[var(--text-secondary)]">
         <span>{t(left.word)}</span>
