@@ -150,6 +150,9 @@ MIN_SCORED_COVERAGE = 0.99
 # ...except where the gaps are understood: GP ratings need at least half an LSOA's
 # patients at a rated practice (new and unrated practices leave about 1% short)
 COVERAGE_EXCEPTIONS = {"gp_quality": 0.98}
+# ...and in one nation: Ireland's GP distance is left blank in the 12% of its areas where
+# OpenStreetMap misses the practice (indicators.health.UNMAPPED_GP_M)
+NATION_COVERAGE_EXCEPTIONS = {("gp_distance", "I"): 0.85}
 MISSING_U16 = 65535
 SERVE_FILES = [
     "lsoa_features.parquet",
@@ -163,6 +166,12 @@ SERVE_FILES = [
     "tiles/msoa.pmtiles",
     "tiles/lad.pmtiles",
 ]
+
+
+def minimum_coverage(iid: str, nations: list[str]) -> float:
+    """The share of ``nations``' areas in which a scored indicator must have a value."""
+    usual = COVERAGE_EXCEPTIONS.get(iid, MIN_SCORED_COVERAGE)
+    return min((NATION_COVERAGE_EXCEPTIONS.get((iid, n), usual) for n in nations), default=usual)
 
 
 def indicator_coverage_problems(
@@ -183,7 +192,7 @@ def indicator_coverage_problems(
                 continue
             if nation in coverage.get(iid, []):
                 share = rows[col].is_not_null().mean()
-                minimum = COVERAGE_EXCEPTIONS.get(iid, MIN_SCORED_COVERAGE)
+                minimum = minimum_coverage(iid, [nation])
                 if share < minimum:
                     problems.append(f"{iid} covers {share:.1%} of {name} (< {minimum:.0%})")
             else:

@@ -343,6 +343,7 @@ says which engine ran. Steering by a protected characteristic is ignored by both
 | British Transport Police records crime on the railway | Excluded | — |
 | Few house sales | The LSOA median is blended with its MSOA's median, weighted as if the MSOA were 5 extra sales | `low_n` (fewer than 5 sales) |
 | GP practices reporting under 1 FTE qualified GP | Left out of the patients-per-GP average; LSOAs with under half their patients at usable practices have no value | `missing` |
+| OpenStreetMap, Ireland's only open list of GP practices, has none in whole towns (Portlaoise, Macroom) | Where the nearest mapped practice is more than 3 km farther than the nearest pharmacy, no distance is given: 12% of Ireland's areas, against 1 to 4% of a nation's where the list is official. Their health score rests on the pharmacy, dentist and emergency department distances | `missing` |
 | Schools never inspected | Count as average (0.6 on the quality scale) | — |
 | Nurseries never inspected | Count as average (0.6), as do school nursery classes, which share their school's grade | — |
 | Childminders' addresses are withheld by Ofsted | Only nurseries and pre-schools on non-domestic premises are located | — |
