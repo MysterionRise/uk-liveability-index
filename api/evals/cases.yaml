@@ -310,7 +310,8 @@ cases:
 
   # Scotland's scheme passes a pub or does not: "they all have a food hygiene rating of 4 to 5"
   # was said of eight in Edinburgh. In Dublin well-run pubs were offered, and Ireland
-  # publishes no ratings (#482)
+  # publishes no ratings (#482): there the reply says so and lists the nearest pubs, instead of
+  # offering to
   - name: good_pubs_in_edinburgh
     category: lookup
     turns: ["Where are some good pubs near EH8 9AA?"]
@@ -326,6 +327,10 @@ cases:
     turns: ["Where are some good, well-run pubs near Ranelagh in Dublin?"]
     expect:
       tools: [nearest_pois]
+      args:
+        - {tool: nearest_pois, arg: category, op: eq, value: pub}
+      state:
+        - {path: map.pois, op: truthy}
       says_it_lacks: [rating, hygiene, inspection]
 
   - name: nearest_gp

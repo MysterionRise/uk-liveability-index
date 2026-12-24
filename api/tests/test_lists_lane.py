@@ -416,7 +416,7 @@ class TestPlacesTheIndexDoesNotHold:
     def test_irish_pubs_lack_ratings_and_not_places(self, store):
         store.poi_nations = store.poi_nations | {"well_run_pub": {"E"}}
         r = pois.nearest_pois(store, "well_run_pub", "Rathmines")
-        assert "no ratings, not that there are no such pubs" in r.note
+        assert "no ratings, not that there are no such pubs; list the nearest of the" in r.note
         assert "no well run pub locations" not in r.note
 
     def test_on_the_demos_places(self):

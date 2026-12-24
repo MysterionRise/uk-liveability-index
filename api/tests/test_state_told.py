@@ -363,6 +363,11 @@ class TestPubsWhereThereIsNoNumber:
             text = " ".join(text.split())
             assert "Scotland" in text and "no number" in text
             assert re.search(r"Ireland publishes no ratings|none in Ireland", text)
+        # Told only to say so, replies offered the list of pubs and stopped, 4 of 6
+        assert "in the same answer list the nearest pubs (category `pub`)" in " ".join(
+            INSTRUCTIONS.split()
+        )
+        assert "none in Ireland: take pub there" in " ".join(described.split())
         assert "hygiene" not in RECORDING  # it was told there alone
 
     @pytest.mark.parametrize(
