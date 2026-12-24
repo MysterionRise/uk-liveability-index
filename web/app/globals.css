@@ -287,6 +287,26 @@ input[type="checkbox"] {
   [data-testid="copilot-scroll-to-bottom"] {
     display: none;
   }
+  /* The answers and the box have a place each. CopilotKit lays the box over the foot of the
+     chat, and where the chat was lower than the box, with the map on show, it lay on the row
+     above the chat too: "Hide the map" could not be pressed. Now the chat is never lower than
+     the box, however much is typed, and the panel scrolls. The answers' height does not count
+     for that */
+  [data-testid="copilot-chat"]:has(> [data-testid="copilot-input-overlay"]) {
+    min-height: auto;
+  }
+  [data-testid="copilot-chat"] > [data-testid="copilot-input-overlay"] {
+    position: relative;
+    flex: none;
+  }
+  [data-testid="copilot-chat"]:has(> [data-testid="copilot-input-overlay"]) > :not([data-testid="copilot-input-overlay"]) {
+    flex: 1 1 0;
+    height: 0;
+  }
+  /* The room that it leaves under the answers for a box on top of them */
+  [data-testid="copilot-scroll-content"] {
+    padding-bottom: 1rem !important;
+  }
 }
 
 /* MapLibre's zoom buttons and attribution take the chrome's dark tokens */

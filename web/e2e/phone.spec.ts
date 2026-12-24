@@ -177,6 +177,43 @@ test("the map comes back with one press, at the place that the answer sent it to
   await expect(fold(page)).toHaveCount(0);
 });
 
+for (const [width, height, large] of [
+  [360, 640],
+  [375, 553],
+  [320, 568],
+  [667, 375],
+  [740, 360],
+  [360, 640, true],
+  [320, 568, true],
+  [667, 375, true],
+] as [number, number, boolean?][]) {
+  test(`with the map brought back, the row above the chat can be pressed at ${width}×${height}${large ? ", in large text" : ""}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    if (large) await largeText(page);
+    await open(page, { locale: large ? "gd" : "en" });
+    const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
+    await send(box(page), "Is Leeds a good place to live with children?");
+    await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+    await fold(page).tap();
+    await expect(map(page)).toBeVisible();
+    // Nothing is out of reach, and the box has no place in common with the row, however long the text in it
+    const [again, pill] = [page.getByTestId("new-conversation"), page.getByTestId("copilot-chat-input")];
+    await box(page).fill("Where can we live with two children, near a good school and a park? ".repeat(4));
+    for (const control of [box(page), page.getByTestId("tab-weights"), fold(page), again]) {
+      await control.click({ trial: true, timeout: 3_000 });
+    }
+    const [row, foot] = [(await fold(page).boundingBox())!, (await pill.boundingBox())!];
+    expect(row.y + row.height).toBeLessThanOrEqual(foot.y);
+    await fold(page).tap({ timeout: 3_000 });
+    await expect(map(page)).toBeHidden();
+    await fold(page).tap();
+    await expect(map(page)).toBeVisible();
+    await again.tap({ timeout: 3_000 });
+    await expect(page.getByTestId("copilot-user-message")).toHaveCount(0);
+    expect(runs).toHaveLength(1);
+  });
+}
+
 /** A question with its answer on show, and the map folded away for it. */
 async function talk(page: Page, options = {}) {
   await open(page, options);

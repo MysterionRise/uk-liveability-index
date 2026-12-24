@@ -67,7 +67,7 @@ export default function Home() {
           <LoadFailure />
         ) : (
           <div
-            className={`relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[45dvh_1fr] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
+            className={`relative grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,45dvh)_minmax(7rem,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
           >
             <div id="map-column" className={`flex min-h-0 flex-col ${folded.map}`} data-testid="map-column">
               {/* There before its words are: a screen reader is told of a change */}
