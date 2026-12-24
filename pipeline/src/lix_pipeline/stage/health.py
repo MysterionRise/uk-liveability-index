@@ -44,9 +44,33 @@ NOT_GP_NAME = (
 # centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
 DENTIST_OR_HOSPITAL = r"(?i)(dental|dentist|hospital\b)"
 MEDICAL_CENTRE = r"(?i)\b((medical|health ?(care)?) (centre|center)|medical (&|and) dental)\b"
-# A GP practice whose name says only "clinic", like many places that are none: the Rathcormac
-# branch of the Fermoy practice (goldenpages.ie/fermoy-rathcormac-medical-practice-fermoy)
-GP_CLINICS = ("Rathcormac Clinic",)
+# GP practices that their name or speciality hides, each looked up in December 2026 in the
+# HSE's list of GPs (www2.hse.ie/services/find-a-gp) or on its own site (#517). The map gives
+# all but the first a second speciality, such as physiotherapy, beside "general". Rathcormac
+# is a branch of the Fermoy practice (goldenpages.ie/fermoy-rathcormac-medical-practice-fermoy)
+GP_BY_NAME = (
+    "Rathcormac Clinic", "The Ashe Street Clinic", "Rathmines Clinic", "Carysfort Clinic",
+    "Tallow Family and Women’s Clinic", "Kilmoganny Health Centre", "Blackglen Medical Centre",
+    "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
+    "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",
+    "Inchicore Primary Care and Mental Health Centre",
+)  # fmt: skip
+# Doctors on the map who are no GP practice, and whose name or speciality no rule here sees:
+# by their own site, or, from Castle Orthodontics on, by a public listing (#517). The HSE's list
+# of GPs has three of them all the same (Cosmedics, the Mná and the Travel Health clinic), as
+# it has consultants' rooms and an ambulance service's occupational health
+NOT_GP_BY_NAME = (
+    "Affidea", "Cosmedics", "Decompression Ireland", "Glasnevin Orthodontics",
+    "Infinity Foot Clinic", "MHR Clinic", "MQI", "Mná Women's Health Clinic", "ObGyn Clinic",
+    "Roche Injury Clinic", "Scotia Clinic", "The Heart Clinic", "The Well Woman Centre",
+    "Thérapie Clinic", "Tom Flynn Eye Clinic", "Travel Health Clinic",
+    "Tropical Medical Bureau", "Wellington Eye Clinic", "Women's Health Group",
+    "Castle Orthodontics", "Community Mental Health Centre (CMHC)",
+    "Elite Sports Injury Clinic", "First Aid Centre", "Professor Aongus J. Curran",
+    "Sports Clinic West", "The Vision Clinic",
+    # Its site is gone, and it is on neither of the HSE's lists
+    "GP Afterhours",
+)  # fmt: skip
 # GP out-of-hours services see patients at night and at weekends, when their own practice is
 # closed: Caredoc, Ddoc, DL Doc, Dubdoc, Eastdoc, Edoc, KDoc, Lukedoc, Midoc, Nedoc, Nowdoc,
 # Shannondoc, Southdoc, TLC Doc and Westdoc are all the services on the HSE's page of them,
@@ -129,7 +153,7 @@ def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
     """Which OpenStreetMap doctors and clinics are GP practices: a doctors' surgery unless
     its name or ``healthcare:speciality`` says it is something else (a chiropodist, a
     skin clinic, an out-of-hours service), a clinic only when its name says GP, surgery,
-    medical or health centre.
+    medical or health centre. The places looked up one by one go before the rule.
     """
     name = pl.col("name").fill_null("")
     speciality = (
@@ -143,10 +167,11 @@ def is_gp_practice(df: pl.DataFrame) -> pl.Expr:
         | (name.str.contains(DENTIST_OR_HOSPITAL) & ~name.str.contains(MEDICAL_CENTRE))
         | pl.any_horizontal(speciality.str.contains(s) for s in NOT_GP_SPECIALITY)
     )
-    says_gp = name.str.contains(GP_NAME) | name.is_in(GP_CLINICS) | (speciality == "general")
+    says_gp = name.str.contains(GP_NAME) | (speciality == "general")
     # A doctors' surgery is a GP practice unless it says otherwise; a clinic only when it
     # says it is one
-    return pl.when(pl.col("value") == "doctors").then(~other).otherwise(says_gp & ~other)
+    by_rule = pl.when(pl.col("value") == "doctors").then(~other).otherwise(says_gp & ~other)
+    return name.is_in(GP_BY_NAME) | (by_rule & ~name.is_in(NOT_GP_BY_NAME))
 
 
 def _osm_gp_practices(nations: tuple[str, ...]) -> pl.DataFrame:

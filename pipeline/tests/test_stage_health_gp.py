@@ -27,8 +27,11 @@ def test_is_gp_practice_keeps_surgeries_and_named_gp_clinics_only():
     assert kept == ["Ranelagh Medical Centre", "Dr Murphy", None, "Glasnevin Family Practice"]
 
 
-def reads_as_gp(name: str, value: str) -> bool:
-    row = pl.DataFrame({"name": [name], "value": [value]})
+def reads_as_gp(name: str, value: str, speciality: str | None = None) -> bool:
+    row = pl.DataFrame(
+        {"name": [name], "value": [value], "healthcare:speciality": [speciality]},
+        schema_overrides={"healthcare:speciality": pl.Utf8},
+    )
     return row.select(is_gp_practice(row)).item()
 
 
@@ -77,3 +80,33 @@ def test_a_medical_or_health_centre_stays_beside_a_dentist_or_a_day_hospital():
         assert not reads_as_gp(name, "doctors"), name
     for name in ("Glenview Clinic", "Beaumont Private Clinic"):
         assert not reads_as_gp(name, "clinic"), name
+
+
+def test_a_practice_with_a_second_speciality_stays():
+    """Rathmines Clinic is a GP surgery with a physiotherapist, and was left out (#517)."""
+    for name, value, speciality in (
+        ("Rathmines Clinic", "doctors", "general;physiotherapy"),
+        ("The Ashe Street Clinic", "doctors", "general;dermatology"),
+        ("Kilmoganny Health Centre", "clinic", "general;physiotherapy;occupational;dietician"),
+        ("Tallow Family and Women’s Clinic", "clinic", "general;vaccination;gynaecology"),
+    ):
+        assert reads_as_gp(name, value, speciality), name
+    # The HSE lists nine services at this one, and no GP
+    assert not reads_as_gp("Portmarnock Primary Care Centre", "clinic", "general;physiotherapy")
+    assert not reads_as_gp("Cork Skin Rooms", "doctors", "dermatology")
+
+
+def test_other_specialists_mapped_as_doctors_are_not_practices():
+    """An orthodontist, a cardiologist and a resort's first aid post were each somebody's
+    nearest GP (#517)."""
+    for name, value, speciality in (
+        ("Castle Orthodontics", "doctors", None),
+        ("The Heart Clinic", "doctors", "cardiology"),
+        ("First Aid Centre", "doctors", None),
+        ("Affidea", "doctors", None),
+        ("Mná Women's Health Clinic", "doctors", "gynaecology"),
+        ("Community Mental Health Centre (CMHC)", "clinic", None),
+        ("GP Afterhours", "doctors", None),
+    ):
+        assert not reads_as_gp(name, value, speciality), name
+    assert reads_as_gp("Crescent Court Medical Practice", "doctors", "paediatrics;gynaecology")

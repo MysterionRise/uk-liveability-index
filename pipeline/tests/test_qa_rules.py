@@ -174,7 +174,7 @@ def test_a_nation_that_lost_its_practices_or_pharmacies_is_named():
     }
     problems = [
         "Scotland has 699 GP practices on its list, fewer than 700: has the source lost some?",
-        "Ireland has 0 GP practices on its list, fewer than 700: has the source lost some?",
+        "Ireland has 0 GP practices on its list, fewer than 690: has the source lost some?",
         "England has 8,299 pharmacies on its list, fewer than 8,300: has the source lost some?",
     ]
     assert short_list_problems(lost, "EWSNI") == problems
