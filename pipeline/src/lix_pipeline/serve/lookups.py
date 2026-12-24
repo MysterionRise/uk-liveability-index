@@ -387,6 +387,19 @@ def council_counties() -> pl.DataFrame:
     return councils.select(pl.col("lad_cd").alias("code"), "county").unique("code")
 
 
+def in_an_area(places: pl.DataFrame) -> pl.DataFrame:
+    """The places the search can lead to an area, and a warning that names the others:
+    Unionhall and three hamlets went missing here without a word (#415)."""
+    nowhere = places.filter(pl.col("lsoa21cd").is_null())
+    if nowhere.height:
+        names = [f"{n} ({la})" for n, la in nowhere.select("name", "local_authority").iter_rows()]
+        logger.warning(
+            f"{nowhere.height} places in no small area, left out: {', '.join(names[:20])}"
+            + ("…" if len(names) > 20 else "")
+        )
+    return places.filter(pl.col("lsoa21cd").is_not_null())
+
+
 def build_lookups(features: pl.DataFrame) -> dict:
     out, staged = data_dir("serve"), data_dir("staged")
     files = {}
@@ -396,7 +409,7 @@ def build_lookups(features: pl.DataFrame) -> dict:
         .select("postcode", "postcode_norm", "lsoa21cd", pl.col("lat"), pl.col("long").alias("lon"))
         .collect()
     )
-    places = pl.read_parquet(staged / "places.parquet").filter(pl.col("lsoa21cd").is_not_null())
+    places = in_an_area(pl.read_parquet(staged / "places.parquet"))
     if (staged / "logainm.parquet").exists():
         from lix_pipeline.stage.logainm import with_irish_names
 

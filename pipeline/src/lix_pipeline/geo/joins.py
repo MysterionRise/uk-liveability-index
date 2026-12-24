@@ -9,6 +9,7 @@ from functools import lru_cache
 from typing import Literal
 
 import geopandas as gpd
+import pandas as pd
 import polars as pl
 
 from lix_core.codes import active_nations, area_code_regex
@@ -32,8 +33,10 @@ def points_to_lsoa(
     y: str = "y",
     crs: int | None = None,
     polygons: gpd.GeoDataFrame | None = None,
+    within_m: float | None = None,
 ) -> pl.DataFrame:
-    """Add ``lsoa21cd`` to point records (null outside the active nations).
+    """Add ``lsoa21cd`` to point records (null outside the active nations). A point outside
+    every area takes the nearest one ``within_m``, if given: a harbour off the shoreline.
 
     Coordinates are in the working CRS by default (eastings/northings); pass
     ``crs=4326`` with lon/lat columns. ``polygons`` (columns lsoa21cd, geometry) is for
@@ -52,6 +55,9 @@ def points_to_lsoa(
     # A point on a shared border intersects both LSOAs; keep one so rows aren't duplicated
     # ("within" would instead drop border points altogether)
     hit = gpd.sjoin(pts, polys, how="inner", predicate="intersects")
+    if within_m is not None:
+        strays = pts[~pts["_row"].isin(hit["_row"])]
+        hit = pd.concat([hit, gpd.sjoin_nearest(strays, polys, max_distance=within_m)])
     hit = hit.sort_values("lsoa21cd").drop_duplicates("_row")
     lookup = pl.DataFrame(
         {"_row": hit["_row"].to_numpy(), "lsoa21cd": hit["lsoa21cd"].to_numpy()},

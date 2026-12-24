@@ -56,9 +56,6 @@ def test_a_town_just_off_its_councils_outline_keeps_its_council(monkeypatch, cap
     monkeypatch.setattr(places_osm, "extracts_for", lambda n: ["island"] if n in "NI" else [])
     monkeypatch.setattr(places_osm, "places_from_pbf", lambda pbf: places)
     monkeypatch.setattr(places_osm, "lonlat_to_bng", lambda lon, lat: (lon, lat))
-    monkeypatch.setattr(
-        places_osm, "nearest_district", lambda df, n: pl.lit(None).alias("postcode_district")
-    )
 
     def councils_of(nation):
         return dict(places_osm.osm_places(nation).select("name", "local_authority").iter_rows())
@@ -132,3 +129,83 @@ def test_another_places_own_name_is_not_an_other_name():
         "Bala": "Y Bala",
         "Bridge": "Bala",
     }
+
+
+def test_a_place_stands_under_the_council_of_its_small_area(tmp_path, monkeypatch):
+    """Tullyhommon, a hamlet of Fermanagh, was under Donegal; Unionhall, off the outline of
+    its area, had none and never reached the pack; and a name that is another place's own is
+    dropped on the way (#415, #375)."""
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    from lix_pipeline.geo import joins
+    from lix_pipeline.stage import geo, places_osm
+
+    (tmp_path / "staged").mkdir()
+    pl.DataFrame({
+        "lsoa21cd": ["N21000483", "I01000001", "S01000001"],
+        "lad_nm": ["Fermanagh and Omagh", "Cork County", "Aberdeenshire"],
+        "nation": ["N", "I", "S"],
+    }).write_parquet(tmp_path / "staged" / "geo_lsoa.parquet")  # fmt: skip
+    areas = gpd.GeoDataFrame(
+        {"lsoa21cd": ["N21000483", "I01000001", "S01000001"]},
+        geometry=[box(x, 0, x + 10_000, 10_000) for x in (0, 20_000, 40_000)],
+        crs=27700,
+    )
+    at = {
+        "Tullyhommon": (9_990.0, 5_000.0), "Unionhall": (25_000.0, 10_300.0),
+        "Rockall": (25_000.0, 19_000.0), "Downies": (45_000.0, 5_000.0),
+    }  # fmt: skip
+    rows = [
+        ("osm:1", "Tullyhommon", "Hamlet", "Downies", "Donegal", "Ireland"),
+        ("osm:2", "Unionhall", "Village", None, "Cork County", "Ireland"),
+        ("osm:3", "Rockall", "Hamlet", None, "Donegal", "Ireland"),
+        ("osgb1", "Downies", "Village", None, "Aberdeenshire Council", "Scotland"),
+    ]
+    places = _places(rows).with_columns(
+        x=pl.Series([x for x, _ in at.values()]), y=pl.Series([y for _, y in at.values()]),
+        postcode_district=pl.Series([None, None, None, "AB39"]),
+    )  # fmt: skip
+    monkeypatch.setattr(geo, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(geo, "active_nations", lambda: ("S", "I"))
+    monkeypatch.setattr(geo, "_os_open_names_places", lambda countries: places[3:])
+    monkeypatch.setattr(places_osm, "osm_places", lambda nation: places[:3])
+    monkeypatch.setattr(joins, "_lsoa_polygons", lambda code_regex: areas)
+    monkeypatch.setattr(
+        places_osm, "nearest_district", lambda df, n: pl.Series(["BT93"] * df.height)
+    )
+    monkeypatch.setattr("lix_pipeline.stage.place_names.data_dir", lambda name: tmp_path / name)
+    out = geo.stage_places().collect()
+    columns = ["name", "lsoa21cd", "local_authority", "country", "postcode_district"]
+    assert out.select(columns).rows() == [
+        ("Downies", "S01000001", "Aberdeenshire Council", "Scotland", "AB39"),
+        ("Tullyhommon", "N21000483", "Fermanagh and Omagh", "Northern Ireland", "BT93"),
+        ("Unionhall", "I01000001", "Cork County", "Ireland", None),
+        ("Rockall", None, "Donegal", "Ireland", None),
+    ]
+    assert out["name_alt"].to_list() == [None] * 4
+
+
+def test_a_place_left_out_of_the_pack_is_named(tmp_path, monkeypatch, caplog):
+    """Unionhall and three hamlets went missing without a word (#415)."""
+    from lix_pipeline.serve import lookups
+
+    for name in ("staged", "serve"):
+        (tmp_path / name).mkdir()
+    pl.DataFrame(
+        schema={"postcode": pl.Utf8, "postcode_norm": pl.Utf8, "lsoa21cd": pl.Utf8,
+                "lat": pl.Float64, "long": pl.Float64, "live": pl.Boolean}
+    ).write_parquet(tmp_path / "staged" / "nspl.parquet")  # fmt: skip
+    _places([
+        ("osm:2", "Unionhall", "Village", None, "Cork County", "Ireland"),
+        ("osm:4", "Leap", "Village", None, "Cork County", "Ireland"),
+    ]).with_columns(
+        lsoa21cd=pl.Series([None, "I01000001"]), x=pl.lit(0.0), y=pl.lit(0.0)
+    ).write_parquet(tmp_path / "staged" / "places.parquet")  # fmt: skip
+    monkeypatch.setattr(lookups, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(lookups, "build_areas", lambda features: pl.DataFrame())
+    monkeypatch.setattr(lookups, "build_pois", pl.DataFrame)
+    with caplog.at_level("WARNING"):
+        files = lookups.build_lookups(pl.DataFrame())
+    assert pl.read_parquet(files["places.parquet"])["name"].to_list() == ["Leap"]
+    assert "Unionhall (Cork County)" in caplog.text

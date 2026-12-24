@@ -212,6 +212,32 @@ def nearest_district(places: pl.DataFrame, nation: str) -> pl.Series:
     )
 
 
+def under_their_areas(places: pl.DataFrame, areas: pl.DataFrame) -> pl.DataFrame:
+    """``places`` with the council, the nation and the postcode district of their small area
+    for those from OpenStreetMap: the councils' outlines put Tullyhommon, a hamlet of
+    Fermanagh on the border, in Donegal (#415). ``areas``: ``lsoa21cd``, ``lad_nm``,
+    ``nation``."""
+    names = {code: spec.name for code, spec in load_nations().nations.items()}
+    home = areas.select(
+        "lsoa21cd", pl.col("lad_nm").alias("_council"), pl.col("nation").alias("_nation")
+    )
+    from_osm = pl.col("place_id").str.starts_with("osm:") & pl.col("_council").is_not_null()
+
+    def ours(value: pl.Expr, column: str) -> pl.Expr:
+        return pl.when(from_osm).then(value).otherwise(column).alias(column)
+
+    return (
+        places.join(home, on="lsoa21cd", how="left", maintain_order="left")
+        .with_columns(nearest_district(places, "N").alias("_district"))
+        .with_columns(
+            ours(pl.col("_council"), "local_authority"),
+            ours(pl.col("_nation").replace_strict(names, default=None), "country"),
+            ours(pl.when(pl.col("_nation") == "N").then("_district"), "postcode_district"),
+        )
+        .drop("_council", "_nation", "_district")
+    )
+
+
 def osm_places(nation: str) -> pl.DataFrame:
     """Places of ``nation`` in the shape of ``stage_places``' OS Open Names rows."""
     pbfs = extracts_for(nation)
@@ -241,7 +267,6 @@ def osm_places(nation: str) -> pl.DataFrame:
             + (f"; among them {', '.join(towns)}" if towns else ""),
         )
     df = df.filter(pl.col("local_authority").is_not_null())
-    df = df.with_columns(nearest_district(df, nation))
     out = df.select(
         pl.concat_str([pl.lit("osm:"), pl.col("osm_id").cast(pl.Utf8)]).alias("place_id"),
         capital_article(pl.col("name")),
@@ -252,7 +277,7 @@ def osm_places(nation: str) -> pl.DataFrame:
         "place_type",
         "x",
         "y",
-        "postcode_district",
+        pl.lit(None, pl.Utf8).alias("postcode_district"),
         "local_authority",
         pl.lit(None, pl.Utf8).alias("region"),
         pl.lit(country).alias("country"),

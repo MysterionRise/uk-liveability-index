@@ -207,23 +207,25 @@ def stage_places() -> pl.LazyFrame:
     cfg = load_nations().nations
     from_os = [n for n in active_nations() if cfg[n].places_builder == "os_open_names"]
     from_osm = [n for n in active_nations() if cfg[n].places_builder == "osm"]
+    from lix_pipeline.geo.joins import points_to_lsoa
+    from lix_pipeline.stage.place_names import with_curated_names
+    from lix_pipeline.stage.places_osm import (
+        OFFSHORE_M,
+        osm_places,
+        under_their_areas,
+        without_taken_names,
+    )
+
     frames = []
     if from_os:
         frames.append(_os_open_names_places([cfg[n].places_country for n in from_os]))
+    frames.extend(osm_places(n) for n in from_osm)
+    # A harbour or an islet off the outline of its area is in the nearest one (#415)
+    places = points_to_lsoa(pl.concat(frames, how="diagonal_relaxed"), within_m=OFFSHORE_M)
     if from_osm:
-        from lix_pipeline.stage.places_osm import osm_places, without_taken_names
-
-        frames.extend(osm_places(n) for n in from_osm)
-    from lix_pipeline.stage.place_names import with_curated_names
-
-    places = pl.concat(frames, how="diagonal_relaxed")
-    if from_osm:
-        places = without_taken_names(places)
+        areas = pl.read_parquet(data_dir("staged") / "geo_lsoa.parquet")
+        places = without_taken_names(under_their_areas(places, areas))
     places = with_curated_names(places)
-
-    from lix_pipeline.geo.joins import points_to_lsoa
-
-    places = points_to_lsoa(places, x="x", y="y")
     logger.info(f"Places: {places.height:,} settlements across {list(active_nations())}")
     return places.lazy()
 
