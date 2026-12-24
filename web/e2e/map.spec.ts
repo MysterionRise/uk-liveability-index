@@ -4,7 +4,7 @@ import { send } from "./send";
 
 /**
  * The map, its hover and its legend (v0.7.4). Every case holds on the demo dataset, which
- * CI runs on, and on a full build.
+ * CI runs on, and on a full build; the demo's own buttons are looked for on the demo only.
  */
 
 // Leeds 034A, in both
@@ -15,8 +15,9 @@ const EDINBURGH: [number, number] = [-3.19, 55.94];
 
 const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
 
-/** Opens the page, by default on its opening view, and waits for the areas' colours. */
-async function open(page: Page, path = "/") {
+/** Opens the page, by default on its opening view, and waits for the areas' colours. The
+ * welcome card is closed, unless it is asked for. */
+async function open(page: Page, path = "/", { welcome = false } = {}) {
   await page.goto(path);
   await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
   await page.waitForFunction(
@@ -27,6 +28,7 @@ async function open(page: Page, path = "/") {
     LSOA,
     { timeout: 30_000 },
   );
+  if (welcome) return;
   const skip = page.getByTestId("onboarding").getByRole("button", { name: en.Onboarding.skip });
   if (await skip.isVisible()) await skip.click();
 }
@@ -453,14 +455,17 @@ test("a flight leaves room for the areas on a map a few hundred pixels small", a
 
 const lng = (page: Page) => page.evaluate(() => (window as any).__map.getCenter().lng as number);
 
-/** Drags the map to the east by most of its width. */
+/** Takes the map east by most of its width, as a hand would. */
 async function dragAway(page: Page) {
   const from = await lng(page);
   const box = (await page.getByTestId("map").boundingBox())!;
-  await page.mouse.move(box.x + 100, box.y + 300);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 700, box.y + 320, { steps: 8 });
-  await page.mouse.up();
+  // Between the welcome card and the edge, twice
+  for (let i = 0; i < 2; i++) {
+    await page.mouse.move(box.x + 760, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 400, box.y + 320, { steps: 8 });
+    await page.mouse.up();
+  }
   await settled(page);
   expect(Math.abs((await lng(page)) - from)).toBeGreaterThan(0.3);
 }
@@ -483,6 +488,20 @@ test("a place asked for again takes the map back to it, and an answer about some
   // Choosing Leeds again did nothing, since the map had last flown there
   await choose(page, "Leeds", "Council");
   await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(leeds, 2);
+});
+
+test("a demo city's button takes the map back to the city it was last taken to", async ({ page }) => {
+  await open(page, "/", { welcome: true });
+  test.skip(!(await page.getByTestId("demo-badge").isVisible()), "the cities are the demo's");
+  const leeds = page.getByTestId("onboarding").getByRole("button", { name: "Leeds", exact: true });
+  await leeds.click();
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom())).toBeGreaterThan(8);
+  await settled(page);
+  const there = await lng(page);
+  await dragAway(page);
+  // The button showed pressed and the map stayed (#285)
+  await leeds.click();
+  await expect.poll(() => lng(page), { timeout: 10_000 }).toBeCloseTo(there, 2);
 });
 
 test("the same comparison asked for twice takes the map back to its areas", async ({ page }) => {
