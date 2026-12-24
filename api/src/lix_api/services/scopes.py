@@ -72,13 +72,18 @@ _KINDS = frozenset(
 _NOT_HELD = frozenset(
     "airport central centre center greater international railway region station train".split()
 )
+# "Leeds City Council", "London Borough of Camden", "Swale district"
+_A_COUNCIL = re.compile(
+    r"^(?:(?:royal|london|metropolitan) )?(?:city|borough|district) of "
+    r"| (?:(?:city|borough|district|county) ){0,2}council$| (?:city|borough|district)$"
+)
 # How wide an area is, by its name: Yorkshire is several counties, and East Anglia as a region
 _COUNCIL, _COUNTY, _COUNTIES, _REGION, _NATION, _COUNTRY = range(6)
 # So many names has the longest name of a council: "Armagh City, Banbridge and Craigavon"
 _JOINED_AT_MOST = 3
 # So many names of a list are looked for by the search, and so many of them in vain. Councils,
 # counties and regions are found in the tables, and those of a city by its name
-_SOUGHT_AT_MOST, _UNKNOWN_AT_MOST = 5, 3
+_SOUGHT_AT_MOST, _UNKNOWN_AT_MOST = 4, 3
 # "Camdn council" is Camden's. Without the words that anything may have beside it, a name of four
 # letters is no other with one wrong
 _MIN_HELD_LETTERS = 5
@@ -155,6 +160,7 @@ def _in_the_tables(store: Store, words: str, lang: str) -> Area | None:
         return Area(wide.label, pl.col(wide.column).is_in(list(wide.values)), wide.councils)
     if informal := without_a_border(store, words, lang):
         return informal
+    code = code or store.council_codes.get(_A_COUNCIL.sub("", folded))
     return _council(store, code, lang) if code else None
 
 
@@ -162,6 +168,7 @@ def _by_the_search(store: Store, words: str, lang: str, near: bool = True) -> Ar
     """``_known`` for a council that goes by another name ("Hull"), or nearly by its own."""
     words = bare_scope(store, words)
     places = _candidates(store, _plain(store, words))
+    near = near and len(fold(words)) >= MIN_NEAR_LETTERS  # as `_nearly` has it
     for place in called_so(words, places) or (meant_by(store, words, places) if near else []):
         if code := place.code if place.kind == "lad" else council_of_city(store, place):
             return _council(store, code, lang)
@@ -239,7 +246,7 @@ def _title(words: str) -> str:
 #    d. Otherwise they are all ranked, each read by 2 and 3, and then by one of the names that a
 #       council joins ("Dagenham", "East Riding"; "Windsor", with a note, for the town is less than
 #       its council). If one of them is no such area, all is refused, and so it is if more than
-#       five of them are in no table and have to be searched for.
+#       four of them are in no table and have to be searched for.
 # 5. One name, with or without an address: a postal district's city, an island, or what the search
 #    has first. Then what is in the words and not in its name: a part without a border, a letter
 #    wrong, or a word that nothing answers.
@@ -609,6 +616,7 @@ def _sides(
     return sides
 
 
+@lru_cache(maxsize=256)
 def _is_name(store: Store, words: str) -> str | None:
     """The name that the words are, if they are one name, or nearly: "Windsor, Maidenhead" of a
     list is Windsor and Maidenhead. "Newcastle, Tyne", before an "and Wear", is not Newcastle upon
@@ -656,7 +664,8 @@ def _by_one_name(store: Store, words: str, lang: str) -> Area | None:
 
 def _is_less(store: Store, words: str) -> bool:
     """Whether the words are the name of a town or an island, which is less than its council."""
-    places = called_so(words, _candidates(store, words))
+    name = _plain(store, words)  # which was searched for already
+    places = called_so(name, _candidates(store, name))
     towns = any(place.place_type in ("City", "Town") for place in places)
     return towns or bool(island_council(fold(words)))
 

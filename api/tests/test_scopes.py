@@ -857,6 +857,11 @@ class TestAListOfAnyLength:
         label, _, note = ranked(country, f"{councils} and Cumbria")
         assert label == f"{councils} and Cumbria" and note is None
         assert work["search"] == 0
+        # Whatever kind they are said to be, with one search for all of the words
+        for kind in ("{} Council", "{} City Council", "London Borough of {}", "{} district"):
+            six = " and ".join(map(kind.format, councils.split(", ")[:6]))
+            assert ranked(country, six)[0] == "Leeds, Bradford, York, Medway, Swale and Hackney"
+        assert work["search"] == 2 * 4
 
     def test_a_name_that_is_none_is_said_once_and_the_first_of_many_do(self, country):
         with pytest.raises(LookupError, match="joined, not Ambridge and Borchester: rank"):
@@ -866,11 +871,13 @@ class TestAListOfAnyLength:
             ranked(country, names)
 
     def test_too_many_that_go_by_another_name_are_refused(self, country):
-        short = ["Hull", "Leeds city", "York city", "Bradford city", "Swale borough"]
+        short = ["Hull", "Dagenham", "Wrekin", "Sherwood"]
         label, *_ = ranked(country, " and ".join(short))
-        assert label == "Kingston upon Hull, Leeds, York, Bradford and Swale"
+        assert label == (
+            "Kingston upon Hull, Barking and Dagenham, Telford and Wrekin and Newark and Sherwood"
+        )
         with pytest.raises(LookupError, match="has too many names to look for at once: rank"):
-            ranked(country, " and ".join([*short, "Medway borough"]))
+            ranked(country, " and ".join([*short, "Furness"]))
 
 
 def spellings(names: list[str], outers: list[str | None], around_all: str | None) -> set[str]:
