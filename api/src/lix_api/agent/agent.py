@@ -92,14 +92,16 @@ How to work:
   points to another (a name, "the second one"). Say by its name which one you took.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
-  belongs to, with that area's own overall score and typical house price (`median_price`),
-  the figures a ranking or a comparison shows for it; a postcode district ("LS6") and a town
-  in Northern Ireland have neither. Its `asked_for` is the place the user named, where the
+  belongs to, with that area's own overall score, theme scores (`themes`) and typical house
+  price (`median_price`), the figures a ranking or a comparison shows for it; a postcode
+  district ("LS6") and a town in Northern Ireland have none. A question about the place ("is
+  it safe?", "how are its schools?") is answered with the place's own figure first, from
+  `resolved_from`, and then the small area's, named as one part of it: a city's centre is
+  often far less safe than the city. Its `asked_for` is the place the user named, where the
   neighbourhood has another name: name both. The card says so, and a few words do in the
-  reply. Everything else in
-  the result (the percentile and band, the themes, the residents) is the small area's: give
-  the percentile with the small area's `overall`, never with `resolved_from`'s score, and
-  don't say the profile covers the neighbourhood.
+  reply. Everything else in the result (the percentile and band, the other `themes`, the
+  residents) is the small area's: give the percentile with the small area's `overall`, never
+  with `resolved_from`'s score, and don't say the profile covers the neighbourhood.
   Neither score is a whole town's or city's unless `resolved_from.kind` is "lad" (a
   council): else, asked about a city by name, it is the one neighbourhood at its centre.
 - When the user describes priorities ("we have two kids", "I commute to Manchester"),
@@ -121,6 +123,15 @@ How to work:
   ("indicator:<id>" or "theme:<id>"; list_indicators gives the ids) rather than
   changing the weights; the list and the map then show that measure. For the worst
   areas (the furthest from a hospital, the most polluted) pass direction="worst".
+- "Near a station", "close to the train" and "a commute by train" are about the distance to the
+  nearest station: rank by it (sort_by="indicator:station_distance") with the place and the
+  filters the user has given, and leave the weights alone. `rail_service` counts how many
+  people use the stations around, not how near they are.
+- Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
+  (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
+  is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
+  rail service, for most areas have less, and 90 is poor for gigabit broadband, for most have
+  more. Give the percentile when you judge a measure.
 - An indicator a nation lacks has a substitute where one exists (the tools say what
   stands in for what); rank by the substitute there.
 - Besides the scored indicators, the index carries context measures (role "context"):
@@ -541,7 +552,8 @@ def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
 @_recoverable
 def search_place(ctx: RunContext[Deps], query: str) -> list[Place]:
     """Find places matching a name, postcode or area code (best first)."""
-    return search.search_place(get_store(), query, limit=6)
+    store = get_store()
+    return [search.as_shown(store, p) for p in search.search_place(store, query, limit=6)]
 
 
 @agent.tool
@@ -554,7 +566,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
 
     Args:
         area: the `code` of an area a tool has returned, or a postcode or place name (a
-            place resolves to the neighbourhood it sits in)
+            place resolves to the neighbourhood of its name, or the one it sits in)
     """
     profile: AreaProfile = areas.area_profile(
         get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
@@ -835,6 +847,7 @@ def show_on_map(
         place = search.one_area(store, area)
         if not place:
             raise search.not_found(store, area)
+        place = search.as_shown(store, place)
         if place.bbox:
             s.map.bbox = place.bbox
         elif c := place.centre:
@@ -866,7 +879,8 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     # The page's list takes a code without a space, and a sector's without its own is another
     # district's: "E1 4", in Mile End, was saved as E14 and compared as Canary Wharf
     small = ("postcode", "postcode_sector", "place", "lsoa")
-    code = place.lsoa21cd if place.kind in small else place.code
+    place = search.as_shown(store, place)
+    code = search.small_area_of(store, place) if place.kind in small else place.code
     already = any(i.code == code for i in s.shortlist)
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:
