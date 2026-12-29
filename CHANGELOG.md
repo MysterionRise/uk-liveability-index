@@ -6,7 +6,7 @@ All notable changes to this project. The format follows
 
 ## [Unreleased]
 
-## [0.7.4] - 2026-12-24
+## [0.7.4] - 2026-12-29
 
 **Upgrading from v0.7.3:** take the code, then `make up`. This release reads the data packs
 that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make data-download`,
@@ -53,6 +53,8 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
 - The recorded answers, which are all that the app has without a model key, are new and agree
   with their cards. One called a price "right at your limit" of £350,000 beside a card with
   £289,502.
+- The day's budget (`LIX_DAILY_BUDGET`) counts answers that were cut off too, by a limit, an
+  error or a closed page.
 - In a private window the map could lose its colours, or some measures, from the second visit
   on (#500). First colours come sooner: 3.4 s, not 14, at phone size on a slowed processor.
 - A profile keeps to what was asked for in every nation that measures it (#369). "We have
