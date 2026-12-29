@@ -16,7 +16,7 @@ from lix_api.agent.brief import brief_explanation
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import AreaProfile, Place
 from lix_api.services import areas, compare, explain, ranking, search
-from lix_api.store import NAMESAKE_M, Store
+from lix_api.store import Store, to_bng
 from lix_core.paths import get_project_root
 from lix_core.scoring import percentile_rank
 
@@ -191,15 +191,11 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         area = compare.compare_areas(cities, [name, "Belfast"]).areas[0]
         assert (area.level, area.name) == (level, meant)
 
-    def moved(self, cities, name, km=0.0, **columns) -> dict[str, str]:
-        """The rule's answer with one place ``km`` farther to the north."""
+    def moved(self, cities, name, **columns) -> dict[str, str]:
+        """The rule's answer with one place's row changed."""
         there = pl.col("name") == name
         places = cities.places.with_columns(
-            pl.when(there).then(pl.col("lat") + km / 111.2).otherwise(pl.col("lat")).alias("lat"),
-            *(
-                pl.when(there).then(pl.lit(v)).otherwise(pl.col(k)).alias(k)
-                for k, v in columns.items()
-            ),
+            pl.when(there).then(pl.lit(v)).otherwise(pl.col(k)).alias(k) for k, v in columns.items()
         )
         store = Store(serve_dir=cities.serve_dir)
         store.__dict__["features"] = cities.features
@@ -207,11 +203,23 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         ids = dict(places.select("place_id", "name").iter_rows())
         return {ids[place]: area for place, area in store.own_neighbourhoods.items()}
 
-    def test_a_far_neighbourhood_of_the_name_is_another_places(self, cities):
-        """Newbiggin near Corbridge is not Newbiggin-by-the-Sea, 52 km off in the same council."""
-        assert "Alwoodley" in self.moved(cities, "Alwoodley")
-        far = self.moved(cities, "Alwoodley", km=2 * NAMESAKE_M / 1000 + 2)
-        assert "Alwoodley" not in far and "Hyde Park" in far
+    @pytest.mark.parametrize("metres, is_its_own", [(1_800, True), (1_900, False), (52_000, False)])
+    def test_a_far_neighbourhood_of_the_name_is_another_places(self, cities, metres, is_its_own):
+        """Tipton's is 1.80 km off and right, and Bishopstown's in Cork 1.90 and not: figures of
+        the data, not of the rule. Newbiggin near Corbridge is 52 km from Newbiggin-by-the-Sea."""
+        [place] = cities.places.filter(pl.col("name") == "Alwoodley").iter_rows(named=True)
+        x, y = to_bng(place["lon"], place["lat"])
+        its = pl.col("msoa_name") == "Alwoodley"
+        store = Store(serve_dir=cities.serve_dir)
+        # Its small areas in a row to the north, the first of them that far from the place
+        store.__dict__["features"] = cities.features.with_columns(
+            pl.when(its).then(x).otherwise("pwc_x").alias("pwc_x"),
+            pl.when(its)
+            .then(y + metres + 300 * pl.int_range(pl.len()).over("msoa_name"))
+            .otherwise("pwc_y")
+            .alias("pwc_y"),
+        )
+        assert (place["place_id"] in store.own_neighbourhoods) == is_its_own
 
     def test_a_neighbourhood_of_the_name_in_another_council_is_another_places(self, cities):
         in_cardiff = cities.features.filter(pl.col("lad_nm") == "Cardiff")["lsoa21cd"][0]
