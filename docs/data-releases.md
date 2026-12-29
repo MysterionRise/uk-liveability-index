@@ -56,3 +56,4 @@ clone of `master`), `make data-download`, `make up`.
 | [data-2026-10.8](https://github.com/MysterionRise/uk-liveability-index/releases/tag/data-2026-10.8) | 2026-10-28 | 2026-10-28 | 5 |
 | [data-2026-11](https://github.com/MysterionRise/uk-liveability-index/releases/tag/data-2026-11) | 2026-11-04 | 2026-11-04 | 5 |
 | [data-2026-11.1](https://github.com/MysterionRise/uk-liveability-index/releases/tag/data-2026-11.1) | 2026-11-13 | 2026-11-13 | 6 |
+| [data-2026-12](https://github.com/MysterionRise/uk-liveability-index/releases/tag/data-2026-12) | 2026-12-24 | 2026-12-24 | 6 |
