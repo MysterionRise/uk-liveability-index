@@ -2048,6 +2048,21 @@
           "default": null,
           "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none",
           "title": "Overall"
+        },
+        "themes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Its own score in each theme (theme id \u2192 0\u2013100), made as its overall is: the figures compare_areas gives for it. Empty where it has no overall",
+          "title": "Themes",
+          "type": "object"
         }
       },
       "required": [

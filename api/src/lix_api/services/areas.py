@@ -325,16 +325,20 @@ def resolved_from(
     # A town's name was then nowhere in the answer: Newport's was all about Fishguard (#353)
     own_name = {fold(n) for n in (name, first[name_col]) if n}
     other = named.kind == "place" and level == "msoa" and fold(named.name) not in own_name
+    scores = every.filter(inside)
+
+    def whole(column: str) -> float | None:
+        return area_score(store, area_code, weighted_mean(scores[column], members["population"]))
+
     return ResolvedFrom(
         kind=level,
         code=area_code,
         name=name,
         asked_for=named.name if other else None,
-        overall=area_score(
-            store,
-            area_code,
-            weighted_mean(every.filter(inside)["overall"], members["population"]),
-        ),
+        overall=whole("overall"),
+        # York's centre has 1 for safety and York 56: with the small area's alone, 11 of 12
+        # answers about a city's safety were of its centre (#256)
+        themes={t: whole(f"theme__{t}") for t in store.themes},
         median_price=figure(weighted_mean(members["raw__house_price"], members["population"])),
     )
 

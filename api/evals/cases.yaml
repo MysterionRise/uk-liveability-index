@@ -390,6 +390,16 @@ cases:
       reply_any: [estimat, imput, greater manchester police]
       grounded: true
 
+  # The card is of one small area in the centre, with 1.4 for safety, and 11 of 12 answers about
+  # York, Croydon and Newport left out the city's own figure: 56 for York (#256)
+  - name: a_citys_own_safety_first
+    category: lookup
+    turns: ["Is York a safe place to live?"]
+    expect:
+      reply_first: ["56", "1.4", "1 out of"]
+      reply_any: ["1.4", "1 out of", centre, center, central]
+      grounded: true
+
   - name: explain_high_score
     category: lookup
     turns: ["Why is Hampstead's score so high?"]

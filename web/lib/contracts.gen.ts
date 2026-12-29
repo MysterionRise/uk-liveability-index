@@ -172,7 +172,7 @@ export type PercentileUrbanRural = number | null;
  */
 export type Score1 = number | null;
 export type Theme1 = string;
-export type Themes = ThemeScore[];
+export type Themes1 = ThemeScore[];
 export type UrbanRural = string;
 /**
  * The urban/rural class in the requested locale (English when none)
@@ -605,7 +605,7 @@ export interface AreaProfile {
    */
   resolved_from?: ResolvedFrom | null;
   strengths: Strengths;
-  themes: Themes;
+  themes: Themes1;
   urban_rural: UrbanRural;
   urban_rural_label?: UrbanRuralLabel;
   weaknesses: Weaknesses;
@@ -654,6 +654,13 @@ export interface ResolvedFrom {
   median_price?: MedianPrice;
   name: Name;
   overall?: Overall1;
+  themes?: Themes;
+}
+/**
+ * Its own score in each theme (theme id → 0–100), made as its overall is: the figures compare_areas gives for it. Empty where it has no overall
+ */
+export interface Themes {
+  [k: string]: number | null;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -685,7 +692,7 @@ export interface ComparedArea {
   overall: Overall2;
   overall_percentile: OverallPercentile1;
   percentile_within?: PercentileWithin1;
-  themes: Themes1;
+  themes: Themes2;
 }
 /**
  * Raw indicator values, to the digits a profile and a ranking give
@@ -699,7 +706,7 @@ export interface Indicators {
 export interface LeftOut1 {
   [k: string]: number;
 }
-export interface Themes1 {
+export interface Themes2 {
   [k: string]: number | null;
 }
 /**
@@ -1050,7 +1057,7 @@ export interface RankedArea {
   sort_score?: SortScore;
   sort_value?: SortValue;
   stability?: Stability;
-  themes: Themes2;
+  themes: Themes3;
 }
 /**
  * Ranked by the overall or by a theme: the scored measures that this score is without, as in ComparedArea. A small area has 1 for each
@@ -1058,7 +1065,7 @@ export interface RankedArea {
 export interface LeftOut3 {
   [k: string]: number;
 }
-export interface Themes2 {
+export interface Themes3 {
   [k: string]: number | null;
 }
 export interface ThemeWeights1 {

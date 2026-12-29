@@ -160,6 +160,11 @@ class ResolvedFrom(BaseModel):
         "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
         "postcode district or sector and a `place` have none",
     )
+    themes: dict[str, float | None] = Field(
+        default_factory=dict,
+        description="Its own score in each theme (theme id → 0–100), made as its overall is: the "
+        "figures compare_areas gives for it. Empty where it has no overall",
+    )
     median_price: float | None = Field(
         None,
         description="Its own typical house price, which those two give for it as well: the "

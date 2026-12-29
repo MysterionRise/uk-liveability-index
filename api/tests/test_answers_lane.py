@@ -223,3 +223,35 @@ class TestStrongAndWeakGoByTheOtherAreas:
         prompt = " ".join(assistant.INSTRUCTIONS.split())
         assert 'sort_by="indicator:station_distance"' in prompt
         assert "goes by its `percentile`" in prompt
+
+
+class TestAPlacesOwnThemeScores:
+    """#256, the first step: "Is York a safe place to live?" was answered from one small area in
+    the centre, at 1.4 of 100, where the council has 56."""
+
+    # Two councils and two neighbourhoods, one of them asked for as the suburb of its name
+    PLACES = ["Leeds", "Cardiff", "Headingley", "Alwoodley"]
+
+    @pytest.mark.parametrize("ref", PLACES)
+    @pytest.mark.parametrize("weights", [{}, {"indicator_weights": {"crime_violence": 0}}])
+    def test_are_those_a_comparison_gives_it(self, cities, ref, weights):
+        whole = areas.area_profile(cities, ref, **weights).resolved_from
+        compared = compare.compare_areas(cities, [ref, "Belfast"], **weights).areas[0]
+        assert (whole.code, whole.overall) == (compared.code, compared.overall)
+        assert whole.themes == compared.themes and set(whole.themes) == set(cities.themes)
+        assert explain.explain_score(cities, ref, **weights).resolved_from == whole
+
+    def test_are_not_the_small_areas(self, cities):
+        card = areas.area_profile(cities, "Leeds")
+        centre = {t.theme: t.score for t in card.themes}
+        assert card.resolved_from.themes["safety"] > centre["safety"] + 15
+
+    def test_a_place_with_no_overall_has_none(self, cities):
+        district = areas.area_profile(cities, "LS6").resolved_from
+        assert (district.kind, district.overall, district.themes) == ("postcode_district", None, {})
+
+    def test_the_assistant_reads_them_and_is_told_to_give_them_first(self, cities):
+        read = brief_explanation(explain.explain_score(cities, "Leeds"))
+        assert read["resolved_from"]["themes"]["safety"] > 0
+        prompt = " ".join(assistant.INSTRUCTIONS.split())
+        assert "answered with the place's own figure first, from `resolved_from`" in prompt
