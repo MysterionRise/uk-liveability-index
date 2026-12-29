@@ -169,7 +169,9 @@ export function SearchBox() {
         ? {
             name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
             code: place.lsoa21cd ?? place.code ?? null,
-            within: SMALL_PLACES.includes(place.place_type ?? ""),
+            // The card says of a village that its centre is in the small area, unless the card
+            // is of the neighbourhood of its name and the centre is next door (#565)
+            within: SMALL_PLACES.includes(place.place_type ?? "") && !place.next_door,
           }
         : null,
     );

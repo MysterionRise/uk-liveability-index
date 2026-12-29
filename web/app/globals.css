@@ -8,9 +8,9 @@
   }
 }
 
-/* A phone on its side */
+/* A phone on its side. By the height alone: most of them are wider than 768 px (#568) */
 @custom-variant turned {
-  @media (width < 48rem) and (height < 500px) {
+  @media (height < 500px) {
     @slot;
   }
 }
@@ -70,7 +70,18 @@ input[type="checkbox"] {
 
 /* The assistant's chat is CopilotKit's own UI. It keys its dark theme on an html.dark
    class (set by components/ThemeProvider.tsx) and its colours on these shadcn-style
-   variables, which we map onto our tokens so both modes share one set of warm greys. */
+   variables, which we map onto our tokens so both modes share one set of warm greys.
+   Two of its names are ours as well, and mean something else here: --accent is its hover
+   grey, and --border refers to itself, so it is empty and its lines take the text's colour.
+   Our cards in the chat (GenerativeUI) keep our own two (#567). */
+:root {
+  --own-accent: var(--accent);
+  --own-border: var(--border);
+}
+[data-copilotkit] .own-colours {
+  --accent: var(--own-accent);
+  --border: var(--own-border);
+}
 :root [data-copilotkit] {
   --cpk-default-font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   --background: var(--surface-1);
@@ -253,11 +264,11 @@ input[type="checkbox"] {
   outline: none;
 }
 
-/* Below 768 px CopilotKit always gives the chat's box a second row, for its button alone, and
-   on a phone that was the room of two lines of the answer (#512). The button goes beside the
+/* On a phone, upright or on its side. Below 768 px CopilotKit always gives the chat's box a
+   second row, for its button alone, and that was the room of two lines of the answer (#512). The button goes beside the
    text, at the foot of it when it is long. The first cell is for a menu that we don't have.
    In both of its layouts: it measures a line in the other one, before it changes to this. */
-@media (width < 48rem) {
+@media (width < 48rem), (height < 500px) {
   [data-testid="copilot-chat-input"] > [data-layout] {
     grid-template-rows: auto;
     align-items: end;

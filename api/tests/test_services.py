@@ -99,8 +99,8 @@ class TestProfile:
         assert p.lsoa21cd == "E01000001"
         assert p.neighbourhood == "Headingley"
         assert len(p.themes) == len(store.themes)
-        assert p.strengths[0].score >= p.strengths[-1].score
-        assert p.weaknesses[0].score <= p.weaknesses[-1].score
+        assert p.strengths[0].percentile >= p.strengths[-1].percentile
+        assert p.weaknesses[0].percentile <= p.weaknesses[-1].percentile
         assert 1 <= p.band <= 5
 
     def test_imputed_crime_is_flagged(self, store):

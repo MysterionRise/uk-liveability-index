@@ -375,23 +375,21 @@ export function AreaProfileCard({
         </p>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-        <div>
-          <div className="mb-1 font-medium text-[var(--text-secondary)]">
-            {t("strengths")}
-          </div>
-          {profile.strengths.map((s) => (
-            <div key={s.id}>{labels.indicator(s.id)}</div>
-          ))}
-        </div>
-        <div>
-          <div className="mb-1 font-medium text-[var(--text-secondary)]">
-            {t("weakerSpots")}
-          </div>
-          {profile.weaknesses.map((s) => (
-            <div key={s.id}>{labels.indicator(s.id)}</div>
-          ))}
-        </div>
+      {/* The measures it does best and worst in among other areas. An area can have none on one
+          side of the middle: that side is left out, for a heading alone says that something is
+          missing (#566) */}
+      <div className="mt-3 grid grid-cols-2 gap-3 text-xs empty:hidden">
+        {([["strengths", profile.strengths], ["weakerSpots", profile.weaknesses]] as const).map(
+          ([side, measures]) =>
+            measures.length > 0 && (
+              <div key={side}>
+                <div className="mb-1 font-medium text-[var(--text-secondary)]">{t(side)}</div>
+                {measures.map((s) => (
+                  <div key={s.id}>{labels.indicator(s.id)}</div>
+                ))}
+              </div>
+            ),
+        )}
       </div>
 
       <div className="mt-3 border-t border-[var(--border)] pt-2">
