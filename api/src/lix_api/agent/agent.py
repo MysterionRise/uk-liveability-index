@@ -102,14 +102,16 @@ How to work:
   points to another (a name, "the second one"). Say by its name which one you took.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
-  belongs to, with that area's own overall score and typical house price (`median_price`),
-  the figures a ranking or a comparison shows for it; a postcode district ("LS6") and a town
-  in Northern Ireland have neither. Its `asked_for` is the place the user named, where the
+  belongs to, with that area's own overall score, theme scores (`themes`) and typical house
+  price (`median_price`), the figures a ranking or a comparison shows for it; a postcode
+  district ("LS6") and a town in Northern Ireland have none. A question about the place ("is
+  it safe?", "how are its schools?") is answered with the place's own figure first, from
+  `resolved_from`, and then the small area's, named as one part of it: a city's centre is
+  often far less safe than the city. Its `asked_for` is the place the user named, where the
   neighbourhood has another name: name both. The card says so, and a few words do in the
-  reply. Everything else in
-  the result (the percentile and band, the themes, the residents) is the small area's: give
-  the percentile with the small area's `overall`, never with `resolved_from`'s score, and
-  don't say the profile covers the neighbourhood.
+  reply. Everything else in the result (the percentile and band, the other `themes`, the
+  residents) is the small area's: give the percentile with the small area's `overall`, never
+  with `resolved_from`'s score, and don't say the profile covers the neighbourhood.
   Neither score is a whole town's or city's unless `resolved_from.kind` is "lad" (a
   council): else, asked about a city by name, it is the one neighbourhood at its centre.
 - When the user describes priorities ("we have two kids", "I commute to Manchester"),
@@ -131,6 +133,15 @@ How to work:
   ("indicator:<id>" or "theme:<id>"; list_indicators gives the ids) rather than
   changing the weights; the list and the map then show that measure. For the worst
   areas (the furthest from a hospital, the most polluted) pass direction="worst".
+- "Near a station", "close to the train" and "a commute by train" are about the distance to the
+  nearest station: rank by it (sort_by="indicator:station_distance") with the place and the
+  filters the user has given, and leave the weights alone. `rail_service` counts how many
+  people use the stations around, not how near they are.
+- Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
+  (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
+  is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
+  rail service, for most areas have less, and 90 is poor for gigabit broadband, for most have
+  more. Give the percentile when you judge a measure.
 - An indicator a nation lacks has a substitute where one exists (the tools say what
   stands in for what); rank by the substitute there.
 - Besides the scored indicators, the index carries context measures (role "context"):
@@ -162,42 +173,50 @@ How to work:
 """
 
 
-# The tools that set the weights
+# The tools that set the weights, and the one whose result says which it used
 WEIGHTS_TOOLS = frozenset({"set_profile", "set_weights"})
+RANKING = "rank_areas"
 # What `_changed_since` found when each run began, by run id: a call that sets weights in this turn
 # must not change what an earlier message says between two requests of it
-_TURN_CHANGED: dict[str, tuple[str, str] | None] = {}
+_TURN_CHANGED: dict[str, dict[str, str]] = {}
 
 
-def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> tuple[str, str] | None:
-    """The last call that set the weights, by its id, and what to say with its result where the
-    user has changed them on the page since. None where they are still on, or none were set.
+def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> dict[str, str]:
+    """What to say with an earlier result, by the id of its call, where the user has changed the
+    weights on the page since: with the last that set them, and with every ranking made with
+    others. Empty where they are still on, or none were set.
 
     The page's state says which profile is on, and that it is later than every earlier result.
     Haiku still went by its own call: with a profile made in one turn and another chosen on the
-    page, it named the first as the one in use in 36 of 36 replies (#417)."""
+    page, it named the first as the one in use in 36 of 36 replies (#417). With that call marked
+    it went by the weights in the ranking that followed, in 12 of 12."""
     run_id = getattr(ctx, "run_id", None)
     if run_id and run_id in _TURN_CHANGED:
         return _TURN_CHANGED[run_id]
+    state = getattr(getattr(ctx, "deps", None), "state", None)
     # As the turn begins, so every call is of an earlier one
     results = [
-        (part.tool_call_id, was)
+        (part.tool_name, part.tool_call_id, was)
         for m in messages
-        if isinstance(m, ModelRequest)
+        if state and isinstance(m, ModelRequest)
         for part in m.parts
         if isinstance(part, ToolReturnPart)
-        and part.tool_name in WEIGHTS_TOOLS
+        and part.tool_name in {*WEIGHTS_TOOLS, RANKING}
         and (was := weights_set(part.content))
     ]
-    state = getattr(getattr(ctx, "deps", None), "state", None)
-    changed = None
-    if results and state and weights_changed(results[-1][1], state, get_store()):
+    changed = {
+        call: "Ranked with the weights of then. They were changed on the page since: in use now "
+        "are those that the page's state gives"
+        for tool, call, was in results
+        if tool == RANKING and weights_changed(was, state, get_store(), themes_only=True)
+    }
+    last = next(((call, was) for tool, call, was in reversed(results) if tool != RANKING), None)
+    if last and weights_changed(last[1], state, get_store()):
         name = _told_profile(state)
         now = f"the profile '{name}'" if name else f"preset '{state.preset}'"
-        changed = (
-            results[-1][0],
+        changed[last[0]] = (
             "This was in use until the weights on the page were changed, after your answer. In "
-            f"use now is what the page's state says: {now}, with the weights given there",
+            f"use now is what the page's state says: {now}, with the weights given there"
         )
     if run_id:
         if len(_TURN_CHANGED) > 256:
@@ -226,7 +245,8 @@ def as_the_model_reads_it(
     never changed: the browser's copy of a tool result is written from the part the tool
     returned, which stays whole.
 
-    The last weights that the assistant set say so when the page has others since."""
+    The last weights that the assistant set, and an earlier ranking's, say so when the page has
+    others since."""
     run_id = getattr(ctx, "run_id", None)
     if isinstance(deps := getattr(ctx, "deps", None), Question):
         deps.measured = ctx.usage.input_tokens
@@ -237,9 +257,8 @@ def as_the_model_reads_it(
         if not isinstance(part, ToolReturnPart):
             return part
         read = as_read(part.tool_name, part.content, get_store(), earlier=earlier, base=base)
-        if part.tool_name in WEIGHTS_TOOLS:
-            call, since = changed or (None, None)
-            read = with_the_change(read, since if part.tool_call_id == call else None)
+        if part.tool_name in {*WEIGHTS_TOOLS, RANKING}:
+            read = with_the_change(read, changed.get(part.tool_call_id), part.tool_name == RANKING)
         return part if read is part.content else dataclasses.replace(part, content=read)
 
     def without(m: ModelMessage) -> ModelMessage:
@@ -545,7 +564,8 @@ def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
 @_recoverable
 def search_place(ctx: RunContext[Deps], query: str) -> list[Place]:
     """Find places matching a name, postcode or area code (best first)."""
-    return search.search_place(get_store(), query, limit=6)
+    store = get_store()
+    return [search.as_shown(store, p) for p in search.search_place(store, query, limit=6)]
 
 
 @agent.tool
@@ -558,7 +578,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
 
     Args:
         area: the `code` of an area a tool has returned, or a postcode or place name (a
-            place resolves to the neighbourhood it sits in)
+            place resolves to the neighbourhood of its name, or the one it sits in)
     """
     profile: AreaProfile = areas.area_profile(
         get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
@@ -839,6 +859,7 @@ def show_on_map(
         place = search.one_area(store, area)
         if not place:
             raise search.not_found(store, area)
+        place = search.as_shown(store, place)
         if place.bbox:
             s.map.bbox = place.bbox
         elif c := place.centre:
@@ -870,7 +891,8 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     # The page's list takes a code without a space, and a sector's without its own is another
     # district's: "E1 4", in Mile End, was saved as E14 and compared as Canary Wharf
     small = ("postcode", "postcode_sector", "place", "lsoa")
-    code = place.lsoa21cd if place.kind in small else place.code
+    place = search.as_shown(store, place)
+    code = search.small_area_of(store, place) if place.kind in small else place.code
     already = any(i.code == code for i in s.shortlist)
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:

@@ -966,22 +966,76 @@ def long_names(length: int) -> list[str]:
     ]
 
 
-LONG_NAMES = long_names(LONG)
+# Each three times, a little longer each time: a second try is a text that no cache knows, with
+# the same start, middle and end
+LONG_NAMES = list(zip(*(long_names(LONG + more) for more in (0, 100, 200)), strict=True))
 # Processor time, which other work on the machine does not add to. Read once, each of these
 # takes a few thousandths of a second; read again from every space, they took 2 to 150 s
 SECONDS = 1.0
 
 
 def quickly(call, *args):
-    """What the call gives, or the error it raises, with the time it may take checked."""
-    start = time.process_time()
-    try:
-        result = call(*args)
-    except (LookupError, ValueError, ModelRetry) as e:
-        result = e
-    took = time.process_time() - start
-    assert took < SECONDS, f"{took:.1f} s on {str(args[-1])[:30]!r}…"
-    return result
+    """What the call gives for the first of the texts, or the error it raises, with the time it
+    may take checked. The clock counts whatever the process does, its own cleaning up too, and
+    that only adds to a time: the shortest of the texts' times counts."""
+    *before, texts = args
+    results, best = [], math.inf
+    for text in texts:
+        start = time.process_time()
+        try:
+            results.append(call(*before, text))
+        except (LookupError, ValueError, ModelRetry) as e:
+            results.append(e)
+        best = min(best, time.process_time() - start)
+        if best < SECONDS:
+            return results[0]
+    raise AssertionError(f"{best:.1f} s on {texts[0][:30]!r}…")
+
+
+class TestQuickly:
+    """The measure itself, by a clock of its own."""
+
+    @pytest.fixture
+    def clock(self, monkeypatch):
+        now = [0.0]
+        monkeypatch.setattr(time, "process_time", lambda: now[0])
+        return now
+
+    def test_what_happens_once_beside_a_call_is_not_its_time(self, clock):
+        """1.003 s on a slow machine for a call of a few thousandths: the process had
+        something else to do."""
+        tried = []
+
+        def call(text):
+            clock[0] += 0.03 if tried else 1.003
+            tried.append(text)
+            return len(tried)
+
+        assert quickly(call, LONG_NAMES[0]) == 1
+        assert tried == list(LONG_NAMES[0][:2])
+
+    def test_a_slow_call_is_slow_each_time(self, clock):
+        def call(text):
+            clock[0] += 2.0
+
+        with pytest.raises(AssertionError, match=r"2\.0 s on"):
+            quickly(call, LONG_NAMES[0])
+
+    def test_a_call_that_is_slow_for_the_end_of_a_text_is_slow_each_time(self, clock):
+        """Another letter at the end of a second try had made it quick."""
+
+        def call(text):
+            while text.endswith("city "):
+                text = text.removesuffix("city ")
+                clock[0] += 0.001
+
+        with pytest.raises(AssertionError, match=r"4\.0 s on"):
+            quickly(call, next(t for t in LONG_NAMES if t[0].startswith("city city")))
+
+    def test_the_three_texts_differ_in_length_alone(self):
+        for texts in LONG_NAMES:
+            assert len({len(text) for text in texts}) == 3
+            assert len({(text[:40], text[-40:]) for text in texts}) == 1, texts[0][:30]
 
 
 # The least that a time counts for: a few steps of the clock, which goes in millionths of a second
@@ -1054,8 +1108,8 @@ class TestVeryLongNames:
         ],
     )  # fmt: skip
     def test_the_search_and_the_scopes_refuse_one_in_a_short_sentence(self, places, read):
-        for text in LONG_NAMES:
-            result = quickly(read, places, text)
+        for texts in LONG_NAMES:
+            text, result = texts[0], quickly(read, places, texts)
             if len(" ".join(text.split())) > search.MAX_REF:
                 assert isinstance(result, LookupError), text[:30]
                 assert re.match(r"Couldn't find .*…'$", str(result)), str(result)[:200]
@@ -1074,8 +1128,8 @@ class TestVeryLongNames:
             "add_to_shortlist": lambda text: assistant.add_to_shortlist(ctx, text),
         }
         for tool, call in tools.items():
-            for text in LONG_NAMES:
-                result = quickly(call, text)
+            for texts in LONG_NAMES:
+                text, result = texts[0], quickly(call, texts)
                 if len(" ".join(text.split())) > search.MAX_REF:
                     assert isinstance(result, ModelRetry), (tool, text[:30])
                     assert len(str(result)) < 100, tool
@@ -1095,11 +1149,15 @@ class TestVeryLongNames:
                 ("nearest_pois", lambda text: {"category": "pub", "near": text}),
                 ("explain_score", lambda text: {"area": text}),
             ):
-                for text in LONG_NAMES:
-                    start = time.process_time()
-                    with pytest.raises(ToolError, match=f"at most {search.MAX_REF} characters"):
-                        await c.call_tool(tool, args(text))
-                    assert time.process_time() - start < SECONDS, (tool, text[:30])
+                for texts in LONG_NAMES:
+                    for text in texts:  # as `quickly`
+                        start = time.process_time()
+                        with pytest.raises(ToolError, match=f"at most {search.MAX_REF} characters"):
+                            await c.call_tool(tool, args(text))
+                        if time.process_time() - start < SECONDS:
+                            break
+                    else:
+                        pytest.fail(f"slow each time: {tool} {texts[0][:30]!r}")
 
     def test_white_space_of_any_kind_and_length_is_one_space(self, places):
         spaces = f" \t\n\u00a0{' ' * LONG}"

@@ -381,7 +381,11 @@ class LanguageCheck(Evaluator):
 
 QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
 # Upper bounds ("within about 500 m", "under £400k") summarise results; they don't quote them
-BOUND = re.compile(r"(within|under|below|less than|up to)( about| roughly| around)? £?$", re.I)
+BOUND = re.compile(
+    r"(within|under|below|less than|up to|o fewn|o dan|llai na|taobh a-staigh|nas lugha na"
+    r"|laistigh de|níos lú ná|faoi bhun)( about| roughly| around| tua| mu| thart ar)? £?$",
+    re.I,
+)
 NUMBER = re.compile(r"(?<![\w.])£?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(k|%|km|m\b)?", re.I)
 
 
@@ -490,7 +494,10 @@ def _rounded_by_the_reply(
 
 
 def grounded_numbers(
-    reply: str, sources: list[str], rows: dict[str, set[float]] | None = None
+    reply: str,
+    sources: list[str],
+    rows: dict[str, set[float]] | None = None,
+    differences: bool = True,
 ) -> list[str]:
     """Numbers in the reply that no tool result (or the prompt) supports.
 
@@ -499,7 +506,9 @@ def grounded_numbers(
     1% tolerance, or ×1,000 for "k" (£350k) and metres for "km". Denominators ("per
     1,000") are skipped. A difference between two source numbers ("£108k higher") or,
     for percentages, their relative difference ("20% cheaper") also counts. With ``rows``
-    (``figures_by_row``), so does a hedged figure rounded as people round.
+    (``figures_by_row``), so does a hedged figure rounded as people round. With hundreds of
+    source numbers, some two of them differ by almost any figure: ``differences=False``
+    leaves that out, for replies that somebody reads as well.
     """
     known = [v for s in sources for v, _ in numbers_in(s)]
     # Differences are only checked among the larger numbers, to keep the pairs few
@@ -522,7 +531,7 @@ def grounded_numbers(
         if rows and _rounded_by_the_reply(reply, m, candidates, rows):
             continue
         tol = lambda c: max(1.0, 0.015 * c)  # noqa: E731
-        derived = any(
+        derived = differences and any(
             abs(c - (b - a)) <= tol(c)
             or (unit == "%" and b and abs(c - (b - a) / b * 100) <= 1.0)
             or (unit == "%" and a and abs(c - (b - a) / a * 100) <= 1.0)

@@ -256,7 +256,8 @@ def search_place(
     q: Ref, limit: Annotated[int, Query(ge=1, le=20)] = 8, locale: QueryLocale = None
 ) -> list[Place]:
     store = get_store()
-    return areas.told_apart(store, search.search_place(store, q, limit=limit, locale=locale))
+    found = search.search_place(store, q, limit=limit, locale=locale)
+    return areas.told_apart(store, [search.as_shown(store, place) for place in found])
 
 
 _WEIGHTS = {

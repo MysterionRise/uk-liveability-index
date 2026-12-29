@@ -64,6 +64,11 @@ class Place(BaseModel):
     bbox: tuple[float, float, float, float] | None = Field(
         None, description="west, south, east, north"
     )
+    next_door: bool = Field(
+        False,
+        description="A place whose own point lies beside the neighbourhood of its name: "
+        "`lsoa21cd` and `centre` are in that neighbourhood, and not where the point is",
+    )
 
 
 class ThemeScore(BaseModel):
@@ -103,7 +108,18 @@ class IndicatorValue(BaseModel):
     unit: str
     unit_code: str = Field("", description="The unit's code, for formatting and translation")
     value: float | None = Field(None, description="Raw value in `unit`")
-    score: float | None = Field(None, description="0–100, higher is better")
+    score: float | None = Field(
+        None,
+        description="0–100, higher is better, on the measure's own scale: the middle of all areas "
+        "is at 3 for rail service and at 97 for gigabit broadband",
+    )
+    percentile: float | None = Field(
+        None,
+        description="Of a scored measure in a profile or an explanation: better than this % of "
+        "areas, as the map says it. Of every area in the build, or of those in the area's "
+        "nation where `benchmark` is nation or the nation compares its areas among themselves "
+        "(`percentile_within`). A strength and a weak spot go by it, not by the score",
+    )
     quality: str = "ok"
     role: str = "scored"
     benchmark: Literal["uk", "nation"] = Field(
@@ -120,17 +136,17 @@ class IndicatorValue(BaseModel):
         None,
         description="What to keep in mind when reading this figure (English): what it "
         "counts, what it is an average of, where the nations differ. Say what matters "
-        "of it when the figure is quoted, and judge high or low by the score, not by "
-        "the size of the figure",
+        "of it when the figure is quoted, and judge high or low by the percentile, or "
+        "without one by the score, not by the size of the figure",
     )
 
 
 class ResolvedFrom(BaseModel):
-    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
-    named town or suburb's point falls in, or a postcode district or sector) when a profile or
-    explanation shows one small area of it. It goes by its own name: asked about a city that
-    has no council to itself, it is the one neighbourhood at the city's centre, not the city,
-    and `asked_for` is the city."""
+    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a
+    named town or suburb, which is the one of its name or the one its point falls in, or a
+    postcode district or sector) when a profile or explanation shows one small area of it. It
+    goes by its own name: asked about a city that has no council to itself, it is the one
+    neighbourhood at the city's centre, not the city, and `asked_for` is the city."""
 
     kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
     code: str = Field(
@@ -148,6 +164,11 @@ class ResolvedFrom(BaseModel):
         description="Its own overall score under the same weighting: the population-weighted "
         "mean of its small areas, the figure compare_areas and rank_areas give for it. A "
         "postcode district or sector and a `place` have none",
+    )
+    themes: dict[str, float | None] = Field(
+        default_factory=dict,
+        description="Its own score in each theme (theme id → 0–100), made as its overall is: the "
+        "figures compare_areas gives for it. Empty where it has no overall",
     )
     median_price: float | None = Field(
         None,
@@ -211,8 +232,13 @@ class AreaProfile(BaseModel):
     coverage: float | None
     preset: str
     themes: list[ThemeScore]
-    strengths: list[IndicatorValue]
-    weaknesses: list[IndicatorValue]
+    strengths: list[IndicatorValue] = Field(
+        description="Up to three scored measures in which it is furthest above the middle of the "
+        "areas it is compared with (their `percentile`), the best first"
+    )
+    weaknesses: list[IndicatorValue] = Field(
+        description="Up to three in which it is furthest below the middle, the worst first"
+    )
     key_facts: list[IndicatorValue]
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
     flag_codes: list[str] = Field(

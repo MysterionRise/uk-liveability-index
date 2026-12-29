@@ -82,7 +82,14 @@ for (const [name, { url, act, says }] of Object.entries(ROUTES)) {
       await open(page);
       await page.route(url, spoil);
       await act(page);
-      await expect(page.getByText(says).first()).toBeVisible({ timeout: 15_000 });
+      const said = page.getByText(says).first();
+      await expect(said).toBeVisible({ timeout: 15_000 });
+      // To be read, not only there: the search's lay under the map
+      await said.scrollIntoViewIfNeeded();
+      await expect.poll(() => said.evaluate((p) => {
+        const { left, top, width, height } = p.getBoundingClientRect();
+        return p.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      })).toBe(true);
       await expect(page.getByTestId("tab-assistant")).toBeVisible();
       await expect(page.getByTestId("legend")).toBeVisible();
       await page.unroute(url);
@@ -91,6 +98,83 @@ for (const [name, { url, act, says }] of Object.entries(ROUTES)) {
     expect(await page.evaluate(() => localStorage.getItem("lix.profile"))).toBeNull();
   });
 }
+
+test("the Area card is asked for again, unless there is no such area", async ({ page }) => {
+  const AREA = "**/api/v1/areas/**";
+  let status = 502;
+  await page.route(AREA, (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify({ detail: "No area 'X'" }) }));
+  await open(page, hash({ s: LSOA }));
+  await page.getByTestId("tab-area").click();
+  const panel = page.locator("#panel-area");
+  const again = panel.getByRole("button", { name: en.Failure.retry });
+  await expect(panel).toContainText(start(en.AreaPanel.error));
+  await again.click();
+  await expect(again).toBeEnabled(); // refused again: it can be pressed again
+  status = 404;
+  await again.click();
+  await expect(panel).toContainText("No area 'X'");
+  await expect(again).toHaveCount(0);
+
+  status = 502;
+  await page.reload();
+  await page.getByTestId("tab-area").click();
+  await expect(again).toBeVisible({ timeout: 30_000 });
+  await page.unroute(AREA);
+  await again.click();
+  await expect(panel.getByTestId("area-profile")).toBeVisible();
+  await expect(page.getByTestId("tab-area")).toBeFocused();
+});
+
+test("the search's error closes as its list does, and the search runs again on the way back", async ({ page }) => {
+  await open(page);
+  const SEARCH = "**/api/v1/search?**";
+  await page.route(SEARCH, (route) => route.fulfill({ status: 503, body: "" }));
+  const box = page.getByTestId("search").locator("input");
+  const error = page.getByTestId("search").getByText(en.Search.unavailable);
+  await box.fill("Leeds");
+  await expect(error).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(error).toHaveCount(0);
+  await expect(box).toHaveValue("Leeds");
+
+  await box.fill("Leed");
+  await expect(error).toBeVisible();
+  await box.fill("");
+  await expect(error).toHaveCount(0);
+
+  await box.fill("Leeds");
+  await expect(error).toBeVisible();
+  // A press elsewhere; the legend is the one thing that the list never covers
+  await page.getByTestId("legend").click();
+  await expect(error).toHaveCount(0);
+
+  // Emptied while the search is still on its way
+  await page.unroute(SEARCH);
+  let refuse = () => {};
+  const held = new Promise<void>((resolve) => (refuse = resolve));
+  await page.route(SEARCH, async (route) => {
+    await held;
+    await route.fulfill({ status: 503, body: "" });
+  });
+  const asked = page.waitForRequest(SEARCH);
+  await box.fill("Leed");
+  await asked;
+  await box.fill("");
+  const answered = page.waitForResponse(SEARCH);
+  refuse();
+  await answered;
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("search").getByRole("listbox")).toHaveCount(0);
+  await box.fill("Leeds");
+  await expect(error).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("legend").click();
+
+  await page.unroute(SEARCH);
+  await box.click();
+  await expect(page.getByRole("option").first()).toContainText("Leeds");
+  await expect(error).toHaveCount(0);
+});
 
 const MANIFEST = "**/data/manifest.json*";
 const SCORES = "**/data/scores.parquet*";

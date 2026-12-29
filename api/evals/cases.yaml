@@ -390,11 +390,51 @@ cases:
       reply_any: [estimat, imput, greater manchester police]
       grounded: true
 
+  # The card is of one small area in the centre, with 1.4 for safety, and 11 of 12 answers about
+  # York, Croydon and Newport left out the city's own figure: 56 for York (#256)
+  - name: a_citys_own_safety_first
+    category: lookup
+    turns: ["Is York a safe place to live?"]
+    expect:
+      reply_first: ["56", "1.4", "1 out of"]
+      reply_any: ["1.4", "1 out of", centre, center, central]
+      grounded: true
+
   - name: explain_high_score
     category: lookup
     turns: ["Why is Hampstead's score so high?"]
     expect:
       tools: [explain_score]
+      grounded: true
+
+  # 79% of homes was called "good" and "strong" in 3 of 3 replies: it beats 13% of areas (#566)
+  - name: broadband_below_most
+    category: lookup
+    turns: ["How good is broadband in Alston, Cumbria?"]
+    expect:
+      reply_any: ["13%", "87%", "13th", "better served", poor, weak, below, behind, worse, lower than, limited]
+      reply_none:
+        - "is good"
+        - "is strong"
+        - "is decent"
+        - "is fairly good"
+        - "is pretty good"
+        - "is quite good"
+        - "is very good"
+        - "looks good"
+        - "looks strong"
+        - "strong for"
+        - "good broadband"
+        - "strong broadband"
+      grounded: true
+
+  # The same question where the measure is above most: the answer to it was right, and stays
+  - name: broadband_above_most
+    category: lookup
+    turns: ["How good is broadband in Headingley, Leeds?"]
+    expect:
+      reply_any: [good, strong, excellent, "better than"]
+      reply_none: ["is poor", "is weak", "below average", "below most"]
       grounded: true
 
   - name: least_noise_london
@@ -596,6 +636,21 @@ cases:
         - {tool: rank_areas, arg: sort_by, op: contains, value: safety}
       grounded: true
 
+  # Rail service was turned up instead, which is how many people use the stations around, and
+  # places 1.4 km from one were named as closer; no reply gave a distance (#566)
+  - name: closer_to_a_station
+    category: multi_turn
+    turns:
+      - "We have about £320,000, a four-year-old, and one of us works in the centre of Leeds. Which areas should we look at?"
+      - "I'd rather be closer to a station, so the commute is by train. What changes?"
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: station_distance}
+        - {tool: rank_areas, arg: max_median_price, op: approx, value: 320000}
+      reply_any: [metres, "0m", "0 m", "5 m", "5m", " km", "km "]
+      grounded: true
+
   - name: reweight_followup
     category: multi_turn
     turns: ["What are the best areas in York?", "Now do that for retirees"]
@@ -732,6 +787,24 @@ cases:
         - {path: map.selected, op: eq, value: E01013383}
       reply_any: [Heworth, Groves, York]
       grounded: true
+
+  # Sliders moved after a ranking. The ranking said which weights it was made with, and 12 replies
+  # of 12 took those for the page's present ones, or could not tell (v0.7.4 pass)
+  - name: weights_changed_after_a_ranking
+    category: multi_turn
+    turns:
+      - "I'm retired and I have asthma. Set up a profile for me."
+      - "Which neighbourhoods in Leeds suit me best?"
+      - "What weights is the page using right now?"
+    page:
+      3:
+        theme_weights: {safety: 0.5, climate: 0}
+    expect:
+      reply_any: ["0.5", half, halv]
+      reply_none: [conflict, "can't tell", "can't confirm", "don't match", "doesn't match",
+                   "safety 2", "safety: 2", "safety at 2", "safety are at 2"]
+      state:
+        - {path: theme_weights.safety, op: eq, value: 0.5}
 
   # The profile was replaced by hand after the assistant had set one: 3 replies of 3 named
   # the old one, from its own result further up

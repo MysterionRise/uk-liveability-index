@@ -63,13 +63,12 @@ async function pointAtCentre(page: Page) {
   return { x, y };
 }
 
-/** The name of the area drawn at a point of the map, read from the map itself. */
-const nameAt = (page: Page, { x, y }: { x: number; y: number }) =>
+/** The name of the area drawn at a point of the map, read from the map itself. With an area
+ * open its tier has to be said: small areas are found from below the zoom that shows them. */
+const nameAt = (page: Page, { x, y }: { x: number; y: number }, ...tiers: string[]) =>
   page.evaluate(
-    (at) =>
-      (window as any).__map.queryRenderedFeatures(at, { layers: ["lad-fill", "msoa-fill", "lsoa-fill"] })[0]?.properties
-        .name as string | undefined,
-    [x, y] as [number, number],
+    ([at, layers]) => (window as any).__map.queryRenderedFeatures(at, { layers })[0]?.properties.name as string | undefined,
+    [[x, y], (tiers.length ? tiers : ["lad", "msoa", "lsoa"]).map((tier) => `${tier}-fill`)] as const,
   );
 
 const valueOf = (page: Page, code: string) =>
@@ -130,6 +129,31 @@ test("the hover names the area under a still pointer after a click, a new layer,
   // And the pointer leaving the map takes the text with it
   await page.mouse.move(5, 5);
   await expect(hover).toBeHidden();
+});
+
+test("with an area open the neighbourhoods' map still answers for neighbourhoods", async ({ page }) => {
+  // The open area's outline loads the small areas' shapes from below the zoom that they are
+  // coloured at (#362), and the hover and the click took those (#564)
+  await open(page, hash({ p: "balanced", s: LSOA }));
+  await expect(page.getByTestId("area-profile")).toBeVisible({ timeout: 30_000 });
+  await look(page, LEEDS, 9.3);
+  await expect(page.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoa);
+  const at = await pointAtCentre(page);
+  const drawn = (await nameAt(page, at, "msoa"))!;
+  expect(drawn).toBeTruthy();
+  await expect(page.getByTestId("map-hover")).toHaveText(new RegExp(`^${literal(drawn)}: its small areas average better than \\d+% of `));
+  expect(await page.evaluate(() => (window as any).__map.getCanvas().style.cursor)).toBe("pointer");
+  // The outline itself is where it was
+  expect(await marked(page)).toEqual([LSOA]);
+
+  // A click goes nearer, and the card stays that of the area that was open
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 10_000 }).toBeCloseTo(10.5);
+  await settled(page);
+  expect(decodeURIComponent(page.url())).toContain(`"s":"${LSOA}"`);
+  // From there on it is the small areas that answer
+  await expect(page.getByTestId("map-hover")).toHaveText(new RegExp(`^${literal((await nameAt(page, at))!)}: better than \\d+% of `));
 });
 
 test("an area with no data on the layer is named, and said to have none", async ({ page }) => {

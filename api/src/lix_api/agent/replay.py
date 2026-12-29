@@ -140,7 +140,9 @@ RECORDING = """This answer is kept and shown again later beside the same tool re
 a model. So set weights with set_weights, never with set_profile, and do not speak of a
 profile. Say only what the results of this turn show: no rating, order, figure, street or
 direction that is not in them, and call an area close, top, best or highest only where its
-place in the list or its own score says so. Do not mention that you are recorded."""
+place in the list or its own score says so. Before you say that some areas lead, follow, cost
+less or score better, go through the list and see that it holds for each of them against each
+of the others. Do not mention that you are recorded."""
 
 
 def needs_a_model(turn: list[ModelResponse]) -> bool:
@@ -161,7 +163,8 @@ async def record(model_name: str, path: Path = CASSETTES, only: str | None = Non
     from lix_api.agent.state import LiveabilityState
 
     prompts = yaml.safe_load(PROMPTS.read_text())["prompts"]
-    cassettes = json.loads(path.read_text()) if only else {}
+    beside = path if path.exists() else CASSETTES
+    cassettes = json.loads(beside.read_text()) if only else {}
     for item in prompts:
         if only and only.lower() not in item["text"].lower():
             continue
@@ -169,7 +172,7 @@ async def record(model_name: str, path: Path = CASSETTES, only: str | None = Non
         result = await agent.run(
             item["text"],
             deps=deps,
-            instructions=RECORDING,
+            instructions=" ".join([RECORDING, item.get("note", "")]).strip(),
             model=model_name,
             model_settings=model_settings(),
             usage_limits=usage_limits(),
@@ -194,13 +197,14 @@ def main() -> None:
     rec = sub.add_parser("record", help="Record the demo prompts with a real model")
     rec.add_argument("--model", required=True)
     rec.add_argument("--only", help="Only the prompts that contain this text")
+    rec.add_argument("--out", type=Path, default=CASSETTES, help="Where to save them")
     args = parser.parse_args()
     if args.cmd == "record":
         os.environ["LIX_MODEL"] = args.model  # model_settings() follows the model
         os.environ["LIX_RUN_SOURCE"] = "record"  # not the app's spend
         os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
-        asyncio.run(record(args.model, only=args.only))
-        print(f"Wrote {CASSETTES}")
+        asyncio.run(record(args.model, args.out, only=args.only))
+        print(f"Wrote {args.out}")
 
 
 if __name__ == "__main__":
