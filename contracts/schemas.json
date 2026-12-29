@@ -258,6 +258,7 @@
           "description": "Set when the reference named something larger than this small area: the profile is of one small area inside it, and this is the larger area's own score"
         },
         "strengths": {
+          "description": "Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },
@@ -289,6 +290,7 @@
           "title": "Urban Rural Label"
         },
         "weaknesses": {
+          "description": "Up to three in which it is furthest below the middle, the worst first",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },
@@ -928,7 +930,7 @@
             }
           ],
           "default": null,
-          "description": "What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the score, not by the size of the figure",
+          "description": "What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure",
           "title": "Caveats"
         },
         "id": {
@@ -938,6 +940,19 @@
         "label": {
           "title": "Label",
           "type": "string"
+        },
+        "percentile": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score",
+          "title": "Percentile"
         },
         "quality": {
           "default": "ok",
@@ -959,7 +974,7 @@
             }
           ],
           "default": null,
-          "description": "0\u2013100, higher is better",
+          "description": "0\u2013100, higher is better, on the measure's own scale: the middle of all areas is at 3 for rail service and at 97 for gigabit broadband",
           "title": "Score"
         },
         "stands_in_for": {
@@ -1294,6 +1309,12 @@
           "default": null,
           "description": "The English name when `name` is another language's",
           "title": "Name En"
+        },
+        "next_door": {
+          "default": false,
+          "description": "A place whose own point lies beside the neighbourhood of its name: `lsoa21cd` and `centre` are in that neighbourhood, and not where the point is",
+          "title": "Next Door",
+          "type": "boolean"
         },
         "place_type": {
           "anyOf": [
@@ -1972,7 +1993,7 @@
       "type": "object"
     },
     "ResolvedFrom": {
-      "description": "The larger area a reference led to (a neighbourhood, a council, the neighbourhood a\nnamed town or suburb's point falls in, or a postcode district or sector) when a profile or\nexplanation shows one small area of it. It goes by its own name: asked about a city that\nhas no council to itself, it is the one neighbourhood at the city's centre, not the city,\nand `asked_for` is the city.",
+      "description": "The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a\nnamed town or suburb, which is the one of its name or the one its point falls in, or a\npostcode district or sector) when a profile or explanation shows one small area of it. It\ngoes by its own name: asked about a city that has no council to itself, it is the one\nneighbourhood at the city's centre, not the city, and `asked_for` is the city.",
       "properties": {
         "asked_for": {
           "anyOf": [
@@ -2033,6 +2054,21 @@
           "default": null,
           "description": "Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none",
           "title": "Overall"
+        },
+        "themes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Its own score in each theme (theme id \u2192 0\u2013100), made as its overall is: the figures compare_areas gives for it. Empty where it has no overall",
+          "title": "Themes",
+          "type": "object"
         }
       },
       "required": [

@@ -7,6 +7,7 @@ from lix_api.services.names import base_locale, english_if_different, localised,
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
+    better_than,
     figure,
     percentile,
     resolve_weights,
@@ -253,6 +254,33 @@ def indicator_value(
     )  # fmt: skip
 
 
+def compared(ranks: dict[str, float], values: list[IndicatorValue]) -> list[IndicatorValue]:
+    """The values, each with how the area compares in it (``better_than``): the score alone
+    says nothing of whether it is a good one."""
+    for v in values:
+        v.percentile = _pct(ranks.get(v.id))
+    return values
+
+
+# "Better than 50%" is the middle: no strength of an area, and no weak spot
+MIDDLE = 50
+MOST_NAMED = 3
+
+
+def strong_and_weak(
+    ranks: dict[str, float], values: list[IndicatorValue]
+) -> tuple[list[IndicatorValue], list[IndicatorValue]]:
+    """What an area does best and worst in among other areas, the furthest from the middle
+    first: up to three above it and up to three below. By the scores, rail service was a weaker
+    spot of 91 areas of 120 in Leeds, also where it beat most of the country (#566)."""
+    known = sorted(
+        (v for v in values if v.percentile is not None), key=lambda v: (ranks[v.id], v.score)
+    )
+    strong = [v for v in reversed(known) if v.percentile > MIDDLE]
+    weak = [v for v in known if v.percentile < MIDDLE]
+    return strong[:MOST_NAMED], weak[:MOST_NAMED]
+
+
 def box_of(store: Store, codes: list[str]) -> tuple[float, float, float, float] | None:
     """West, south, east and north of the areas, of any level, taken together."""
     inside = [pl.col(column).is_in(codes) for column in ("lsoa21cd", "msoa21cd", "lad_cd")]
@@ -297,16 +325,20 @@ def resolved_from(
     # A town's name was then nowhere in the answer: Newport's was all about Fishguard (#353)
     own_name = {fold(n) for n in (name, first[name_col]) if n}
     other = named.kind == "place" and level == "msoa" and fold(named.name) not in own_name
+    scores = every.filter(inside)
+
+    def whole(column: str) -> float | None:
+        return area_score(store, area_code, weighted_mean(scores[column], members["population"]))
+
     return ResolvedFrom(
         kind=level,
         code=area_code,
         name=name,
         asked_for=named.name if other else None,
-        overall=area_score(
-            store,
-            area_code,
-            weighted_mean(every.filter(inside)["overall"], members["population"]),
-        ),
+        overall=whole("overall"),
+        # York's centre has 1 for safety and York 56: with the small area's alone, 11 of 12
+        # answers about a city's safety were of its centre (#256)
+        themes={t: whole(f"theme__{t}") for t in store.themes},
         median_price=figure(weighted_mean(members["raw__house_price"], members["population"])),
     )
 
@@ -348,8 +380,9 @@ def area_profile(
         )  # fmt: skip
         for t, spec in store.themes.items()
     ]
-    scored = [indicator_value(store, row, i.id) for i in store.scored]
-    ranked = sorted((v for v in scored if v.score is not None), key=lambda v: v.score)
+    ranks = better_than(store, row)
+    scored = compared(ranks, [indicator_value(store, row, i.id) for i in store.scored])
+    strengths, weaknesses = strong_and_weak(ranks, scored)
     unavailable = [
         v for v in scored if v.quality == "not_available" and v.id not in _covered(store, scored)
     ]
@@ -429,9 +462,9 @@ def area_profile(
         coverage=_round(scores.get("coverage"), 2),
         preset=name,
         themes=theme_scores,
-        strengths=list(reversed(ranked[-3:])),
-        weaknesses=ranked[:3],
-        key_facts=key_facts(store, row),
+        strengths=strengths,
+        weaknesses=weaknesses,
+        key_facts=compared(ranks, key_facts(store, row)),
         flags=flags,
         flag_codes=flag_codes,
         centre=Point(lat=row["pwc_lat"], lon=row["pwc_lon"]),

@@ -94,7 +94,7 @@ export function SidePanel() {
   };
   // On a phone the box that keeps the focus keeps the keyboard up, over the answer (#512)
   useEffect(() => {
-    if (!conversation.questions || !window.matchMedia("(width < 48rem) and (pointer: coarse)").matches) return;
+    if (!conversation.questions || !window.matchMedia("((width < 48rem) or (height < 500px)) and (pointer: coarse)").matches) return;
     const input = chat.current?.querySelector("textarea");
     if (input && input === document.activeElement) input.blur();
   }, [conversation.questions]);
@@ -198,7 +198,7 @@ export function SidePanel() {
           }}
         >
           {conversation.questions > 0 && (
-            <div className={`flex flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 text-xs ${full ? "md:hidden" : ""}`}>
+            <div className={`flex flex-wrap items-center gap-x-3 border-b border-[var(--border)] px-3 text-xs ${full ? "md:not-turned:hidden" : ""}`}>
               <MapFoldButton />
               {!full && (
                 <button
