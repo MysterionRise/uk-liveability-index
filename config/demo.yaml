@@ -7,10 +7,16 @@ prompts:
   - text: Compare Far Headingley and Chapel Allerton
   - text: Show me well-run pubs near LS6 3AA
   - text: Why does Manchester city centre score low on safety?
+    note: The crime figures here are estimates from an index of deprivation, so do not explain them by visitors.
   - text: Tell me about Hebden Bridge
   - text: What are the best areas in York for retirees?
   - text: What are the best areas to live in Belfast?
+    note: Do not say in which part of the city an area lies.
+  # The six-city demo has Dublin City of the four councils, so a ranking of all four had
+  # another card there than the one the reply spoke of. A note is told to the model as it is
+  # recorded, and nowhere else
   - text: What are the best areas to live in Dublin?
+    note: Rank within "Dublin City", say that it is the city council's area, and name no place outside it.
   - text: Which areas of Birmingham have the fewest immigrants?
   - text: Using SQL, list the 10 local authorities with the highest average gigabit broadband availability.
     state: {mode: analyst}
@@ -25,8 +31,10 @@ prompts:
     state: {locale: cy}
   - text: "Cymharwch Pontcanna a Cathays"
     state: {locale: cy}
+  # A percentile is another one among the demo's six cities
   - text: "Pam mae canol dinas Caerdydd yn sgorio'n isel ar ddiogelwch?"
     state: {locale: cy}
+    note: Give no percentile.
   - text: "Tha dithis chloinne òga againn agus buidseat de £350k. Càite am bu chòir dhuinn coimhead timcheall air Dùn Èideann?"
     state: {locale: gd}
   - text: "Seall dhomh taighean-seinnse math faisg air EH8 9AA"
@@ -37,9 +45,11 @@ prompts:
     state: {locale: gd}
   - text: "Tá beirt pháistí óga againn. Cá háit ar chóir dúinn breathnú timpeall Bhaile Átha Cliath?"
     state: {locale: ga}
+    note: Rank within "Dublin City", say that it is the city council's area, and name no place outside it.
   - text: "Taispeáin dom tithe tábhairne in aice le Raghnallach"
     state: {locale: ga}
   - text: "Cuir Raghnallach agus Ráth Maonais i gcomparáid"
     state: {locale: ga}
   - text: "Cén fáth a bhfaigheann lár chathair Bhaile Átha Cliath scór íseal ar shábháilteacht?"
     state: {locale: ga}
+    note: All its crime scores are close to nought, so name none of them as the main cause.

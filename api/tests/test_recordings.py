@@ -1,6 +1,8 @@
 """The check that a recorded answer still says what its card shows."""
 
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -62,3 +64,27 @@ def test_a_place_that_the_pack_does_not_know_is_found_by_its_capital():
     assert unknown_words(reply, "Terenure D, Stillorgan-Merville, Blackrock") == []
     # A sentence's first word, also in bold or after a colon, is no name for that
     assert unknown_words("Good news. **Strengths:** Amenities are strong.", "") == []
+
+
+def test_the_recorded_answers_say_what_their_cards_show():
+    """Without a key these are the only answers there are. Two of the first four spoke of
+    figures and places that their cards no longer had (v0.7.4 pass). On the demo dataset,
+    which is in the repo; run it on a full pack too when you record."""
+    env = os.environ | {
+        "LIX_DATA_DIR": str(ROOT / "fixtures" / "demo"),
+        "PYDANTIC_AI_NO_BANNER": "1",
+    }
+    run = subprocess.run(
+        [sys.executable, "-m", "evals.recordings"],
+        cwd=ROOT / "api",
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    wrong = [line for line in run.stdout.splitlines() if line.startswith("WRONG")]
+    # The list of ten councils needs all of them, and the demo has six cities (#288)
+    assert [w for w in wrong if "Using SQL" not in w] == [], run.stdout[-3000:]
+    assert "23 recordings" in run.stdout, run.stderr[-1500:]
+    # York, Hebden Bridge and Manchester, and no more (#288)
+    assert "3 of places that the demo lacks" in run.stdout, run.stdout[-1500:]
