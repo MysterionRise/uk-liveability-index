@@ -596,9 +596,12 @@ export function LiveabilityMap() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    const fills = LAYERS.map((l) => `${l.id}-fill`);
+    // Of the tier that is coloured: an outline loads the tiles of its own tier from a lower
+    // zoom, and MapLibre finds the areas in them that it does not draw yet (#564)
+    const areaAt = (point: maplibregl.Point) =>
+      map.queryRenderedFeatures(point, { layers: [`${levelAt(map.getZoom())}-fill`] })[0];
     const onClick = (e: maplibregl.MapMouseEvent) => {
-      const f = map.queryRenderedFeatures(e.point, { layers: fills })[0];
+      const f = areaAt(e.point);
       if (!f) return;
       if (f.layer.id === "lsoa-fill") {
         const code = String(f.properties.lsoa21cd);
@@ -613,7 +616,7 @@ export function LiveabilityMap() {
     let mouse: maplibregl.Point | null = null;
     let touched = -Infinity;
     const look = () => {
-      const f = mouse && !map.isMoving() ? map.queryRenderedFeatures(mouse, { layers: fills })[0] : undefined;
+      const f = mouse && !map.isMoving() ? areaAt(mouse) : undefined;
       map.getCanvas().style.cursor = f ? "pointer" : "";
       if (!mouse || !f) return setPointed(null);
       const next: Pointed = {

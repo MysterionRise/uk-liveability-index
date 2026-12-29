@@ -77,10 +77,15 @@ for (const [width, height, atOnce, large] of [
   // On its side
   [667, 375, 3],
   [740, 360, 2],
+  // And wider than 768 px, as most phones are: there was no line at all (#568)
+  [812, 375, 3],
+  [844, 390, 3],
+  [932, 430, 3],
   // The languages with the longest words, in larger letters
   [360, 640, 3, true],
   [320, 568, 0, true],
   [667, 375, 2, true],
+  [844, 390, 3, true],
 ] as [number, number, number, boolean?][]) {
   test(`an answer can be read at ${width}×${height}, ${large ? "in large text" : "in every language"}`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -189,9 +194,12 @@ for (const [width, height, percent, locale] of [
   [320, 568],
   [667, 375],
   [740, 360],
+  [812, 375],
+  [932, 430],
   [360, 640, 110, "gd"],
   [320, 568, 110, "gd"],
   [667, 375, 110, "gd"],
+  [844, 390, 110, "gd"],
   // There the tabs take three rows
   [320, 568, 130, "cy"],
   [320, 568, 130, "gd"],
@@ -257,17 +265,47 @@ for (const [width, height, percent] of [[568, 320], [640, 360], [667, 375], [740
   });
 }
 
-test("on a phone on its side the header goes with the map, and comes back with it", async ({ page }) => {
-  await page.setViewportSize({ width: 667, height: 375 });
-  await talk(page);
-  await expect(page.locator("main header")).toBeHidden();
+for (const [width, height] of [[667, 375], [844, 390]]) {
+  test(`on a phone on its side the header goes with the map, and comes back with it, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await talk(page);
+    await expect(page.locator("main header")).toBeHidden();
+    await fold(page).tap();
+    await expect(page.getByTestId("search").locator("input")).toBeInViewport();
+    await expect(page.getByTestId("locale-toggle")).toBeInViewport();
+    await fold(page).tap();
+    await expect(page.locator("main header")).toBeHidden();
+    await page.getByTestId("tab-weights").tap();
+    await expect(page.locator("main header")).toBeVisible();
+    await expect(map(page)).toBeVisible();
+  });
+}
+
+test("on a wide phone on its side the map comes back beside the conversation, with the answer's place all in it", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  // In Gaelic the header has two rows, and leaves the map the least room
+  await open(page, { locale: "gd" });
+  const panel = page.getByTestId("side-panel");
+  const [before, beside] = [(await map(page).boundingBox())!, (await panel.boundingBox())!];
+  expect(beside.x).toBeCloseTo(before.x + before.width);
+  await page.evaluate(() => void ((window as any).__first = (window as any).__map));
+  await replay(page, function* (n, { state }) {
+    yield* say(`a${n}`, ANSWER);
+    yield toLeeds(state);
+  });
+  await send(box(page), "Where is Leeds?");
+  await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+  await expect(map(page)).toBeHidden();
+  // The whole width is the conversation's
+  expect((await panel.boundingBox())!.width).toBe(844);
+  await expect(page.getByTestId("map-moved")).toHaveText(gd.SidePanel.mapMoved);
   await fold(page).tap();
-  await expect(page.getByTestId("search").locator("input")).toBeInViewport();
-  await expect(page.getByTestId("locale-toggle")).toBeInViewport();
-  await fold(page).tap();
-  await expect(page.locator("main header")).toBeHidden();
-  await page.getByTestId("tab-weights").tap();
-  await expect(page.locator("main header")).toBeVisible();
+  await expect(map(page)).toBeVisible();
+  expect([await map(page).boundingBox(), await panel.boundingBox()]).toEqual([before, beside]);
+  await expect.poll(() => shows(page, HEADINGLEY)).toBe(true);
+  expect(await page.evaluate(() => (window as any).__first === (window as any).__map)).toBe(true);
+  const [west, south, east, north] = await page.evaluate(() => (window as any).__map.getBounds().toArray().flat());
+  expect([west < LEEDS[0], south < LEEDS[1], east > LEEDS[2], north > LEEDS[3]]).toEqual([true, true, true, true]);
 });
 
 test("another tab has the map, and the conversation has its room again after it", async ({ page }) => {
@@ -402,27 +440,32 @@ test.describe("in a narrow window, with a mouse", () => {
 test.describe("with a keyboard on the screen", () => {
   test.use({ isMobile: true });
 
-  test("a question that is sent lets go of the box, so that the keyboard goes", async ({ page }) => {
-    await open(page);
-    const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
-    // The first one is asked in the box of the empty chat, which goes away
-    for (const [n, text] of ["Where is Leeds?", "And where is Yorkshire?"].entries()) {
-      await box(page).tap();
-      await expect(box(page)).toBeFocused();
-      await send(box(page), text);
-      await expect.poll(() => runs.length, { timeout: 15_000 }).toBe(n + 1);
-      await expect(box(page)).not.toBeFocused();
-    }
-  });
+  for (const [width, height] of [[390, 664], [844, 390]]) {
+    test(`a question that is sent lets go of the box, so that the keyboard goes, at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await open(page);
+      const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
+      // The first one is asked in the box of the empty chat, which goes away
+      for (const [n, text] of ["Where is Leeds?", "And where is Yorkshire?"].entries()) {
+        await box(page).tap();
+        await expect(box(page)).toBeFocused();
+        await send(box(page), text);
+        await expect.poll(() => runs.length, { timeout: 15_000 }).toBe(n + 1);
+        await expect(box(page)).not.toBeFocused();
+      }
+    });
+  }
 });
 
-for (const [width, height] of [[768, 1024], [844, 390], [1400, 900]]) {
+// A tablet and a low laptop window are no phones on their side
+for (const [width, height] of [[768, 1024], [1024, 768], [1280, 600], [1400, 900]]) {
   test(`the map stays beside a conversation at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await open(page);
     await send(box(page), "What are the best areas in Leeds?");
     await expect(page.getByTestId("ranked-list").first()).toBeAttached({ timeout: 30_000 });
     await expect(map(page)).toBeVisible();
+    await expect(page.locator("main header")).toBeVisible();
     await expect(page.getByTestId("new-conversation")).toBeVisible();
     await expect(fold(page)).toBeHidden();
   });

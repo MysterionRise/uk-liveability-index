@@ -9,7 +9,7 @@ import { useWelcomed } from "@/components/Onboarding";
 import { usePanel } from "@/components/PanelContext";
 
 interface Fold {
-  /** The conversation has the map's room, where the page is one column (below 768 px) */
+  /** The conversation has the map's room, on a phone (below 768 px of width, or 500 of height) */
   folded: boolean;
   /** The assistant has sent the map somewhere since it was last on show */
   moved: boolean;
@@ -25,12 +25,13 @@ export const useMapFold = () => useContext(FoldCtx);
 
 /**
  * On a phone the map takes nearly half of the height, and what the header, the tabs and the
- * chat's box left was too low for a line of an answer (#512). So the map folds away while the
+ * chat's box left was too low for a line of an answer (#512), as it was beside the map on a
+ * larger phone on its side (#568). So the map folds away while the
  * Assistant tab shows a conversation. It comes back with the button, with another tab, and
  * with whatever the visitor does to see a place on it: a search, a row of a ranking, a link.
  * That holds until the next question, or until the visitor comes back to the tab.
  *
- * Whether the page is one column is for the stylesheet to say (`foldedMap`): this only says
+ * Whether the page is a phone's is for the stylesheet to say (`useFoldedMap`): this only says
  * whether the map would be folded there.
  */
 export function MapFoldProvider({ children }: { children: React.ReactNode }) {
@@ -77,12 +78,14 @@ export function MapFoldProvider({ children }: { children: React.ReactNode }) {
  * load again, and where the assistant sends it, it flies as if it were on show. The title goes
  * with it, for a screen reader alone: in Gaelic, or in a wide or large font, it takes three rows
  * of a small phone, and an answer had two lines left. On a phone on its side the whole header
- * goes: an answer had no line there at all. */
+ * goes: an answer had no line there at all. From 768 px of width the panel takes the map's
+ * column. The map is then as high as a header of two rows leaves it, so that all of the place
+ * it was sent to is on it when both come back. */
 export function useFoldedMap(): { parts: string; map: string; header: string; title: string } {
   return useMapFold().folded
     ? {
-        parts: "max-md:grid-rows-1",
-        map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[45dvh]",
+        parts: "max-md:grid-rows-1 turned:grid-cols-[minmax(0,1fr)]",
+        map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[45dvh] md:turned:invisible md:turned:absolute md:turned:left-0 md:turned:top-0 md:turned:h-[calc(100dvh-5.5rem)] md:turned:w-[calc(100%-440px)]",
         header: "turned:hidden",
         title: "max-md:sr-only",
       }
@@ -94,7 +97,7 @@ export function MapFoldButton() {
   const { folded, moved, turn } = useMapFold();
   const t = useTranslations("SidePanel");
   return (
-    <div className="flex flex-wrap items-center gap-x-1.5 md:hidden">
+    <div className="flex flex-wrap items-center gap-x-1.5 md:not-turned:hidden">
       {/* There before its words are: a screen reader is told of a change */}
       <span role="status" data-testid="map-moved">
         {moved && t("mapMoved")}

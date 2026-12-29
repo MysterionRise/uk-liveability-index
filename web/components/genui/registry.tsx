@@ -66,6 +66,12 @@ function NoResult({ name, result }: { name: string; result?: unknown }) {
  * is no trying again: the chip stands for the card, and the page for itself (#383). */
 const CardBoundary = catchError(NoResult);
 
+/** Around everything of ours in the chat, so that it looks as it does in the panel's other
+ * tabs: CopilotKit gives two of our colours' names to colours of its own (globals.css, #567). */
+function OwnColours({ children }: { children: React.ReactNode }) {
+  return <div className="own-colours contents">{children}</div>;
+}
+
 /**
  * Register one renderer: pending chip while running, the component once there's a result.
  * `fits` looks for what the card can't do without: the relay closes a call that was cut off
@@ -81,13 +87,17 @@ function useToolCard<T>(
       name,
       parameters: anyArgs,
       render: ({ status, result, parameters, toolCallId }) => {
-        if (status !== "complete") return <Pending name={name} call={toolCallId} />;
+        if (status !== "complete") return <OwnColours><Pending name={name} call={toolCallId} /></OwnColours>;
         const data = parseResult<T>(result);
         // A tool that asked the model to retry returns plain text, not a result: the
         // model's next call carries the card, so nothing is shown for this one
-        if (data == null) return typeof result === "string" && result.trim() ? null : <NoResult name={name} />;
-        if (!fits(data)) return <NoResult name={name} result={result} />;
-        return <CardBoundary name={name}>{render(data, (parameters ?? {}) as Record<string, unknown>)}</CardBoundary>;
+        if (data == null) return typeof result === "string" && result.trim() ? null : <OwnColours><NoResult name={name} /></OwnColours>;
+        if (!fits(data)) return <OwnColours><NoResult name={name} result={result} /></OwnColours>;
+        return (
+          <OwnColours>
+            <CardBoundary name={name}>{render(data, (parameters ?? {}) as Record<string, unknown>)}</CardBoundary>
+          </OwnColours>
+        );
       },
     },
     [],
