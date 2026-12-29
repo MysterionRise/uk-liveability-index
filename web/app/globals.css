@@ -70,7 +70,18 @@ input[type="checkbox"] {
 
 /* The assistant's chat is CopilotKit's own UI. It keys its dark theme on an html.dark
    class (set by components/ThemeProvider.tsx) and its colours on these shadcn-style
-   variables, which we map onto our tokens so both modes share one set of warm greys. */
+   variables, which we map onto our tokens so both modes share one set of warm greys.
+   Two of its names are ours as well, and mean something else here: --accent is its hover
+   grey, and --border refers to itself, so it is empty and its lines take the text's colour.
+   Our cards in the chat (GenerativeUI) keep our own two (#567). */
+:root {
+  --own-accent: var(--accent);
+  --own-border: var(--border);
+}
+[data-copilotkit] .own-colours {
+  --accent: var(--own-accent);
+  --border: var(--own-border);
+}
 :root [data-copilotkit] {
   --cpk-default-font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   --background: var(--surface-1);
