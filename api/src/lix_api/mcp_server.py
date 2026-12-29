@@ -48,12 +48,13 @@ mcp = FastMCP(
         "Scores for neighbourhoods of the UK and Ireland across nine themes, built from open data; "
         "the data pack says which nations are covered (see get_area_profile.nation_name). "
         "Scores are 0–100, higher is better, with country-wide and within-nation "
-        "percentiles. Use search_place to resolve names, then profile, rank, compare or "
-        "explain areas. Refer to an area a tool has returned by its code: its name can be "
-        "another area's. A profile or an explanation of a town, a neighbourhood or a council is "
-        "of one small area of it, and has a code for each use: `code_to_compare`, the area asked "
-        "for, goes to compare_areas; `code_to_explain`, the small area, goes to explain_score, "
-        "nearest_pois and get_area_profile."
+        "percentiles; how good an area is in one measure is that measure's percentile, for each "
+        "is scored on a scale of its own. Use search_place to resolve names, then profile, rank, "
+        "compare or explain areas. Refer to an area a tool has returned by its code: its name "
+        "can be another area's. A profile or an explanation of a town, a neighbourhood or a "
+        "council is of one small area of it, and has a code for each use: `code_to_compare`, the "
+        "area asked for, goes to compare_areas; `code_to_explain`, the small area, goes to "
+        "explain_score, nearest_pois and get_area_profile."
     ),
 )
 

@@ -9,10 +9,12 @@ import pytest
 from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
+from lix_api.agent.brief import brief_explanation
 from lix_api.agent.state import LiveabilityState
 from lix_api.services import areas, compare, explain, ranking, search
 from lix_api.store import NAMESAKE_M, Store
 from lix_core.paths import get_project_root
+from lix_core.scoring import percentile_rank
 
 ROOT = get_project_root()
 sys.path.insert(0, str(ROOT / "api"))  # for evals
@@ -22,6 +24,21 @@ sys.path.insert(0, str(ROOT / "api"))  # for evals
 def cities():
     """The committed six-city pack, where Leeds, Cardiff and Edinburgh are real."""
     return Store(serve_dir=ROOT / "fixtures" / "demo" / "serve")
+
+
+@pytest.fixture(scope="module")
+def ranks(cities) -> pl.DataFrame:
+    """Each scored measure's percentile as the map has it, a row for each area."""
+    f = cities.features
+    ruled = pl.col("nation").is_in([n for n, r in cities.headline_rules.items() if r == "nation"])
+    columns = {}
+    for spec in cities.scored:
+        score = pl.col(f"n__{spec.id}")
+        own, every = percentile_rank(score).over("nation"), percentile_rank(score)
+        columns[spec.id] = (
+            own if spec.benchmark == "nation" else pl.when(ruled).then(own).otherwise(every)
+        )
+    return f.select("lsoa21cd", "nation", **columns)
 
 
 def asked(**state):
@@ -142,3 +159,67 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
 
     def test_it_is_worked_out_before_the_first_visitor(self, serve_dir):
         assert "own_neighbourhoods" in Store(serve_dir=serve_dir).warm().__dict__
+
+
+class TestStrongAndWeakGoByTheOtherAreas:
+    """#566: the card had rail service under "Weaker spots" where the map said "better than 72%
+    of areas", and the assistant called 79% gigabit broadband strong where it beats 13%."""
+
+    @pytest.fixture(scope="class")
+    def cards(self, cities):
+        """Every sixtieth area of the six cities, so some of each nation."""
+        return [areas.area_profile(cities, code) for code in cities.features["lsoa21cd"][::60]]
+
+    def test_no_strength_is_below_the_middle_and_no_weak_spot_above(self, cards):
+        assert len({p.nation for p in cards}) > 3 and len(cards) > 40
+        for p in cards:
+            assert all(v.percentile > 50 for v in p.strengths), p.lsoa_name
+            assert all(v.percentile < 50 for v in p.weaknesses), p.lsoa_name
+
+    def test_they_are_the_furthest_from_the_middle(self, cards, ranks):
+        by_code = {r["lsoa21cd"]: r for r in ranks.iter_rows(named=True)}
+        for p in cards:
+            row = by_code[p.lsoa21cd]
+            known = sorted(
+                v for k, v in row.items() if k not in ("lsoa21cd", "nation") and v is not None
+            )
+            above, below = [v for v in known if v > 51], [v for v in known if v < 49]
+            assert len(p.strengths) >= min(3, len(above)), p.lsoa_name
+            assert len(p.weaknesses) >= min(3, len(below)), p.lsoa_name
+            assert [row[v.id] for v in p.strengths] == pytest.approx(
+                known[::-1][: len(p.strengths)]
+            )
+            assert [row[v.id] for v in p.weaknesses] == pytest.approx(known[: len(p.weaknesses)])
+
+    def test_each_scored_measure_has_the_percentile_the_map_gives_it(self, cities, cards, ranks):
+        by_code = {r["lsoa21cd"]: r for r in ranks.iter_rows(named=True)}
+        for p in cards[::6]:
+            row = by_code[p.lsoa21cd]
+            explained = explain.explain_score(cities, p.lsoa21cd)
+            told = [v for c in explained.contributions for v in c.indicators]
+            assert {v.id for v in told if v.percentile is not None} >= {
+                v.id for v in p.strengths + p.weaknesses
+            }
+            for v in told + p.key_facts + p.strengths + p.weaknesses:
+                if v.id in cities.indicators and row.get(v.id) is not None:
+                    assert v.percentile == pytest.approx(min(row[v.id], 99), abs=0.51), v.id
+                else:
+                    assert v.percentile is None, v.id  # a context measure is not judged
+
+    def test_the_assistant_reads_it_beside_the_score(self, cities):
+        read = brief_explanation(explain.explain_score(cities, "Headingley, Leeds"))
+        rows = [i for c in read["contributions"] for i in c["indicators"] if "score" in i]
+        assert rows and all("percentile" in i for i in rows)
+
+    def test_an_area_in_the_middle_of_everything_has_neither(self):
+        """The card then has no heading for them (StrongAndWeak.test.ts)."""
+        values = [SimpleNamespace(id=str(i), score=float(i), percentile=50.0) for i in range(4)]
+        assert areas.strong_and_weak({v.id: 50.2 for v in values}, values) == ([], [])
+        values[0].percentile, values[3].percentile = 49.0, 51.0
+        ranks = {"0": 49.0, "1": 50.0, "2": 50.0, "3": 51.0}
+        assert areas.strong_and_weak(ranks, values) == ([values[3]], [values[0]])
+
+    def test_the_prompt_says_how_to_judge_and_what_near_a_station_is(self):
+        prompt = " ".join(assistant.INSTRUCTIONS.split())
+        assert 'sort_by="indicator:station_distance"' in prompt
+        assert "goes by its `percentile`" in prompt

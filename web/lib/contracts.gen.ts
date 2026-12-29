@@ -30,15 +30,19 @@ export type Flags = string[];
  */
 export type Benchmark = "uk" | "nation";
 /**
- * What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the score, not by the size of the figure
+ * What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure
  */
 export type Caveats = string | null;
 export type Id = string;
 export type Label = string;
+/**
+ * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
+ */
+export type Percentile = number | null;
 export type Quality = string;
 export type Role = string;
 /**
- * 0–100, higher is better
+ * 0–100, higher is better, on the measure's own scale: the middle of all areas is at 3 for rail service and at 97 for gigabit broadband
  */
 export type Score = number | null;
 /**
@@ -126,6 +130,9 @@ export type Name = string;
  * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none
  */
 export type Overall1 = number | null;
+/**
+ * Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first
+ */
 export type Strengths = IndicatorValue[];
 /**
  * Median score across the build
@@ -147,7 +154,7 @@ export type NationMedian = number | null;
 /**
  * Better than this % of the neighbourhoods the headline compares against (see percentile_within)
  */
-export type Percentile = number | null;
+export type Percentile1 = number | null;
 /**
  * Better than this % of every neighbourhood in the build, whatever the nation's headline rule (equals `percentile` unless the nation compares within itself)
  */
@@ -171,6 +178,9 @@ export type UrbanRural = string;
  * The urban/rural class in the requested locale (English when none)
  */
 export type UrbanRuralLabel = string | null;
+/**
+ * Up to three in which it is furthest below the middle, the worst first
+ */
 export type Weaknesses = IndicatorValue[];
 export type Code1 = string;
 export type Level = "lsoa" | "msoa" | "lad" | "region" | "nation";
@@ -617,6 +627,7 @@ export interface IndicatorValue {
   caveats?: Caveats;
   id: Id;
   label: Label;
+  percentile?: Percentile;
   quality?: Quality;
   role?: Role;
   score?: Score;
@@ -654,7 +665,7 @@ export interface ThemeScore {
   left_out?: LeftOut;
   local_median?: LocalMedian;
   nation_median?: NationMedian;
-  percentile?: Percentile;
+  percentile?: Percentile1;
   percentile_all?: PercentileAll;
   percentile_nation?: PercentileNation;
   percentile_urban_rural?: PercentileUrbanRural;

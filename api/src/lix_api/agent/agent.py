@@ -121,6 +121,15 @@ How to work:
   ("indicator:<id>" or "theme:<id>"; list_indicators gives the ids) rather than
   changing the weights; the list and the map then show that measure. For the worst
   areas (the furthest from a hospital, the most polluted) pass direction="worst".
+- "Near a station", "close to the train" and "a commute by train" are about the distance to the
+  nearest station: rank by it (sort_by="indicator:station_distance") with the place and the
+  filters the user has given, and leave the weights alone. `rail_service` counts how many
+  people use the stations around, not how near they are.
+- Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
+  (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
+  is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
+  rail service, for most areas have less, and 90 is poor for gigabit broadband, for most have
+  more. Give the percentile when you judge a measure.
 - An indicator a nation lacks has a substitute where one exists (the tools say what
   stands in for what); rank by the substitute there.
 - Besides the scored indicators, the index carries context measures (role "context"):

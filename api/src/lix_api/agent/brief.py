@@ -53,6 +53,7 @@ class BriefIndicator(BaseModel):
     unit: str
     value: float | None = None
     score: float | None = None
+    percentile: float | None = Field(None, description="Better than this % of areas")
     quality: str
     benchmark: Literal["uk", "nation"] | None = Field(
         None, description="nation: its score is a rank within the area's own nation"
@@ -86,7 +87,7 @@ class BriefExplanation(BaseModel):
 
 
 def _row(v: IndicatorValue) -> dict:
-    row = v.model_dump(include={"id", "label", "unit", "value", "score", "quality"})
+    row = v.model_dump(include={"id", "label", "unit", "value", "score", "percentile", "quality"})
     row["stands_in_for"] = v.stands_in_for
     row["benchmark"] = "nation" if v.benchmark == "nation" else None
     row["caveats"] = None if v.quality in PLAIN_QUALITIES else v.caveats

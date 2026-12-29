@@ -138,6 +138,33 @@ def percentile(v: float | None) -> float | None:
     return shown_percentile_of(v)
 
 
+def better_than(store: Store, row: dict) -> dict[str, float]:
+    """Each scored measure that a small area (``row`` of the features) has a figure for → the
+    percentile that the map gives it when it is coloured by that measure ("better than 72% of
+    areas"): among every area of the build, or those of its nation where the measure is ranked
+    there or the nation compares its areas among themselves (``hoverWording``, #147).
+
+    A score is on the measure's own scale. The middle of all areas has 3 of 100 for rail
+    service and 97 for gigabit broadband, so a rail score of 16 was called weak where it beats
+    72% of areas, and 79 for broadband strong where it beats 13% (#566)."""
+    here = pl.col("nation") == row["nation"]
+    own_rule = store.headline_rules.get(row["nation"]) == "nation"
+    ranks = {}
+    for spec in store.scored:
+        if (value := row.get(f"n__{spec.id}")) is None:
+            continue
+        scores = pl.col(f"n__{spec.id}")
+        if own_rule or spec.benchmark == "nation":
+            scores = scores.filter(here)
+        # `lix_core.scoring.percentile_rank` for one value, ties averaged: without sorting
+        # forty measures of every area for each card
+        below, same = (scores < value).sum(), (scores == value).sum()
+        ranks[spec.id] = pl.when(scores.count() > 1).then(
+            (below + (same - 1) / 2) / (scores.count() - 1) * 100
+        ).otherwise(50.0)  # fmt: skip
+    return store.features.select(**ranks).row(0, named=True) if ranks else {}
+
+
 def figure(v: float | None) -> float | None:
     """An indicator's raw value as every result gives it: six significant figures (three
     decimals at least, six at most), more than any print of it needs, so that the reader's

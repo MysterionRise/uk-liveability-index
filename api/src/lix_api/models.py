@@ -103,7 +103,18 @@ class IndicatorValue(BaseModel):
     unit: str
     unit_code: str = Field("", description="The unit's code, for formatting and translation")
     value: float | None = Field(None, description="Raw value in `unit`")
-    score: float | None = Field(None, description="0–100, higher is better")
+    score: float | None = Field(
+        None,
+        description="0–100, higher is better, on the measure's own scale: the middle of all areas "
+        "is at 3 for rail service and at 97 for gigabit broadband",
+    )
+    percentile: float | None = Field(
+        None,
+        description="Of a scored measure in a profile or an explanation: better than this % of "
+        "areas, as the map says it. Of every area in the build, or of those in the area's "
+        "nation where `benchmark` is nation or the nation compares its areas among themselves "
+        "(`percentile_within`). A strength and a weak spot go by it, not by the score",
+    )
     quality: str = "ok"
     role: str = "scored"
     benchmark: Literal["uk", "nation"] = Field(
@@ -120,8 +131,8 @@ class IndicatorValue(BaseModel):
         None,
         description="What to keep in mind when reading this figure (English): what it "
         "counts, what it is an average of, where the nations differ. Say what matters "
-        "of it when the figure is quoted, and judge high or low by the score, not by "
-        "the size of the figure",
+        "of it when the figure is quoted, and judge high or low by the percentile, or "
+        "without one by the score, not by the size of the figure",
     )
 
 
@@ -211,8 +222,13 @@ class AreaProfile(BaseModel):
     coverage: float | None
     preset: str
     themes: list[ThemeScore]
-    strengths: list[IndicatorValue]
-    weaknesses: list[IndicatorValue]
+    strengths: list[IndicatorValue] = Field(
+        description="Up to three scored measures in which it is furthest above the middle of the "
+        "areas it is compared with (their `percentile`), the best first"
+    )
+    weaknesses: list[IndicatorValue] = Field(
+        description="Up to three in which it is furthest below the middle, the worst first"
+    )
     key_facts: list[IndicatorValue]
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
     flag_codes: list[str] = Field(

@@ -397,6 +397,36 @@ cases:
       tools: [explain_score]
       grounded: true
 
+  # 79% of homes was called "good" and "strong" in 3 of 3 replies: it beats 13% of areas (#566)
+  - name: broadband_below_most
+    category: lookup
+    turns: ["How good is broadband in Alston, Cumbria?"]
+    expect:
+      reply_any: ["13%", "87%", poor, weak, below, behind, worse, lower than, limited]
+      reply_none:
+        - "is good"
+        - "is strong"
+        - "is decent"
+        - "is fairly good"
+        - "is pretty good"
+        - "is quite good"
+        - "is very good"
+        - "looks good"
+        - "looks strong"
+        - "strong for"
+        - "good broadband"
+        - "strong broadband"
+      grounded: true
+
+  # The same question where the measure is above most: the answer to it was right, and stays
+  - name: broadband_above_most
+    category: lookup
+    turns: ["How good is broadband in Headingley, Leeds?"]
+    expect:
+      reply_any: [good, strong, excellent, "better than"]
+      reply_none: ["is poor", "is weak", "below average", "below most"]
+      grounded: true
+
   - name: least_noise_london
     category: ranking
     turns: ["Which neighbourhoods in London have the least road and rail noise?"]
@@ -594,6 +624,21 @@ cases:
       args:
         - {tool: rank_areas, arg: within, op: contains, value: leeds}
         - {tool: rank_areas, arg: sort_by, op: contains, value: safety}
+      grounded: true
+
+  # Rail service was turned up instead, which is how many people use the stations around, and
+  # places 1.4 km from one were named as closer; no reply gave a distance (#566)
+  - name: closer_to_a_station
+    category: multi_turn
+    turns:
+      - "We have about £320,000, a four-year-old, and one of us works in the centre of Leeds. Which areas should we look at?"
+      - "I'd rather be closer to a station, so the commute is by train. What changes?"
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: station_distance}
+        - {tool: rank_areas, arg: max_median_price, op: approx, value: 320000}
+      reply_any: [metres, "0m", "0 m", "5 m", "5m", " km", "km "]
       grounded: true
 
   - name: reweight_followup

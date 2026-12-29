@@ -258,6 +258,7 @@
           "description": "Set when the reference named something larger than this small area: the profile is of one small area inside it, and this is the larger area's own score"
         },
         "strengths": {
+          "description": "Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },
@@ -289,6 +290,7 @@
           "title": "Urban Rural Label"
         },
         "weaknesses": {
+          "description": "Up to three in which it is furthest below the middle, the worst first",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },
@@ -928,7 +930,7 @@
             }
           ],
           "default": null,
-          "description": "What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the score, not by the size of the figure",
+          "description": "What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure",
           "title": "Caveats"
         },
         "id": {
@@ -938,6 +940,19 @@
         "label": {
           "title": "Label",
           "type": "string"
+        },
+        "percentile": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score",
+          "title": "Percentile"
         },
         "quality": {
           "default": "ok",
@@ -959,7 +974,7 @@
             }
           ],
           "default": null,
-          "description": "0\u2013100, higher is better",
+          "description": "0\u2013100, higher is better, on the measure's own scale: the middle of all areas is at 3 for rail service and at 97 for gigabit broadband",
           "title": "Score"
         },
         "stands_in_for": {
