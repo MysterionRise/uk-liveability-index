@@ -50,6 +50,9 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
   without its background if need be (#365, #366, #367, #383).
 - "Search is unavailable" can be read: it lay under the map. The Area tab has "Try again" too,
   and with the assistant out of reach the chat no longer says that search still works (#558).
+- The recorded answers, which are all that the app has without a model key, are new and agree
+  with their cards. One called a price "right at your limit" of £350,000 beside a card with
+  £289,502.
 - In a private window the map could lose its colours, or some measures, from the second visit
   on (#500). First colours come sooner: 3.4 s, not 14, at phone size on a slowed processor.
 - A profile keeps to what was asked for in every nation that measures it (#369). "We have
