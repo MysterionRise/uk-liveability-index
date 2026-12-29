@@ -1310,6 +1310,12 @@
           "description": "The English name when `name` is another language's",
           "title": "Name En"
         },
+        "next_door": {
+          "default": false,
+          "description": "A place whose own point lies beside the neighbourhood of its name: `lsoa21cd` and `centre` are in that neighbourhood, and not where the point is",
+          "title": "Next Door",
+          "type": "boolean"
+        },
         "place_type": {
           "anyOf": [
             {

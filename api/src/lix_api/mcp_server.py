@@ -105,7 +105,8 @@ def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
 @mcp.tool(annotations=READ_ONLY)
 def search_place(query: Ref) -> list[Place]:
     """Find places matching a name, postcode or area code (best first)."""
-    return search.search_place(get_store(), query, limit=6)
+    store = get_store()
+    return [search.as_shown(store, p) for p in search.search_place(store, query, limit=6)]
 
 
 @mcp.tool(annotations=READ_ONLY)

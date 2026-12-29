@@ -6,11 +6,15 @@ from types import SimpleNamespace
 
 import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 from pydantic_ai.ui import StateDeps
 
+from lix_api import main, mcp_server
 from lix_api.agent import agent as assistant
+from lix_api.agent import state as page_state
 from lix_api.agent.brief import brief_explanation
 from lix_api.agent.state import LiveabilityState
+from lix_api.models import AreaProfile, Place
 from lix_api.services import areas, compare, explain, ranking, search
 from lix_api.store import NAMESAKE_M, Store
 from lix_core.paths import get_project_root
@@ -39,6 +43,14 @@ def ranks(cities) -> pl.DataFrame:
             own if spec.benchmark == "nation" else pl.when(ruled).then(own).otherwise(every)
         )
     return f.select("lsoa21cd", "nation", **columns)
+
+
+@pytest.fixture
+def served(cities, monkeypatch):
+    """The six cities, at every door."""
+    for door in (main, mcp_server, assistant, page_state):
+        monkeypatch.setattr(door, "get_store", lambda: cities)
+    return cities
 
 
 def asked(**state):
@@ -83,6 +95,80 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         assistant.add_to_shortlist(ctx, "Alwoodley")
         [saved] = ctx.deps.state.shortlist
         assert saved.code == areas.area_profile(cities, "Alwoodley").lsoa21cd
+
+    def test_search_and_every_answer_are_of_one_neighbourhood(self, cities, served):
+        """The page's search opened Moor Allerton for "Alwoodley" (safety 24), and the assistant
+        and /areas had Alwoodley (81)."""
+        page = TestClient(main.app)
+
+        def opened(ref: str) -> AreaProfile:
+            return AreaProfile.model_validate(page.get(f"/api/v1/areas/{ref}").json())
+
+        names = dict(cities.places.select("place_id", "name").iter_rows())
+        moved = {names[place] for place in cities.own_neighbourhoods}
+        assert len(moved) >= 13
+        area_of = dict(cities.features.select("lsoa21cd", "msoa21cd").iter_rows())
+        for name in sorted(moved | {"Headingley", "Chapel Allerton", "Adamsdown"}):
+            ctx = asked()
+            ctx.messages = []
+            searches = [
+                [Place(**p) for p in page.get("/api/v1/search", params={"q": name}).json()],
+                mcp_server.search_place(name),
+                assistant.search_place(ctx, name),
+            ]
+            card = opened(name)
+            for places in searches:
+                # (The neighbourhood Portslade by Sea comes before the place of the name)
+                found = next(p for p in places if p.kind == "place")
+                assert found.name == name
+                assert found.lsoa21cd == card.lsoa21cd, name
+                assert found.next_door == (name in moved)
+                if found.next_door:  # the map goes to the small area whose card opens
+                    assert search.nearest_lsoa(cities, found.centre) == card.lsoa21cd, name
+                # By its code, as a model goes on with it
+                assert opened(found.lsoa21cd).neighbourhood == card.neighbourhood
+            compared = compare.compare_areas(cities, [name, "Belfast"]).areas[0]
+            assert compared.code == card.msoa21cd == area_of[card.lsoa21cd], name
+            assistant.get_area_profile(ctx, name)
+            assert ctx.deps.state.map.selected == card.lsoa21cd, name
+
+    def test_two_of_a_name_are_told_apart_by_what_they_open(self, cities):
+        """Perth has two called Muirton: the one that opens Muirton said "(North Muirton)"."""
+        [one] = cities.places.filter(pl.col("name") == "Alwoodley").iter_rows(named=True)
+        far = cities.places.filter(pl.col("name") == "Headingley").row(0, named=True)
+        other = one | {"place_id": "x1", **{k: far[k] for k in ("lon", "lat", "lsoa21cd")}}
+        store = Store(serve_dir=cities.serve_dir)
+        store.__dict__["features"] = cities.features
+        store.__dict__["places"] = pl.concat(
+            [cities.places, pl.DataFrame([other], schema=cities.places.schema)]
+        )
+        found = [p for p in search.search_place(store, "Alwoodley") if p.name == "Alwoodley"]
+        assert {p.detail for p in found if p.kind == "place"} == {
+            "Leeds (Alwoodley)",
+            "Leeds (Headingley)",
+        }
+
+    def test_near_it_is_measured_from_its_own_point(self, cities):
+        """Not from the middle of the neighbourhood: "pubs near Alwoodley" are where it is."""
+        [row] = cities.places.filter(pl.col("name") == "Alwoodley").iter_rows(named=True)
+        point, *_ = search.resolve_point(cities, "Alwoodley")
+        assert (point.lat, point.lon) == (row["lat"], row["lon"])
+        box = ranking.rank_areas(cities, within="Alwoodley", radius_km=2).bbox
+        assert (box[1] + box[3]) / 2 == pytest.approx(row["lat"])
+
+    def test_the_map_and_the_shortlist_go_to_it(self, cities, served):
+        card = areas.area_profile(cities, "Alwoodley")
+        ctx = asked()
+        ctx.messages = []
+        assistant.add_to_shortlist(ctx, "Alwoodley")
+        [saved] = ctx.deps.state.shortlist
+        assert search.nearest_lsoa(cities, saved.centre) == saved.code == card.lsoa21cd
+        assistant.show_on_map(ctx, "Alwoodley")
+        west, south, east, north = ctx.deps.state.map.bbox
+        middle = saved.centre.model_copy(
+            update={"lon": (west + east) / 2, "lat": (south + north) / 2}
+        )
+        assert search.nearest_lsoa(cities, middle) == card.lsoa21cd
 
     def test_a_list_around_it_is_the_same_too(self, cities):
         one, other = (

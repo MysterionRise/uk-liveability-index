@@ -1426,7 +1426,8 @@ def _told_apart(store: Store, places: list[Place], locale: str | None) -> list[P
             p = places[i]
             if p.kind != "place":
                 continue
-            row = store.features.row(store.lsoa_index[p.lsoa21cd], named=True)
+            small = as_shown(store, p).lsoa21cd
+            row = store.features.row(store.lsoa_index[small], named=True)
             council = p.detail.split(" (")[0]
             detail = f"{council} ({localised(row, column, locale)})"
             places[i] = p.model_copy(update={"detail": detail})
@@ -1840,13 +1841,24 @@ def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     raise LookupError(f"Couldn't find an area for {ref!r}")
 
 
+def as_shown(store: Store, place: Place) -> Place:
+    """A search result as whoever asked is given it: a place that means the neighbourhood next
+    door (``named_area``) has its small area and its centre there. The page opens the one and
+    flies to the other, and "Alwoodley" in the search box was Moor Allerton (#565). In here a
+    result keeps the place's own point, which "near Alwoodley" is measured from."""
+    area = named_area(store, place)
+    if not place.lsoa21cd or area in (None, named_area(store, place, by_name=False)):
+        return place
+    code, centre = middle_of(store, *area)
+    return place.model_copy(update={"lsoa21cd": code, "centre": centre, "next_door": True})
+
+
 def small_area_of(store: Store, place: Place) -> str | None:
     """The small area that a search result is shown as: the one it is, or that its point is in;
     of a council, a neighbourhood and a place that means the one next door, the middle of it."""
-    area = named_area(store, place)
-    if place.lsoa21cd and area in (None, named_area(store, place, by_name=False)):
-        return place.lsoa21cd
-    if area:
+    if small := as_shown(store, place).lsoa21cd:
+        return small
+    if area := named_area(store, place):
         return middle_of(store, *area)[0]
     return nearest_lsoa(store, place.centre) if place.centre else None
 

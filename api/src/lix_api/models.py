@@ -64,6 +64,11 @@ class Place(BaseModel):
     bbox: tuple[float, float, float, float] | None = Field(
         None, description="west, south, east, north"
     )
+    next_door: bool = Field(
+        False,
+        description="A place whose own point lies beside the neighbourhood of its name: "
+        "`lsoa21cd` and `centre` are in that neighbourhood, and not where the point is",
+    )
 
 
 class ThemeScore(BaseModel):

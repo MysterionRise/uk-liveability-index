@@ -401,6 +401,10 @@ export type Name7 = string;
  */
 export type NameEn = string | null;
 /**
+ * A place whose own point lies beside the neighbourhood of its name: `lsoa21cd` and `centre` are in that neighbourhood, and not where the point is
+ */
+export type NextDoor = boolean;
+/**
  * A place's settlement type as the gazetteer words it (City, Town, Village…)
  */
 export type PlaceType = string | null;
@@ -970,6 +974,7 @@ export interface Place {
   lsoa21cd?: Lsoa21Cd2;
   name: Name7;
   name_en?: NameEn;
+  next_door?: NextDoor;
   place_type?: PlaceType;
 }
 /**

@@ -552,7 +552,8 @@ def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
 @_recoverable
 def search_place(ctx: RunContext[Deps], query: str) -> list[Place]:
     """Find places matching a name, postcode or area code (best first)."""
-    return search.search_place(get_store(), query, limit=6)
+    store = get_store()
+    return [search.as_shown(store, p) for p in search.search_place(store, query, limit=6)]
 
 
 @agent.tool
@@ -846,6 +847,7 @@ def show_on_map(
         place = search.one_area(store, area)
         if not place:
             raise search.not_found(store, area)
+        place = search.as_shown(store, place)
         if place.bbox:
             s.map.bbox = place.bbox
         elif c := place.centre:
@@ -877,6 +879,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     # The page's list takes a code without a space, and a sector's without its own is another
     # district's: "E1 4", in Mile End, was saved as E14 and compared as Canary Wharf
     small = ("postcode", "postcode_sector", "place", "lsoa")
+    place = search.as_shown(store, place)
     code = search.small_area_of(store, place) if place.kind in small else place.code
     already = any(i.code == code for i in s.shortlist)
     if not already:
