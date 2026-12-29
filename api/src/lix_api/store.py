@@ -42,6 +42,12 @@ NEAR_POINT_M = 2000
 # it. In data-2026-11.1 those held are at 20% (Wales's other schools) or more, and those not
 # (Ireland's schools and well-run pubs) under 1.5%
 HELD_RATE = 0.05
+# How far a neighbourhood of a place's own name may begin from the place's point and still be
+# that place's: to its nearest small area. In the data of 24 December 2026 the farthest right one
+# is Tipton's, 1.80 km. The next in reach is Bishopstown's in Cork at 1.90, whose bare name is 420
+# people on the city's edge beside Bishopstown A to E. In Great Britain there is none then until
+# 4.0 km, and from there on each is another place of the name (Westfield, Poulton, Newbiggin)
+NAMESAKE_M = 1850
 
 
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
@@ -484,6 +490,36 @@ class Store:
         return out
 
     @cached_property
+    def own_neighbourhoods(self) -> dict[str, str]:
+        """A place's id → the neighbourhood that has exactly its name, where the place's point
+        lies in another: Dalkeith's is in Eskbank and Newbattle, and the one called Dalkeith is
+        next to it (#565). It is of the same council, the only one there of that name, and
+        within ``NAMESAKE_M``. Worked out once for all places, for every look-up asks."""
+        from lix_api.services.text import fold
+
+        columns = ("msoa_name", "msoa21cd", "lad_cd")
+        name_of, area_of, council_of = (self.features[c].to_list() for c in columns)
+        folded = {name: fold(name) for name in set(name_of) if name}
+        called: dict[tuple[str, str], dict[str, list[int]]] = {}
+        for i, name in enumerate(name_of):
+            if name:
+                areas = called.setdefault((council_of[i], folded[name]), {})
+                areas.setdefault(area_of[i], []).append(i)
+        centres = self.features.select("pwc_x", "pwc_y").to_numpy()
+        out = {}
+        # The English names come first in `place_search_names`, a row of the places each
+        rows = self.places.select("place_id", "lsoa21cd", "lon", "lat").iter_rows()
+        for (place, small, lon, lat), name in zip(rows, self.place_search_names, strict=False):
+            i = self.lsoa_index.get(small)
+            areas = called.get((council_of[i], name), {}) if i is not None else {}
+            if len(areas) != 1 or area_of[i] in areas:
+                continue
+            [(area, members)] = areas.items()
+            if np.hypot(*(centres[members] - to_bng(lon, lat)).T).min() <= NAMESAKE_M:
+                out[place] = area
+        return out
+
+    @cached_property
     def place_name_columns(self) -> list[str]:
         """The places' name columns the search reads: English, then each language's form."""
         return [c for c in NAME_COLUMNS if c in self.places.columns]
@@ -592,7 +628,7 @@ class Store:
         """Load everything up front so the first request isn't slow."""
         for attr in (
             "manifest", "features", "lsoa_index", "postcodes", "places", "areas",
-            "place_search_names", "area_search_names",
+            "place_search_names", "area_search_names", "own_neighbourhoods",
         ):  # fmt: skip
             getattr(self, attr)
         self.poi_nations  # noqa: B018 (and the trees it reads)

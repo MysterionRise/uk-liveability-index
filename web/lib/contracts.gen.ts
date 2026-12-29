@@ -627,11 +627,11 @@ export interface IndicatorValue {
   value?: Value;
 }
 /**
- * The larger area a reference led to (a neighbourhood, a council, the neighbourhood a
- * named town or suburb's point falls in, or a postcode district or sector) when a profile or
- * explanation shows one small area of it. It goes by its own name: asked about a city that
- * has no council to itself, it is the one neighbourhood at the city's centre, not the city,
- * and `asked_for` is the city.
+ * The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a
+ * named town or suburb, which is the one of its name or the one its point falls in, or a
+ * postcode district or sector) when a profile or explanation shows one small area of it. It
+ * goes by its own name: asked about a city that has no council to itself, it is the one
+ * neighbourhood at the city's centre, not the city, and `asked_for` is the city.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "ResolvedFrom".

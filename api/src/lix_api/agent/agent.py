@@ -554,7 +554,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
 
     Args:
         area: the `code` of an area a tool has returned, or a postcode or place name (a
-            place resolves to the neighbourhood it sits in)
+            place resolves to the neighbourhood of its name, or the one it sits in)
     """
     profile: AreaProfile = areas.area_profile(
         get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
@@ -866,7 +866,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     # The page's list takes a code without a space, and a sector's without its own is another
     # district's: "E1 4", in Mile End, was saved as E14 and compared as Canary Wharf
     small = ("postcode", "postcode_sector", "place", "lsoa")
-    code = place.lsoa21cd if place.kind in small else place.code
+    code = search.small_area_of(store, place) if place.kind in small else place.code
     already = any(i.code == code for i in s.shortlist)
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:

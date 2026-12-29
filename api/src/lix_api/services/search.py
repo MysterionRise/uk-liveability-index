@@ -1459,7 +1459,7 @@ def _meant(store: Store, query: str, limit: int, locale: str | None) -> list[Pla
     # The suburb is meant by the name of the neighbourhood it is in ("Headingley, Leeds"; Crookes
     # in Sheffield is not in the one called Crookes), and Croy is not by
     # "Croy, Dullatar and Banton, North Lanarkshire"
-    if found and named_area(store, found[0]) in own:
+    if found and named_area(store, found[0], by_name=False) in own:
         if fold(found[0].name) in {fold(p.name) for p in printed}:
             return found
     return [*printed, *(p for p in found if (p.kind, p.code) not in own)][:limit]
@@ -1820,7 +1820,7 @@ def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
 
 
 def resolve_lsoa(store: Store, ref: str) -> str:
-    """An LSOA for a postcode, LSOA code or place name (the LSOA it sits in).
+    """An LSOA for a postcode, LSOA code or place name (see ``small_area_of``).
 
     A council or a neighbourhood resolves through its namesake place ("Manchester" the
     city, whose point is the city centre), see ``middle_of``.
@@ -1835,13 +1835,20 @@ def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
     area in it, and should say so (#228)."""
     top = _first(store, ref, "an area for ")
     larger = None if top.kind in ("lsoa", "postcode") else top
-    if top.lsoa21cd:
-        return top.lsoa21cd, larger
-    if top.kind in _MIDDLES:
-        return middle_of(store, top.kind, top.code)[0], larger
-    if top.centre:
-        return nearest_lsoa(store, top.centre), larger
+    if small := small_area_of(store, top):
+        return small, larger
     raise LookupError(f"Couldn't find an area for {ref!r}")
+
+
+def small_area_of(store: Store, place: Place) -> str | None:
+    """The small area that a search result is shown as: the one it is, or that its point is in;
+    of a council, a neighbourhood and a place that means the one next door, the middle of it."""
+    area = named_area(store, place)
+    if place.lsoa21cd and area in (None, named_area(store, place, by_name=False)):
+        return place.lsoa21cd
+    if area:
+        return middle_of(store, *area)[0]
+    return nearest_lsoa(store, place.centre) if place.centre else None
 
 
 def council_of_city(store: Store, place: Place) -> str | None:
@@ -1855,15 +1862,22 @@ def council_of_city(store: Store, place: Place) -> str | None:
     return store.features["lad_cd"][row] if _is_whole(place, named_for) else None
 
 
-def named_area(store: Store, place: Place) -> tuple[str, str] | None:
+def named_area(store: Store, place: Place, by_name: bool = True) -> tuple[str, str] | None:
     """The (level, code) a place means wherever areas are averaged or compared: a neighbourhood
     or a council is itself; a city that has a council to itself is that council, as York is;
-    any other named town or suburb is the neighbourhood it sits in, not one small area of it."""
+    any other named town or suburb is a neighbourhood, not one small area of it.
+
+    That is the one of its own name where its council has it (``Store.own_neighbourhoods``):
+    "Dalkeith" was Eskbank and Newbattle, which its point lies in, and "Dalkeith, Midlothian" was
+    Dalkeith (#565). Else, at the centre of a city, and without ``by_name``, it is the
+    neighbourhood it sits in."""
     if place.kind in ("msoa", "lad") and place.code:
         return place.kind, place.code
     if place.kind == "place" and place.lsoa21cd in store.lsoa_index:
         if council := council_of_city(store, place):
             return "lad", council
+        if by_name and place.place_type and (own := store.own_neighbourhoods.get(place.code)):
+            return "msoa", own
         return "msoa", store.features["msoa21cd"][store.lsoa_index[place.lsoa21cd]]
     return None
 
