@@ -48,6 +48,8 @@ HELD_RATE = 0.05
 # people on the city's edge beside Bishopstown A to E. In Great Britain there is none then until
 # 4.0 km, and from there on each is another place of the name (Westfield, Poulton, Newbiggin)
 NAMESAKE_M = 1850
+# "Walgrave & Moulton" and "Sunnyside and Cliftonville" are each of two places
+_AND_IN_A_NAME = re.compile(r"\s*(?:&|,|\band\b)\s*")
 
 
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
@@ -494,7 +496,9 @@ class Store:
         """A place's id → the neighbourhood that has exactly its name, where the place's point
         lies in another: Dalkeith's is in Eskbank and Newbattle, and the one called Dalkeith is
         next to it (#565). It is of the same council, the only one there of that name, and
-        within ``NAMESAKE_M``. Worked out once for all places, for every look-up asks."""
+        within ``NAMESAKE_M``. A place that the neighbourhood around its point names as well is
+        there: Moulton is in Walgrave & Moulton, and what is called Moulton is Moulton Park at
+        the edge of Northampton. Worked out once for all places, for every look-up asks."""
         from lix_api.services.text import fold
 
         columns = ("msoa_name", "msoa21cd", "lad_cd")
@@ -513,6 +517,8 @@ class Store:
             i = self.lsoa_index.get(small)
             areas = called.get((council_of[i], name), {}) if i is not None else {}
             if len(areas) != 1 or area_of[i] in areas:
+                continue
+            if name in map(fold, _AND_IN_A_NAME.split(name_of[i] or "")):
                 continue
             [(area, members)] = areas.items()
             if np.hypot(*(centres[members] - to_bng(lon, lat)).T).min() <= NAMESAKE_M:

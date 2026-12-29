@@ -217,6 +217,27 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         in_cardiff = cities.features.filter(pl.col("lad_nm") == "Cardiff")["lsoa21cd"][0]
         assert "Alwoodley" not in self.moved(cities, "Alwoodley", lsoa21cd=in_cardiff)
 
+    @pytest.mark.parametrize(
+        "around, stays",
+        [
+            ("Walgrave & Alwoodley", True),  # as Moulton is in "Walgrave & Moulton"
+            ("Sunnyside and Alwoodley", True),
+            ("Moor Allerton, Alwoodley & Wike", True),
+            ("Alwoodley Park & Wike", False),  # a part of it, as Selsdon Park is of Selsdon
+            ("North Alwoodley", False),
+        ],
+    )
+    def test_a_place_that_its_own_neighbourhood_names_stays_there(self, cities, around, stays):
+        """Moulton lies in "Walgrave & Moulton", and got "Moulton", which is Moulton Park,
+        Moulton Leys and Parklands on the edge of Northampton."""
+        renamed = cities.features.with_columns(
+            pl.col("msoa_name").replace({"Moor Allerton": around})
+        )
+        store = Store(serve_dir=cities.serve_dir)
+        store.__dict__["features"] = renamed
+        alwoodley = cities.places.filter(pl.col("name") == "Alwoodley")["place_id"][0]
+        assert (alwoodley not in store.own_neighbourhoods) == stays
+
     def test_two_neighbourhoods_of_the_name_are_none(self, cities):
         """Waterford has two called Kilmeadan: the point says which is meant, not the name."""
         other = cities.features.filter(pl.col("msoa_name") == "Moor Allerton")["msoa21cd"][0]
