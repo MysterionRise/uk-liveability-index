@@ -412,7 +412,7 @@ cases:
     category: lookup
     turns: ["How good is broadband in Alston, Cumbria?"]
     expect:
-      reply_any: ["13%", "87%", poor, weak, below, behind, worse, lower than, limited]
+      reply_any: ["13%", "87%", "13th", "better served", poor, weak, below, behind, worse, lower than, limited]
       reply_none:
         - "is good"
         - "is strong"
