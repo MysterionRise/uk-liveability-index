@@ -35,7 +35,11 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
 - A comparison has the better figure of each row in bold, prices, crime rates and distances
   included, and the assistant says in words which area is the dearer and which is the safer
   (#410, #455).
-- On a phone the conversation has the map's room, and "Show the map" brings it back (#512).
+- On a phone the conversation has the map's room, and "Show the map" brings it back, also on a
+  wide phone held sideways, which showed no line of the answer (#512, #568).
+- An area's strengths and weaker spots go by how it compares with other areas, as the map's
+  tooltip does, and no longer by the bare score. Rail service that beats 72% of areas was
+  called a weaker spot, and broadband that beats 13% was called good (#566).
 - The map follows the answer: to a comparison's areas, to a place picked from a list, and
   every area of the answer is marked (#361, #362). Averages are called averages (#358).
 
@@ -56,6 +60,12 @@ that v0.7.3 reads (serve schema 6). To take a newer pack: `make down`, `make dat
   Scottish pubs no hygiene number (#482), and no longer calls the dearer of two areas "more
   affordable" for its better housing score (#549).
 - "Newcastle", "Hull" and "Stoke" find the cities first, and "Londonderry" finds Derry (#375).
+- A suburb asked for by its bare name is the neighbourhood of that name, in the search box too:
+  "Dalkeith" was Eskbank and "Alwoodley" was Moor Allerton (#565).
+- "Closer to a station" ranks by the distance to one, not by how busy the stations are (#566).
+  "Is York safe?" is answered with the figure of the whole city first, then its centre (#256).
+- The score bars of a ranking can be told from their background, and cards in the chat have the
+  same light lines as in the Area tab (#567).
 - Choosing a council, county or region in the search box leaves nothing of the last place
   (#353).
 - A theme with every measure switched off no longer fails a ranking (#505). Without a model
