@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from lix_core.config import IndicatorSpec, load_indicators
+from lix_core.scoring import percentile_rank
 from lix_pipeline.geo.access import poi_access
 from lix_pipeline.indicators import build_indicator
 from lix_pipeline.indicators.common import count_within, impute_by_proxy, nearest, share
@@ -15,6 +16,7 @@ from lix_pipeline.indicators.health import nearest_gp, patients_per_gp
 from lix_pipeline.indicators.housing import PRIOR_SALES, council_tax, median_price
 from lix_pipeline.indicators.pubs import match_pubs, normalise_name
 from lix_pipeline.indicators.safety import GREATER_MANCHESTER, crime_rate
+from lix_pipeline.stage.garda import spread_to_areas
 
 
 class FakeContext:
@@ -121,6 +123,22 @@ def test_an_irish_crime_rate_says_it_is_its_garda_sub_districts():
     assert out["value"].to_list() == [10.0, 10.0, 5.0]
     # A station with too few incidents to trust still says that first
     assert out["quality"].to_list() == ["broadcast_msoa", "broadcast_msoa", "low_n"]
+
+
+def test_garda_sub_district_has_one_crime_percentile():
+    """Sharing a station's count by population must not break a tie in the ranks (#514)."""
+    geo = pl.DataFrame({
+        "lsoa21cd": ["I01000001", "I01000002", "I01000003"], "msoa21cd": ["I02000001"] * 3,
+        "population": [301, 225, 171], "pfa_cd": pl.Series([None] * 3, dtype=pl.Utf8),
+        "sub_code": ["A"] * 3,
+    })  # fmt: skip
+    counts = pl.DataFrame({"sub_code": ["A"], "crime_type": ["Burglary"], "n": [17.0]})
+    iod = pl.DataFrame(schema={"lsoa21cd": pl.Utf8, "crime_score": pl.Float64})
+    ctx = FakeContext(geo_lsoa=geo, police_crime=spread_to_areas(counts, geo), iod_2025=iod)
+    spec = next(i for i in load_indicators().indicators if i.id == "crime_burglary")
+    out = build_indicator(spec, ctx)
+    assert out["value"].to_list() == pytest.approx([17 / 697 * 1000] * 3)
+    assert out.select(percentile_rank(pl.col("value"))).to_series().to_list() == [50.0] * 3
 
 
 def test_impute_by_proxy_is_monotone():

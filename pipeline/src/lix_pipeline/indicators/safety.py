@@ -66,7 +66,12 @@ def crime_rate(ctx, types: list[str], wider_in: list[str] | None = None) -> pl.D
     )
     return df.select(
         "lsoa21cd",
-        "value",
+        # Allocating Garda counts by population and dividing them back out can
+        # leave tiny differences that split one sub-district across ranks (#514).
+        pl.when(nation_of("lsoa21cd") == "I")
+        .then(pl.col("value").round(9))
+        .otherwise(pl.col("value"))
+        .alias("value"),
         pl.when(gmp)
         .then(pl.lit("imputed"))
         .when(~recorded)
