@@ -512,7 +512,8 @@ def what_to_sort_by(store: Store, asked: str) -> str | None:
     if NOT_CONDITIONS.get(f"{kind}:{ident}") == "about_people":
         return (
             f'"{asked.strip()[:MAX_NAME]}" is about who lives there, which is no reason to pick an '
-            'area or to put one first: say so, and sort by "overall"'
+            'area or to put one first: say so, and sort by "overall". For a question about the '
+            "figure itself, take its id from list_indicators"
         )
     spec = store.indicators[ident]
     low, high = ends_of(ident, spec.unit)
@@ -668,13 +669,25 @@ def read(
 def not_to_pick_by(
     store: Store, conditions: Iterable[Condition | dict] | None, also_show: Iterable[str] | None
 ) -> list[str]:
-    """The measures of ``also_show``, or the one that a list is sorted by, without what the same
-    call has as a condition on who lives there. That is refused as a limit, and with the figures
-    beside the areas the assistant held them to it all the same: the one with the lowest share of
-    students was recommended for that."""
-    asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
-    refused = {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
+    """``also_show`` without what the same call has as a condition on who lives there. That is
+    refused as a limit, and with the figures beside the areas the assistant held them to it all the
+    same: the one with the lowest share of students was recommended for that."""
+    refused = _refused_people(store, conditions)
     return [name for name in also_show or () if match_measure(store, name) not in refused]
+
+
+def no_order_by(store: Store, conditions: Iterable[Condition | dict] | None, sort_by: str) -> bool:
+    """Whether a list is not to be in the order of ``sort_by``: a measure of who lives there, in a
+    call that has one as a condition. Refused the students, a list was sorted by them, and could
+    have been by those aged 20 to 34."""
+    about_people = NOT_CONDITIONS.get(match_measure(store, sort_by)) == "about_people"
+    return about_people and bool(_refused_people(store, conditions))
+
+
+def _refused_people(store: Store, conditions: Iterable[Condition | dict] | None) -> set[str]:
+    """The measures of who lives there among ``conditions``."""
+    asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
+    return {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
 
 
 @dataclass

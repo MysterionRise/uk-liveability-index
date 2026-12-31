@@ -309,7 +309,11 @@ class TestWhoLivesThereOrdersNoList:
     """In Leeds, asked for few students near a station, the list was refused the first as a
     condition and was sorted by it."""
 
-    @pytest.mark.parametrize("name", ["indicator:students_share", "students_share", "students"])
+    @pytest.mark.parametrize(
+        "name",
+        ["indicator:students_share", "students_share", "students", "indicator:aged_20_34",
+         "Residents aged 20 to 34", "theme:community"],
+    )  # fmt: skip
     @pytest.mark.parametrize("direction", ["best", "worst"])
     def test_a_condition_that_is_refused_is_no_order_either(self, name, direction):
         needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
@@ -330,6 +334,14 @@ class TestWhoLivesThereOrdersNoList:
         r = asked(within="Leeds", conditions=needs, sort_by="station_distance", direction="worst")
         assert (r.sort_by, r.direction) == ("indicator:station_distance", "worst")
 
+    def test_the_figure_itself_can_be_asked_for(self):
+        """ "Where do most students live?" is about a figure, and holds no area to it."""
+        for needs in ([], [{"measure": "station_distance"}]):
+            r = asked(within="Leeds", sort_by="indicator:students_share", conditions=needs)
+            assert r.sort_by == "indicator:students_share"
+        with pytest.raises(ModelRetry, match="the figure itself, take its id from list_indicators"):
+            asked(within="Leeds", sort_by="students")
+
     def test_a_word_for_it_is_answered_with_no_measure(self, cities):
         words = {
             word
@@ -342,8 +354,8 @@ class TestWhoLivesThereOrdersNoList:
         ids = {m.partition(":")[2] for m in conds.NOT_CONDITIONS}
         for word in words:
             said = conds.what_to_sort_by(cities, word)
-            assert said.endswith('about who lives there, which is no reason to pick an area or to '
-                                 'put one first: say so, and sort by "overall"')  # fmt: skip
+            assert ('about who lives there, which is no reason to pick an area or to put one '
+                    'first: say so, and sort by "overall"') in said  # fmt: skip
             assert "direction" not in said and not any(i in said for i in ids if "_" in i != word)
         with pytest.raises(ModelRetry, match="who lives there"):
             asked(within="Leeds", sort_by="wealthy")
