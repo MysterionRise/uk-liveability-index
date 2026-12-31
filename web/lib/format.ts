@@ -1,26 +1,31 @@
 import { shownPercentile } from "./scoring";
-/** Indicator values in words and units a reader can take in at a glance. */
-export function formatValue(value: number | null | undefined, unit: string, locale = "en-GB"): string {
+/** Indicator values in words and units a reader can take in at a glance; with `more` decimals
+ * than that, where two figures have to be told apart. */
+export function formatValue(value: number | null | undefined, unit: string, locale = "en-GB", more = 0): string {
   if (value == null || Number.isNaN(value)) return "–";
   // Round as toFixed does (so the English output is unchanged), then group and punctuate
   // for the locale
   // Never "-0.0": a value that rounds to zero is zero
-  const n = (v: number, digits = 0) =>
-    (Number(v.toFixed(digits)) || 0).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const n = (v: number, least = 0) => {
+    const digits = least + more;
+    return (Number(v.toFixed(digits)) || 0).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  };
+  // To the unit, unless more decimals were asked for
+  const whole = (v: number) => (more ? v : Math.round(v));
   const code = unitCode(unit);
-  if (code === "gbp" || code === "gbp_year" || code === "gbp_month") return `£${n(Math.round(value))}`;
-  if (code === "metres") return value >= 1000 ? `${n(value / 1000, 1)} km` : `${n(Math.round(value))} m`;
+  if (code === "gbp" || code === "gbp_year" || code === "gbp_month") return `£${n(whole(value))}`;
+  if (code === "metres") return value >= 1000 ? `${n(value / 1000, 1)} km` : `${n(whole(value))} m`;
   if (code.startsWith("pct")) return `${n(value, value > 0 && value < 10 ? 1 : 0)}%`;
   // A share of residents (IoD rates are 0–1)
-  if (code === "rate") return `${n(Math.round(value * 100))}%`;
+  if (code === "rate") return `${n(whole(value * 100))}%`;
   // Access and quality indices run 0–1 (1 = what a typical suburb has); out of 10 reads
   // better than a decimal and can't be mistaken for a 0–100 score
-  if (code === "index" || code === "quality" || code === "rating") return `${(value * 10).toFixed(1).replace(/\.0$/, "")}/10`;
+  if (code === "index" || code === "quality" || code === "rating") return `${(value * 10).toFixed(1 + more).replace(/\.0$/, "")}/10`;
   // A class (bathing water 1–4, river status 1–5): the number; ValueWithUnit names it
   if (code === "class4" || code === "class5") return n(value, 1);
   // People per room runs from about 0.2 to 1.1: one decimal would print half of Ireland as 0.5
   if (code === "people_per_room") return n(value, 2);
-  if (Math.abs(value) >= 100) return n(Math.round(value));
+  if (Math.abs(value) >= 100) return n(whole(value));
   return n(value, 1);
 }
 
@@ -77,4 +82,10 @@ export function joinNames(names: string[], locale: string, and: string): string 
   if (locale.startsWith("cy") && /^yr /i.test(last)) joiner = `a'r ${last.slice(3)}`;
   else if (locale.startsWith("cy") && /^[aeiouyâêîôûŵŷ]/i.test(last)) joiner = `ac ${last}`;
   return `${names.slice(0, -1).join(", ")} ${joiner}`;
+}
+
+/** A limit as it was given, to its last digit and without the zeros after it: "1.25 km" for
+ * 1,250 metres, which a figure prints as 1.3 km, and "5%", not "5.0%". */
+export function formatLimit(value: number, unit: string, locale = "en-GB"): string {
+  return formatValue(value, unit, locale, 3).replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "");
 }

@@ -21,15 +21,16 @@ test("a ranking with a price limit names it and counts what is left", async ({ p
   await ask(page, "What are the best areas in Leeds under £300k?");
   const card = page.getByTestId("ranked-list").first();
   await expect(card).toBeVisible({ timeout: 30_000 });
-  // "24 matched" said neither of how many nor by what (#356)
-  await expect(card).toContainText(/\d+ of \d+ · Typical house price £300,000 or less · weighting: Balanced/);
+  // "24 matched" said neither of how many nor by what (#356); the limit has a line of its own (#489)
+  await expect(card).toContainText(/\d+ of \d+ · 5 listed · weighting: Balanced/);
+  await expect(card.getByTestId("conditions").getByRole("listitem")).toHaveText(/^Typical house price £300,000 or less\d+/);
 });
 
 test("a price limit nothing meets is a sentence, not a top 0", async ({ page }) => {
   await ask(page, "What are the best areas in Leeds under £5k?");
   const card = page.getByTestId("ranked-list").first();
   await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByRole("heading")).toHaveText("No matching areas in Leeds");
+  await expect(card.getByRole("heading", { level: 3 })).toHaveText("No matching areas in Leeds");
   await expect(card).toContainText("0 of");
   await expect(card).toContainText("No area here meets every condition above");
 });
