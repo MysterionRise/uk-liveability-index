@@ -468,7 +468,8 @@ def rank_areas(
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
     ``also_show`` beside it (``services.conditions``). ``budget``: what the user's profile says
-    that they can pay, a condition of every list that has no figure of its own for it.
+    that they can pay, a condition of every list that has no figure of its own for it and is not
+    in the order of a figure about residents.
     """
     if level not in RANK_LEVELS:
         raise ValueError(
@@ -477,9 +478,9 @@ def rank_areas(
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
-    asked = conds.with_the_budget(store, asked, budget)
-    if refused := conds.with_no_order_by_people(store, asked, sort_by):
-        asked, sort_by, direction = refused, "overall", "best"
+    asked, in_order = conds.with_the_order(store, asked, budget, sort_by)
+    if not in_order:
+        sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)

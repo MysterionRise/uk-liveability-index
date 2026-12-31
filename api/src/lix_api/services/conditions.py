@@ -666,18 +666,21 @@ def read(
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
 
-def with_no_order_by_people(
-    store: Store, asked: Sequence[Asked], sort_by: str
-) -> list[Asked] | None:
-    """``asked`` with the order of a list among it, to be refused as a condition is, where that is
-    by who lives there and the list has any condition: it is a choice of places then. "Near a
-    station, under £250,000, without too many students" was in the order of the fewest students,
-    who were no condition and so were not refused. None where the order stands: "where do most
-    students live?" is about the figure."""
+def with_the_order(
+    store: Store, asked: list[Asked], budget: Iterable[Condition | dict], sort_by: str
+) -> tuple[list[Asked], bool]:
+    """``asked`` with the budget of the user's profile, and whether the list is to be in the order
+    of ``sort_by``. By who lives there it is only where the question has no condition: "where do
+    most students live?" is about the figure, and what the user can pay has no part in it. With
+    one it is a choice of places. "Near a station, under £250,000, without too many students" was
+    in the order of the fewest students, who were no condition and so were not refused: the order
+    is refused as a condition is, and stands with what was not checked."""
     measure = match_measure(store, sort_by)
-    if NOT_CONDITIONS.get(measure) != "about_people" or not any(a.limited for a in asked):
-        return None
-    return [*asked, Asked(sort_by, measure, True)]
+    if NOT_CONDITIONS.get(measure) != "about_people":
+        return with_the_budget(store, asked, budget), True
+    if not any(a.limited for a in asked):
+        return asked, True
+    return [*with_the_budget(store, asked, budget), Asked(sort_by, measure, True)], False
 
 
 def not_to_pick_by(

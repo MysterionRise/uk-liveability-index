@@ -18,7 +18,6 @@ from pydantic_ai.ui import StateDeps
 from lix_api.agent import agent as assistant
 from lix_api.agent.brief import brief_ranking
 from lix_api.agent.state import LiveabilityState
-from lix_api.models import Condition
 from lix_api.services import conditions as conds
 from lix_api.services import ranking
 from lix_api.store import Store, set_store
@@ -347,7 +346,6 @@ class TestWhoLivesThereOrdersNoList:
     @pytest.mark.parametrize(
         "limit",
         [{"max_median_price": 250_000}, {"urban": True}, {"min_theme_scores": {"safety": 1}},
-         {"budget": [Condition(measure="house_price", at_most=250_000)]},
          {"conditions": [{"measure": "station_distance"}]},
          {"conditions": [{"measure": "no such thing"}]}],
     )  # fmt: skip
@@ -359,13 +357,33 @@ class TestWhoLivesThereOrdersNoList:
         assert r.not_checked[-1].reason == "about_people"
         assert r.results == ranking.rank_areas(cities, **how).results
 
-    def test_the_budget_of_the_profile_is_a_condition_too(self):
-        told = {"name": "Us", "description": "A house for about £250,000", "rationale": "Homes."}
-        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState.model_validate({"profile": told})))
-        r = assistant.rank_areas(ctx, within="Leeds", sort_by="indicator:students_share",
-                                 also_show=["students_share"]).return_value  # fmt: skip
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    def test_the_budget_of_the_profile_bends_no_question_about_a_figure(self, cities, direction):
+        """ "Where do most students live?", from somebody who can pay £250,000."""
+        how = {"within": "Leeds", "sort_by": "indicator:students_share", "direction": direction}
+        r = assistant.rank_areas(self.with_a_budget(), **how).return_value
+        assert r == asked(**how) and r.sort_by == "indicator:students_share" and r.results
+        assert not r.filters and not r.not_checked
+        assert not re.search("budget|condition|250,000", json.dumps(brief_ranking(r, cities)))
+        with pytest.raises(ModelRetry, match="who lives there"):
+            assistant.rank_areas(self.with_a_budget(), **how | {"sort_by": "students"})
+
+    def test_it_is_kept_where_the_question_has_a_condition(self):
+        r = assistant.rank_areas(self.with_a_budget(), **self.NEAR, direction="worst",
+                                 sort_by="indicator:students_share", also_show=["students_share"],
+                                 ).return_value  # fmt: skip
         assert (r.sort_by, [n.reason for n in r.not_checked]) == ("overall", ["about_people"])
-        assert [m.measure for m in r.shown] == ["indicator:house_price"]
+        limits = {f.measure: (f.at_most, f.from_profile) for f in r.filters}
+        assert limits["indicator:house_price"] == (250_000, True) and len(limits) == 2
+        assert [m.measure for m in r.shown] == list(limits)
+        told = assistant._state_lines(self.with_a_budget().deps.state)
+        assert "every list to it by itself" in told and "only sorted by who lives there" in told
+
+    @staticmethod
+    def with_a_budget():
+        told = {"name": "Us", "description": "A house for about £250,000", "rationale": "Homes."}
+        state = LiveabilityState.model_validate({"profile": told})
+        return SimpleNamespace(deps=StateDeps(state))
 
     def test_the_map_is_not_coloured_by_it(self):
         ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))

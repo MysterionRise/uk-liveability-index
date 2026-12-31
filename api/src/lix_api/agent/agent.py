@@ -476,8 +476,8 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
             if told.in_words:
                 lines.append(
                     f"  their budget: {told.in_words}. rank_areas holds every list to it by "
-                    "itself, unless a condition has another figure; a place asked for by name is "
-                    "answered whatever it costs"
+                    "itself, unless a condition has another figure or the list is only sorted by "
+                    "who lives there; a place asked for by name is answered whatever it costs"
                 )
             if told.taken_off:
                 lines.append(
@@ -745,12 +745,11 @@ def rank_areas(
     # neighbours are what is ranked around it
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
+    shown = not_to_pick_by(get_store(), conditions or (), also_show, sort_by)
     told = None if any_price else _told_profile(ctx.deps.state)
-    budget = told.budget if told else ()
-    shown = not_to_pick_by(get_store(), [*(conditions or ()), *budget], also_show, sort_by)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, budget=budget,
+        conditions=conditions, budget=told.budget if told else (),
         limit=max(1, min(limit, MAX_LISTED)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:
