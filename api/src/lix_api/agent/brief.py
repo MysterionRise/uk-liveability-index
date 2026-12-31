@@ -31,6 +31,7 @@ from lix_api.models import (
 )
 from lix_api.services.conditions import FEW, NOT_CONDITIONS, end_wanted, ends_of, limit_in_words
 from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit, measured
+from lix_api.services.names import told_apart
 from lix_api.services.ranking import the_place_itself
 from lix_api.services.scoring import resolve_weights
 from lix_core.config import IndicatorSpec
@@ -543,7 +544,9 @@ class _Sides:
             self.of[name][key].append(f"{label}: {word}{said[name]} against {said[other]}{rest}")
 
 
-def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dict | None:
+def brief_comparison(
+    content: object, specs: Mapping[str, IndicatorSpec], nations: Mapping[str, dict] | None = None
+) -> dict | None:
     """A comparison as a reply goes through it, area by area: of two, what each is better and
     worse on (``_Sides``); of more, the rows each is best and worst on, and the rows with
     their figures and their order in words.
@@ -551,7 +554,8 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
     From the object, which gives every area's figures in a block of its own, Haiku named the
     wrong area as the best for schools, or as the one with less crime, in about one
     comparison in three (#455). The rows that a reply still turned round are said once more
-    at the end. None for anything that is not a comparison."""
+    at the end. ``nations``: the geography's, whose levels tell two areas of one name
+    apart. None for anything that is not a comparison."""
     try:
         if isinstance(content, str):
             content = Comparison.model_validate_json(content)
@@ -565,8 +569,7 @@ def brief_comparison(content: object, specs: Mapping[str, IndicatorSpec]) -> dic
         or len(content.indicator_labels) + len(content.theme_labels) > 2 * len(specs)
     ):
         return None  # no comparison of ours
-    names = [a.name for a in content.areas]
-    called = [a.name if names.count(a.name) == 1 else f"{a.name} ({a.code})" for a in content.areas]
+    called = told_apart(content.areas, nations or {})
     name_of = {a.code: name for name, a in zip(called, content.areas, strict=True)}
     sides = _Sides(called) if len(called) == 2 else None
     stands: dict[str, dict[str, list[str]]] = {
@@ -1075,7 +1078,7 @@ def _other_form(
     if tool == "list_indicators":
         return with_people_marked(content)
     if tool == "compare_areas":
-        return brief_comparison(content, store.indicators)
+        return brief_comparison(content, store.indicators, store.geography["nations"])
     if tool in ("explain_score", "get_area_profile"):
         read = _as_returned(content)
         if tool == "explain_score":

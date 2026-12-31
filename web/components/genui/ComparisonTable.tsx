@@ -8,6 +8,7 @@ import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
 import type { Comparison } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
+import { nationOf, useLevelWords } from "@/lib/levels";
 import { themeVar } from "@/lib/palette";
 
 const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
@@ -21,14 +22,21 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   const locale = useLocale();
   const labels = useLabels();
   const presetName = usePresetLabel();
+  const level = useLevelWords();
   const units = new Map(manifest?.indicators.map((i) => [i.id, i.unit]));
-  const areas = comparison.areas;
+  // Donegal is a council and an electoral division in it: such a name has its level behind it, as
+  // on the area's card (#619). Neighbourhoods of two councils come with the council's name
+  const areas = comparison.areas.map((a) =>
+    comparison.areas.some((b) => b.name === a.name && b.level !== a.level)
+      ? { ...a, name: `${a.name} (${level(nationOf(a.code), a.level)})` }
+      : a,
+  );
   const themeRows = Object.entries(comparison.theme_labels);
   // The rows the areas' nations measure from different sources: marked, and said why below
   const across = acrossNations(comparison);
   const why = new Map(across.map((r) => [r.id, r.note]));
   // The scores that are without a measure the area has no figure for: likewise (#524)
-  const leftOut = leftOutOf(comparison, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
+  const leftOut = leftOutOf({ areas }, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
   // The API says which areas a row favours: none where the figures are not like for like, as
   // two overalls that rest on different themes are not (#410)
   const best = new Map(comparison.rows?.map((r) => [r.measure, r.best ?? []]));
