@@ -664,7 +664,7 @@ indicators:
     good: 0.8
     bad: 0.4
     weight: 1.5
-    caveats: Quality blends Ofsted (60%) and key stage 2 results as a percentile (40%); results reflect intake as well as teaching. Distance isn't admission; oversubscribed schools admit by catchment or faith. Not available in Wales, Scotland or Northern Ireland, which publish no primary school results or inspection grades.
+    caveats: Quality blends Ofsted (60%) and key stage 2 results as a percentile (40%); results reflect intake as well as teaching. A school that has become an academy or changed trust keeps its earlier inspection and results, as far as they are published, until it has its own. Distance isn't admission; oversubscribed schools admit by catchment or faith. Not available in Wales, Scotland or Northern Ireland, which publish no primary school results or inspection grades.
 
   - id: secondary_school_quality
     theme: education
@@ -681,7 +681,7 @@ indicators:
     good: 0.8
     bad: 0.4
     weight: 1.5
-    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
+    caveats: Quality blends Ofsted (60%) and Attainment 8 as a percentile (40%); Progress 8 isn't published for 2024/25 and 2025/26. A school that has become an academy or changed trust keeps its earlier inspection and results, as far as they are published, until it has its own. In Wales, where no per-school results or inspection grades are published, the local authority's Capped 9 points score stands in for every school in it (shown as council-wide). In Scotland quality is each school's average leaver tariff score as a percentile within Scotland; no inspection grades are published as open data.
 
   - id: school_choice
     theme: education
@@ -700,7 +700,7 @@ indicators:
   - id: primary_results
     theme: education
     label: Primary school results nearby
-    description: Share of pupils meeting the expected standard in reading, writing and maths at state primaries within 2km (3-year average), weighted by distance.
+    description: Share of pupils meeting the expected standard in reading, writing and maths at state primaries within 2km (3-year average), weighted by distance; where there is none, at the nearest one.
     unit: "% of pupils"
     direction: higher_better
     benchmark: nation
@@ -708,12 +708,12 @@ indicators:
     builder: education:school_results
     params: {slug: ks2_results, column: ks2_rwm_pct, phases: [Primary, All-through, Middle deemed primary], radius_m: 2000}
     role: context
-    caveats: Results reflect pupils' backgrounds as well as teaching; progress measures aren't published for 2024/25.
+    caveats: Results reflect pupils' backgrounds as well as teaching. A school that has become an academy or changed trust keeps the results it had before until its own are published.
 
   - id: secondary_results
     theme: education
     label: Secondary school results nearby
-    description: Average Attainment 8 score at state secondaries within 5km, weighted by distance.
+    description: Average Attainment 8 score at state secondaries within 5km, weighted by distance; where there is none, at the nearest one.
     unit: Attainment 8
     direction: higher_better
     benchmark: nation
@@ -721,7 +721,7 @@ indicators:
     builder: education:school_results
     params: {slug: ks4_results, column: attainment8, phases: [Secondary, All-through, Middle deemed secondary], radius_m: 5000}
     role: context
-    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26.
+    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26. Schools that enter under half of their pupils for GCSE English and maths are left out. A school that has become an academy or changed trust keeps the results it had before until its own are published.
 
   - id: nursery_access
     theme: education
@@ -847,7 +847,7 @@ indicators:
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
-    sources: [naptan, translink_rail_txc, nspl, nta_gtfs, te_buildings]
+    sources: [naptan, orr_station_usage, orr_station_attributes, translink_rail_txc, nspl, nta_gtfs, te_buildings]
     builder: common:nearest
     params: {slug: naptan, column: mode, values: [rail, metro_tram], beyond_cap: 50000}
     normalise: threshold
@@ -857,7 +857,7 @@ indicators:
     weight: 0.75
     role: context
     overlap_group: rail_access
-    caveats: Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Steam and other tourist railways don't count, nor do stations in Great Britain without passengers in the rail regulator's figures, unless they are new. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: ev_charging
     theme: transport
@@ -893,16 +893,16 @@ indicators:
     unit: buses an hour
     direction: higher_better
     coverage: [E, W, S, N, I]
-    sources: [bods_gtfs, bods_gtfs_wales, nspl, bods_gtfs_scotland, translink_metro_txc, translink_ulsterbus_txc, nta_gtfs, te_buildings]
-    builder: common:nearby_max
-    params: {slug: bods_gtfs, column: per_hour, radius_m: 400}
+    sources: [bods_gtfs, bods_gtfs_wales, naptan, nspl, bods_gtfs_scotland, translink_metro_txc, translink_ulsterbus_txc, nta_gtfs, te_buildings]
+    builder: transport:bus_frequency
+    params: {radius_m: 400}
     normalise: threshold
     good: 12
     bad: 0
     log1p: true
     role: context
     overlap_group: connectivity
-    caveats: Timetabled buses on a normal Tuesday. Shown, not scored, because DfT's connectivity score (scored) already covers bus access (ρ ≈ 0.82). Publishing to the Bus Open Data Service is voluntary in Scotland, so some Scottish operators are missing.
+    caveats: Timetabled buses on a normal Tuesday. Shown, not scored, because DfT's connectivity score (scored) already covers bus access (ρ ≈ 0.82). Publishing to the Bus Open Data Service is voluntary in Scotland, so some Scottish operators are missing; where the files hold next to none of a council's buses (Shetland), no figure is given.
 
   - id: bus_access
     theme: transport
@@ -952,7 +952,7 @@ indicators:
   - id: well_run_pubs
     theme: amenities
     label: Well-run pubs nearby
-    description: Pubs within a 15-minute walk that hold a food hygiene rating of 4 or 5 from the last three years, weighted by distance, with a small bonus for real ale, food or outdoor seating.
+    description: Pubs within a 15-minute walk whose last food hygiene rating was 4 or 5, weighted by distance, with a small bonus for real ale, food or outdoor seating.
     unit: index 0–1
     direction: higher_better
     coverage: [E, W, S, N]
@@ -960,7 +960,7 @@ indicators:
     builder: pubs:well_run_pub_access
     params: {radius_m: 1200, cap: 3}
     normalise: scale
-    caveats: Hygiene ratings measure how well a pub is run, not the beer or the atmosphere. Scotland's hygiene scheme grades Pass or Improvement Required rather than 0–5 and inspects on a longer cycle, so there a pub counts as well run when it passed within the last five years.
+    caveats: Hygiene ratings measure how well a pub is run, not the beer or the atmosphere. Scotland's hygiene scheme grades Pass or Improvement Required rather than 0–5, so there a pub counts when it passed, or was exempt as a low risk. The last result counts however old it is; where results older than three years (five in Scotland, which inspects less often) make up more than half of the figure, it is marked as estimated. A pub that waits for its first result does not count yet.
 
   - id: food_and_drink
     theme: amenities
@@ -997,7 +997,7 @@ indicators:
     unit: "%"
     direction: higher_better
     coverage: [E, W, S, N, I]
-    sources: [ods_gp, phs_gp_practices, bso_gp_list_sizes, nhsbsa_pharmacies, phs_pharmacies, bso_dispensing, osm_england, osm_wales, osm_scotland, osm_ireland, gias, wg_schools, sg_school_roll, de_schools_primary, de_schools_post_primary, de_schools_special, os_greenspace, bods_gtfs, bods_gtfs_wales, bods_gtfs_scotland, naptan, nta_gtfs, translink_rail_txc, translink_metro_txc, translink_ulsterbus_txc, nspl, te_buildings]
+    sources: [ods_gp, phs_gp_practices, bso_gp_list_sizes, nhsbsa_pharmacies, phs_pharmacies, bso_dispensing, osm_england, osm_wales, osm_scotland, osm_ireland, gias, wg_schools, sg_school_roll, de_schools_primary, de_schools_post_primary, de_schools_special, os_greenspace, bods_gtfs, bods_gtfs_wales, bods_gtfs_scotland, naptan, orr_station_usage, orr_station_attributes, nta_gtfs, translink_rail_txc, translink_metro_txc, translink_ulsterbus_txc, nspl, te_buildings]
     builder: amenities:service_mix
     params:
       radius_m: 1200
@@ -1012,11 +1012,12 @@ indicators:
             - {slug: os_greenspace, column: function, values: [Public Park Or Garden, Playing Field]}
             - {slug: osm_pois, key: leisure, values: [park, playground]}
         - name: frequent public transport
+          timetabled: true
           any:
             - {slug: bods_gtfs, column: per_hour, min: 2}
             - {slug: naptan, column: mode, values: [rail, metro_tram]}
     role: context
-    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station. Ireland stages no school list, so its homes are measured over the other six types. Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
+    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station (not a tourist railway's). Ireland stages no school list, so its homes are measured over the other six types, as are homes where the timetable files hold next to none of a council's buses (Shetland). Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
 
   - id: library_distance
     theme: amenities

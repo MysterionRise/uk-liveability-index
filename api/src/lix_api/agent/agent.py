@@ -54,11 +54,13 @@ from lix_api.models import (
     Place,
     PoiResult,
     RankResult,
+    ResolvedFrom,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
 from lix_api.services.conditions import not_to_pick_by
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
+from lix_api.services.text import fold
 from lix_api.store import get_store
 from lix_core.config import NATION_NAMES
 
@@ -105,7 +107,7 @@ How to work:
 - An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
   next tool by its `code`: its name can be another area's. A place the user names goes in
   the user's words.
-- "This one", "this area" and "here" are the small area open on the page, unless the message
+- "This one", "this area" and "here" are the area open on the page, unless the message
   points to another (a name, "the second one"). Say by its name which one you took.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
@@ -473,6 +475,8 @@ def _open_area(store, code: str, card: Card | None, locale: str) -> str:
     conversation is the browser's to send. With no card of the conversation it was the user
     who opened it, and "tell me about this one" was answered with the first of an earlier
     list, 3 times in 10 (#417)."""
+    if code in store.wider_areas:
+        return _open_whole(store, code, locale)
     line = f"Small area open on the page: {code}"
     row = store.features.row(store.lsoa_index[code], named=True)
     if card and card.larger != code and (asked := search.lookup_code(store, card.larger)):
@@ -488,11 +492,39 @@ def _open_area(store, code: str, card: Card | None, locale: str) -> str:
     )
 
 
+def _open_whole(store, code: str, locale: str) -> str:
+    """The same of a neighbourhood or a council. Only the user opens one, from a list, a search
+    or the shortlist: a card of the conversation opens its small area (#405)."""
+    level, i = store.wider_areas[code]
+    row = store.features.row(i, named=True)
+    council = council_name(store, row["lad_nm"], locale)
+    if level == "msoa":
+        name = localised(row, "msoa_name", locale)
+        what = f"Neighbourhood open on the page: {name} ({code}), {council}"
+    else:
+        what = f"Council open on the page: {council} ({code})"
+    return f'{what}. The user opened it: "this one" and "here" are {code}'
+
+
 def _title(store, code: str, locale: str) -> str:
     """A small area as its card is headed: its neighbourhood and its council."""
     row = store.features.row(store.lsoa_index[code], named=True)
     name = localised(row, "msoa_name", locale) or row["lsoa21nm"]
     return f"{name}, {council_name(store, row['lad_nm'], locale)}"
+
+
+def _is_named(store, code: str, ref: str, locale: str) -> bool:
+    """Whether ``ref`` is the code of a neighbourhood or a council, or its own name, as
+    ``_open_whole`` tells it: with its council or without."""
+    if code not in store.wider_areas:
+        return False
+    level, i = store.wider_areas[code]
+    row = store.features.row(i, named=True)
+    names = {row["lad_nm"], council_name(store, row["lad_nm"], locale)}
+    if level == "msoa":
+        own = {row["msoa_name"], localised(row, "msoa_name", locale)} - {None}
+        names = own | {f"{name}, {council}" for name in own for council in names}
+    return ref.strip().upper() == code or fold(ref) in {fold(name) for name in names}
 
 
 def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
@@ -567,6 +599,14 @@ def _show_areas(ctx: RunContext[Deps], codes: list[str], bbox=None) -> None:
     view.bbox = bbox or areas.box_of(get_store(), codes) or view.bbox
 
 
+def _open(ctx: RunContext[Deps], small_area: str, asked: ResolvedFrom | None) -> None:
+    """Open the card of a small area on the page, unless the larger one it was ``asked`` for by
+    is open there: that one's card shows a small area of it already (#405)."""
+    view = ctx.deps.state.map
+    if not asked or asked.code != view.selected:
+        view.selected = small_area
+
+
 def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
     snapshot = StateSnapshotEvent(
         type=EventType.STATE_SNAPSHOT, snapshot=ctx.deps.state.model_dump(mode="json")
@@ -597,7 +637,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
     profile: AreaProfile = areas.area_profile(
         get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
     )
-    ctx.deps.state.map.selected = profile.lsoa21cd
+    _open(ctx, profile.lsoa21cd, profile.resolved_from)
     ctx.deps.state.map.bbox = profile.bbox
     return _with_state(ctx, profile)
 
@@ -755,7 +795,7 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     )
     # The map follows the conversation: select and show the area being explained
     row = store.features.row(store.lsoa_index[result.lsoa21cd], named=True)
-    ctx.deps.state.map.selected = result.lsoa21cd
+    _open(ctx, result.lsoa21cd, result.resolved_from)
     ctx.deps.state.map.bbox = (row["bbox_w"], row["bbox_s"], row["bbox_e"], row["bbox_n"])
     return _with_state(ctx, result)
 
@@ -915,6 +955,11 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     """Save an area to the user's shortlist."""
     store, s = get_store(), ctx.deps.state
     card = _card(ctx, area, lists=True)
+    if card and card.larger == s.map.selected and _is_named(store, card.larger, area, s.locale):
+        # The user has opened the neighbourhood or the council itself, and the star on its card
+        # saves that (#405). A card asked for by another name, Heptonstall with Hebden Bridge
+        # open, is of a small area
+        area, card = card.larger, None
     place = search.one_area(store, card.asked if card else area)
     if place is None:
         raise search.not_found(store, area)
@@ -922,8 +967,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
         raise LookupError(f"{place.name} is a county, and a shortlist is of areas: name one in it")
     search.refuse_shared(store, area, place)
     if card and place.kind != "place":
-        # The small area that the card is of, as the card's own button saves it: a
-        # neighbourhood or a council has no card to open from the list
+        # The small area that the card is of, as the button on a card of the chat saves it
         place = search.lookup_code(store, card.small_area)
         place.name = _title(store, card.small_area, s.locale)
     # The page's list takes a code without a space, and a sector's without its own is another

@@ -402,6 +402,18 @@ class Store:
         return {code: i for i, code in enumerate(self.features["lsoa21cd"].to_list())}
 
     @cached_property
+    def wider_areas(self) -> dict[str, tuple[str, int]]:
+        """Every neighbourhood and council that is more than one small area → its level, and the
+        row of ``features`` of one of its small areas: what has a card besides those."""
+        columns = self.features.select("msoa21cd", "lad_cd")
+        return {
+            code: (level, i)
+            for level, column in (("msoa", "msoa21cd"), ("lad", "lad_cd"))
+            for i, code in enumerate(columns[column].to_list())
+            if code and code not in self.lsoa_index
+        }
+
+    @cached_property
     def lsoa_tree(self) -> cKDTree:
         """Population-weighted centroids on the working grid, for nearest-area lookups."""
         f = self.features
@@ -640,7 +652,7 @@ class Store:
     def warm(self) -> "Store":
         """Load everything up front so the first request isn't slow."""
         for attr in (
-            "manifest", "features", "lsoa_index", "postcodes", "places", "areas",
+            "manifest", "features", "lsoa_index", "wider_areas", "postcodes", "places", "areas",
             "place_search_names", "area_search_names", "own_neighbourhoods",
         ):  # fmt: skip
             getattr(self, attr)

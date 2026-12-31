@@ -138,12 +138,12 @@ const CONTROLS: Record<string, { view?: object; tab: string; button: (page: Page
   "Remove, with an area after it": {
     tab: "shortlist",
     button: (page) => page.getByRole("button", { name: en.Shortlist.remove }).first(),
-    done: (page) => expect(page.getByTestId("shortlist").locator("li")).toHaveCount(1),
+    done: (page) => expect(page.getByTestId("shortlist").locator("li:not([data-removed])")).toHaveCount(1),
   },
   "Remove, on the last row": {
     tab: "shortlist",
     button: (page) => page.getByRole("button", { name: en.Shortlist.remove }).last(),
-    done: (page) => expect(page.getByTestId("shortlist").locator("li")).toHaveCount(1),
+    done: (page) => expect(page.getByTestId("shortlist").locator("li:not([data-removed])")).toHaveCount(1),
   },
   Reset: {
     view: { p: "balanced", w: { safety: 3 } },
@@ -191,7 +191,7 @@ test("the focus is on the tab when the last saved area is removed", async ({ pag
   await page.getByTestId("tab-shortlist").click();
   await page.getByRole("button", { name: en.Shortlist.remove }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("shortlist")).toHaveCount(0);
+  await expect(page.getByTestId("shortlist").locator("li:not([data-removed])")).toHaveCount(0);
   await expect(page.getByTestId("tab-shortlist")).toBeFocused();
 });
 

@@ -1,17 +1,21 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useId } from "react";
 
 import { useLiveability } from "@/components/AppData";
+import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
-import { coversWords, rankBars, rowCouncil, tieAtTheCut, withoutOnTheList } from "@/lib/cards";
-import type { RankFilter, RankResult } from "@/lib/contracts.gen";
+import { coversWords, rankBars, rowCouncil, tieAtTheCut, withCouncil, withoutOnTheList } from "@/lib/cards";
+import type { RankFilter, RankResult, RankedArea } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { unitSuffix } from "@/lib/format";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
+import { noteRanking } from "@/lib/rankings";
+import type { Bbox } from "@/lib/state";
 
 // Below this share of plausible weightings keeping it in the list, a result is a close call
 const CLOSE_CALL = 0.6;
@@ -46,6 +50,8 @@ function useFilterWords(): { name: (f: RankFilter) => string; limit: (f: RankFil
 
 export function RankedList({ result }: { result: RankResult }) {
   const { update } = useLiveability();
+  const openArea = useOpenArea();
+  const id = useId();
   const t = useTranslations("Ranked");
   const tw = useTranslations("Weights");
   const locale = useLocale();
@@ -109,6 +115,13 @@ export function RankedList({ result }: { result: RankResult }) {
     ? t("rankedBy", { label: measureLabel, matched })
     : t("subtitle", { matched, preset: presetName(result.preset) });
 
+  // The whole list stays outlined when one of its rows is shown, with the numbers of the rows
+  useEffect(() => noteRanking(result.results), [result]);
+  const onMap = (r: RankedArea) => ({
+    highlighted: result.results.map(({ code }) => code),
+    bbox: [r.centre.lon - 0.025, r.centre.lat - 0.015, r.centre.lon + 0.025, r.centre.lat + 0.015] as Bbox,
+  });
+
   return (
     <Card
       testId="ranked-list"
@@ -132,60 +145,42 @@ export function RankedList({ result }: { result: RankResult }) {
       <NotChecked entries={result.not_checked} />
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {result.results.map((r, i) => (
-          <li key={r.code}>
+          <li key={r.code} className="relative py-1.5 hover:bg-[var(--hover)]">
+            {/* All of the row shows the area on the map, but for the two buttons that lie on it */}
             <button
-              className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 py-1.5 text-left hover:bg-[var(--hover)]"
+              className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-left after:absolute after:inset-0"
+              aria-describedby={`${id}-${i}`}
               onClick={() =>
                 update((s) => ({
                   ...s,
-                  map: {
-                    ...s.map,
-                    selected: r.level === "lsoa" ? r.code : s.map.selected,
-                    highlighted: [r.code],
-                    bbox: [
-                      r.centre.lon - 0.025,
-                      r.centre.lat - 0.015,
-                      r.centre.lon + 0.025,
-                      r.centre.lat + 0.015,
-                    ],
-                  },
+                  map: { ...s.map, ...onMap(r), selected: r.level === "lsoa" ? r.code : s.map.selected },
                 }))
               }
             >
               <span className="text-xs tabular-nums text-[var(--text-muted)]">
                 {r.rank}
               </span>
-              <span className="min-w-0">
-                <span className="flex items-baseline gap-1.5">
-                  <span className="truncate font-medium">{r.name}</span>
+              {/* The name is never cut: the note goes under it where there is no room beside it */}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                <span className="flex max-w-full items-baseline gap-0.5">
+                  <span className="min-w-0 font-medium wrap-anywhere">{r.name}</span>
                   {without.some((w) => r.left_out?.[w.id]) && (
-                    <span className="-ml-1 shrink-0" data-testid="without-mark">
+                    <span className="shrink-0" data-testid="without-mark">
                       {without.filter((w) => r.left_out?.[w.id]).map((w) => w.mark).join(" ")}
                     </span>
                   )}
-                  {r.stability != null && r.stability < CLOSE_CALL && (
-                    <span
-                      className="shrink-0 rounded border border-[var(--border)] px-1 text-[10px] text-[var(--text-muted)]"
-                      title={t("closeCallTitle", {
-                        n: result.results.length,
-                        pct: Math.round(r.stability * 100),
-                      })}
-                    >
-                      {t("closeCall")}
-                    </span>
-                  )}
                 </span>
-                <span className="block text-xs text-[var(--text-secondary)]">
-                  {rowCouncil(result.covers, r, t, join)}
-                  {r.median_price != null && (
-                    <>
-                      {" "}
-                      <span className="whitespace-nowrap">
-                        {`· ${t("typicalPrice", { price: formatValue(r.median_price, "£", locale) })}`}
-                      </span>
-                    </>
-                  )}
-                </span>
+                {r.stability != null && r.stability < CLOSE_CALL && (
+                  <span
+                    className="relative z-1 shrink-0 rounded border border-[var(--border)] px-1 text-[10px] text-[var(--text-muted)]"
+                    title={t("closeCallTitle", {
+                      n: result.results.length,
+                      pct: Math.round(r.stability * 100),
+                    })}
+                  >
+                    {t("closeCall")}
+                  </span>
+                )}
               </span>
               <span className="text-right">
                 {measure ? (
@@ -229,6 +224,31 @@ export function RankedList({ result }: { result: RankResult }) {
                 )}
               </span>
             </button>
+            <div className="flex flex-wrap items-center gap-x-2 pl-8 text-xs text-[var(--text-secondary)]">
+              <span id={`${id}-${i}`} className="min-w-0 flex-auto">
+                {rowCouncil(result.covers, r, t, join)}
+                {r.median_price != null && (
+                  <>
+                    {" "}
+                    <span className="whitespace-nowrap">
+                      {`· ${t("typicalPrice", { price: formatValue(r.median_price, "£", locale) })}`}
+                    </span>
+                  </>
+                )}
+              </span>
+              {/* As wide before "Save" is pressed as after it: a row that wraps then took the
+                  button from under the finger */}
+              <span className="relative ml-auto grid justify-items-end *:col-start-1 *:row-start-1">
+                <AreaActionsRoom />
+                <AreaActions
+                  code={r.code}
+                  name={r.name}
+                  saveAs={withCouncil(r.name, r.local_authority)}
+                  centre={r.centre}
+                  onOpen={() => openArea(r.code, onMap(r))}
+                />
+              </span>
+            </div>
           </li>
         ))}
       </ol>}

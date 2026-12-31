@@ -124,3 +124,8 @@ export function rowCouncil(covers: RankResult["covers"], row: Pick<RankedArea, "
   const part = covers?.find((c) => c.name === row.local_authority)?.part;
   return part ? t("councilPartlyIn", { council: row.local_authority, counties: join(part.inside) }) : row.local_authority;
 }
+
+/** An area's name with its council, unless the name has it already ("Leeds", "Leeds 044A"). */
+export function withCouncil(name: string, council: string | null | undefined): string {
+  return council && !name.includes(council) ? `${name}, ${council}` : name;
+}

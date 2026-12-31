@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { useData, useLiveability, useScores } from "@/components/AppData";
+import { usePanel } from "@/components/PanelContext";
 import { type SqlData, SqlResult } from "@/components/genui/SqlResult";
 import { CorrelationHeatmap } from "@/components/panels/CorrelationHeatmap";
 import { IndicatorHistogram } from "@/components/panels/IndicatorHistogram";
@@ -20,6 +21,7 @@ LIMIT 20`;
 export function AnalystPanel() {
   const { scores } = useData();
   const { state } = useLiveability();
+  const { part } = usePanel();
   const t = useTranslations("Analyst");
   const values = useScores(state);
   const [query, setQuery] = useState(EXAMPLE);
@@ -27,7 +29,10 @@ export function AnalystPanel() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const selectedIndex = state.map.selected && scores ? scores.index.get(state.map.selected) : undefined;
+  // Of a neighbourhood or a council that is open, the small area on its card
+  const { selected } = state.map;
+  const shown = part && part.of === selected ? part.code : selected;
+  const selectedIndex = shown && scores ? scores.index.get(shown) : undefined;
 
   return (
     <div className="space-y-3 p-3 text-sm" data-testid="analyst">

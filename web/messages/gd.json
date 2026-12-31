@@ -330,7 +330,10 @@
     "comparedAll": "An coimeas ri sgìrean eile, {parts}.",
     "comparedNation": "An coimeas ri sgìrean eile {nationIn}, {parts}.",
     "comparedUrbanRural": "An coimeas ri sgìrean bailteil/dùthchail coltach, {parts}.",
-    "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan."
+    "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan.",
+    "part": "pàirt",
+    "whole": "iomlan",
+    "partAndWhole": "Pàirt: {part}, an sgìre bheag air a' chairt seo. Iomlan: {whole}."
   },
   "Poi": {
     "phases": {
@@ -433,6 +436,14 @@
       "closest": "An tomhas as fhaisge an seo: “{label}”."
     }
   },
+  "Actions": {
+    "open": "Fosgail",
+    "openNamed": "Fosgail {name}",
+    "save": "Sàbhail",
+    "saveNamed": "Sàbhail {name}",
+    "saved": "Air a shàbhaladh",
+    "savedNamed": "Air a shàbhaladh: {name}. Brùth airson a thoirt air falbh"
+  },
   "Comparison": {
     "title": "Taobh ri taobh",
     "subtitle": "Cuideam: {preset}",
@@ -475,7 +486,11 @@
     "remove": "Thoir air falbh",
     "compareThese": "Dèan coimeas eadar iad seo",
     "compareFirst": "Dèan coimeas eadar a' chiad {count, number}",
-    "compareError": "Cha b' urrainn dhuinn coimeas a dhèanamh: {error}"
+    "compareError": "Cha b' urrainn dhuinn coimeas a dhèanamh: {error}",
+    "removed": "Air a thoirt air falbh",
+    "removedNamed": "Air a thoirt air falbh: {name}",
+    "undo": "Neo-dhèan",
+    "undoNamed": "Neo-dhèan: glèidh {name}"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, leughadh a-mhàin) thar nan clàran lsoa, pois, areas, places, indicators",

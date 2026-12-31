@@ -420,7 +420,7 @@ export type Source = string;
  */
 export type Pois = Poi[];
 /**
- * LSOA code of the open area profile
+ * Code of the open area profile: LSOA, or MSOA or council opened as such
  */
 export type Selected = string | null;
 export type Mode = "consumer" | "analyst";

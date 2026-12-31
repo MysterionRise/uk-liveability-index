@@ -53,7 +53,7 @@ def test_an_out_of_hours_service_is_not_a_practice(name, value):
 
 def test_a_practice_with_doc_in_its_name_stays():
     """The first three are on the map and not on the HSE's page of out-of-hours services."""
-    for name in ("Roc Doc", "Gpdoc", "HelloDoc", "East Doctors", "Doctor 365"):
+    for name in ("Roc Doc", "Gpdoc", "HelloDoc", "East Doctors"):
         assert reads_as_gp(name, "doctors"), name
     assert reads_as_gp("Ayrfield Medical Centre & Caredoc", "clinic")
 
@@ -111,6 +111,55 @@ def test_other_specialists_mapped_as_doctors_are_not_practices():
     ):
         assert not reads_as_gp(name, value, speciality), name
     assert reads_as_gp("Crescent Court Medical Practice", "doctors", "paediatrics;gynaecology")
+
+
+def test_a_dialysis_unit_and_a_foot_clinic_are_not_practices():
+    """The dialysis unit in Drogheda's retail park is on the map twice, and was the nearest
+    GP of 14 small areas (#543)."""
+    for name, speciality in (
+        ("Beacon Renal Dialysis", "nephrology"),
+        ("Excellent Urgent Care", None),
+        ("Foot Clinic", None),
+        ("Happy Feet", "paediatrics"),
+        ("Kieran O’Malley Consultant", None),
+        ("Nowrot Orthosurgery", None),
+        ("Occupational Health", None),
+        ("Sports Injury Surgery", "surgery"),
+        ("Women's Health West", None),
+        ("Womens Health Clinic", None),
+    ):
+        assert not reads_as_gp(name, "doctors", speciality), name
+    for name in (
+        "Leopardstown Women's Medical Clinic", "Newbridge Medical & Dental",
+        "Ballinamore Community Nursing Unit & Primary Care Centre",
+        "Ballyfermot & Palmerstown Primary Care and Mental Health Centre", "Footbridge Surgery",
+    ):  # fmt: skip
+        assert reads_as_gp(name, "doctors"), name
+
+
+def test_a_walk_in_service_and_a_consultant_are_not_practices():
+    """Doctor 365, a walk-in and online service, was the nearest GP of 176 areas, 101 of them
+    around Clonmel. Dooctor.ie says "you dont have to register with us to be seen", and the
+    universities' services see their students only (#543)."""
+    for name, speciality in (
+        ("Doctor 365", "general"),
+        ("Doctor 365.ie", None),
+        ("Doctor365 Waterford", None),
+        ("Dooctor.Ie", "general"),
+        ("Walk In GP", "general"),
+        ("Waterford Walk-In Clinic", None),
+        ("Student Medical Centre", None),
+        ("College Health Centre", None),
+        ("Dr. Niamh Lynch", "paediatrics"),
+        ("Dr John McCormack", None),
+        ("Honan & Associates", None),
+    ):
+        assert not reads_as_gp(name, "doctors", speciality), name
+    for name in (
+        "Walkinstown Medical Centre", "Doctor Brennan", "Roc Doc", "Dr. Bernie Lynch",
+        "Walk-in Medical Centre",
+    ):  # fmt: skip
+        assert reads_as_gp(name, "doctors"), name
 
 
 def test_a_practice_that_has_closed_goes_by_its_id_on_the_map(monkeypatch):

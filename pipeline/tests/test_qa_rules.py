@@ -159,7 +159,7 @@ def test_the_report_allows_irelands_blank_gp_distances_and_no_more(tmp_path, mon
 
     from lix_pipeline.qa import report
 
-    gp = SimpleNamespace(id="gp_distance", role="scored", theme="health")
+    gp = SimpleNamespace(id="gp_distance", role="scored", theme="health", builder="")
     catalogue = SimpleNamespace(indicators=[gp], themes={}, scored=lambda: [gp])
     monkeypatch.setattr(report, "load_indicators", lambda: catalogue)
     monkeypatch.setattr(report, "data_dir", lambda name: tmp_path)

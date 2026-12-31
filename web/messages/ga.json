@@ -330,7 +330,10 @@
     "comparedAll": "I gcomparáid le ceantair eile, {parts}.",
     "comparedNation": "I gcomparáid le ceantair eile {nationIn}, {parts}.",
     "comparedUrbanRural": "I gcomparáid le ceantair uirbeacha/tuaithe comhchosúla, {parts}.",
-    "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán."
+    "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán.",
+    "part": "cuid",
+    "whole": "iomlán",
+    "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}."
   },
   "Poi": {
     "phases": {
@@ -433,6 +436,14 @@
       "closest": "An tomhas is gaire anseo: “{label}”."
     }
   },
+  "Actions": {
+    "open": "Oscail",
+    "openNamed": "Oscail {name}",
+    "save": "Sábháil",
+    "saveNamed": "Sábháil {name}",
+    "saved": "Sábháilte",
+    "savedNamed": "Sábháilte: {name}. Brúigh chun é a bhaint"
+  },
   "Comparison": {
     "title": "Taobh le taobh",
     "subtitle": "Ualú: {preset}",
@@ -475,7 +486,11 @@
     "remove": "Bain",
     "compareThese": "Cuir iad seo i gcomparáid",
     "compareFirst": "Cuir an chéad {count, number} i gcomparáid",
-    "compareError": "Níorbh fhéidir linn comparáid a dhéanamh: {error}"
+    "compareError": "Níorbh fhéidir linn comparáid a dhéanamh: {error}",
+    "removed": "Bainte",
+    "removedNamed": "Bainte: {name}",
+    "undo": "Cealaigh",
+    "undoNamed": "Cealaigh: coinnigh {name}"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, léamh amháin) thar na táblaí lsoa, pois, areas, places, indicators",

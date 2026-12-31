@@ -3,13 +3,11 @@
  * name, so it gives the place's own score too, the one that a ranking and a comparison print
  * for it (#404).
  */
+import { type Weighting, meanOverall, overallsOf } from "./areas";
 import type { AreaProfile, ThemeScore } from "./contracts.gen";
-import { type Manifest, type ScoreData, scoredIndicators, themeGaps } from "./data";
+import type { Manifest, ScoreData } from "./data";
 import { presetOf } from "./presetLabel";
-import { MIN_THEME_COVERAGE, aggregate, scoreLsoas } from "./scoring";
-import { DEFAULT_STATE, type LiveabilityState, effectiveWeights } from "./state";
-
-type Weighting = Pick<LiveabilityState, "preset" | "theme_weights" | "indicator_weights">;
+import { DEFAULT_STATE } from "./state";
 
 /** The weights a card is under. It names the preset and says whether the weights were
  * changed, not to what: those are the page's own while the page is on that preset. */
@@ -37,26 +35,11 @@ export function wholeOf(
   const tier = profile.neighbourhood ? scores.msoa : scores.lad;
   const members: number[] = [];
   for (let i = 0; i < tier.length; i++) if (tier[i] === tier[own]) members.push(i);
-  const weights = effectiveWeights(manifest, { ...DEFAULT_STATE, ...weightingOf(profile, state) });
-  const indicators = scoredIndicators(manifest);
-  const { overall } = scoreLsoas(
-    Object.fromEntries(indicators.map(({ id }) => [id, Float64Array.from(members, (i) => scores.indicators[id][i])])),
-    indicators,
-    weights.themes,
-    weights.indicators,
-    MIN_THEME_COVERAGE,
-    members.map((i) => scores.nation[i]),
-    themeGaps(manifest),
-  );
+  const overalls = overallsOf(members, weightingOf(profile, state), manifest, scores);
   // The card's figure has one decimal, and the page's copy of the data is rounded too: the two
   // are up to 0.053 apart under the same weights
-  if (!(Math.abs(overall[members.indexOf(own)] - profile.overall) < 0.06)) return { name, overall: null };
-  const population = Float64Array.from(members, (i) => scores.population[i]);
-  const [mean] = aggregate(overall, members.map(() => name), population).values();
-  // To two decimals first, as the API sends it: 61.498 is 61.5 there, and a list prints 62.
-  // Rounded once, 675 of 141,977 places under twelve weightings print another digit than the
-  // API's figure does; like this 48, by the page's copy of the data
-  return { name, overall: Number(mean.toFixed(2)) };
+  if (!(Math.abs(overalls[members.indexOf(own)] - profile.overall) < 0.06)) return { name, overall: null };
+  return { name, overall: meanOverall(overalls, members, scores) };
 }
 
 /** A theme that weighs less than this is not what the reader is looking for. */

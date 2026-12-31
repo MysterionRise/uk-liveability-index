@@ -6,7 +6,7 @@ from lix_core.codes import nation_of
 
 # OpenStreetMap, Ireland's only list, has no practice in whole towns (Portlaoise, Macroom)
 # whose pharmacies it has. A practice this much farther than the nearest pharmacy is one the
-# map misses, not a drive the residents make: it is so in 11% of Irish areas, and in 1 to 4%
+# map misses, not a drive the residents make: it is so in 12% of Irish areas, and in 1 to 4%
 # of a nation's where the practices are an official list
 UNMAPPED_GP_M = 3_000.0
 

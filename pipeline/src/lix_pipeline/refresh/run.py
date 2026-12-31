@@ -5,7 +5,8 @@ stopped and a second run after a complete one finds nothing to do. A source that
 to resolve or fetch stops the run before anything is rebuilt: a publisher that moved or
 reshaped a file should be looked at, not built around. ``keep_going`` is for the other
 case, a publisher's maintenance window: the run builds from the editions the lock names
-and lists the sources that kept them (#204).
+and lists the sources that kept them (#204). A new edition that lacks a part of the last
+one is refused, and the run goes on from the last one and says why (#528).
 """
 
 import json
@@ -16,9 +17,14 @@ from lix_core.codes import active_nations
 from lix_core.config import load_indicators, load_registry
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
-from lix_pipeline.fetch import ManualDownloadRequired, fetch, resolve_and_lock
+from lix_pipeline.fetch import (
+    ManualDownloadRequired,
+    edition_on_disk,
+    fetch,
+    resolve_and_lock,
+)
 from lix_pipeline.fetch.lock import read_lock, update_entry
-from lix_pipeline.fetch.outage import outage
+from lix_pipeline.fetch.outage import IncompleteEdition, outage
 from lix_pipeline.fetch.session import make_session
 from lix_pipeline.refresh import plan as planning
 from lix_pipeline.refresh.plan import RefreshPlan, Step
@@ -53,7 +59,9 @@ def refresh(
     dry_run: bool = False, force: bool = False, skip_fetch: bool = False, keep_going: bool = False
 ) -> dict:
     """Bring data/ up to date. Returns the run log (also written to data/logs/)."""
-    started = time.monotonic()
+    from lix_pipeline.serve.scores import built_from
+
+    started, code = time.monotonic(), built_from()
     catalogue, registry = load_indicators(), load_registry()
     nations = list(active_nations())
     log: dict = {
@@ -78,6 +86,10 @@ def refresh(
     unresolved: set[str] = set()
     # A publisher in maintenance keeps its locked edition and is no failure (#219)
     outages: set[str] = set()
+    # A new edition that lacks a part of the last one, with what it lacks (#528)
+    refused: dict[str, str] = {}
+    # What a timetable that was taken has less of than the one before it
+    warnings: dict[str, list[str]] = {}
     if not skip_fetch:
         before = read_lock()
         for slug in slugs:
@@ -119,6 +131,10 @@ def refresh(
             except ManualDownloadRequired as e:
                 logger.warning(str(e))
                 continue
+            except IncompleteEdition as e:
+                logger.warning(f"[{slug}] keeps its locked edition: {e}")
+                refused[slug] = str(e)
+                continue
             except Exception as e:
                 if (down := outage(e)) is not None:
                     logger.warning(f"[{slug}] {down}: keeps its locked edition")
@@ -129,27 +145,36 @@ def refresh(
                 continue
             if result.get("changed"):
                 log["changed_sources"].append(slug)
+            if result.get("warnings"):
+                warnings[slug] = result["warnings"]
     phase("fetch", t0, changed=list(log["changed_sources"]))
-    if log["failures"]:
-        names = sorted({f["slug"] for f in log["failures"]})
-        if not keep_going:
-            _finish(log, started)
-            raise RefreshFailed(f"{len(names)} source(s) failed to resolve or fetch: {names}")
-        # A publisher's maintenance window should not block the monthly rebuild: these
-        # sources keep the editions the lock names, which their staged tables were built
-        # from, and the run says so at the end (#204)
-        log["kept"] = names
-        logger.warning(f"{len(names)} source(s) keep their locked editions: {names}")
     # A kept source was resolved to tonight's edition before its fetch failed: put the
     # edition its raw file is back in the lock, or the pack would name a period its data
-    # does not cover (#215)
-    for slug in sorted({f["slug"] for f in log["failures"] if f["phase"] == "fetch"} | outages):
-        old = before.get(slug, {}).get("resolved") if not skip_fetch else None
+    # does not cover (#215). A run that stops here does it too: the next one starts from it
+    names = sorted({f["slug"] for f in log["failures"]})
+    kept = outages | set(refused)
+    for slug in sorted(kept | set(names)):
+        old = edition_on_disk(slug, before.get(slug, {}).get("resolved"))
         if old and read_lock().get(slug, {}).get("resolved") != old:
             update_entry(slug, "resolved", old)
     if outages:
         log["outages"] = sorted(outages)
-        log["kept"] = sorted(set(log.get("kept", [])) | outages)
+    if refused:
+        log["refused"] = refused
+    if warnings:
+        log["warnings"] = warnings
+    if keep_going:
+        # A publisher's maintenance window should not block the monthly rebuild: these
+        # sources keep the editions the lock names, which their staged tables were built
+        # from, and the run says so at the end (#204)
+        kept |= set(names)
+    if kept:
+        log["kept"] = sorted(kept)
+    if names:
+        if not keep_going:
+            _finish(log, started)
+            raise RefreshFailed(f"{len(names)} source(s) failed to resolve or fetch: {names}")
+        logger.warning(f"{len(names)} source(s) keep their locked editions: {names}")
 
     # The lock now holds the checksums the rest of the run is fingerprinted against
     lock = read_lock()
@@ -195,7 +220,7 @@ def refresh(
         from lix_pipeline.serve.scores import build_serve
 
         logger.info(f"[score] {serve.reason}")
-        build_serve()
+        build_serve(code)
         for problem in write_report():
             logger.warning(f"QA: {problem}")
         digest, parts = planning.serve_fingerprint()
@@ -235,6 +260,10 @@ def refresh(
             f"Built around {len(log['kept'])} source(s) that kept their locked editions: "
             f"{log['kept']}; see the refresh log"
         )
+        for reason in refused.values():
+            logger.warning(f"Refused: {reason}")
+    for slug, lines in warnings.items():
+        logger.warning(f"[{slug}] Read before the data goes out: {'; '.join(lines)}")
     _finish(log, started)
     if problems:
         raise RefreshFailed(f"validation failed: {sorted(problems)}")

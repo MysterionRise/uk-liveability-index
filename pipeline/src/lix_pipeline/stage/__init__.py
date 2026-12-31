@@ -77,6 +77,10 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "defra_pcm_pm10": ["defra_pcm_pm10", "eea_aq_pm10", "nspl"],
     "ods_gp": ["ods_gp", "phs_gp_practices", "bso_gp_list_sizes", "nspl", *LOW_BOUNDARIES],
     "gias": ["gias", *LOW_BOUNDARIES],
+    # The closed schools that converted ones were before
+    "ofsted_schools": ["ofsted_schools", "gias"],
+    "ks2_results": ["ks2_results", "gias"],
+    "ks4_results": ["ks4_results", "gias"],
     "fsa_fhrs": ["fsa_fhrs", "nspl", *LOW_BOUNDARIES],
     "overture_pubs": ["overture_pubs", *LOW_BOUNDARIES],
     "osm_pois": ["osm_*"],
@@ -136,6 +140,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "garda_station_aliases",
     ],  # fmt: skip
     "nhsbsa_pharmacies": ["nhsbsa_pharmacies", "nspl"],
+    "cqc_locations": ["cqc_locations", "nspl"],
     "ofsted_childcare": ["ofsted_childcare", "nspl"],
     "care_inspectorate": ["care_inspectorate", "nspl"],
     "sg_schools": ["sg_school_roll", *LOW_BOUNDARIES],
@@ -201,6 +206,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "voa_ctsop": ["voa_ctsop", "nrs_dwellings_by_band", "lps_capital_value_bands"],
     "council_tax": ["council_tax", "wg_council_tax", "sg_council_tax", "ni_domestic_rates"],
     "bods_gtfs": ["bods_gtfs*", "translink_*_txc", "nta_gtfs"],
+    "bus_lines": ["bods_gtfs*", "nta_gtfs"],
     "stats19": ["stats19", "psni_collisions_*"],
     "orr_stations": ["orr_station_usage", "orr_station_attributes"],
     "wg_ks4_la": ["wg_ks4_la"],
@@ -244,12 +250,14 @@ STAGE_READS: dict[str, list[str]] = {
     "defra_pcm_no2": ["homes"],
     "defra_pcm_pm25": ["homes"],
     "defra_pcm_pm10": ["homes"],
+    "naptan": ["orr_stations"],  # Britain's railway stations are those with passengers
     "ods_gp": ["nspl", "osm_pois"],  # Ireland: surgeries and clinics from OpenStreetMap
     "ods_dentists": ["nspl", "osm_pois"],
     "ae_sites": ["nspl"],
     "chargers": ["osm_pois"],
     "radon": ["homes"],
     "nhsbsa_pharmacies": ["nspl"],
+    "cqc_locations": ["nspl"],
     "ofsted_childcare": ["nspl"],
     "fsa_fhrs": ["nspl"],
     "ea_flood_postcodes": ["nspl"],
@@ -416,6 +424,7 @@ def stagers() -> dict[str, Callable[[], pl.LazyFrame]]:
         "os_open_uprn": uprn.stage_os_open_uprn,  # needs raw lsoa_boundaries
         "naptan": transport.stage_naptan,
         "bods_gtfs": transport.stage_bods_gtfs,
+        "bus_lines": transport.stage_bus_lines,  # for the build's report only
         "ofcom_broadband": transport.stage_ofcom_broadband,  # needs staged oa_lookup
         "msoa_income": housing.stage_msoa_income,
         "ons_private_rents": housing.stage_private_rents,

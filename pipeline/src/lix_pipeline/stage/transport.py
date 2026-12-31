@@ -6,6 +6,7 @@ travel times; DfT advises comparing places of the same urban/rural type.
 """
 
 import functools
+import json
 import re
 import statistics
 from datetime import date, datetime, timedelta
@@ -17,6 +18,7 @@ import polars as pl
 from lix_core.codes import in_scope
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
+from lix_pipeline.fetch.outage import IncompleteEdition
 
 logger = setup_logging("stage.transport")
 
@@ -58,9 +60,78 @@ NAPTAN_MODES = {
     "FBT": "ferry",
 }
 
+# NaPTAN gives every line outside the national railway a two-letter code, which stands in
+# its stops' codes after "ZZ" (9400ZZWSMIN: West Somerset, Minehead). These are run for
+# visitors: steam and miniature railways, and two seasonal tramways (#569)
+TOURIST_LINES = frozenset({
+    "AV",  # Avon Valley
+    "BB",  # Bluebell
+    "BF",  # Battlefield
+    "BK",  # Bo'ness and Kinneil
+    "BL",  # Bala Lake
+    "BV",  # Bure Valley
+    "BW",  # Bodmin and Wenford
+    "CA",  # Caledonian
+    "CV",  # Churnet Valley
+    "CW",  # Cholsey and Wallingford
+    "DF",  # Dean Forest
+    "DM",  # Dartmoor (Okehampton itself is a national station again)
+    "EB",  # Embsay and Bolton Abbey
+    "EK",  # East Kent
+    "EL",  # East Lancashire
+    "EV",  # Ecclesbourne Valley
+    "FB",  # Fairbourne
+    "FF",  # Ffestiniog
+    "GC",  # Great Central
+    "GO",  # Great Orme Tramway
+    "GR",  # Gloucestershire Warwickshire
+    "IW",  # Isle of Wight Steam
+    "KD",  # Keith and Dufftown
+    "KE",  # Kent and East Sussex
+    "KW",  # Keighley and Worth Valley
+    "LH",  # Lakeside and Haverthwaite
+    "LL",  # Llangollen
+    "LW",  # Leadhills and Wanlockhead
+    "MH",  # Mid Hants
+    "MN",  # Mid Norfolk
+    "NN",  # North Norfolk
+    "NV",  # Nene Valley
+    "NY",  # North Yorkshire Moors
+    "PD",  # Paignton and Dartmouth
+    "PR",  # Peak Rail
+    "RE",  # Ravenglass and Eskdale
+    "RH",  # Romney, Hythe and Dymchurch
+    "RL",  # Ruislip Lido
+    "SD",  # South Devon
+    "SL",  # Spa Valley
+    "SM",  # Snowdon Mountain
+    "SP",  # Strathspey
+    "SR",  # Swanage
+    "ST",  # Seaton Tramway
+    "TL",  # Talyllyn
+    "TY",  # South Tynedale
+    "VR",  # Vale of Rheidol
+    "WD",  # Wensleydale
+    "WH",  # Welsh Highland
+    "WL",  # Welshpool and Llanfair
+    "WS",  # West Somerset
+    "WW",  # Wells and Walsingham
+})  # fmt: skip
+# Metros, trams, airport shuttles and London's cable car, which run every day
+DAILY_LINES = frozenset({
+    "AL", "AR", "BP", "CR", "DL", "ED", "GL", "GW", "LT", "LU", "MA", "NE", "NO", "SY", "TW",
+    "WM",
+})  # fmt: skip
+# How far apart NaPTAN and the ORR place one station at most (Kirkstall Forge: 333 m)
+SAME_STATION_M = 500
+# ORR's usage covers the year to March and comes out in December: a station can be open for
+# 21 months before it is in there
+NEW_STATION_DAYS = 730
+
 
 def stage_naptan() -> pl.LazyFrame:
-    """Active public transport stops in Great Britain with their mode and BNG location."""
+    """Active public transport stops in Great Britain with their mode and BNG location.
+    Stations are those of the daily network (``_daily_stations``)."""
     df = (
         pl.scan_csv(data_dir("raw") / "naptan" / "naptan.csv", infer_schema=False)
         .filter(pl.col("Status") == "active")
@@ -72,10 +143,13 @@ def stage_naptan() -> pl.LazyFrame:
             pl.col("StopType").replace_strict(NAPTAN_MODES, default=None).alias("mode"),
             pl.col("Easting").cast(pl.Float64, strict=False).alias("x"),
             pl.col("Northing").cast(pl.Float64, strict=False).alias("y"),
+            pl.col("CreationDateTime").str.slice(0, 10).str.to_date(strict=False).alias("since"),
         )
         .filter(pl.col("mode").is_not_null() & pl.col("x").is_not_null())
         .collect()
     )
+    orr = pl.read_parquet(data_dir("staged") / "orr_stations.parquet")
+    df = _daily_stations(df, orr, _downloaded("naptan")).drop("since")
     from lix_core.codes import active_nations
 
     if "N" in active_nations():
@@ -84,6 +158,65 @@ def stage_naptan() -> pl.LazyFrame:
         df = pl.concat([df, _nta_stations()], how="vertical_relaxed")
     logger.info(f"{df.height:,} active stops: {dict(df['mode'].value_counts().rows())}")
     return df.lazy()
+
+
+def _downloaded(slug: str) -> date:
+    """The day a raw source was downloaded; without a note of it, that of its newest file."""
+    folder = data_dir("raw") / slug
+    if (meta := folder / ".meta.json").exists():
+        if day := json.loads(meta.read_text()).get("downloaded_at"):
+            return date.fromisoformat(day[:10])
+    return date.fromtimestamp(max(f.stat().st_mtime for f in folder.iterdir()))
+
+
+def _daily_stations(stops: pl.DataFrame, orr: pl.DataFrame, today: date) -> pl.DataFrame:
+    """``stops`` without the stations nobody can take a daily train from: those of tourist
+    lines, and railway stations that the ORR counts no passengers at (closed halts, a
+    hoverport). A station that has been in NaPTAN for less than two years stays: ORR's
+    figures come later than the first train. Entrances go with their station, because a
+    council that exports its list again gives them a new date. A date after ``today``, the
+    day of the file, is a mistake and says nothing (a bus stop is of 2106)."""
+    line = pl.when(pl.col("atco_code").str.slice(4, 2) == "ZZ").then(
+        pl.col("atco_code").str.slice(6, 2)
+    )
+    stations = stops.filter(pl.col("mode").is_in(["rail", "metro_tram"])).with_columns(line=line)
+    unknown = stations.filter(~pl.col("line").is_in(TOURIST_LINES | DAILY_LINES))
+    if unknown.height:
+        names = unknown.group_by("line").agg(pl.col("name").min()).sort("line").rows()
+        logger.warning(
+            "Lines that are neither in TOURIST_LINES nor in DAILY_LINES, counted as daily: "
+            + ", ".join(f"{code} ({name})" for code, name in names)
+        )
+    tourist = stations.filter(pl.col("line").is_in(TOURIST_LINES))
+    rail = stations.filter(
+        (pl.col("mode") == "rail") & ~pl.col("line").is_in(TOURIST_LINES).fill_null(False)
+    )
+    dated = rail.filter((pl.col("stop_type") == "RLY") & (pl.col("since") <= today))
+    new = dated.filter(
+        (pl.col("since").max() - pl.col("since")).dt.total_days() <= NEW_STATION_DAYS
+    )
+    new = new.filter(~_within(new, tourist, SAME_STATION_M))
+    uncounted = rail.filter(
+        ~_within(rail, orr, SAME_STATION_M) & ~_within(rail, new, SAME_STATION_M)
+    )
+    logger.info(
+        f"Station entries left out: {tourist.height} of tourist lines, {uncounted.height} "
+        "where the ORR counts no passengers"
+    )
+    gone = pl.concat([tourist["atco_code"], uncounted["atco_code"]])
+    return stops.filter(~pl.col("atco_code").is_in(gone.implode()))
+
+
+def _within(points: pl.DataFrame, others: pl.DataFrame, metres: float) -> pl.Series:
+    """Whether one of ``others`` lies within ``metres`` of each point."""
+    from scipy.spatial import cKDTree
+
+    if points.is_empty() or others.is_empty():
+        return pl.Series([False] * points.height, dtype=pl.Boolean)
+    distance, _ = cKDTree(others.select("x", "y").to_numpy()).query(
+        points.select("x", "y").to_numpy(), distance_upper_bound=metres
+    )
+    return pl.Series(distance <= metres)
 
 
 # GTFS route types → the modes the station indicators read
@@ -279,6 +412,14 @@ def reference_tuesday(start: date, end: date, trips_on=None) -> date:
     return next((d for d in around if trips[d] >= NORMAL_SHARE * median), day)
 
 
+def is_gtfs(slug: str) -> bool:
+    return slug.startswith("bods_gtfs") or slug.endswith("_gtfs")
+
+
+def is_txc(slug: str) -> bool:
+    return slug.startswith("translink_") and slug.endswith("_txc")
+
+
 def gtfs_feeds() -> list[str]:
     """Registry slugs ``bods_gtfs*`` or ``*_gtfs`` (Ireland's NTA feed) that cover an
     active nation and have been fetched."""
@@ -289,7 +430,7 @@ def gtfs_feeds() -> list[str]:
     return [
         slug
         for slug, spec in load_registry().items()
-        if (slug.startswith("bods_gtfs") or slug.endswith("_gtfs"))
+        if is_gtfs(slug)
         and active & set(spec.coverage)
         and (data_dir("raw") / slug / "stops.txt").exists()
     ]
@@ -329,26 +470,28 @@ def txc_feeds() -> list[str]:
     return [
         slug
         for slug, spec in load_registry().items()
-        if slug.startswith("translink_")
-        and slug.endswith("_txc")
-        and active & set(spec.coverage)
-        and (data_dir("raw") / slug).is_dir()
+        if is_txc(slug) and active & set(spec.coverage) and (data_dir("raw") / slug).is_dir()
     ]
 
 
 def _txc_departures(root) -> pl.DataFrame:
-    from lix_pipeline.stage.geo import lonlat_to_bng
-    from lix_pipeline.stage.txc import txc_departures
+    return txc_edition(root)[0]
 
-    df = txc_departures(root)
+
+def txc_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
+    """As ``gtfs_edition``; Translink's files are of one company."""
+    from lix_pipeline.stage.geo import lonlat_to_bng
+    from lix_pipeline.stage.txc import txc_timetable
+
+    df, day, stops_per_trip = txc_timetable(root)
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
-    day = df["reference_day"][0] if df.height else None
     logger.info(
         f"{root.name}: {df.height:,} stops served on {day}; "
         f"median {df['per_hour'].median():.1f} departures an hour (07:00–19:00)"
     )
-    return df
+    return df, {}, stops_per_trip
 
 
 def gtfs_reference_day(root: Path) -> date | None:
@@ -427,21 +570,31 @@ def _refuse_missing_stop_times(con, feed: str, day: date) -> None:
     FROM (SELECT DISTINCT trip_id FROM trips)
     """).fetchone()
     if missing > MISSING_STOP_TIMES * trips:
-        raise ValueError(
+        raise IncompleteEdition(
             f"{feed}: {missing:,} of the {trips:,} trips that run on {day:%d %B %Y} "
             f"({missing / trips:.0%}) have no stop times, so the file is incomplete and its "
             f"departures would be too few. Keep the feed's last edition, or fetch a later one."
         )
 
 
-def _gtfs_departures(root) -> pl.DataFrame:
+def _refuse_no_departures(feed: str, df: pl.DataFrame, day: date) -> None:
+    """Stop at a feed with no trip on its reference day, or none with a time."""
+    if df.is_empty():
+        raise IncompleteEdition(
+            f"{feed}: no departures between {DAYTIME[0][:5]} and {DAYTIME[1][:5]} on "
+            f"{day:%d %B %Y}, its reference day, so the file lacks its trips or their times."
+        )
+
+
+def _gtfs_day(root: Path) -> tuple:
+    """A connection that holds one feed's ``trips`` of its reference day and their stop
+    ``calls``, and that day. A feed whose trips lack their stop times is refused."""
     import duckdb
 
-    from lix_pipeline.stage.geo import lonlat_to_bng
-
     con = duckdb.connect()
-    root = Path(root)
     day = gtfs_reference_day(root)
+    if day is None:
+        raise IncompleteEdition(f"{root.name}: calendar.txt names no days, so no trip runs.")
     # A departure is a line leaving a stop at a time, counted once however many trips say
     # so. A feed holds overlapping copies of a timetable (an operator publishes the next
     # version before the last one ends): on 24 November 2026 England's feed ran 464,419
@@ -476,6 +629,40 @@ def _gtfs_departures(root) -> pl.DataFrame:
     JOIN trips USING (trip_id)
     """)
     _refuse_missing_stop_times(con, root.name, day)
+    return con, day
+
+
+def _gtfs_departures(root) -> pl.DataFrame:
+    root = Path(root)
+    return _departures_by_stop(root, *_gtfs_day(root))
+
+
+def gtfs_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
+    """What one edition of a feed holds: its departures by stop, as the stager counts them,
+    and by company (stop departures of the daytime, a company by its name), and the stops a
+    trip calls at."""
+    con, day = _gtfs_day(root)
+    names = "SELECT NULL AS agency_id, NULL AS agency_name WHERE false"
+    if (root / "agency.txt").exists() and "agency_id" in _header(root / "agency.txt"):
+        names = f"SELECT * FROM read_csv('{root / 'agency.txt'}', all_varchar=true)"
+    companies = con.execute(f"""
+    WITH names AS (SELECT agency_id, min(agency_name) AS name FROM ({names}) GROUP BY agency_id)
+    SELECT coalesce(names.name, trips.agency) AS company,
+           count(DISTINCT (calls.stop_id, trips.line, trips.direction, calls.departure_time))
+    FROM calls JOIN trips USING (trip_id) LEFT JOIN names ON names.agency_id = trips.agency
+    WHERE calls.counts
+    GROUP BY company
+    """).fetchall()
+    stops = _departures_by_stop(root, con, day)
+    (calls_per_trip,) = con.execute(
+        "SELECT count(*) / count(DISTINCT trip_id) FROM calls"
+    ).fetchone()
+    return stops, dict(companies), calls_per_trip
+
+
+def _departures_by_stop(root: Path, con, day: date) -> pl.DataFrame:
+    from lix_pipeline.stage.geo import lonlat_to_bng
+
     counts = con.execute("""
     SELECT calls.stop_id,
            count(DISTINCT (trips.agency, trips.line, trips.direction, calls.departure_time))
@@ -493,6 +680,7 @@ def _gtfs_departures(root) -> pl.DataFrame:
     df = stops.join(counts, on="stop_id", how="inner").with_columns(
         (pl.col("departures") / 12).alias("per_hour"), pl.lit(day).alias("reference_day")
     )
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     logger.info(
@@ -500,6 +688,50 @@ def _gtfs_departures(root) -> pl.DataFrame:
         f"median {df['per_hour'].median():.1f} departures an hour (07:00–19:00)"
     )
     return df
+
+
+def stage_bus_lines() -> pl.LazyFrame:
+    """The trips of every bus line of the GTFS feeds in scope on the reference Tuesday and on
+    the Saturday after it. No indicator reads them: a line with many trips on a Saturday and
+    next to none on a weekday is a hole in the file, and the build's report names it (Greater
+    Manchester's 36 ran 4 and 126 in the file of 12 November 2026, #540)."""
+    frames = [_line_trips(data_dir("raw") / slug).with_columns(feed=pl.lit(slug))
+              for slug in gtfs_feeds()]  # fmt: skip
+    if not frames:
+        raise FileNotFoundError("No GTFS feed fetched for the active nations")
+    df = pl.concat(frames).sort("feed", "company", "line")
+    logger.info(f"{df.height:,} bus lines in {len(frames)} feeds")
+    return df.lazy()
+
+
+def _line_trips(root: Path) -> pl.DataFrame:
+    import duckdb
+
+    tuesday = gtfs_reference_day(root)
+    saturday = tuesday + timedelta(days=4)
+
+    def table(name: str) -> str:
+        return f"read_csv('{root / name}', all_varchar=true)"
+
+    # A line's trips, not its journeys: a file's overlapping copies of a timetable count
+    # double on both days. Buses are route type 3, coaches 200 to 209 and buses 700 to 716
+    return duckdb.connect().execute(f"""
+    WITH tuesday AS ({_active_services(root, tuesday)}),
+         saturday AS ({_active_services(root, saturday)}),
+         companies AS (SELECT agency_id, min(agency_name) AS company
+                       FROM {table("agency.txt")} GROUP BY agency_id)
+    SELECT coalesce(company, r.agency_id) AS company,
+           coalesce(nullif(r.route_short_name, ''), nullif(r.route_long_name, ''), r.route_id)
+               AS line,
+           count(*) FILTER (WHERE service_id IN (SELECT service_id FROM tuesday))
+               AS tuesday_trips,
+           count(*) FILTER (WHERE service_id IN (SELECT service_id FROM saturday))
+               AS saturday_trips
+    FROM {table("trips.txt")} JOIN {table("routes.txt")} r USING (route_id)
+    LEFT JOIN companies USING (agency_id)
+    WHERE r.route_type = '3' OR r.route_type SIMILAR TO '(20|70|71)[0-9]'
+    GROUP BY 1, 2
+    """).pl()  # fmt: skip
 
 
 def _orr_sheet(reader, sheet: str, first_col: str) -> pl.DataFrame:

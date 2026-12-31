@@ -38,7 +38,14 @@ GP_NAME = (
 NOT_GP_NAME = (
     r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|optic|optom|"
     r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|\bhair|beauty|botox|"
-    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing)"
+    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing|"
+    # A dialysis unit, a foot clinic and consultants' rooms were practices too (#543)
+    r"dialysis|\brenal\b|\b(foot|feet)\b|urgent care|\binjur(y|ies)\b|orthosurg|"
+    r"occupational health|consultant|"
+    # Walk-in and online services, where "you dont have to register with us to be seen"
+    # (dooctor.ie), and the universities' own, for their students only: none takes on the
+    # people who live near it. Walkinstown's practice does
+    r"walk[ -]?in\b|\bdoctors? ?365|\bdooctor|\bstudent\b)"
 )
 # A dentist's or a hospital's own rooms, unless the name says it is a medical or health
 # centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
@@ -53,6 +60,8 @@ GP_BY_NAME = (
     "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
     "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",
     "Inchicore Primary Care and Mental Health Centre",
+    # In Dooradoyle: a registered practice with appointments, whatever its name
+    "Walk-in Medical Centre",
 )  # fmt: skip
 # Doctors on the map who are no GP practice, and whose name or speciality no rule here sees:
 # by their own site, or, from Castle Orthodontics on, by a public listing (#517). The HSE's list
@@ -64,9 +73,12 @@ NOT_GP_BY_NAME = (
     "Roche Injury Clinic", "Scotia Clinic", "The Heart Clinic", "The Well Woman Centre",
     "Thérapie Clinic", "Tom Flynn Eye Clinic", "Travel Health Clinic",
     "Tropical Medical Bureau", "Wellington Eye Clinic", "Women's Health Group",
+    "Womens Health Clinic",
     "Castle Orthodontics", "Community Mental Health Centre (CMHC)",
     "Elite Sports Injury Clinic", "First Aid Centre", "Professor Aongus J. Curran",
-    "Sports Clinic West", "The Vision Clinic",
+    "Sports Clinic West", "The Vision Clinic", "Women's Health West",
+    # A paediatrician, a vasectomy clinic, psychologists, and Trinity College's for students
+    "Dr. Niamh Lynch", "Dr John McCormack", "Honan & Associates", "College Health Centre",
     # Its site is gone, and it is on neither of the HSE's lists
     "GP Afterhours",
 )  # fmt: skip
@@ -515,8 +527,15 @@ def stage_cqc_locations() -> pl.LazyFrame:
         pl.col("Location Latitude").cast(pl.Float64, strict=False).alias("lat"),
         pl.col("Location Longitude").cast(pl.Float64, strict=False).alias("lon"),
     )
+    # A few rows of CQC's file have no coordinates (13 of 56,105 on 24 December 2026, two of
+    # them care homes). Converted, they stand at infinity, which a search for the nearest
+    # refuses: such a row is placed by its postcode, and has no place if that is unknown too
     x, y = lonlat_to_bng(df["lon"], df["lat"])
-    df = df.with_columns(x=x, y=y)
+    df = geocode_postcodes(df).with_columns(
+        x=pl.when(x.is_finite()).then(x).otherwise(pl.col("x")),
+        y=pl.when(y.is_finite()).then(y).otherwise(pl.col("y")),
+    )
+    df = df.drop("lsoa21cd")
     gps = df.filter(pl.col("category") == "GP Practices")
     logger.info(
         f"{df.height:,} active CQC locations; {gps.height:,} GP practices, "
