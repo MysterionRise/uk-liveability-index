@@ -9,7 +9,6 @@ new one is in neither.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-import numpy as np
 import polars as pl
 from rapidfuzz import fuzz
 
@@ -693,56 +692,47 @@ def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
     return df.filter(tests.select(pl.all_horizontal(pl.all())).to_series())
 
 
-def _score_at(store: Store, measure: str, values: np.ndarray, nation: str | None) -> np.ndarray:
-    """Figures of a measure on its own 0–100 score, read off the small areas' pairs of the
-    two. ``nation``: of a measure that is ranked within one."""
-    kind, _, ident = measure.partition(":")
-    if kind != "indicator":
-        return values
-    raw, score = f"raw__{ident}", f"n__{ident}"
-    pairs = store.features.lazy()
-    if nation:
-        pairs = pairs.filter(pl.col("nation") == nation)
-    pairs = pairs.select(raw, score).drop_nulls().sort(raw).collect()
-    return np.interp(values, pairs[raw].to_numpy(), pairs[score].to_numpy())
+def _spread(store: Store, scores: pl.DataFrame, measure: str) -> float:
+    """From a measure's 5th to its 95th percentile among all small areas: what a gap in it is
+    measured against, so that metres and shares can be added. ``scores``: the themes' and the
+    overall of every small area."""
+    column = column_of(measure)
+    if measure == URBAN:
+        return 100.0
+    values = (store.features if column in store.features.columns else scores)[column].drop_nulls()
+    for low, high in ((0.05, 0.95), (0, 1)):  # nine homes in ten have no aircraft noise
+        if spread := (values.quantile(high) or 0) - (values.quantile(low) or 0):
+            return spread
+    return 1.0
 
 
-def _gaps(store: Store, f: RankFilter, areas: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """How far each area is outside a filter's limit: on the measure's 0–100 score, and as a
-    share of the figures, for where the score is level (every doctor within 1 km has 100)."""
-    values = areas[f.measure].to_numpy()
-    score, share = np.zeros(len(values)), np.zeros(len(values))
-    kind, _, ident = f.measure.partition(":")
-    own_scale = kind == "indicator" and store.indicators[ident].benchmark == "nation"
-    nation = areas["nation"].to_numpy()
-    for limit, outside in ((f.at_most, np.greater), (f.at_least, np.less)):
-        if limit is None:
-            continue
-        for n in sorted(set(nation)) if own_scale else [None]:
-            these = outside(values, limit) & ((nation == n) if n else True)
-            if not these.any():
-                continue
-            at = _score_at(store, f.measure, np.append(values[these], limit), n)
-            score[these] = np.abs(at[:-1] - at[-1])
-            share[these] = np.abs(values[these] - limit) / (np.abs(values[these]) + abs(limit))
-    return score, share
+def _gap(f: RankFilter, spread: float) -> pl.Expr:
+    """How far an area's figure is outside a filter's limit, in spreads of the measure. Its
+    0–100 score was no measure of that: every doctor within 1 km has 100, so for a limit of 0
+    all of them were as near."""
+    value, over = pl.col(f.measure), pl.lit(0.0)
+    if f.at_most is not None:
+        over = pl.max_horizontal(over, value - f.at_most)
+    if f.at_least is not None:
+        over = pl.max_horizontal(over, f.at_least - value)
+    return over / spread
 
 
-def near_misses(store: Store, checked: Checked, df: pl.DataFrame, name_of) -> list[NearMiss]:
+def near_misses(
+    store: Store, scores: pl.DataFrame, checked: Checked, df: pl.DataFrame, name_of
+) -> list[NearMiss]:
     """The areas of ``df`` that come closest to meeting every filter without doing so. One that
-    has no figure for a filter is not known to be close. ``name_of``: a row's name."""
+    has no figure for a filter is not known to be close. ``scores``: as for ``_spread``;
+    ``name_of``: a row's name."""
     filters = checked.filters
     areas = df.with_columns(seen(f.measure, pl.col("small")).alias(f.measure) for f in filters)
     areas = areas.drop_nulls([f.measure for f in filters])
-    outside = areas.select((~_meets(f, pl.col(f.measure))).alias(f.measure) for f in filters)
-    missed = outside.select(pl.sum_horizontal(pl.all())).to_series()
-    gaps = [_gaps(store, f, areas) for f in filters]
+    gaps = [_gap(f, _spread(store, scores, f.measure)) for f in filters]
     areas = areas.with_columns(
-        missed.alias("missed"),
-        pl.Series("gap", np.sum([g for g, _ in gaps], axis=0)),
-        pl.Series("share", np.sum([s for _, s in gaps], axis=0)),
+        pl.sum_horizontal(~_meets(f, pl.col(f.measure)) for f in filters).alias("missed"),
+        pl.sum_horizontal(gaps).round(9).alias("gap"),
     ).filter(pl.col("missed") > 0)
-    closest = areas.sort("missed", pl.col("gap").round(6), "share", "code").head(FEW)
+    closest = areas.sort("missed", "gap", "code").head(FEW)
     out = []
     for r in closest.iter_rows(named=True):
         misses = [

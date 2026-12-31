@@ -571,7 +571,7 @@ def rank_areas(
     near = []
     if checked.filters and df.height < conds.FEW:
         near = conds.near_misses(
-            store, checked, unfiltered, lambda r: _ranked_name(store, level, r)
+            store, scores, checked, unfiltered, lambda r: _ranked_name(store, level, r)
         )
     hardest = None if df.height else conds.hardest(checked)
     df = df.filter(pl.col(measure.score_column).is_not_null())

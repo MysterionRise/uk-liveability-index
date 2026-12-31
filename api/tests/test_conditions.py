@@ -455,38 +455,42 @@ class TestWhenFewOrNoneMeetThem:
         for n in r.near_misses:
             assert not any(inside(limits[m.measure], m.value) for m in n.misses)
 
-    def test_the_gap_is_on_the_measures_own_score_and_not_in_its_units(self, cities):
-        """Metres are always more than pounds a month or a share: by the raw figures the
-        nearest miss is the one that misses the measure with the smallest numbers."""
-        far = {"measure": "gp_distance", "at_most": 200}
-        dark = {"measure": "no2", "at_most": 5}
-        r = rank(cities, far, dark, within="Leeds")
-        assert r.candidates == 0 and r.near_misses
+    @pytest.mark.parametrize(
+        "limits",
+        [
+            # Within 1 km every doctor has a score of 100, so by the score all were as near
+            {"gp_distance": 0},
+            {"gp_distance": -50},
+            # Metres are always more than micrograms: by the raw figures the nearest miss is
+            # the one that misses the measure with the smallest numbers
+            {"gp_distance": 200, "no2": 5},
+            # Nine homes in ten have none of it
+            {"aircraft_noise": -1, "gp_distance": 100},
+        ],
+    )
+    def test_the_nearest_miss_is_the_one_with_the_smallest_gap(self, cities, limits):
+        """The gap of each measure is a share of what it spans, from the 5th to the 95th of a
+        hundred small areas. "No more than 0 m to a doctor" gave the three at 916, 879 and
+        928 m in Leeds, and the closest are at 206, 245 and 341."""
+        asked = [{"measure": m, "at_most": v} for m, v in limits.items()]
+        r = rank(cities, *asked, within="Leeds")
+        assert r.candidates == 0
 
-        def gap(n):
-            out = 0
-            for m in n.misses:
-                spec = cities.indicators[m.measure.partition(":")[2]]
-                limit = {"gp_distance": 200, "no2": 5}[spec.id]
-                span = [math.log1p(x) if spec.log1p else x for x in (spec.good, spec.bad)]
-                at = [math.log1p(x) if spec.log1p else x for x in (m.value, limit)]
-                score = [min(100, max(0, (x - span[1]) / (span[0] - span[1]) * 100)) for x in at]
-                out += score[1] - score[0]
-            return len(n.misses), round(out, 1)
+        def spans(m):
+            values = cities.features[f"raw__{m}"].drop_nulls().sort()
+            return values.quantile(0.95) - values.quantile(0.05) or values.max() - values.min()
 
-        gaps = [gap(n) for n in r.near_misses]
-        every = rank(cities, within="Leeds", also_show=["gp_distance", "no2"], limit=500).results
+        def gap(figures):
+            over = [(figures[m] - v) / spans(m) for m, v in limits.items() if figures[m] > v]
+            return len(over), sum(over)
 
-        class All:
-            def __init__(self, a):
-                limits = {"indicator:gp_distance": 200, "indicator:no2": 5}
-                self.misses = [
-                    type("M", (), {"measure": m, "value": f.value})
-                    for m, f in a.measures.items() if f.value > limits[m]
-                ]  # fmt: skip
-
-        least = sorted(gap(All(a)) for a in every)[:3]
-        assert gaps == [(n, pytest.approx(g, abs=0.3)) for n, g in least]
+        every = rank(cities, within="Leeds", also_show=list(limits), limit=500).results
+        gaps = {a.code: gap({m: a.measures[f"indicator:{m}"].value for m in limits})
+                for a in every}  # fmt: skip
+        least = sorted(g for g in gaps.values() if g[0])[:3]
+        assert [gaps[n.code] for n in r.near_misses] == [
+            (missed, pytest.approx(g, rel=1e-6)) for missed, g in least
+        ]
 
     def test_enough_that_pass_have_no_misses_beside_them(self, store):
         r = rank(store, {"measure": "gp_distance", "at_most": 10_000}, limit=50)
