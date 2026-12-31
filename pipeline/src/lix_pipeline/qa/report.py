@@ -152,6 +152,48 @@ def timetable_holes() -> tuple[str, list[str]]:
     return "\n".join(out), problems
 
 
+def results_of_schools(indicators) -> str:
+    """How many open state schools carry their own result, how many the one of the school
+    they were before (#542), and how many none, for each measure of school results."""
+    out = ["## Results of England's state schools\n"]
+    rows = []
+    for ind in indicators:
+        if ind.builder != "education:school_results":
+            continue
+        slug = ind.params["slug"]
+        paths = [data_dir("staged") / f"{table}.parquet" for table in ("schools", slug)]
+        if not all(p.exists() for p in paths) or (
+            "predecessor" not in pl.read_parquet_schema(paths[1])
+        ):
+            return "\n".join([*out, f"Not counted: {slug} or schools not staged.\n"])
+        found = (
+            pl.read_parquet(paths[0])
+            .filter(
+                pl.col("phase").is_in(ind.params["phases"])
+                & ~pl.col("type_group").is_in(["Independent schools", "Special schools"])
+                & pl.col("lsoa21cd").str.starts_with("E")
+            )
+            .join(
+                pl.read_parquet(paths[1], columns=["urn", "period", "predecessor"]),
+                on="urn",
+                how="left",
+            )
+        )
+        old = found["predecessor"].count()
+        rows.append(
+            {
+                "measure": ind.id,
+                "open schools": found.height,
+                "own result": found["period"].count() - old,
+                "predecessor's": old,
+                "none": found["period"].null_count(),
+            }
+        )
+    out.append(_table(pl.DataFrame(rows)) if rows else "None.")
+    out.append("\nInfant schools, new schools and very small ones have none.\n")
+    return "\n".join(out)
+
+
 def _table(df: pl.DataFrame) -> str:
     cols = df.columns
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -262,6 +304,7 @@ def build_report() -> tuple[str, list[str]]:
     section, holes = timetable_holes()
     out.append("\n" + section)
     problems += holes
+    out.append(results_of_schools(catalogue.indicators))
 
     manifest = json.loads((data_dir("serve") / "manifest.json").read_text())
     stale = {k: v for k, v in manifest.get("sources", {}).items() if v.get("stale")}

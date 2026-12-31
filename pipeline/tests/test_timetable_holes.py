@@ -155,7 +155,7 @@ def test_a_report_without_the_table_of_lines_says_that_it_did_not_look(staged):
 
 
 def test_the_build_report_holds_the_holes(staged, monkeypatch):
-    bus = SimpleNamespace(id="bus_frequency", role="scored", theme="transport")
+    bus = SimpleNamespace(id="bus_frequency", role="scored", theme="transport", builder="")
     catalogue = SimpleNamespace(indicators=[bus], themes={}, scored=lambda: [bus])
     monkeypatch.setattr(report, "load_indicators", lambda: catalogue)
     (staged / "manifest.json").write_text(json.dumps({}))

@@ -700,7 +700,7 @@ indicators:
   - id: primary_results
     theme: education
     label: Primary school results nearby
-    description: Share of pupils meeting the expected standard in reading, writing and maths at state primaries within 2km (3-year average), weighted by distance.
+    description: Share of pupils meeting the expected standard in reading, writing and maths at state primaries within 2km (3-year average), weighted by distance; where there is none, at the nearest one.
     unit: "% of pupils"
     direction: higher_better
     benchmark: nation
@@ -708,12 +708,12 @@ indicators:
     builder: education:school_results
     params: {slug: ks2_results, column: ks2_rwm_pct, phases: [Primary, All-through, Middle deemed primary], radius_m: 2000}
     role: context
-    caveats: Results reflect pupils' backgrounds as well as teaching; progress measures aren't published for 2024/25.
+    caveats: Results reflect pupils' backgrounds as well as teaching. A school that has become an academy or changed trust keeps the results it had before.
 
   - id: secondary_results
     theme: education
     label: Secondary school results nearby
-    description: Average Attainment 8 score at state secondaries within 5km, weighted by distance.
+    description: Average Attainment 8 score at state secondaries within 5km, weighted by distance; where there is none, at the nearest one.
     unit: Attainment 8
     direction: higher_better
     benchmark: nation
@@ -721,7 +721,7 @@ indicators:
     builder: education:school_results
     params: {slug: ks4_results, column: attainment8, phases: [Secondary, All-through, Middle deemed secondary], radius_m: 5000}
     role: context
-    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26. Schools that enter under half of their pupils for GCSE English and maths are left out.
+    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26. Schools that enter under half of their pupils for GCSE English and maths are left out. A school that has become an academy or changed trust keeps the results it had before.
 
   - id: nursery_access
     theme: education

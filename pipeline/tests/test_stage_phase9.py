@@ -17,6 +17,13 @@ from lix_pipeline.stage.transport import reference_tuesday, stage_bods_gtfs
 @pytest.fixture
 def data(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    # The results look there for what a converted school was before (test_school_results.py)
+    _write(
+        tmp_path / "raw" / "gias" / "gias.csv",
+        "URN,LA (code),EstablishmentNumber,Postcode,PhaseOfEducation (name),"
+        "EstablishmentTypeGroup (name),EstablishmentStatus (name),"
+        "ReasonEstablishmentClosed (name),OpenDate,CloseDate\n",
+    )
     return tmp_path
 
 
@@ -83,7 +90,7 @@ def test_ks4_leaves_out_a_school_that_enters_few_pupils_for_gcses(data, caplog):
     )  # fmt: skip
     df = stage_ks4_results().collect()
     assert sorted(df["urn"]) == [2001, 2002, 2003, 2004]
-    assert df.columns == ["urn", "attainment8", "pupils", "period"]
+    assert df.columns == ["urn", "attainment8", "pupils", "period", "predecessor"]
     assert "Europa School UK" in caplog.text
 
 

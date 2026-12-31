@@ -122,6 +122,17 @@ class TestPeriodOf:
         ).write_parquet(data / "staged" / "ofsted_schools.parquet")
         assert per.period_of("ofsted_schools", _spec(), {})["label"] == "inspections to June 2026"
 
+        # The DfE's files name no year: the page said "downloaded 24 December 2026" (#542)
+        pl.DataFrame({"period": ["202526", "202526"]}).write_parquet(
+            data / "staged" / "ks4_results.parquet"
+        )
+        entry = {"fetched": {"fetched_at": "2026-12-24T11:00:00+00:00"}}
+        ks4 = per.period_of("ks4_results", _spec(), entry)
+        assert (ks4["label"], ks4["start"], ks4["end"]) == ("2025/26", "2025-09-01", "2026-08-31")
+        assert (
+            per.period_of("ks2_results", _spec(), entry)["label"] == "downloaded 24 December 2026"
+        )
+
     def test_data_to(self):
         assert (
             per.data_to({"a": per.year(2021), "b": per.month(date(2026, 8, 1)), "c": None})

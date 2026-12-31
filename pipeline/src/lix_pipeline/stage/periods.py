@@ -204,12 +204,28 @@ def _private_rents(slug: str) -> Period | None:
     return month(latest) if latest else None
 
 
+def _school_year(slug: str) -> Period | None:
+    """The year of the DfE's results by school, whose file names none: 202526 is 2025/26."""
+    found = str(_column_max(_staged(slug), "period") or "")
+    if not re.fullmatch(r"20\d{4}", found):
+        return None
+    y = int(found[:4])
+    return {
+        "label": f"{y}/{found[4:]}",
+        "start": f"{y}-09-01",
+        "end": f"{y + 1}-08-31",
+        "kind": "text",
+    }
+
+
 STAGED_EXTRACTORS = {
     "ons_private_rents": _private_rents,
     "police_crime": _police,
     "price_paid": _price_paid,
     "ros_house_prices": _ros_prices,
     "ofsted_schools": _ofsted,
+    "ks2_results": _school_year,
+    "ks4_results": _school_year,
 }
 
 
