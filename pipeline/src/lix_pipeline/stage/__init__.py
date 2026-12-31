@@ -249,6 +249,7 @@ STAGE_READS: dict[str, list[str]] = {
     "defra_pcm_no2": ["homes"],
     "defra_pcm_pm25": ["homes"],
     "defra_pcm_pm10": ["homes"],
+    "naptan": ["orr_stations"],  # Britain's railway stations are those with passengers
     "ods_gp": ["nspl", "osm_pois"],  # Ireland: surgeries and clinics from OpenStreetMap
     "ods_dentists": ["nspl", "osm_pois"],
     "ae_sites": ["nspl"],

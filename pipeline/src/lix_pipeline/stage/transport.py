@@ -59,9 +59,78 @@ NAPTAN_MODES = {
     "FBT": "ferry",
 }
 
+# NaPTAN gives every line outside the national railway a two-letter code, which stands in
+# its stops' codes after "ZZ" (9400ZZWSMIN: West Somerset, Minehead). These are run for
+# visitors: steam and miniature railways, and two seasonal tramways (#569)
+TOURIST_LINES = frozenset({
+    "AV",  # Avon Valley
+    "BB",  # Bluebell
+    "BF",  # Battlefield
+    "BK",  # Bo'ness and Kinneil
+    "BL",  # Bala Lake
+    "BV",  # Bure Valley
+    "BW",  # Bodmin and Wenford
+    "CA",  # Caledonian
+    "CV",  # Churnet Valley
+    "CW",  # Cholsey and Wallingford
+    "DF",  # Dean Forest
+    "DM",  # Dartmoor (Okehampton itself is a national station again)
+    "EB",  # Embsay and Bolton Abbey
+    "EK",  # East Kent
+    "EL",  # East Lancashire
+    "EV",  # Ecclesbourne Valley
+    "FB",  # Fairbourne
+    "FF",  # Ffestiniog
+    "GC",  # Great Central
+    "GO",  # Great Orme Tramway
+    "GR",  # Gloucestershire Warwickshire
+    "IW",  # Isle of Wight Steam
+    "KD",  # Keith and Dufftown
+    "KE",  # Kent and East Sussex
+    "KW",  # Keighley and Worth Valley
+    "LH",  # Lakeside and Haverthwaite
+    "LL",  # Llangollen
+    "LW",  # Leadhills and Wanlockhead
+    "MH",  # Mid Hants
+    "MN",  # Mid Norfolk
+    "NN",  # North Norfolk
+    "NV",  # Nene Valley
+    "NY",  # North Yorkshire Moors
+    "PD",  # Paignton and Dartmouth
+    "PR",  # Peak Rail
+    "RE",  # Ravenglass and Eskdale
+    "RH",  # Romney, Hythe and Dymchurch
+    "RL",  # Ruislip Lido
+    "SD",  # South Devon
+    "SL",  # Spa Valley
+    "SM",  # Snowdon Mountain
+    "SP",  # Strathspey
+    "SR",  # Swanage
+    "ST",  # Seaton Tramway
+    "TL",  # Talyllyn
+    "TY",  # South Tynedale
+    "VR",  # Vale of Rheidol
+    "WD",  # Wensleydale
+    "WH",  # Welsh Highland
+    "WL",  # Welshpool and Llanfair
+    "WS",  # West Somerset
+    "WW",  # Wells and Walsingham
+})  # fmt: skip
+# Metros, trams, airport shuttles and London's cable car, which run every day
+DAILY_LINES = frozenset({
+    "AL", "AR", "BP", "CR", "DL", "ED", "GL", "GW", "LT", "LU", "MA", "NE", "NO", "SY", "TW",
+    "WM",
+})  # fmt: skip
+# How far apart NaPTAN and the ORR place one station at most (Kirkstall Forge: 333 m)
+SAME_STATION_M = 500
+# ORR's usage covers the year to March and comes out in December: a station can be open for
+# 21 months before it is in there
+NEW_STATION_DAYS = 730
+
 
 def stage_naptan() -> pl.LazyFrame:
-    """Active public transport stops in Great Britain with their mode and BNG location."""
+    """Active public transport stops in Great Britain with their mode and BNG location.
+    Stations are those of the daily network (``_daily_stations``)."""
     df = (
         pl.scan_csv(data_dir("raw") / "naptan" / "naptan.csv", infer_schema=False)
         .filter(pl.col("Status") == "active")
@@ -73,10 +142,13 @@ def stage_naptan() -> pl.LazyFrame:
             pl.col("StopType").replace_strict(NAPTAN_MODES, default=None).alias("mode"),
             pl.col("Easting").cast(pl.Float64, strict=False).alias("x"),
             pl.col("Northing").cast(pl.Float64, strict=False).alias("y"),
+            pl.col("CreationDateTime").str.slice(0, 10).str.to_date(strict=False).alias("since"),
         )
         .filter(pl.col("mode").is_not_null() & pl.col("x").is_not_null())
         .collect()
     )
+    orr = pl.read_parquet(data_dir("staged") / "orr_stations.parquet")
+    df = _daily_stations(df, orr).drop("since")
     from lix_core.codes import active_nations
 
     if "N" in active_nations():
@@ -85,6 +157,55 @@ def stage_naptan() -> pl.LazyFrame:
         df = pl.concat([df, _nta_stations()], how="vertical_relaxed")
     logger.info(f"{df.height:,} active stops: {dict(df['mode'].value_counts().rows())}")
     return df.lazy()
+
+
+def _daily_stations(stops: pl.DataFrame, orr: pl.DataFrame) -> pl.DataFrame:
+    """``stops`` without the stations nobody can take a daily train from: those of tourist
+    lines, and railway stations that the ORR counts no passengers at (closed halts, a
+    hoverport). A station that has been in NaPTAN for less than two years stays: ORR's
+    figures come later than the first train. Entrances go with their station, because a
+    council that exports its list again gives them a new date."""
+    line = pl.when(pl.col("atco_code").str.slice(4, 2) == "ZZ").then(
+        pl.col("atco_code").str.slice(6, 2)
+    )
+    stations = stops.filter(pl.col("mode").is_in(["rail", "metro_tram"])).with_columns(line=line)
+    unknown = stations.filter(~pl.col("line").is_in(TOURIST_LINES | DAILY_LINES))
+    if unknown.height:
+        names = unknown.group_by("line").agg(pl.col("name").min()).sort("line").rows()
+        logger.warning(
+            "Lines that are neither in TOURIST_LINES nor in DAILY_LINES, counted as daily: "
+            + ", ".join(f"{code} ({name})" for code, name in names)
+        )
+    tourist = stations.filter(pl.col("line").is_in(TOURIST_LINES))
+    rail = stations.filter(
+        (pl.col("mode") == "rail") & ~pl.col("line").is_in(TOURIST_LINES).fill_null(False)
+    )
+    new = rail.filter(
+        (pl.col("stop_type") == "RLY")
+        & ((pl.col("since").max() - pl.col("since")).dt.total_days() <= NEW_STATION_DAYS)
+    )
+    new = new.filter(~_within(new, tourist, SAME_STATION_M))
+    uncounted = rail.filter(
+        ~_within(rail, orr, SAME_STATION_M) & ~_within(rail, new, SAME_STATION_M)
+    )
+    logger.info(
+        f"Station entries left out: {tourist.height} of tourist lines, {uncounted.height} "
+        "where the ORR counts no passengers"
+    )
+    gone = pl.concat([tourist["atco_code"], uncounted["atco_code"]])
+    return stops.filter(~pl.col("atco_code").is_in(gone.implode()))
+
+
+def _within(points: pl.DataFrame, others: pl.DataFrame, metres: float) -> pl.Series:
+    """Whether one of ``others`` lies within ``metres`` of each point."""
+    from scipy.spatial import cKDTree
+
+    if points.is_empty() or others.is_empty():
+        return pl.Series([False] * points.height, dtype=pl.Boolean)
+    distance, _ = cKDTree(others.select("x", "y").to_numpy()).query(
+        points.select("x", "y").to_numpy(), distance_upper_bound=metres
+    )
+    return pl.Series(distance <= metres)
 
 
 # GTFS route types → the modes the station indicators read

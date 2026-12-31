@@ -847,7 +847,7 @@ indicators:
     unit: metres
     direction: lower_better
     coverage: [E, W, S, N, I]
-    sources: [naptan, translink_rail_txc, nspl, nta_gtfs, te_buildings]
+    sources: [naptan, orr_station_usage, orr_station_attributes, translink_rail_txc, nspl, nta_gtfs, te_buildings]
     builder: common:nearest
     params: {slug: naptan, column: mode, values: [rail, metro_tram], beyond_cap: 50000}
     normalise: threshold
@@ -857,7 +857,7 @@ indicators:
     weight: 0.75
     role: context
     overlap_group: rail_access
-    caveats: Homes with nothing within 50km read 50km, the search cap, not a measured distance.
+    caveats: Steam and other tourist railways don't count, nor do stations in Great Britain without passengers in the rail regulator's figures, unless they are new. Homes with nothing within 50km read 50km, the search cap, not a measured distance.
 
   - id: ev_charging
     theme: transport
@@ -997,7 +997,7 @@ indicators:
     unit: "%"
     direction: higher_better
     coverage: [E, W, S, N, I]
-    sources: [ods_gp, phs_gp_practices, bso_gp_list_sizes, nhsbsa_pharmacies, phs_pharmacies, bso_dispensing, osm_england, osm_wales, osm_scotland, osm_ireland, gias, wg_schools, sg_school_roll, de_schools_primary, de_schools_post_primary, de_schools_special, os_greenspace, bods_gtfs, bods_gtfs_wales, bods_gtfs_scotland, naptan, nta_gtfs, translink_rail_txc, translink_metro_txc, translink_ulsterbus_txc, nspl, te_buildings]
+    sources: [ods_gp, phs_gp_practices, bso_gp_list_sizes, nhsbsa_pharmacies, phs_pharmacies, bso_dispensing, osm_england, osm_wales, osm_scotland, osm_ireland, gias, wg_schools, sg_school_roll, de_schools_primary, de_schools_post_primary, de_schools_special, os_greenspace, bods_gtfs, bods_gtfs_wales, bods_gtfs_scotland, naptan, orr_station_usage, orr_station_attributes, nta_gtfs, translink_rail_txc, translink_metro_txc, translink_ulsterbus_txc, nspl, te_buildings]
     builder: amenities:service_mix
     params:
       radius_m: 1200
@@ -1017,7 +1017,7 @@ indicators:
             - {slug: bods_gtfs, column: per_hour, min: 2}
             - {slug: naptan, column: mode, values: [rail, metro_tram]}
     role: context
-    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station. Ireland stages no school list, so its homes are measured over the other six types, as are homes where the timetable files hold next to none of a council's buses (Shetland). Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
+    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station (not a tourist railway's). Ireland stages no school list, so its homes are measured over the other six types, as are homes where the timetable files hold next to none of a council's buses (Shetland). Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
 
   - id: library_distance
     theme: amenities

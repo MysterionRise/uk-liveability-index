@@ -172,11 +172,14 @@ def test_flood_all_sources_summed_per_lsoa(data):
 def test_naptan_modes_and_status(data):
     _write(
         data / "raw" / "naptan" / "naptan.csv",
-        "ATCOCode,CommonName,LocalityName,StopType,Easting,Northing,Status\n"
-        "1,High St,Town,BCT,530000,180000,active\n"
-        "2,Old Stop,Town,BCT,530100,180100,inactive\n"
-        "3,Town Station,Town,RLY,530500,180500,active\n"
-        "4,Taxi Rank,Town,TXR,530600,180600,active\n",
+        "ATCOCode,CommonName,LocalityName,StopType,Easting,Northing,CreationDateTime,Status\n"
+        "1,High St,Town,BCT,530000,180000,2006-09-08,active\n"
+        "2,Old Stop,Town,BCT,530100,180100,2006-09-08,inactive\n"
+        "3,Town Station,Town,RLY,530500,180500,2006-09-08,active\n"
+        "4,Taxi Rank,Town,TXR,530600,180600,2006-09-08,active\n",
+    )
+    pl.DataFrame({"x": [530500.0], "y": [180500.0]}).write_parquet(
+        data / "staged" / "orr_stations.parquet"
     )
     df = stage_naptan().collect()
     assert df.select("atco_code", "mode").rows() == [("1", "bus"), ("3", "rail")]
