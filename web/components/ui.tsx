@@ -166,7 +166,7 @@ export function Band({ percentile, nationOf, urbanRural }: { percentile?: number
   if (percentile == null) return null;
   const band = bandOf(percentile);
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
+    <span data-testid="band" className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2 py-0.5 text-xs text-[var(--text-secondary)]">
       <span className="flex gap-0.5" aria-hidden>
         {[1, 2, 3, 4, 5].map((b) => (
           <span

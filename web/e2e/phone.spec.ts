@@ -1,9 +1,9 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
-import { gate, replay, say } from "./replay";
+import { gate, replay, say, toolCall } from "./replay";
 import { send } from "./send";
 import { largeText } from "./text";
 
@@ -15,6 +15,8 @@ import { largeText } from "./text";
 const LOCALES = ["en", "cy", "gd", "ga"];
 const LEEDS: [number, number, number, number] = [-1.8, 53.7, -1.29, 53.95];
 const HEADINGLEY: [number, number] = [-1.577, 53.82];
+// Headingley's neighbourhood, in the demo dataset and in a full build
+const NEIGHBOURHOOD = "E02002373";
 const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
 
 test.use({ hasTouch: true, viewport: { width: 390, height: 664 } });
@@ -108,6 +110,124 @@ for (const [width, height, atOnce, large] of [
       // A new visit, without the conversation
       await page.goto("about:blank");
     }
+  });
+}
+
+/** Whether something is on screen between the top of the chat and the box for the next question. */
+const inReach = (page: Page, what: Locator) =>
+  expect.poll(async () => {
+    const [seen, row, foot] = [await what.boundingBox(), await fold(page).boundingBox(), await page.getByTestId("copilot-chat-input").boundingBox()];
+    if (!seen || !foot) return "not there";
+    return seen.y >= (row ? row.y + row.height : 0) && seen.y + seen.height <= foot.y ? "in reach" : `${seen.y} to ${seen.y + seen.height}, and the box is at ${foot.y}`;
+  }, { timeout: 10_000 });
+
+// The last is a window of 1280×800 at 200%
+for (const [width, height] of [[390, 844], [375, 667], [667, 375], [640, 400]]) {
+  test(`the name, the score and the band of an area are in view once it is asked for, at ${width}×${height}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height });
+    await largeText(page, 100);
+    for (const locale of LOCALES) {
+      // As the assistant has it for "Tell me about Headingley": a line more than for a small area
+      const profile = page.waitForResponse((r) => r.url().includes(`/api/v1/areas/${NEIGHBOURHOOD}`) && r.ok());
+      await open(page, { locale, path: hash({ s: NEIGHBOURHOOD }) });
+      const card = await (await profile).text();
+      await replay(page, () => [...toolCall("c", "get_area_profile", {}, card), ...say("a", ANSWER)]);
+      await page.getByTestId("tab-assistant").click();
+      await send(box(page), "What is it like here?");
+      const area = page.getByTestId("chat").getByTestId("area-profile");
+      await expect(area).toBeVisible({ timeout: 15_000 });
+      await inReach(page, area.getByRole("heading").first()).toBe("in reach");
+      await inReach(page, area.getByTestId("overall")).toBe("in reach");
+      await inReach(page, area.getByTestId("band")).toBe("in reach");
+      await page.goto("about:blank");
+    }
+  });
+}
+
+/** The two texts are the same in every language that the page has; the cards are few and short. */
+const PLACES = JSON.stringify({
+  category: "pharmacy", origin_label: "Tenby", origin: { lat: 51.67, lon: -4.7 }, max_km: 5, within: 2,
+  pois: [120, 240].map((distance_m, i) => ({
+    name: `Place ${i + 1}`, category: "pharmacy", point: { lat: 51.67, lon: -4.7 }, distance_m, detail: {}, source: "OpenStreetMap", licence: "ODbL",
+  })),
+});
+const NOTE = { en, cy, gd, ga };
+
+test("a short answer is all in view under the four cards of its reply", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // It takes two lines in the font of an Android phone, and the second was behind the box
+  await largeText(page, 100);
+  for (const locale of LOCALES) {
+    await open(page, { locale });
+    await replay(page, () => [
+      ...toolCall("s", "search_place", { query: "Tenby" }, JSON.stringify([{ kind: "place", name: "Tenby" }])),
+      ...["p", "q", "r", "t"].flatMap((id) => toolCall(id, "nearest_pois", {}, PLACES)),
+      ...say("a", "Tenby has a pharmacy in the middle of the town."),
+    ]);
+    await send(box(page), "Tenby: GP, chemist, buses?");
+    await inReach(page, page.getByText("in the middle of the town")).toBe("in reach");
+    await page.goto("about:blank");
+  }
+});
+
+test("that the assistant can be wrong is said once: under the box, or on a phone at the end of its answer", async ({ page }) => {
+  for (const [width, height, locale] of [[390, 844, "en"], [390, 844, "gd"], [844, 390, "cy"], [1400, 900, "ga"]] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, { locale });
+    await page.getByTestId("tab-assistant").click();
+    const note = page.getByText(NOTE[locale].SidePanel.chatDisclaimer).filter({ visible: true });
+    await expect(note).toHaveCount(1);
+    await replay(page, () => say("a", "Leeds is in Yorkshire."));
+    await send(box(page), "Where is Leeds?");
+    const answer = page.getByTestId("copilot-assistant-message");
+    await expect(answer).toContainText("Yorkshire", { timeout: 15_000 });
+    await expect(note).toHaveCount(1);
+    await expect(note).toBeInViewport({ ratio: 1 });
+    const [said, input] = [(await note.boundingBox())!, (await page.getByTestId("copilot-chat-input").boundingBox())!];
+    // The ring around the box, when it has the focus, is on the screen too
+    expect(input.y + input.height).toBeLessThanOrEqual(height - 4);
+    if (width === 1400) expect(said.y).toBeGreaterThan(input.y + input.height - 1);
+    else expect(said.y + said.height).toBeLessThanOrEqual(input.y);
+    await page.goto("about:blank");
+  }
+});
+
+const LONG = "Where can we live with two children, near a good school and a park? ".repeat(59).slice(0, 4000);
+
+for (const [width, height, large] of [[1400, 900], [390, 844], [375, 667], [360, 640], [320, 568], [667, 375], [640, 400], [360, 640, true]] as [number, number, boolean?][]) {
+  test(`the answer to a long question begins in view, at ${width}×${height}${large ? ", in large text" : ""}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await largeText(page, large ? 110 : 100);
+    await open(page);
+    await page.getByTestId("tab-assistant").click();
+    await replay(page, (n) => say(`a${n}`, n > 1 ? "Yes." : ANSWER));
+    await send(box(page), LONG);
+    await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+    await expect.poll(async () => (await lines(page)).read[0], { timeout: 10_000 }).toBe(true);
+    const asked = page.getByTestId("copilot-user-message").first();
+    const less = (await asked.boundingBox())!.height;
+
+    // All of it is there, for who asks for it
+    const more = asked.getByRole("button", { name: en.SidePanel.showMore });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    await expect.poll(async () => (await asked.boundingBox())!.height).toBeGreaterThan(less * 3);
+    const fewer = asked.getByRole("button", { name: en.SidePanel.showLess });
+    await expect(fewer).toHaveAttribute("aria-expanded", "true");
+    await fewer.press("Enter");
+    await expect.poll(async () => (await asked.boundingBox())!.height).toBe(less);
+
+    // One that fits is all on show, and has no button
+    await send(box(page), "And in York?");
+    await expect(page.getByTestId("copilot-user-message")).toHaveCount(2);
+    await expect(page.getByTestId("copilot-user-message").last().getByRole("button", { name: en.SidePanel.showMore })).toHaveCount(0);
+    // Gone before its place was taken, the chat has it there when it comes back
+    await page.getByTestId("tab-weights").click();
+    await page.waitForTimeout(500);
+    await page.getByTestId("tab-assistant").click();
+    await inReach(page, page.getByTestId("copilot-user-message").last().getByText("And in York?")).toBe("in reach");
   });
 }
 

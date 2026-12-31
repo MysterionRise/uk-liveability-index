@@ -1,7 +1,8 @@
 "use client";
 
 import { CopilotChatMessageView, UseAgentUpdate, useAgent, useCopilotChatConfiguration, useCopilotKit } from "@copilotkit/react-core/v2";
-import { type ComponentProps, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { type ComponentProps, type RefObject, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { closeTurn, isUnanswered } from "@/lib/conversation";
 
@@ -76,8 +77,57 @@ export const EveryMessage: MessageList = ({ messageElements, messages, isRunning
         <CopilotChatMessageView.Cursor />
       </div>
     )}
+    {!isRunning && messages.length > 0 && <CanBeWrong />}
   </div>
 );
+
+/** That the assistant can be wrong, at the end of its answer. Under the box for the next question,
+ * where it is on a wide screen and before the first question, it took the room of two lines of
+ * the answer on a phone (#278). */
+function CanBeWrong() {
+  const t = useTranslations("SidePanel");
+  return <p className="mt-3 hidden text-center text-xs text-[var(--text-muted)] sheet:block">{t("chatDisclaimer")}</p>;
+}
+
+/** A question in the chat. One of 4,000 characters was 3,400 px tall, and its answer began four
+ * screens further down (#278): it shows its first lines, eight at the most, and as many as leave
+ * the answer room on a low screen. */
+export function Question({ content = "" }: { content?: string }) {
+  const t = useTranslations("SidePanel");
+  const id = useId();
+  const text = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [opened, setOpened] = useState(false);
+  useLayoutEffect(() => {
+    if (!text.current || opened) return;
+    const look = ([{ target }]: { target: Element }[]) => {
+      // It has no height while another tab is on show
+      if (target.clientHeight) setLong(target.scrollHeight > target.clientHeight + 1);
+    };
+    look([{ target: text.current }]);
+    const observer = new ResizeObserver(look);
+    observer.observe(text.current);
+    return () => observer.disconnect();
+  }, [content, opened]);
+  return (
+    <div className="cpk:prose cpk:dark:prose-invert cpk:bg-muted cpk:relative cpk:max-w-[80%] cpk:rounded-[18px] cpk:px-4 cpk:py-1.5 cpk:inline-block cpk:whitespace-pre-wrap">
+      <div id={id} ref={text} className={opened ? "" : "max-h-[clamp(2lh,round(down,100dvh_-_28rem,1lh),8lh)] overflow-hidden"}>
+        {content}
+      </div>
+      {(long || opened) && (
+        <button
+          type="button"
+          aria-expanded={opened}
+          aria-controls={id}
+          onClick={() => setOpened(!opened)}
+          className="min-h-6 text-xs underline underline-offset-2 pointer-coarse:min-h-8"
+        >
+          {t(opened ? "showLess" : "showMore")}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** The id of the question that is being answered. The chat's parts can't ask the agent
  * themselves: it tells the end of a run only to those who listened when the run began, and a

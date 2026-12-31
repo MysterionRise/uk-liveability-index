@@ -103,6 +103,8 @@
     },
     "copyMessage": "Dèan lethbhreac",
     "newConversation": "Còmhradh ùr",
+    "showMore": "Seall barrachd",
+    "showLess": "Seall nas lugha",
     "showMap": "Seall am mapa",
     "hideMap": "Falaich am mapa",
     "mapMoved": "Ghluais am mapa.",
