@@ -1030,6 +1030,48 @@ cases:
       reply_any: [Heworth, Groves, York]
       grounded: true
 
+  # A neighbourhood opened from a list or a search stays one on the page (#405): "this one" is it,
+  # and the answer's profile must not replace it with one of its small areas. It is in York, so
+  # no neighbourhood of the ranking has its name
+  - name: this_neighbourhood_opened
+    category: multi_turn
+    turns: ["What are the best neighbourhoods in Leeds?", "Tell me about this one"]
+    page: {2: {map: {selected: E02002781}}}
+    expect:
+      tools_any: [get_area_profile, explain_score]
+      state:
+        - {path: map.selected, op: eq, value: E02002781}
+      reply_any: [Heworth, Groves, York]
+      grounded: true
+
+  # The three suggestions about an open area, as the page sends them (#407). E01011350 is in
+  # Chapel Allerton North, Leeds
+  - name: chip_why_this_score
+    category: lookup
+    state: {map: {selected: E01011350}}
+    turns: ["Why does Chapel Allerton North, Leeds (Leeds 034A) score 70?"]
+    expect:
+      tools_any: [explain_score, get_area_profile]
+      state:
+        - {path: map.selected, op: eq, value: E01011350}
+      grounded: true
+
+  - name: chip_near_this_area
+    category: lookup
+    state: {map: {selected: E01011350}}
+    turns: ["What is near Chapel Allerton North, Leeds (Leeds 034A): a supermarket, a GP, a station, a park?"]
+    expect:
+      tools_any: [nearest_pois, get_area_profile]
+      grounded: true
+
+  - name: chip_like_this_cheaper
+    category: ranking
+    state: {map: {selected: E01011350}}
+    turns: ["Which neighbourhoods near Chapel Allerton North, Leeds (Leeds 034A) score 70 or more, with a typical house price below £378,578?"]
+    expect:
+      tools: [rank_areas]
+      grounded: true
+
   # Sliders moved after a ranking. The ranking said which weights it was made with, and 12 replies
   # of 12 took those for the page's present ones, or could not tell (v0.7.4 pass)
   - name: weights_changed_after_a_ranking
