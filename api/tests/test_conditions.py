@@ -282,8 +282,7 @@ class TestWhatCannotBeChecked:
             ("ethnicity", "Leeds", None),
             ("golf", "Leeds", None),
             ("cheap rent to pay", "Leeds", "indicator:private_rent"),
-            # Asked for by its id it would give flat places
-            ("hills for walking at weekends", "Leeds", None),
+            ("hills for walking at weekends", "Leeds", "indicator:hilliness"),
         ],
     )
     def test_the_closest_measure_there_is_named(self, cities, asked, within, instead):
@@ -331,7 +330,7 @@ class TestAWordMeansAMeasure:
             ("flooding", "indicator:flood_risk"), ("gp", "indicator:gp_distance"),
             ("broadband", "indicator:gigabit_broadband"), ("parks", "indicator:green_space_access"),
             ("Station", "indicator:station_distance"), ("trains", "indicator:station_distance"),
-            ("buses", "indicator:bus_frequency"), ("the sea", "indicator:coast_distance"),
+            ("buses", "indicator:bus_frequency"), ("sea", "indicator:coast_distance"),
             ("rent", "indicator:private_rent"), ("rain", "indicator:rainfall"),
             ("urban_share", "urban_share"), ("Residents in urban areas", "urban_share"),
             ("shops", "indicator:shops"), ("students", "indicator:students_share"),
@@ -340,14 +339,62 @@ class TestAWordMeansAMeasure:
             ("theme:schools", "theme:education"), ("indicator:safety", "theme:safety"),
             ("theme:station_distance", "indicator:station_distance"), ("overall", "overall"),
             ("indicator:no2", "indicator:no2"), ("vibes", None), ("", None), ("indicator:", None),
+            # In capitals, with accents, in the singular or the plural, joined in another way
+            ("CAFÉS", "indicator:food_and_drink"), ("café", "indicator:food_and_drink"),
+            ("Beach", "indicator:bathing_water_distance"),
+            ("A&E", "indicator:hospital_ae_distance"),
+            ("swimming pools", "indicator:swimming_pool_distance"),
+            ("libraries", "indicator:library_distance"), ("schools_childcare", "theme:education"),
+            ("anti-social", "indicator:crime_asb"),
+            ("NO₂", "indicator:no2"), ("shop", "indicator:shops"),
+            # Homes, and no flat ground
+            ("flats", None),
         ],
     )  # fmt: skip
     def test_it(self, cities, word, measure):
         assert conds.match_measure(cities, word) == measure
 
     def test_no_everyday_word_is_lost(self, cities):
-        for word in (*INDICATOR_WORDS, *THEME_WORDS, *conds.WORDS, *conds._ENDED):
+        for word in WORDS:
             assert conds.match_measure(cities, word), word
+
+
+# Every entry of the tables of words
+WORDS = [*INDICATOR_WORDS, *THEME_WORDS, *conds.WORDS, *conds.PEOPLE, *conds._ENDED]
+# What may stand around one: some of it turns the word round, some says nothing, some is noise
+BEFORE = "a the no not without less more some few low little too proper somewhere near and xyz ! -"
+AFTER = "too nearby enough please and or not xyz ! ?"
+
+
+class TestOnlyAWholeEntryIsRead:
+    """The reader of phrases took "nowhere too hilly" rightly, and turned "quiet too", "low
+    budget", "a few hills" and "more rain" round. Reading a sentence is for whoever can: a
+    phrase is no measure, whatever it says, and the answer to it is to give one by its id."""
+
+    @pytest.mark.parametrize(
+        "around",
+        [*(f"{b} %s" for b in BEFORE.split()), *(f"%s {a}" for a in AFTER.split()),
+         "!%s", "%s!", "%s%s", "%s, %s"],
+    )  # fmt: skip
+    def test_a_word_with_anything_around_it_is_no_measure(self, cities, around):
+        phrases = {around.replace("%s", word) for word in WORDS}
+        assert len(phrases) == len(set(WORDS)) > 150
+        # "Shops nearby" is a measure's own label
+        phrases -= {i.label.lower() for i in cities.indicators.values()}
+        read = conds.read(cities, [{"measure": p} for p in sorted(phrases)], None)
+        assert {a.asked: a.measure for a in read if a.measure} == {}
+
+    @pytest.mark.parametrize("asked", ["quiet too", "low budget", "a few hills", "no students"])
+    def test_it_is_said_with_what_to_do(self, cities, asked):
+        r = rank(cities, asked, within="Leeds")
+        [left] = r.not_checked
+        assert (left.reason, left.measure, r.filters) == ("unknown_measure", None, [])
+        assert "no measure has that name; give one by its id, with at_most or at_least" in r.note
+
+    @pytest.mark.parametrize("word", conds.PEOPLE)
+    def test_a_word_for_people_is_about_people(self, cities, word):
+        [left] = rank(cities, word, within="Leeds").not_checked
+        assert left.reason == "about_people"
 
 
 class TestAWordMeansAnEnd:
@@ -357,7 +404,7 @@ class TestAWordMeansAnEnd:
     # Every word of both ends, and what it means
     WORDS = {
         "urban_share": ("urban city cities", "rural countryside"),
-        "indicator:hilliness": ("flat", "hilly hills steep"),
+        "indicator:hilliness": ("flat", "hilly hill hills steep"),
         "indicator:noise_exposure": ("quiet peaceful", "noisy loud"),
         "indicator:rainfall": ("dry drier", "wet wetter rainy"),
         "indicator:wind_speed": ("sheltered calm", "windy windswept"),
@@ -393,34 +440,37 @@ class TestAWordMeansAnEnd:
             assert (f.at_most is None) != (default.at_most is None), word
             assert codes and one_end and not codes & one_end, word
 
-    @pytest.mark.parametrize(
-        ("asked", "same_as"),
-        [
-            ("proper hills close by", "hills"), ("near hills", "hills"), ("not flat", "hilly"),
-            ("indicator:hilly", "hills"), ("Hills", "hills"),
-            ("nowhere too hilly", "flat"), ("not hilly", "flat"), ("less hilly", "flat"),
-            ("fairly flat", "flat"), ("not too noisy", "quiet"), ("a quiet area", "quiet"),
-            ("no noise", "quiet"), ("not rural", "urban"), ("in the countryside", "rural"),
-            ("near the sea", "coast_distance"), ("a doctor nearby", "gp_distance"),
-            ("no flooding", "flooding"), ("less rain", "dry"), ("low crime", "theme:safety"),
-        ],
-    )  # fmt: skip
-    def test_what_people_say_round_a_word(self, cities, asked, same_as):
-        [said], [plain] = rank(cities, asked).filters, rank(cities, same_as).filters
-        assert said == plain
-
-    @pytest.mark.parametrize(
-        "asked", ["no station", "no trees", "near a city", "nowhere near the sea", "no", "the"]
-    )
-    def test_what_would_be_turned_round_is_no_measure(self, cities, asked):
-        [left] = rank(cities, asked, within="Leeds").not_checked
-        assert left.reason == "unknown_measure"
-
     def test_both_ends_at_once_are_met_by_none(self, cities):
         """The second was passed over, as if it said the same."""
         r = rank(cities, "flat", "hilly", within="Leeds")
         [f] = r.filters
         assert (f.at_least, f.at_most, f.by_default, r.candidates) == (8, 5, True, 0)
+
+    @pytest.mark.parametrize(
+        ("asked", "limits"),
+        [
+            # All of Sheffield was listed, and nothing said that the hills had gone
+            ([{"measure": "hilliness", "at_most": 3}, "hills"], (3, 8)),
+            ([{"measure": "house_price", "at_most": 200_000}, "expensive"], (200_000, 400_000)),
+            ([{"measure": "coast_distance", "at_least": 30}, "sea"], (5, 30)),
+        ],
+    )
+    def test_a_word_against_a_limit_is_not_dropped(self, cities, asked, limits):
+        for conditions in (asked, asked[::-1]):
+            r = rank(cities, *conditions, within="Leeds")
+            [f] = r.filters
+            assert (f.at_most, f.at_least, f.by_default) == (*limits, True)
+            assert (r.candidates, r.results) == (0, []) and r.near_misses
+
+    def test_rural_among_the_urban_areas_is_nowhere(self, cities):
+        """It listed urban areas."""
+        r = rank(cities, "rural", urban=True, level="lsoa", within="Leeds")
+        [f] = r.filters
+        assert (f.at_least, f.at_most, r.candidates) == (50, 50, 0)
+
+    def test_a_limit_takes_the_place_of_the_usual_one_on_its_side(self, cities):
+        [f] = rank(cities, "flat", {"measure": "hilliness", "at_most": 7}, within="Leeds").filters
+        assert (f.at_most, f.at_least, f.by_default) == (7, None, False)
 
     def test_a_limit_that_is_given_holds_for_either(self, cities):
         [f] = rank(cities, {"measure": "hills", "at_most": 3}, within="Leeds").filters
@@ -651,7 +701,7 @@ class TestTheThreeDoors:
     def test_a_long_name_is_said_back_short(self, store):
         r = ranking.rank_areas(store, min_theme_scores={"y" * 9_000: 1})
         [left] = r.not_checked
-        assert len(left.asked) == len(left.label) == 80 and len(r.note) < 400
+        assert len(left.asked) == len(left.label) == 80 and len(r.note) < 500
 
 
 AT_ONCE = """

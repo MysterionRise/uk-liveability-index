@@ -245,7 +245,7 @@ export type AtLeast = number | null;
  */
 export type AtMost = number | null;
 /**
- * "indicator:<id>" or "theme:<id>"; an id, a label or an everyday word is matched too
+ * "indicator:<id>" or "theme:<id>"; an id, a label or one everyday word ("flat", "hills") is matched too, and a phrase ("not too hilly") is not
  */
 export type Measure1 = string;
 /**
@@ -524,7 +524,7 @@ export type AtMost2 = number | null;
  */
 export type Better2 = ("higher" | "lower") | null;
 /**
- * Nobody gave the limit: it is the measure's own default
+ * Nobody gave the limit, or one of the two: it is the measure's own default
  */
 export type ByDefault = boolean;
 /**

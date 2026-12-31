@@ -6,8 +6,11 @@ it. Every measure of the catalogue is in it or in ``NOT_CONDITIONS``, and a test
 new one is in neither.
 """
 
+import re
+import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import polars as pl
 from rapidfuzz import fuzz
@@ -26,7 +29,6 @@ from lix_api.services.measures import measured
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     THEME_WORDS,
-    _match,
     _plain,
     area_score,
     figure,
@@ -279,20 +281,22 @@ INSTEAD: dict[str, tuple[str, ...]] = {
     "summer_days": ("summer_warmth",),
 }
 
-# What a word means as a condition. In a weighting "station" is how busy the trains are and
-# "bus" the connectivity score, for only scored measures have a weight; "near a station" is a
-# distance, and buses are counted in every nation
+# What a word means as a condition, where a weighting takes it for something else or for nothing.
+# There "station" is how busy the trains are and "bus" the connectivity score, for only scored
+# measures have a weight; "near a station" is a distance, and buses are counted in every nation.
+# "Rain" is the wet days there, and the rainfall here: Ireland has no count of wet days. Only a
+# whole entry counts, see `match_measure`
 WORDS = {
     **dict.fromkeys(("train", "trains", "rail", "railway", "station", "train station",
                      "railway station", "tram", "metro"), "station_distance"),
     **dict.fromkeys(("bus", "buses", "bus service", "bus stop", "public transport"),
                     "bus_frequency"),
-    **dict.fromkeys(("sea", "the sea", "seaside", "coast", "the coast"), "coast_distance"),
+    **dict.fromkeys(("sea", "seaside", "coast"), "coast_distance"),
     **dict.fromkeys(("beach", "beaches"), "bathing_water_distance"),
     **dict.fromkeys(("slope", "slopes"), "hilliness"),
     "wind": "wind_speed",
-    # In every nation, which the wet days are not
     "rain": "rainfall",
+    "a and e": "hospital_ae_distance",
     **dict.fromkeys(("rent", "rents", "renting"), "private_rent"),
     **dict.fromkeys(("price", "prices"), "house_price"),
     **dict.fromkeys(("cycling", "cycle lanes", "cycle paths", "bike lanes"),
@@ -307,10 +311,13 @@ WORDS = {
     "snow": "snow_days",
     **dict.fromkeys(("dark skies", "stars"), "light_pollution"),
     "radon": "radon_potential",
-    # Asked for, and no condition: the reply is that, and not that there is no such measure
+}  # fmt: skip
+# Asked for, and no condition: the reply is that, and not that there is no such measure
+PEOPLE = {
     **dict.fromkeys(("students", "student"), "students_share"),
     **dict.fromkeys(("children", "families", "kids"), "households_with_children"),
-    **dict.fromkeys(("elderly", "pensioners", "retired people", "older people"), "aged_65_plus"),
+    **dict.fromkeys(("elderly", "pensioners", "retired", "retirees", "retired people",
+                     "older people"), "aged_65_plus"),
     **dict.fromkeys(("young people", "young professionals"), "aged_20_34"),
     **dict.fromkeys(("income", "wealthy", "affluent", "rich"), "household_income"),
     **dict.fromkeys(("unemployment", "benefits"), "claimant_rate"),
@@ -331,11 +338,11 @@ class Ends:
 
 ENDS: dict[str, Ends] = {
     URBAN: Ends(
-        ("urban", "city", "cities"), ("rural", "countryside", "the countryside"),
+        ("urban", "city", "cities"), ("rural", "countryside"),
         Default("in the country or a village: half its people or more", at_most=50),
     ),
     "indicator:hilliness": Ends(
-        ("flat",), ("hilly", "hills", "steep"),
+        ("flat",), ("hilly", "hill", "hills", "steep"),
         Default("proper hills: a slope of 1 in 12, which one neighbourhood in ten has, and "
                 "nearly half of them in Wales", at_least=8),
     ),
@@ -363,17 +370,12 @@ ENDS: dict[str, Ends] = {
 }  # fmt: skip
 _ENDED = {w: (m, False) for m, e in ENDS.items() for w in e.usual}
 _ENDED |= {w: (m, True) for m, e in ENDS.items() for w in e.other}
-# What a word on its own means as a condition
-_MEANS = {w: f"indicator:{i}" for w, i in (INDICATOR_WORDS | WORDS).items()}
-_MEANS |= {w: m for w, (m, _) in _ENDED.items()}
 
-# Around such a word in "proper hills nearby" and "nowhere too hilly"
-_CLOSE = frozenset("near nearby close by to around".split())
-_ROUND_IT = _CLOSE | frozenset(
-    "a an the in of some more very really proper quite fairly pretty reasonably good decent "
-    "somewhere area areas place places".split()
-)
-_NOT = frozenset("no not nowhere never without too less low little few fewer".split())
+
+# What a word on its own means as a condition
+_MEANS = {w: f"indicator:{i}" for w, i in (INDICATOR_WORDS | WORDS | PEOPLE).items()}
+_MEANS |= {w: m for w, (m, _) in _ENDED.items()}
+_THEMES = {w: f"theme:{t}" for w, t in THEME_WORDS.items()}
 
 # How much of a name that is no measure's is said back
 MAX_NAME = 80
@@ -399,50 +401,69 @@ def _kind_and_name(asked: str) -> tuple[str, str]:
     return (kind, ident.strip()) if kind in ("theme", "indicator") else ("", asked.strip())
 
 
+def _fold(name: str) -> str:
+    """A name to look up: in small letters, without accents, with one space between words. What
+    else stands around a word stays, for it can turn the word round."""
+    name = unicodedata.normalize("NFKD", name.replace("&", " and ").casefold())
+    name = "".join(c for c in name if not unicodedata.combining(c))
+    return re.sub(r"(?<=[^\W_])[\s_-]+(?=[^\W_])", " ", name.strip())
+
+
+def _singular(name: str) -> str:
+    for end, one in (("ies", "y"), ("ches", "ch"), ("shes", "sh"), ("ses", "s"), ("s", "")):
+        if name.endswith(end) and len(name) > 3:
+            return name if name.endswith(("ss", "us")) else name.removesuffix(end) + one
+    return name
+
+
+@lru_cache(maxsize=4)
+def _names(store: Store) -> tuple[dict[str, str], dict[str, str]]:
+    """The themes and the measures by the folded id and label, and by the label's words alone,
+    as a model writes an id it has not seen ("schools_childcare", #337)."""
+    return tuple(
+        {
+            name: f"{kind}:{ident}"
+            for ident, spec in specs.items()
+            for name in (_plain(_fold(spec.label)), _fold(spec.label), _fold(ident))
+        }
+        for kind, specs in (("theme", store.themes), ("indicator", store.indicators))
+    )
+
+
 def match_measure(store: Store, asked: str) -> str | None:
-    """ "indicator:<id>", "theme:<id>" or "overall" for what a caller calls it: as ``sort_by`` is
-    matched, but for a word that is a theme's and one measure's as well. "Flooding" has a figure
-    and a limit in it, and the environment's score says nothing of either."""
-    kind, ident = _kind_and_name(asked)
-    plain = _plain(ident)
-    if plain in ("overall", "score", "overall score"):
+    """ "indicator:<id>", "theme:<id>" or "overall" for what a caller calls it: the id, the
+    label, or one whole entry of the tables of words. "Quiet" is one and "quiet too" is none:
+    each way of reading more than that turned some sentences round ("a few hills", "more rain"),
+    and whoever reads sentences can give the id. A word that is a theme's and one measure's as
+    well is the measure: "flooding" has a figure and a limit in it, and the environment's score
+    says nothing of either."""
+    kind, name = _kind_and_name(asked)
+    name = _fold(name)
+    if name in ("overall", "score", "overall score"):
         return "overall"
-    if plain in ("urban share", "residents in urban areas") or _MEANS.get(plain) == URBAN:
+    if name in ("urban share", "residents in urban areas"):
         return URBAN
-    labels = {t: spec.label for t, spec in store.themes.items()}
-    theme = match_theme(store, ident)
-    if theme and (kind == "theme" or (not kind and _match(ident, store.themes, {}, labels))):
-        return f"theme:{theme}"
-    labels = {i: spec.label for i, spec in store.indicators.items()}
-    words = {w: m.partition(":")[2] for w, m in _MEANS.items()}
-    if found := _match(ident, store.indicators, words, labels):
-        return f"indicator:{found}"
-    return theme and f"theme:{theme}"
+    themes, indicators = _names(store)
+    tables = [indicators, _MEANS, themes, _THEMES]
+    if kind != "indicator":
+        tables = [themes, *([_THEMES] if kind else []), *tables]
+    known = {URBAN, *themes.values(), *indicators.values()}
+    for table in tables:
+        if (found := table.get(name)) in known:
+            return found
+    # "Beach" and "beaches" are one word, but "flats" are homes and no flat ground
+    one = _singular(name)
+    for table in tables:
+        for word, found in table.items():
+            if word not in _ENDED and _singular(word) == one and found in known:
+                return found
+    return None
 
 
-def meant(store: Store, asked: str) -> tuple[str | None, bool]:
-    """The measure of a condition, and whether the other end of it is meant than the one with
-    the usual limit: "hills" and "flat" are both about the slope. The words come from people,
-    so "proper hills nearby" and "nowhere too hilly" are read too."""
-    name = _plain(_kind_and_name(asked)[1])
-    if found := match_measure(store, asked):
-        return found, _ENDED.get(name, (None, False)) == (found, True)
-    said = name.split()
-    word = " ".join(w for w in said if w not in _ROUND_IT | _NOT)
-    found = match_measure(store, word)
-    measure, other = _ENDED.get(word, (None, False))
-    # "Near a city" is another wish than one for the city
-    if not found or (found == URBAN and not _CLOSE.isdisjoint(said)):
-        return None, False
-    if _NOT.isdisjoint(said):
-        return found, other
-    if measure:
-        return found, not other
-    # "No flooding" and "less noise" ask for what the usual limit gives; "no station" does not
-    d = DEFAULTS.get(found)
-    distance = found.startswith("indicator:") and _facts(store, found)["unit"] in ("metres", "km")
-    avoided = word == "crime" or (d and d.at_most is not None and not distance)
-    return (found, False) if avoided else (None, False)
+def _means_the_other_end(asked: str, measure: str | None) -> bool:
+    """Whether a condition without a limit names the end that the usual limit is not for:
+    "hills" and "flat" are both about the slope."""
+    return _ENDED.get(_fold(_kind_and_name(asked)[1])) == (measure, True)
 
 
 def column_of(measure: str) -> str:
@@ -494,15 +515,14 @@ def _instead(store: Store, measure: str, nations: set[str]) -> Measured | None:
 
 def _like(store: Store, asked: str, nations: set[str]) -> Measured | None:
     """The closest measure to a name that is none: "distance to the station" has a word in it
-    that means one, and "gp_distnace" is a slip."""
+    that means one, and "gp_distnace" is a slip. It is only named, for the caller to set a limit
+    on: which end "nowhere too hilly" means is not known here."""
 
     def usable(measure: str) -> bool:
         return _exists(store, measure) and bool(_nations_with(store, measure) & nations)
 
     asked = _plain(asked)
-    # Not one that means the other end: the measure alone would be taken for its usual one
-    words = {w: f"theme:{t}" for w, t in THEME_WORDS.items()} | _MEANS
-    words = {w: m for w, m in words.items() if not _ENDED.get(w, (m, False))[1]}
+    words = _THEMES | _MEANS
     said = [w for w, m in words.items() if f" {w} " in f" {asked} " and usable(m)]
     if said:
         # "Cheap rent" is about the rent
@@ -555,7 +575,8 @@ def read(
         out.append(Asked("urban", URBAN, True, **half))
     for given in conditions or ():
         c = Condition.model_validate(given)
-        measure, other_end = meant(store, c.measure)
+        measure = match_measure(store, c.measure)
+        other_end = _means_the_other_end(c.measure, measure)
         out.append(Asked(c.measure, measure, True, c.at_most, c.at_least, other_end))
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
@@ -588,7 +609,7 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     that can't neither fails the ranking nor empties it: it is said, with the reason and the
     closest measure that would do."""
     nations = set(df["nation"].unique().to_list())
-    filters: dict[str, RankFilter] = {}
+    limited: dict[str, list[Asked]] = {}
     shown: dict[str, Measured] = {}
     left: dict[str, NotChecked] = {}
     for a in asked:
@@ -603,12 +624,13 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
                 nations=sorted(nations) if reason == "not_in_nation" else [], instead=instead,
             ))  # fmt: skip
         elif a.limited:
-            _add(store, filters, a, nations)
+            limited.setdefault(a.measure, []).append(a)
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
-    first = {m: Measured(**f.model_dump(include=set(Measured.model_fields)))
-             for m, f in filters.items()}  # fmt: skip
-    return Checked(list(filters.values()), list((first | shown).values()), list(left.values()))
+    filters = [_filter(store, m, conditions, nations) for m, conditions in limited.items()]
+    first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
+             for f in filters}  # fmt: skip
+    return Checked(filters, list((first | shown).values()), list(left.values()))
 
 
 def cannot_sort_by(store: Store, checked: Checked, asked: str, measure: str) -> None:
@@ -621,25 +643,25 @@ def cannot_sort_by(store: Store, checked: Checked, asked: str, measure: str) -> 
         ))  # fmt: skip
 
 
-def _add(store: Store, filters: dict[str, RankFilter], a: Asked, nations: set[str]) -> None:
-    """Two conditions on one measure are one, with the tighter of their limits; a limit that
-    somebody gave takes the place of the default."""
-    given = a.at_most is not None or a.at_least is not None
-    f = filters.get(a.measure)
-    if f and not given and not f.by_default:
-        return
-    limits = {"at_most": a.at_most, "at_least": a.at_least}
-    if not given:
-        default = ENDS[a.measure].limit if a.other_end else DEFAULTS[a.measure]
-        limits = _limits_in(default, nations & _nations_with(store, a.measure))
-    if not f or (f.by_default and given):
-        filters[a.measure] = RankFilter(
-            **_facts(store, a.measure), **limits, by_default=not given, missing=0
-        )
-        return
+def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str]) -> RankFilter:
+    """The conditions on one measure as one, with the tightest of their limits on each side. A
+    limit that somebody gave takes the place of a usual one on its own side, and only there: "at
+    most 15%" beside "hills" listed the flat places, and nothing said that the hills had gone."""
+    given, usual = [], []
+    for a in asked:
+        if a.at_most is not None or a.at_least is not None:
+            given.append({"at_most": a.at_most, "at_least": a.at_least})
+        else:
+            default = ENDS[measure].limit if a.other_end else DEFAULTS[measure]
+            usual.append(_limits_in(default, nations & _nations_with(store, measure)))
+    limits, by_default = {}, False
     for side, tighter in (("at_most", min), ("at_least", max)):
-        both = [v for v in (getattr(f, side), limits.get(side)) if v is not None]
-        setattr(f, side, tighter(both) if both else None)
+        values = [v for limit in given if (v := limit[side]) is not None]
+        if not values:
+            values = [limit[side] for limit in usual if side in limit]
+            by_default |= bool(values)
+        limits[side] = tighter(values, default=None)
+    return RankFilter(**_facts(store, measure), **limits, by_default=by_default, missing=0)
 
 
 def _limits_in(d: Default, nations: set[str]) -> dict[str, float]:
@@ -768,7 +790,7 @@ def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
     if not left:
         return None
     why = {
-        "unknown_measure": "no measure has that name",
+        "unknown_measure": "no measure has that name; give one by its id, with at_most or at_least",
         "about_people": "it describes who lives there, which is no condition for a place; a list "
         "can be sorted by it, or show it",
         "no_shared_scale": "each nation makes this score its own way, so no limit holds; a list "

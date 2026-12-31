@@ -364,8 +364,8 @@ class Condition(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     measure: MeasureName = Field(
-        description='"indicator:<id>" or "theme:<id>"; an id, a label or an everyday word is '
-        "matched too"
+        description='"indicator:<id>" or "theme:<id>"; an id, a label or one everyday word '
+        '("flat", "hills") is matched too, and a phrase ("not too hilly") is not'
     )
     at_most: Limit | None = Field(None, description="In the measure's own unit")
     at_least: Limit | None = Field(None, description="In the measure's own unit")
@@ -404,7 +404,8 @@ class RankFilter(Measured):
     at_most: float | None = Field(None, description="Areas above this are left out")
     at_least: float | None = Field(None, description="Areas below this are left out")
     by_default: bool = Field(
-        False, description="Nobody gave the limit: it is the measure's own default"
+        False,
+        description="Nobody gave the limit, or one of the two: it is the measure's own default",
     )
     met: int | None = Field(
         None, description="How many of the `total` areas meet this one, whatever the others do"

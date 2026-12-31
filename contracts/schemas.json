@@ -651,7 +651,7 @@
           "title": "At Most"
         },
         "measure": {
-          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or an everyday word is matched too",
+          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or one everyday word (\"flat\", \"hills\") is matched too, and a phrase (\"not too hilly\") is not",
           "maxLength": 80,
           "minLength": 1,
           "title": "Measure",
@@ -1855,7 +1855,7 @@
         },
         "by_default": {
           "default": false,
-          "description": "Nobody gave the limit: it is the measure's own default",
+          "description": "Nobody gave the limit, or one of the two: it is the measure's own default",
           "title": "By Default",
           "type": "boolean"
         },
