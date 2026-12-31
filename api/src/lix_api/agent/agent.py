@@ -29,7 +29,13 @@ from pydantic_ai.messages import (
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.ui import StateDeps
 
-from lix_api.agent.brief import as_read, weights_changed, weights_set, with_the_change
+from lix_api.agent.brief import (
+    MAX_LISTED,
+    as_read,
+    weights_changed,
+    weights_set,
+    with_the_change,
+)
 from lix_api.agent.cards import Card, card_of, cards_of, open_card, typed_now
 from lix_api.agent.messages import language_instruction
 from lix_api.agent.models import build_model, model_settings
@@ -192,6 +198,8 @@ How to work:
 # The tools that set the weights, and the one whose result says which it used
 WEIGHTS_TOOLS = frozenset({"set_profile", "set_weights"})
 RANKING = "rank_areas"
+# How many of the last rankings have the figures of the place itself: "than here" is of one of them
+LATEST_RANKINGS = 3
 # What `_changed_since` found when each run began, by run id: a call that sets weights in this turn
 # must not change what an earlier message says between two requests of it
 _TURN_CHANGED: dict[str, dict[str, str]] = {}
@@ -262,17 +270,28 @@ def as_the_model_reads_it(
     returned, which stays whole.
 
     The last weights that the assistant set, and an earlier ranking's, say so when the page has
-    others since."""
+    others since. The last few rankings have the figures of the place they are around."""
     run_id = getattr(ctx, "run_id", None)
     if isinstance(deps := getattr(ctx, "deps", None), Question):
         deps.measured = ctx.usage.input_tokens
     changed = _changed_since(ctx, messages)
+    ranked = [
+        id(part)
+        for m in messages
+        if isinstance(m, ModelRequest)
+        for part in m.parts
+        if isinstance(part, ToolReturnPart) and part.tool_name == RANKING
+    ]
+    latest = {*ranked[-LATEST_RANKINGS:]}
     base = getattr(getattr(getattr(ctx, "deps", None), "state", None), "compare_within", None)
 
     def in_brief(part, earlier: bool):
         if not isinstance(part, ToolReturnPart):
             return part
-        read = as_read(part.tool_name, part.content, get_store(), earlier=earlier, base=base)
+        read = as_read(
+            part.tool_name, part.content, get_store(), earlier=earlier, base=base,
+            around=id(part) in latest,
+        )  # fmt: skip
         if part.tool_name in {*WEIGHTS_TOOLS, RANKING}:
             read = with_the_change(read, changed.get(part.tool_call_id), part.tool_name == RANKING)
         return part if read is part.content else dataclasses.replace(part, content=read)
@@ -700,7 +719,8 @@ def rank_areas(
     shown = not_to_pick_by(get_store(), conditions, also_show)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, limit=max(1, min(limit, 20)), **_weights(ctx), **_locale(ctx),
+        conditions=conditions, limit=max(1, min(limit, MAX_LISTED)),
+        **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:
         result: RankResult = rank(also_show=shown, sort_by=sort_by, direction=direction)

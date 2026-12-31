@@ -183,6 +183,7 @@ class TestWhoIsFirstOnTheList:
         across = ranking.rank_areas(
             cities, level="msoa", also_show=["iod_crime", "gp_distance"], limit=60
         )
+        across.results = across.results[::3][:20]  # as many as the assistant lists
         assert len({a.code[:1] for a in across.results}) > 1
         said = brief_ranking(across, cities)["measures"]
         assert "on this list" not in said["iod_crime"] and "on this list" in said["gp_distance"]

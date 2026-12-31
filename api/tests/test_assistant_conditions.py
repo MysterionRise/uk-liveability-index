@@ -77,7 +77,7 @@ def rank(store, *conditions, **how):
 
 
 def read(store, result):
-    return as_read("rank_areas", result, store)
+    return as_read("rank_areas", result, store, around=True)
 
 
 class TestTheTool:
@@ -274,15 +274,16 @@ class TestThePlaceItself:
         r = self.ranked(cities, also_show=["bus_frequency", "urban", "theme:safety"])
         said = read(cities, r)
         shown = ["noise_exposure", "bus_frequency", "urban", "theme:safety", "rainfall"]
-        all_of_leeds = read(cities, rank(cities, within="Leeds", also_show=shown, limit=200))
-        [row] = [a for a in all_of_leeds["results"] if a["name"] == "Headingley"]
+        whole = rank(cities, within="Leeds", also_show=shown, limit=200)
+        whole.results = [a for a in whole.results if a.name == "Headingley"]
+        [row] = read(cities, whole)["results"]
         assert said["place_itself"]["name"] == "Headingley" and len(row["measures"]) == 5
         assert said["place_itself"]["measures"] == row["measures"]
 
     def test_nothing_is_added_to_what_the_page_has(self, cities):
         r = self.ranked(cities)
         assert "place_itself" not in r.model_dump_json()
-        sent_back = as_read("rank_areas", r.model_dump_json(), cities)
+        sent_back = read(cities, r.model_dump_json())
         assert sent_back == read(cities, r) and sent_back["place_itself"]
 
     @pytest.mark.parametrize(

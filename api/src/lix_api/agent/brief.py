@@ -29,7 +29,7 @@ from lix_api.models import (
     RankResult,
     ResolvedFrom,
 )
-from lix_api.services.conditions import NOT_CONDITIONS, end_wanted, ends_of, limit_in_words
+from lix_api.services.conditions import FEW, NOT_CONDITIONS, end_wanted, ends_of, limit_in_words
 from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit, measured
 from lix_api.services.ranking import the_place_itself
 from lix_api.services.scoring import resolve_weights
@@ -49,8 +49,9 @@ PLAIN_QUALITIES = {"ok", "not_available", "missing"}
 # What compare_areas gives at most: the areas it takes, and the length of an area's name.
 # Each row of the table repeats every name
 MAX_COMPARED, MAX_NAME = 5, 200
-# The measures of a ranking that the place itself is looked up for: more than a call can ask for
-MAX_OWN = 24
+# What rank_areas gives at most: the areas it lists, and the measures it shows, more than a call
+# can ask for
+MAX_LISTED, MAX_SHOWN = 20, 24
 
 
 class BriefIndicator(BaseModel):
@@ -163,7 +164,7 @@ def _the_place_itself(r: RankResult, store: "Store") -> dict | None:
         return None
     point = round((west + east) / 2, 9), round((south + north) / 2, 9)
     try:
-        area = the_place_itself(store, r.place, *point, tuple(measures[:MAX_OWN]), preset)
+        area = the_place_itself(store, r.place, *point, tuple(measures[:MAX_SHOWN]), preset)
     except (LookupError, ValueError):
         return None
     if not area:
@@ -198,13 +199,32 @@ def with_people_marked(content: object) -> list | None:
     return marked if marked != rows else None
 
 
-def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
+def _no_ranking_of_ours(r: RankResult) -> bool:
+    """Whether a ranking has more areas, measures or near misses than a call gives, or a name
+    longer than any."""
+    names = [r.sort_by, r.sort_label, r.sort_unit]
+    names += [x for m in (*r.shown, *r.filters) for x in (m.measure, m.label, m.unit)]
+    names += [x for a in (*r.results, *r.near_misses) for x in (a.code, a.name, a.local_authority)]
+    return (
+        len(r.results) > MAX_LISTED
+        or len(r.near_misses) > FEW
+        or max(len(some) for some in (r.shown, r.filters, *(n.misses for n in r.near_misses)))
+        > MAX_SHOWN
+        or any(x and len(x) > MAX_NAME for x in names)
+    )
+
+
+def brief_ranking(
+    content: object, store: "Store | None" = None, *, around: bool = True
+) -> dict | None:
     """A ranking, given in any of those forms, as a list to answer from: without what is empty
     (the ``"part": null`` of each council wholly inside a county was a third of the Midlands'
     65, #413) or for the map, and with the conditions said once, in words, under the names that
     each row's figures have. The note, which says how many areas meet them and what could not
     be checked, comes last. None for anything else, and for one that has this form already: a
-    list that nothing meets has no row that tells them apart, and its words would go."""
+    list that nothing meets has no row that tells them apart, and its words would go.
+    ``around``: with the figures of the place that a circle was drawn around, which are looked
+    up again (`_the_place_itself`)."""
     try:
         if isinstance(content, str):
             content = json.loads(content)
@@ -213,6 +233,8 @@ def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
         if not isinstance(content, RankResult):
             content = RankResult.model_validate(content)
     except (ValueError, RecursionError):  # neither JSON nor a ranking
+        return None
+    if _no_ranking_of_ours(content):
         return None
     said = content.model_dump(mode="json", exclude=_FOR_THE_PAGE)
     note, order = said.pop("note"), said.pop("order")
@@ -246,7 +268,7 @@ def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
             )
             for n in content.near_misses
         ]
-    if store and (itself := _the_place_itself(content, store)):
+    if around and store and (itself := _the_place_itself(content, store)):
         said["place_itself"] = itself
     return said | {k: v for k, v in (("order", order), ("note", note)) if v}
 
@@ -1020,14 +1042,15 @@ def as_read(
     *,
     earlier: bool = True,
     base: str | None = None,
+    around: bool = False,
 ) -> object:
     """A tool's result as the model reads it: ``content`` itself where it has no other form.
     ``earlier``: it is from an earlier turn of the conversation. ``base``: what the page compares
-    with now, its `compare_within`. One function for what is sent (`agent.as_the_model_reads_it`)
-    and what is counted (`limits.conversation_chars`). A text that cannot be read as that tool's
-    result is given as it came."""
+    with now, its `compare_within`. ``around``: as `brief_ranking` has it. One function for what
+    is sent (`agent.as_the_model_reads_it`) and what is counted (`limits.conversation_chars`). A
+    text that cannot be read as that tool's result is given as it came."""
     try:
-        brief = _other_form(tool, content, store, earlier, base)
+        brief = _other_form(tool, content, store, earlier, base, around)
         to_json(brief)  # half a character, or lists too deep, cannot be written out again
         if tool in THEME_SCORES and (said := what_is_left_out(content, store.indicators)):
             # Last, where a reply still has it in mind
@@ -1039,10 +1062,15 @@ def as_read(
 
 
 def _other_form(
-    tool: str | None, content: object, store: "Store", earlier: bool, base: str | None
+    tool: str | None,
+    content: object,
+    store: "Store",
+    earlier: bool,
+    base: str | None,
+    around: bool,
 ) -> dict | list | None:
     if tool == "rank_areas":
-        return brief_ranking(content, store)
+        return brief_ranking(content, store, around=around)
     if tool == "list_indicators":
         return with_people_marked(content)
     if tool == "compare_areas":
