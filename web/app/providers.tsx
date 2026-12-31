@@ -8,6 +8,7 @@ import { GenerativeUI } from "@/components/genui/registry";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { MapFoldProvider } from "@/components/MapFold";
 import { PanelProvider } from "@/components/PanelContext";
+import { SavedAreasProvider } from "@/components/SavedAreas";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
 /** CopilotKit talks to our Next route (/api/copilotkit), which relays to the Python agent. */
@@ -31,7 +32,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
             <LiveabilityStateProvider>
               <GenerativeUI />
               <PanelProvider>
-                <MapFoldProvider>{children}</MapFoldProvider>
+                <SavedAreasProvider>
+                  <MapFoldProvider>{children}</MapFoldProvider>
+                </SavedAreasProvider>
               </PanelProvider>
             </LiveabilityStateProvider>
           </DataProvider>

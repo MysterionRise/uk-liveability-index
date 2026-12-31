@@ -512,7 +512,9 @@
     "removed": "Removed",
     "removedNamed": "Removed: {name}",
     "undo": "Undo",
-    "undoNamed": "Undo: keep {name}"
+    "undoNamed": "Undo: keep {name}",
+    "full": "The Shortlist has {max, number} areas, which is the most. Remove one to save another.",
+    "openList": "Open the Shortlist"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, read-only) over tables lsoa, pois, areas, places, indicators",

@@ -512,7 +512,9 @@
     "removed": "Tynnwyd",
     "removedNamed": "Tynnwyd: {name}",
     "undo": "Dadwneud",
-    "undoNamed": "Dadwneud: cadw {name}"
+    "undoNamed": "Dadwneud: cadw {name}",
+    "full": "Mae {max, number} ardal ar y rhestr fer, sef yr uchafswm. Tynnwch un i gadw un arall.",
+    "openList": "Agor y rhestr fer"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, darllen yn unig) dros y tablau lsoa, pois, areas, places, indicators",

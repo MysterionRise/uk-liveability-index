@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
+import { useSavedAreas } from "@/components/SavedAreas";
 import { Icon } from "@/components/genui/AreaProfileCard";
 import { boxOf } from "@/lib/areas";
 import type { Point } from "@/lib/contracts.gen";
@@ -81,7 +82,8 @@ export function AreaActions({
   /** Where there is little room, the star alone stands for "Save" */
   compact?: boolean;
 }) {
-  const { state, update } = useLiveability();
+  const { state } = useLiveability();
+  const { toggle } = useSavedAreas();
   const t = useTranslations("Actions");
   const saved = state.shortlist.some((i) => i.code === code);
   const chips = useChips(saved, compact);
@@ -95,14 +97,7 @@ export function AreaActions({
         type="button"
         className={BUTTON}
         aria-label={t(saved ? "savedNamed" : "saveNamed", { name })}
-        onClick={() =>
-          update((s) => ({
-            ...s,
-            shortlist: s.shortlist.some((i) => i.code === code)
-              ? s.shortlist.filter((i) => i.code !== code)
-              : [...s.shortlist, { code, name: saveAs, centre: centre ?? null }],
-          }))
-        }
+        onClick={() => toggle({ code, name: saveAs, centre: centre ?? null })}
       >
         {chips.save}
       </button>

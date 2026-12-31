@@ -50,7 +50,7 @@ export const MAX_RATIONALE = 200;
 const MAX_AREA_NAME = 120;
 const MAX_NOTE = 200;
 const MAX_MARKER = 255;
-const MAX_SHORTLIST = 100;
+export const MAX_SHORTLIST = 100;
 const MAX_ON_MAP = 100;
 /** More weights than any pack has measures */
 const MAX_IDS = 100;

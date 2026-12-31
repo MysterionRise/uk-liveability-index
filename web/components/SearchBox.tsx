@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
+import { ShortlistFull } from "@/components/SavedAreas";
 import { AreaActions, AreaActionsRoom } from "@/components/genui/AreaActions";
 import { searchPlaces } from "@/lib/api";
 import type { Place } from "@/lib/contracts.gen";
@@ -297,6 +298,8 @@ export function SearchBox() {
               <AreaActions code={p.code} name={p.name} saveAs={withCouncil(p.name, p.detail)} centre={p.centre} onOpen={() => choose(p)} compact />
             </div>
           ))}
+          {/* The panel says it as well, and the list can lie over it */}
+          <ShortlistFull />
         </div>
       )}
     </div>
