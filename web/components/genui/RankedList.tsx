@@ -5,48 +5,21 @@ import { useEffect, useId } from "react";
 
 import { useLiveability } from "@/components/AppData";
 import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
+import { Conditions, Figures, NearMisses, figuresOf, inPart } from "@/components/genui/Conditions";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut, withCouncil, withoutOnTheList } from "@/lib/cards";
-import type { RankFilter, RankResult, RankedArea } from "@/lib/contracts.gen";
+import type { RankResult, RankedArea } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
-import { unitSuffix } from "@/lib/format";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
+import { useMeasureWords } from "@/lib/measures";
 import { noteRanking } from "@/lib/rankings";
 import type { Bbox } from "@/lib/state";
 
 // Below this share of plausible weightings keeping it in the list, a result is a close call
 const CLOSE_CALL = 0.6;
-
-/** What a ranking was limited by, in the interface language: "Typical house price £300,000 or
- * less", "Schools & childcare 60 or more", "rural areas only". The words come from the
- * measure and the limit alone, so one that the page has never seen reads as well. */
-function useFilterWords(): { name: (f: RankFilter) => string; limit: (f: RankFilter) => string } {
-  const t = useTranslations("Ranked");
-  const labels = useLabels();
-  const locale = useLocale();
-  const name = (f: RankFilter) => {
-    const [kind, id] = f.measure.split(":", 2);
-    if (kind === "theme") return labels.theme(id);
-    return kind === "indicator" ? labels.indicator(id) : f.label;
-  };
-  const figure = (f: RankFilter, value: number) => {
-    const [kind, id] = f.measure.split(":", 2);
-    if (kind === "theme") return value.toLocaleString(locale);
-    const suffix = unitSuffix(f.unit, labels.unit(id));
-    return `${formatValue(value, f.unit, locale)}${suffix ? ` ${suffix}` : ""}`;
-  };
-  const limit = (f: RankFilter) => {
-    if (f.measure === "urban_share") return t(f.at_least != null ? "urbanOnly" : "ruralOnly");
-    return [
-      f.at_least != null && t("atLeast", { label: name(f), value: figure(f, f.at_least) }),
-      f.at_most != null && t("atMost", { label: name(f), value: figure(f, f.at_most) }),
-    ].filter(Boolean).join(" · ");
-  };
-  return { name, limit };
-}
 
 export function RankedList({ result }: { result: RankResult }) {
   const { update } = useLiveability();
@@ -97,10 +70,21 @@ export function RankedList({ result }: { result: RankResult }) {
   // "5 of 74 · Schools & childcare 60 or more": what the list was limited by, and how much of
   // the place is left; "5 matched" said neither (#356)
   const filters = result.filters ?? [];
-  const words = useFilterWords();
+  const words = useMeasureWords();
+  // A result with conditions counts what meets each. One from before has none of that, and names
+  // its filters under the title
+  const conditions = filters.some((f) => f.met != null) ? filters : [];
+  const shown = result.shown ?? [];
+  const priced = shown.some((m) => m.measure === "indicator:house_price");
+  // Under a limit that is finer than the print, a figure has the decimals to read as meeting it
+  const more = (of: string, value: number | null | undefined, unit = "") =>
+    value == null ? 0 : words.more({ measure: of, unit }, value, conditions.find((f) => f.measure === of));
+  const overall = (r: RankedArea) => r.overall?.toFixed(more("overall", r.overall)) ?? "–";
+  const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r) }));
+  const hardest = filters.find((f) => f.measure === result.hardest);
   // The areas that have no figure for a filter, or for the measure the list is ranked by
   const leftOut = [
-    ...filters.map((f): [string, number] => [words.name(f), f.missing]),
+    ...filters.map((f): [string, number] => [words.name(f.measure, f.label), f.missing]),
     ...(measureLabel ? [[measureLabel, result.sort_missing ?? 0] as [string, number]] : []),
   ].filter(([, missing]) => missing > 0);
   // The measures that the scores of listed areas are without
@@ -109,7 +93,7 @@ export function RankedList({ result }: { result: RankResult }) {
     filters.length > 0 || result.candidates !== result.total
       ? t("matchedOf", { count: result.candidates, total: result.total })
       : t("matched", { count: result.candidates }),
-    ...filters.map(words.limit),
+    ...(conditions.length ? (result.candidates > count ? [t("listed", { count })] : []) : filters.map(words.condition)),
   ].join(" · ");
   const subtitle = measureLabel
     ? t("rankedBy", { label: measureLabel, matched })
@@ -141,15 +125,22 @@ export function RankedList({ result }: { result: RankResult }) {
             {covers.parts.map((p) => <p key={p} className="mt-1">{p}</p>)}
           </div>
         ))}
-      {count === 0 && filters.length > 0 && <p className="text-xs text-[var(--text-secondary)]">{t("none")}</p>}
+      {conditions.length > 0 && <Conditions filters={conditions} total={result.total} />}
+      {count === 0 && filters.length > 0 && (
+        <p className="mb-1 text-xs text-[var(--text-secondary)]">
+          {t("none")}
+          {hardest?.met != null &&
+            ` ${t("hardest", { label: words.name(hardest.measure, hardest.label), count: hardest.met, total: result.total })}`}
+        </p>
+      )}
       <NotChecked entries={result.not_checked} />
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
-        {result.results.map((r, i) => (
+        {rows.map(({ r, figures }, i) => (
           <li key={r.code} className="relative py-1.5 hover:bg-[var(--hover)]">
             {/* All of the row shows the area on the map, but for the two buttons that lie on it */}
             <button
               className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-left after:absolute after:inset-0"
-              aria-describedby={`${id}-${i}`}
+              aria-describedby={figures.length ? `${id}-${i} ${id}-${i}-figures` : `${id}-${i}`}
               onClick={() =>
                 update((s) => ({
                   ...s,
@@ -190,9 +181,9 @@ export function RankedList({ result }: { result: RankResult }) {
                       data-testid="sort-value"
                     >
                       {measureKind === "theme"
-                        ? (r.sort_value?.toFixed(0) ?? "–")
+                        ? (r.sort_value?.toFixed(more(measure, r.sort_value)) ?? "–")
                         : r.sort_value != null && measureId
-                          ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} />
+                          ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
                           : "–"}
                     </span>
                     {bars && (
@@ -205,14 +196,14 @@ export function RankedList({ result }: { result: RankResult }) {
                     )}
                     <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
                       {t("overallScore", {
-                        score: r.overall?.toFixed(0) ?? "–",
+                        score: overall(r),
                       })}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="block text-base font-semibold tabular-nums">
-                      {r.overall?.toFixed(0) ?? "–"}
+                      {overall(r)}
                     </span>
                     <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
                       <span
@@ -227,7 +218,7 @@ export function RankedList({ result }: { result: RankResult }) {
             <div className="flex flex-wrap items-center gap-x-2 pl-8 text-xs text-[var(--text-secondary)]">
               <span id={`${id}-${i}`} className="min-w-0 flex-auto">
                 {rowCouncil(result.covers, r, t, join)}
-                {r.median_price != null && (
+                {r.median_price != null && !priced && (
                   <>
                     {" "}
                     <span className="whitespace-nowrap">
@@ -249,9 +240,11 @@ export function RankedList({ result }: { result: RankResult }) {
                 />
               </span>
             </div>
+            {figures.length > 0 && <Figures id={`${id}-${i}-figures`} figures={figures} filters={filters} area={r} />}
           </li>
         ))}
       </ol>}
+      {(result.near_misses ?? []).length > 0 && <NearMisses areas={result.near_misses!} filters={filters} />}
       {without.map((w) => (
         <p key={w.id} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="without">
           {t(w.least < 100 ? "withoutPart" : "without", {
@@ -272,8 +265,12 @@ export function RankedList({ result }: { result: RankResult }) {
           {t("tie", tie)}
         </p>
       )}
-      {count > 0 && <Muted>
-        {t("note")}
+      {(count > 0 || filters.some((f) => f.by_default)) && <Muted>
+        {[
+          count > 0 && t("note"),
+          filters.some((f) => f.by_default) && t("ourChoiceNote"),
+          filters.some((f) => result.results.some((r) => inPart(f.measure, r))) && t("partsNote"),
+        ].filter(Boolean).join(" ")}
         {result.results.some(
           (r) => r.stability != null && r.stability < CLOSE_CALL,
         ) && ` ${t("closeCallNote")}`}

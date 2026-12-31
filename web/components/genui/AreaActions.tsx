@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
 import { Icon } from "@/components/genui/AreaProfileCard";
+import { boxOf } from "@/lib/areas";
 import type { Point } from "@/lib/contracts.gen";
 import type { LiveabilityState } from "@/lib/state";
 
@@ -17,6 +18,13 @@ export function useOpenArea(): (code: string, map: Partial<LiveabilityState["map
   const { setTab } = usePanel();
   return (code, map) => {
     update((s) => ({ ...s, map: { ...s.map, ...map, selected: code } }));
+    // Of an area that only misses a list there is no more than its code: the map follows once it
+    // is known where that is, unless another area has been opened by then
+    if (!map.bbox) {
+      void boxOf(code).catch(() => null).then((bbox) =>
+        update((s) => (bbox && s.map.selected === code ? { ...s, map: { ...s.map, bbox } } : s)),
+      );
+    }
     setTab("area");
     if (document.activeElement?.closest('[role="tabpanel"]')) document.getElementById("tab-area")?.focus();
   };

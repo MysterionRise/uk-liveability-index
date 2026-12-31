@@ -11,6 +11,15 @@ import { bandOf } from "@/lib/scoring";
 
 export { formatValue } from "@/lib/format";
 
+/** Beside what can be folded: it points at the words, or down at what they have opened. */
+export function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden className={`h-5 w-4 shrink-0 text-[var(--text-secondary)] ${open ? "rotate-90" : ""}`}>
+      <path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** How a card of the chat that can be folded to a line stands (Foldable). There is none around
  * the page's other cards, nor around a reply's first. */
 export const FoldCtx = createContext<{ open: boolean; turn: () => void } | null>(null);
@@ -42,9 +51,7 @@ export function Card({ title, subtitle, inLine = subtitle, actions, children, te
             {title}
             {folded && inLine && <span className="text-xs font-normal text-[var(--text-secondary)]"> · {inLine}</span>}
           </span>
-          <svg viewBox="0 0 16 16" aria-hidden className={`h-5 w-4 shrink-0 text-[var(--text-secondary)] ${folded ? "" : "rotate-90"}`}>
-            <path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <Chevron open={!folded} />
         </button>
       ) : (
         title
@@ -206,8 +213,9 @@ export function parseResult<T>(result: unknown): T | null {
   }
 }
 
-/** A raw value with its unit in the interface language ("1,419 hours a year", "16.6 µg/m³"). */
-export function ValueWithUnit({ value, id, unit }: { value: number | null | undefined; id: string; unit: string }) {
+/** A raw value with its unit in the interface language ("1,419 hours a year", "16.6 µg/m³");
+ * `more`: decimals beyond the usual. */
+export function ValueWithUnit({ value, id, unit, more }: { value: number | null | undefined; id: string; unit: string; more?: number }) {
   const locale = useLocale();
   const labels = useLabels();
   const classes = useTranslations("Classes");
@@ -217,14 +225,14 @@ export function ValueWithUnit({ value, id, unit }: { value: number | null | unde
     return (
       <>
         {classes(`${code}.${classOf(value, code)}` as "class4.1")}
-        <span className="ml-1 text-[var(--text-muted)]">({formatValue(value, unit, locale)})</span>
+        <span className="ml-1 text-[var(--text-muted)]">({formatValue(value, unit, locale, more)})</span>
       </>
     );
   }
   const suffix = value == null ? "" : unitSuffix(unit, labels.unit(id));
   return (
     <>
-      {formatValue(value, unit, locale)}
+      {formatValue(value, unit, locale, more)}
       {suffix && <span className="ml-1 text-[var(--text-muted)]">{suffix}</span>}
     </>
   );

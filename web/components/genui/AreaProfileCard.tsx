@@ -12,6 +12,7 @@ import { comparesWithinNation } from "@/lib/cards";
 import { boxOf } from "@/lib/areas";
 import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
+import { useLevelWords } from "@/lib/levels";
 import { bandOf } from "@/lib/scoring";
 import { type Bbox, bboxOf, effectiveWeights } from "@/lib/state";
 import { encodeHash } from "@/lib/urlState";
@@ -155,6 +156,7 @@ export function AreaProfileCard({
   // Themes this nation declares it cannot score (shown as limited data)
   const gaps = new Set(manifest?.geography?.nations?.[profile.nation]?.theme_gaps ?? []);
   const labels = useLabels();
+  const level = useLevelWords();
   // "Sàbhailteachd agus Coimhearsnachd agus sunnd" are two: commas where a name has the "and"
   // of its language in it
   const names = (themes: string[]) => {
@@ -186,24 +188,35 @@ export function AreaProfileCard({
   // this small area's, so every card says so and gives the neighbourhood's own score, which is
   // the figure a ranking or a comparison shows for it (#228, #404)
   const own = asked?.kind === (profile.neighbourhood ? "msoa" : "lad") ? asked : null;
+  // Donegal is an electoral division in Donegal, and City of London a neighbourhood in City of
+  // London: there the name has its level beside it (#600)
+  const named = (kind: ResolvedFrom["kind"], name: string) =>
+    name === profile.neighbourhood && name === profile.local_authority && (kind === "msoa" || kind === "lad")
+      ? `${name} (${level(profile.nation, kind)})`
+      : name;
   const around = { name: own?.name ?? whole.name, overall: own?.overall ?? whole.overall };
   // A card that something else was asked for (a council, a town, a postcode district) names
   // that first. In the Area tab the page knows what that was, not the API, which was asked for
   // the small area by its code (#353)
   const town = asked?.asked_for ?? (!asked && searched && !searched.within ? searched.name : null);
   const other =
-    asked && !own ? asked : town && !`${town}, `.startsWith(`${around.name}, `) ? { name: town, overall: null } : null;
-  const partOf = other ?? around;
+    asked && !own
+      ? { name: named(asked.kind, asked.name), overall: asked.overall }
+      : town && !`${town}, `.startsWith(`${around.name}, `)
+        ? { name: town, overall: null }
+        : null;
+  const neighbourhood = named("msoa", around.name);
+  const partOf = other ?? { ...around, name: neighbourhood };
   const lines = [
     partOf.overall == null
       ? t("partOf", { name: partOf.name })
       : // The digits a ranking and a comparison print for it
         t("oneSmallArea", { name: partOf.name, overall: partOf.overall.toFixed(0) }),
-    other && around.overall != null && t("asAWhole", { name: around.name, overall: around.overall.toFixed(0) }),
+    other && around.overall != null && t("asAWhole", { name: neighbourhood, overall: around.overall.toFixed(0) }),
     // The small area's own price is among the facts below; a list and a comparison give the
     // larger place's (#284)
     asked?.median_price != null &&
-      t("oneSmallAreaPrice", { name: asked.name, price: formatValue(asked.median_price, "£", locale) }),
+      t("oneSmallAreaPrice", { name: named(asked.kind, asked.name), price: formatValue(asked.median_price, "£", locale) }),
     searched?.within && t("smallAreaWith", { name: searched.name }),
   ].filter(Boolean);
   // The percentile of the area, and of a theme, against what the card compares with
@@ -342,7 +355,7 @@ export function AreaProfileCard({
         {beside && (
           <div data-testid="part-and-whole">
             <div className={`${TWO_FIGURES} !items-end pb-1 text-[10px] text-[var(--text-muted)]`}>
-              <span className="col-span-2">{t("partAndWhole", { part: profile.lsoa_name, whole: beside.name })}</span>
+              <span className="col-span-2">{t("partAndWhole", { part: profile.lsoa_name, whole: named(beside.kind, beside.name) })}</span>
               <span className="text-right">{t("part")}</span>
               <span className="text-right">{t("whole")}</span>
             </div>

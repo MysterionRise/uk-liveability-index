@@ -13,10 +13,10 @@ import gd from "@/messages/gd.json";
 
 import { AreaProfileCard } from "./AreaProfileCard";
 
-const page = vi.hoisted(() => ({ compare_within: "uk", manifest: null as object | null }));
+const page = vi.hoisted(() => ({ compare_within: "uk", manifest: null as object | null, scores: null as object | null }));
 
 vi.mock("@/components/AppData", () => ({
-  useData: () => ({ manifest: page.manifest, scores: null }),
+  useData: () => ({ manifest: page.manifest, scores: page.scores }),
   useLiveability: () => ({
     update: () => {},
     state: { profile: null, preset: "balanced", shortlist: [], compare_within: page.compare_within },
@@ -53,6 +53,7 @@ function pill(html: string) {
 beforeEach(() => {
   page.compare_within = "uk";
   page.manifest = null;
+  page.scores = null;
 });
 
 describe("the larger place a card is one small area of", () => {
@@ -99,6 +100,71 @@ describe("the larger place a card is one small area of", () => {
     expect(line({ ...sale, median_price: 285000, asked_for: "Ashton" })).toBe(
       "This is one small area of Ashton. Sale Central scores 72 as a whole. The typical house price across Sale Central is £285,000.",
     );
+  });
+});
+
+describe("a neighbourhood that has its council's very name (#600)", () => {
+  const said = (html: string) => html.match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
+  const levels = (mid: string, upper: string) => ({ mid: { label: mid }, upper: { label: upper } });
+  const irish = { lsoa21cd: "I01003505", lsoa_name: "Donegal 001", neighbourhood: "Donegal", local_authority: "Donegal", nation: "I" as const, overall: 65 };
+  const county = { kind: "lad", code: "I06000006", name: "Donegal", overall: 43.6 };
+  const division = { kind: "msoa", code: "I02000746", name: "Donegal", overall: 53.2 };
+  const line = (rest: object, language?: [string, object]) => said(card(rest as Partial<AreaProfile>, undefined, language));
+
+  beforeEach(() => {
+    page.manifest = {
+      default_preset: "balanced", presets: { balanced: { themes: { safety: 1 }, indicators: {} } }, themes: { safety: { label: "Safety" } },
+      indicators: [{ id: "crime", theme: "safety", weight: 1 }], scored_indicators: ["crime"],
+      geography: {
+        active: ["E", "I"],
+        nations: { E: { country: "UK", levels: levels("neighbourhood", "council") }, I: { country: "IE", levels: levels("electoral division", "council") } },
+      },
+      i18n: {
+        cy: { levels: { I: { mid: { one: "rhaniad etholiadol" }, upper: { one: "cyngor" } } } },
+        gd: { levels: { I: { mid: { one: "roinn-taghaidh" }, upper: { one: "comhairle" } } } },
+        ga: { levels: { I: { mid: { one: "toghroinn" }, upper: { one: "comhairle" } } } },
+      },
+    };
+  });
+
+  // Two small areas in the division, 65 and 41
+  const scores = {
+    indicators: { crime: Float64Array.of(65, 41) }, msoa: ["Donegal", "Donegal"], lad: ["Donegal", "Donegal"], nation: ["I", "I"],
+    population: Float64Array.of(300, 300), index: new Map([["I01003505", 0], ["I01003506", 1]]),
+  };
+
+  it("is told from it by the level of each, where both have a score", () => {
+    page.scores = scores;
+    // "Donegal, which scores 44 as a whole. Donegal scores 53 as a whole."
+    expect(line({ ...irish, resolved_from: county })).toBe(
+      "This is one small area of Donegal (council), which scores 44 as a whole. Donegal (electoral division) scores 53 as a whole.",
+    );
+  });
+
+  it("has its level beside it on a card of its own too, or its score was read as the county's", () => {
+    expect(line({ ...irish, resolved_from: division })).toBe("This is one small area of Donegal (electoral division), which scores 53 as a whole.");
+    expect(line(irish)).toBe("This is one small area of Donegal (electoral division).");
+  });
+
+  it("has a price that is said of the one or the other", () => {
+    const city = { neighbourhood: "City of London", local_authority: "City of London", nation: "E" as const };
+    expect(line({ ...city, resolved_from: { kind: "lad", code: "E09000001", name: "City of London", overall: 61, median_price: 800000 } })).toBe(
+      "This is one small area of City of London (council), which scores 61 as a whole. The typical house price across City of London (council) is £800,000.",
+    );
+  });
+
+  it("is told from it in the other languages", () => {
+    page.scores = scores;
+    for (const [locale, messages, council, division] of [["cy", cy, "cyngor", "rhaniad etholiadol"], ["gd", gd, "comhairle", "roinn-taghaidh"], ["ga", ga, "comhairle", "toghroinn"]] as const) {
+      const text = line({ ...irish, resolved_from: county }, [locale, messages]);
+      expect(text).toContain(`Donegal (${council})`);
+      expect(text).toContain(`Donegal (${division})`);
+    }
+  });
+
+  it("alone has a level beside it: names that differ stand as they are", () => {
+    expect(line({ ...irish, neighbourhood: "Letterkenny", resolved_from: county })).toBe("This is one small area of Donegal, which scores 44 as a whole.");
+    expect(line({ ...irish, neighbourhood: "Letterkenny" })).toBe("This is one small area of Letterkenny.");
   });
 });
 
