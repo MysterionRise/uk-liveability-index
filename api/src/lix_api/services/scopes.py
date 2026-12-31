@@ -478,13 +478,16 @@ def _put_where_they_are(store: Store, sides: list[_Side]) -> list[_Side]:
 def _is_an_address(store: Store, place: Place, members: list[_Side]) -> bool:
     """Whether the first of two is a place that the search has found by the second, in it or next
     door: "Leeds, Bradford" is Leeds, and the note says so. Two that are both said to be somewhere
-    are two ("Leeds, Bradford, West Yorkshire"), a council of two names is no address ("Shropshire,
-    Telford and Wrekin" was Shropshire alone), and nothing is next door to a region."""
+    are two ("Leeds, Bradford, West Yorkshire"), a council of two names is an address of a town
+    in it ("Newcastle, Newry, Mourne and Down" was the city upon Tyne and all of Newry) and of
+    nothing else ("Shropshire, Telford and Wrekin" was Shropshire alone), and nothing is next door
+    to a region."""
     first, second, *more = members
     said = first.held_by or any(outer.least < _NATION for outer in second.held_by)
-    if more or said or _BETWEEN.search(second.name):
-        return False
     its = councils_of(store, place)
+    a_town_in_it = place.kind == "place" and its <= second.area.councils - first.area.councils
+    if more or said or (_BETWEEN.search(second.name) and not a_town_in_it):
+        return False
     if its & (second.around or second.area.councils):
         return True
     # Next door it has to be the first itself: a Leitrim in County Cork is none of the counties in
@@ -1061,6 +1064,21 @@ def _all_of_the_name(store: Store, words: str, place: Place) -> tuple[str, list[
     return spelt, [p for p in found if not whole or p.kind == "lad" or is_all_of_it(p)]
 
 
+def _found_by(store: Store, name: str, place: Place) -> str | None:
+    """The words that a ranking within finds ``place`` by: its name and council, as a list prints
+    them. None where another comes first: "Charminster, Dorset" is the suburb of Bournemouth,
+    which is in the county, and not the village in the council."""
+    if place.kind == "lad":
+        return place.name
+    words = f"{name}, {place.detail}"
+    if " (" in place.detail:  # "Newbiggin, Westmorland and Furness (Swarthmoor & Low Furness)"
+        words = place.detail.split(" (")[1].rstrip(")")
+    found = [printed(store, words) or next(iter(search_place(store, words, limit=1)), None)]
+    if not found[0] or councils_of(store, found[0]) != councils_of(store, place):
+        return None
+    return words
+
+
 def shared_name(store: Store, words: str, place: Place) -> str | None:
     """That others are called what was asked for, and where they are: "Bangor", said of a move to
     Northern Ireland, was ranked in Gwynedd without a word. Beside a city, a town or a council it
@@ -1073,25 +1091,28 @@ def shared_name(store: Store, words: str, place: Place) -> str | None:
     large = place.kind == "lad" or place.place_type in _TOWNS
     large = large or (place.name_en or place.name) == place.detail  # a London borough's centre
     its = councils_of(store, place)
-    others: dict[str, None] = {}
+    others: dict[str, Place] = {}
     # Stratford-on-Avon before the hamlets of the name
     for p in sorted(found, key=lambda p: p.kind != "lad" and p.place_type not in _TOWNS):
         alike = p.kind == "lad" or p.place_type in _TOWNS if large else p.kind in ("place", "lad")
         same = p.code == place.code or (councils_of(store, p) & its and "(" not in (p.detail or ""))
         if alike and not same:
-            others[p.detail or p.name] = None
+            others.setdefault(p.detail or p.name, p)
     if not others:
         return None
     first, *more = others
     shown = listed([f"in {w}" for w in [first, *more][:3]] + ["elsewhere"] * (len(more) > 2))
-    # "Newbiggin, Westmorland and Furness (Swarthmoor & Low Furness)" is asked for by the latter
-    again = first.split(" (")[1].rstrip(")") if " (" in first else f"{name}, {first}"
+    again = next((w for p in others.values() if (w := _found_by(store, name, p))), None)
+    how = (
+        f'rank again with "{again}"{" or the like" * bool(more)}'
+        if again
+        else "ask for a postcode there"
+    )
     this = f"the {name} in {place.detail}" if place.detail else f"the council {place.name}"
     return (
         f"This is {this}. {'Others are' if more else 'Another is'} {shown}: if the user means "
-        f'{"one of them" if more else "that one"}, rank again with "{again}"'
-        f"{' or the like' if more else ''}. If the one they mean is not among them, say that the "
-        "data does not have it"
+        f"{'one of them' if more else 'that one'}, {how}. If the one they mean is not among them, "
+        "say that the data does not have it"
     )
 
 

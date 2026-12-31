@@ -3,17 +3,19 @@ others (#592): "Bangor", said of a move to Northern Ireland, was ranked in Gwyne
 and "Bank" in Leeds, for somebody who works in the City of London."""
 
 import re
+import shutil
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
+import polars as pl
 import pytest
 from pydantic_ai.ui import StateDeps
 
 from lix_api.agent import agent as assistant
 from lix_api.agent.state import LiveabilityState
-from lix_api.services import ranking
+from lix_api.services import ranking, scopes
 from lix_api.store import Store, set_store
 from lix_core.paths import get_project_root
 
@@ -79,6 +81,38 @@ def test_what_it_offers_is_another_place(places, words):  # noqa: F811
     again = re.search(r'rank again with "([^"]+)"', said(places, words))[1]
     here, there = (ranking._within(places, w, None)[2] for w in (words, again))
     assert here != there
+
+
+def test_a_town_in_a_council_of_two_names_is_one_place(gazetteer_dir, tmp_path):  # noqa: F811
+    """ "Newcastle, Newry, Mourne and Down", which the note offers, ranked the city upon Tyne and
+    all of Newry, for both are councils. Here a Leeds in Ards and North Down."""
+    folder = shutil.copytree(gazetteer_dir, tmp_path / "pack")
+    towns = pl.read_parquet(folder / "places.parquet")
+    bangor = towns.filter(name="Bangor", local_authority="Ards and North Down")
+    leeds = bangor.with_columns(name=pl.lit("Leeds"), place_id=pl.lit("p999"))
+    pl.concat([towns, leeds]).write_parquet(folder / "places.parquet")
+    store = Store(serve_dir=folder)
+    for town in ("Leeds", "Bangor"):
+        where, label, *_ = ranking._within(store, f"{town}, Ards and North Down", None)
+        councils = set(store.features.filter(where)["lad_nm"])
+        assert (label, councils) == (f"within 10 km of {town}", {"Ards and North Down"})
+    # Two councils are two, as they were
+    both = store.features.filter(ranking._within(store, "York, Ards and North Down", None)[0])
+    assert set(both["lad_nm"]) == {"York", "Ards and North Down"}
+
+
+def test_words_that_lead_back_are_not_offered(places, monkeypatch):  # noqa: F811
+    """ "Charminster, Dorset" is the one of Bournemouth again, which is in the county."""
+    [here] = scopes.search_place(places, "Bangor", limit=1)
+    found = scopes.search_place
+    monkeypatch.setattr(
+        scopes, "search_place", lambda s, w, **how: [here] if "," in w else found(s, w, **how)
+    )
+    note = said(places, "Bangor")
+    assert (
+        "Another is in Ards and North Down: if the user means that one, ask for a postcode" in note
+    )
+    assert "rank again" not in note
 
 
 def test_the_assistant_gets_it_first_and_is_told_to_say_where():
