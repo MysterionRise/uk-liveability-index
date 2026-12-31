@@ -213,8 +213,9 @@ export function parseResult<T>(result: unknown): T | null {
   }
 }
 
-/** A raw value with its unit in the interface language ("1,419 hours a year", "16.6 µg/m³"). */
-export function ValueWithUnit({ value, id, unit }: { value: number | null | undefined; id: string; unit: string }) {
+/** A raw value with its unit in the interface language ("1,419 hours a year", "16.6 µg/m³");
+ * `more`: decimals beyond the usual. */
+export function ValueWithUnit({ value, id, unit, more }: { value: number | null | undefined; id: string; unit: string; more?: number }) {
   const locale = useLocale();
   const labels = useLabels();
   const classes = useTranslations("Classes");
@@ -224,14 +225,14 @@ export function ValueWithUnit({ value, id, unit }: { value: number | null | unde
     return (
       <>
         {classes(`${code}.${classOf(value, code)}` as "class4.1")}
-        <span className="ml-1 text-[var(--text-muted)]">({formatValue(value, unit, locale)})</span>
+        <span className="ml-1 text-[var(--text-muted)]">({formatValue(value, unit, locale, more)})</span>
       </>
     );
   }
   const suffix = value == null ? "" : unitSuffix(unit, labels.unit(id));
   return (
     <>
-      {formatValue(value, unit, locale)}
+      {formatValue(value, unit, locale, more)}
       {suffix && <span className="ml-1 text-[var(--text-muted)]">{suffix}</span>}
     </>
   );

@@ -18,6 +18,7 @@ const INDICATORS = {
   green_space_access: ["Parks and green spaces nearby", "index 0–1", "index"],
   bathing_water_class: ["Bathing water quality", "class 1–4 (4 = excellent)", "class4"],
   sunshine: ["Sunshine", "hours a year", "hours_year"],
+  broadband_poor: ["Homes without decent broadband", "% of homes", "pct_homes"],
 };
 vi.mock("@/components/AppData", () => ({
   useData: () => ({
@@ -145,6 +146,32 @@ describe("a row of a ranking with conditions", () => {
   });
 });
 
+describe("the figures of a listed area", () => {
+  // "1.6 km" stood under "1.58 km or less"
+  it.each([
+    [{ at_most: 1580 }, "indicator:station_distance", 1579.8, "1.58 km"],
+    [{ at_least: 5.12 }, "indicator:crime_burglary", 5.123, "5.12"],
+    [{ at_most: 300000 }, "indicator:house_price", 299999.7, "£300,000"],
+    // The API compares to the pound, as it is printed
+    [{ at_most: 300000 }, "indicator:house_price", 300000.4, "£300,000"],
+    [{ at_least: 60.4 }, "theme:safety", 60.41, "60.4"],
+    [{ at_least: 60 }, "theme:safety", 74.03, "74"],
+  ])("meet the limit as they are printed (%#)", (limits, measure, value, figure) => {
+    const f = filter(measure, limits);
+    const rest = { filters: [f], shown: [measured(measure)] };
+    const listed = area({ [measure]: { value, parts_met: 5, parts: 5 } }, { sort_value: value });
+    expect(text(part(card(ranking({ ...rest, results: [listed] })), "figures", "dl")[0])).toBe(`${f.label} ${figure}`);
+    // And at the right, where the list is ranked by it
+    const [, sorted] = card(ranking({ ...rest, sort_by: measure, sort_unit: f.unit, results: [listed] })).match(/data-testid="sort-value">(.*?)<span class="block h-1/s)!;
+    expect(text(sorted)).toMatch(new RegExp(`^${figure.replace(".", "\\.")}($| per 1,000)`));
+  });
+
+  it("meet a limit on the overall score, which stands at the right", () => {
+    const f = filter("overall", { at_least: 71.45 });
+    expect(text(card(ranking({ filters: [f], shown: [measured("overall")], results: [area({}, { overall: 71.47 })] })))).toContain("Garforth East 71.5 Leeds");
+  });
+});
+
 const MISSES = [
   { code: "E02002426", name: "Woodlesford & Oulton", local_authority: "Leeds", misses: [{ measure: "theme:safety", value: 59.76 }] },
   { code: "E02002344", name: "Primley Park", local_authority: "Leeds", misses: [{ measure: "indicator:house_price", value: 300000.4 }, { measure: "indicator:station_distance", value: 5834.585 }] },
@@ -161,9 +188,27 @@ describe("the areas that come closest", () => {
     expect(rows[0]).toContain('aria-label="Save Woodlesford &amp; Oulton"');
   });
 
+  // They read as if they met the limit: "0.0% · limit 0%", "Good (3.5) · limit Good (3.5)"
+  it.each([
+    [{ at_most: 0 }, "indicator:broadband_poor", 0.03, "0.03% · limit 0%"],
+    [{ at_least: 10 }, "indicator:broadband_poor", 9.97, "9.97% · limit 10%"],
+    [{ at_least: 3.5 }, "indicator:bathing_water_class", 3.46, "Good (3.46) · limit Excellent (3.5)"],
+    [{ at_most: 1000 }, "indicator:station_distance", 1040, "1.04 km · limit 1 km"],
+    [{ at_least: 0.5 }, "indicator:green_space_access", 0.4968, "4.97/10 · limit 5/10"],
+    // Of a range, the side that it is over
+    [{ at_least: 1400, at_most: 1600 }, "indicator:sunshine", 1650, "1,650 · limit 1,600 hours a year"],
+    [{ at_least: 1400, at_most: 1600 }, "indicator:sunshine", 1399.8, "1,399.8 · limit 1,400 hours a year"],
+  ])("have a figure that breaks the limit as it is printed (%#)", (limits, measure, value, line) => {
+    const f = filter(measure, limits);
+    const misses = [{ ...MISSES[0], misses: [{ measure, value }] }];
+    expect(text(part(card(ranking({ filters: [f], near_misses: misses })), "near-misses", "section")[0])).toContain(`${f.label} ${line}`);
+  });
+
   it("stand under what rules out the most, where no area is left", () => {
     const html = card(ranking({ candidates: 0, results: [], near_misses: MISSES, hardest: "theme:safety" }));
     expect(text(html)).toContain(`${en.Ranked.none} Fewest areas meet “Safety”: 11 of 107.`);
+    // Two of the limits are ours, which matters most here
+    expect(text(html)).toContain(en.Ranked.ourChoiceNote);
     expect(html.indexOf("Fewest areas")).toBeLessThan(html.indexOf('data-testid="near-misses"'));
     expect(html.indexOf('data-testid="conditions"')).toBeLessThan(html.indexOf("Fewest areas"));
   });

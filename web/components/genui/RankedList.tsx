@@ -76,6 +76,10 @@ export function RankedList({ result }: { result: RankResult }) {
   const conditions = filters.some((f) => f.met != null) ? filters : [];
   const shown = result.shown ?? [];
   const priced = shown.some((m) => m.measure === "indicator:house_price");
+  // Under a limit that is finer than the print, a figure has the decimals to read as meeting it
+  const more = (of: string, value: number | null | undefined, unit = "") =>
+    value == null ? 0 : words.more({ measure: of, unit }, value, conditions.find((f) => f.measure === of));
+  const overall = (r: RankedArea) => r.overall?.toFixed(more("overall", r.overall)) ?? "–";
   const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r) }));
   const hardest = filters.find((f) => f.measure === result.hardest);
   // The areas that have no figure for a filter, or for the measure the list is ranked by
@@ -177,9 +181,9 @@ export function RankedList({ result }: { result: RankResult }) {
                       data-testid="sort-value"
                     >
                       {measureKind === "theme"
-                        ? (r.sort_value?.toFixed(0) ?? "–")
+                        ? (r.sort_value?.toFixed(more(measure, r.sort_value)) ?? "–")
                         : r.sort_value != null && measureId
-                          ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} />
+                          ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
                           : "–"}
                     </span>
                     {bars && (
@@ -192,14 +196,14 @@ export function RankedList({ result }: { result: RankResult }) {
                     )}
                     <span className="block text-[10px] tabular-nums text-[var(--text-muted)]">
                       {t("overallScore", {
-                        score: r.overall?.toFixed(0) ?? "–",
+                        score: overall(r),
                       })}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="block text-base font-semibold tabular-nums">
-                      {r.overall?.toFixed(0) ?? "–"}
+                      {overall(r)}
                     </span>
                     <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
                       <span

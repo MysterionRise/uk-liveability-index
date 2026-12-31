@@ -84,6 +84,10 @@ export function joinNames(names: string[], locale: string, and: string): string 
   return `${names.slice(0, -1).join(", ")} ${joiner}`;
 }
 
+/** The number that a reader takes from a figure: 1,040 from "1.04 km", 5.3 from "5.3/10". */
+export const readBack = (figure: string): number =>
+  Number(figure.split("/")[0].replace(/[^\d.-]/g, "")) * (figure.endsWith("km") ? 1000 : 1);
+
 /** A limit as it was given, to its last digit and without the zeros after it: "1.25 km" for
  * 1,250 metres, which a figure prints as 1.3 km, and "5%", not "5.0%". */
 export function formatLimit(value: number, unit: string, locale = "en-GB"): string {

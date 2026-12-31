@@ -6,15 +6,18 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import type { Measured, RankFilter } from "./contracts.gen";
-import { classOf, formatLimit, formatValue, unitCode, unitSuffix } from "./format";
+import { classOf, formatLimit, formatValue, readBack, unitCode, unitSuffix } from "./format";
 import { useLabels } from "./labels";
 
 type Limits = Pick<RankFilter, "at_least" | "at_most">;
 
 export interface MeasureWords {
   name: (measure: string, english: string) => string;
-  /** A figure; `limits`: with as many decimals as set it apart from a limit that it misses */
-  figure: (m: Pick<Measured, "measure" | "unit">, value: number, limits?: Limits) => string;
+  /** How many decimals more than usual a figure takes to read as meeting its limits, or, with
+   * `misses`, as breaking them: 1,580 m is "1.6 km", under a limit of 1.58 km */
+  more: (m: Pick<Measured, "measure" | "unit">, value: number, limits?: Limits, misses?: boolean) => number;
+  /** A figure, with those decimals */
+  figure: (m: Pick<Measured, "measure" | "unit">, value: number, limits?: Limits, misses?: boolean) => string;
   /** The unit, where the figure does not have it: "hours a year" */
   unit: (m: Pick<Measured, "measure" | "unit">) => string;
   /** "Typical house price £300,000 or less", "rural areas only" */
@@ -47,7 +50,14 @@ export function useMeasureWords(): MeasureWords {
     return code === "class4" || code === "class5" ? `${classes(`${code}.${classOf(value, code)}` as "class4.1")} (${figure})` : figure;
   };
   const print = (m: Pick<Measured, "measure" | "unit">, value: number, more: number) =>
-    isScore(m.measure) ? value.toFixed(more) : named(value, m.unit, formatValue(value, m.unit, locale, more));
+    isScore(m.measure) ? value.toFixed(more) : formatValue(value, m.unit, locale, more);
+  const more: MeasureWords["more"] = (m, value, limits, misses = false) => {
+    const { at_least: least, at_most: most } = limits ?? {};
+    const edge = (limit: number) => readBack(formatLimit(limit, m.unit, locale));
+    const meets = (n: number) => (least == null || n >= edge(least)) && (most == null || n <= edge(most));
+    // Past three it is no longer the limit that the API compared with
+    return Math.max(0, [0, 1, 2, 3].findIndex((digits) => meets(readBack(print(m, value, digits))) !== misses));
+  };
   const limit = (f: RankFilter, value: number) => {
     const suffix = unit(f);
     return `${named(value, f.unit, formatLimit(value, f.unit, locale))}${suffix ? ` ${suffix}` : ""}`;
@@ -55,11 +65,10 @@ export function useMeasureWords(): MeasureWords {
   return {
     name,
     unit,
-    figure: (m, value, limits) => {
-      const edges = [limits?.at_least, limits?.at_most].filter((edge) => edge != null && edge !== value) as number[];
-      let more = 0;
-      while (more < 3 && edges.some((edge) => print(m, edge, more) === print(m, value, more))) more++;
-      return print(m, value, more);
+    more,
+    figure: (m, value, limits, misses) => {
+      const figure = print(m, value, more(m, value, limits, misses));
+      return isScore(m.measure) ? figure : named(value, m.unit, figure);
     },
     condition: (f) => {
       const { at_least: least, at_most: most } = f;

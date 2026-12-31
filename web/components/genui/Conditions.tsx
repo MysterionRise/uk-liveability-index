@@ -119,7 +119,7 @@ export function Figures({ id, figures, filters, area }: {
           <div key={m.measure} className="flex items-baseline justify-between gap-2">
             <dt className="min-w-0 wrap-anywhere">{words.name(m.measure, m.label)}</dt>
             <dd className="max-w-[60%] shrink-0 text-right tabular-nums">
-              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value)}</span>
+              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits)}</span>
               {value != null && unit && ` ${unit}`}
               {inPart(m.measure, area) && <span className="block text-[10px]">{t("parts", { met: met!, parts: parts! })}</span>}
             </dd>
@@ -152,7 +152,7 @@ export function NearMisses({ areas, filters }: { areas: NearMiss[]; filters: Ran
                   f && (
                     <p key={measure}>
                       {words.name(measure, f.label)}{" "}
-                      <span className="font-medium tabular-nums text-[var(--text-primary)]">{words.figure(f, value, f)}</span>
+                      <span className="font-medium tabular-nums text-[var(--text-primary)]">{words.figure(f, value, f, true)}</span>
                       {` · ${words.missed(f, value)}`}
                     </p>
                   )
