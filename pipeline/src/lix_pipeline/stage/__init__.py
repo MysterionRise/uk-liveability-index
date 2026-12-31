@@ -202,6 +202,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "voa_ctsop": ["voa_ctsop", "nrs_dwellings_by_band", "lps_capital_value_bands"],
     "council_tax": ["council_tax", "wg_council_tax", "sg_council_tax", "ni_domestic_rates"],
     "bods_gtfs": ["bods_gtfs*", "translink_*_txc", "nta_gtfs"],
+    "bus_lines": ["bods_gtfs*", "nta_gtfs"],
     "stats19": ["stats19", "psni_collisions_*"],
     "orr_stations": ["orr_station_usage", "orr_station_attributes"],
     "wg_ks4_la": ["wg_ks4_la"],
@@ -418,6 +419,7 @@ def stagers() -> dict[str, Callable[[], pl.LazyFrame]]:
         "os_open_uprn": uprn.stage_os_open_uprn,  # needs raw lsoa_boundaries
         "naptan": transport.stage_naptan,
         "bods_gtfs": transport.stage_bods_gtfs,
+        "bus_lines": transport.stage_bus_lines,  # for the build's report only
         "ofcom_broadband": transport.stage_ofcom_broadband,  # needs staged oa_lookup
         "msoa_income": housing.stage_msoa_income,
         "ons_private_rents": housing.stage_private_rents,

@@ -893,16 +893,16 @@ indicators:
     unit: buses an hour
     direction: higher_better
     coverage: [E, W, S, N, I]
-    sources: [bods_gtfs, bods_gtfs_wales, nspl, bods_gtfs_scotland, translink_metro_txc, translink_ulsterbus_txc, nta_gtfs, te_buildings]
-    builder: common:nearby_max
-    params: {slug: bods_gtfs, column: per_hour, radius_m: 400}
+    sources: [bods_gtfs, bods_gtfs_wales, naptan, nspl, bods_gtfs_scotland, translink_metro_txc, translink_ulsterbus_txc, nta_gtfs, te_buildings]
+    builder: transport:bus_frequency
+    params: {radius_m: 400}
     normalise: threshold
     good: 12
     bad: 0
     log1p: true
     role: context
     overlap_group: connectivity
-    caveats: Timetabled buses on a normal Tuesday. Shown, not scored, because DfT's connectivity score (scored) already covers bus access (ρ ≈ 0.82). Publishing to the Bus Open Data Service is voluntary in Scotland, so some Scottish operators are missing.
+    caveats: Timetabled buses on a normal Tuesday. Shown, not scored, because DfT's connectivity score (scored) already covers bus access (ρ ≈ 0.82). Publishing to the Bus Open Data Service is voluntary in Scotland, so some Scottish operators are missing; where the files hold next to none of a council's buses (Shetland), no figure is given.
 
   - id: bus_access
     theme: transport
@@ -1012,11 +1012,12 @@ indicators:
             - {slug: os_greenspace, column: function, values: [Public Park Or Garden, Playing Field]}
             - {slug: osm_pois, key: leisure, values: [park, playground]}
         - name: frequent public transport
+          timetabled: true
           any:
             - {slug: bods_gtfs, column: per_hour, min: 2}
             - {slug: naptan, column: mode, values: [rail, metro_tram]}
     role: context
-    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station. Ireland stages no school list, so its homes are measured over the other six types. Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
+    caveats: Straight-line reach, not walking time, so a river or a railway between home and shop is not seen (a walking network is planned). Frequent transport means a stop with at least two weekday daytime departures an hour or a railway, metro or tram station. Ireland stages no school list, so its homes are measured over the other six types, as are homes where the timetable files hold next to none of a council's buses (Shetland). Irish homes are every building rather than postcode points, so dispersed rural Ireland reads lower than rural Britain.
 
   - id: library_distance
     theme: amenities

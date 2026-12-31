@@ -81,7 +81,8 @@ def service_mix(ctx, radius_m: float, services: list[dict]) -> pl.DataFrame:
     border reach Northern Irish schools, which does not make a school list for Ireland
     (the v0.6.3 release pass found every Irish area capped at six of seven). A staged
     type nobody has in reach still counts against the homes, and the log names the
-    types left out (#75)."""
+    types left out (#75). A type marked ``timetabled`` is left out in a council that has no
+    timetable, as Shetland's buses."""
     from lix_core.codes import nation_of
 
     shares = []
@@ -117,7 +118,22 @@ def service_mix(ctx, radius_m: float, services: list[dict]) -> pl.DataFrame:
     counted = staged.select(
         "nation", pl.sum_horizontal([pl.col(c).cast(pl.Int32) for c in columns]).alias("n_types")
     )
-    return wide.join(counted, on="nation", how="left").select(
+    wide = wide.join(counted, on="nation", how="left")
+    timetabled = [
+        c for c, service in zip(columns, services, strict=True) if service.get("timetabled")
+    ]
+    if timetabled:
+        from lix_pipeline.indicators.transport import without_timetable
+
+        # Nor is a type that needs a timetable in a council whose buses no file has (#540)
+        unknown = without_timetable(ctx)
+        wide = wide.with_columns(
+            *[pl.when(unknown).then(None).otherwise(pl.col(c)).alias(c) for c in timetabled],
+            (pl.col("n_types") - pl.when(unknown).then(len(timetabled)).otherwise(0)).alias(
+                "n_types"
+            ),
+        )
+    return wide.select(
         "lsoa21cd",
         pl.when(pl.col("n_types") > 0)
         .then(

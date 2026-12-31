@@ -263,8 +263,8 @@ not see places with fewer departures than that: Shetland, and those where nearly
 Northern Ireland's trains stop. The run's plan, timings and changed sources go to
 `data/logs/refresh-*.json`.
 
-After a refresh: read `data/serve/qa.md` (the correlation report, the stale list and the
-anchor review), fix any anchor the data has genuinely moved past, add a `period:` to the
+After a refresh: read `data/serve/qa.md` (the correlation report, the holes in the bus
+timetables, the stale list and the anchor review), fix any anchor the data has genuinely moved past, add a `period:` to the
 registry for a source whose period the docs now show as a download date, and commit the
 lockfile ("Data 2026-10: …"). Then `make data-release` publishes `dist/` as the next
 `data-YYYY-MM` pre-release with generated notes (what each source's data is for, its

@@ -16,6 +16,13 @@ MAX_CORRELATION = 0.8
 MAX_TAIL_SHARE = 0.6
 # A scored indicator with more than this share of its values at one number says little
 MAX_CONSTANT_SHARE = 0.5
+# A place of this many bus stops (a village or a town by NaPTAN's name for it) where a bus
+# calls at next to none, and a line that runs often on a Saturday and hardly on a Tuesday, are
+# holes in a timetable file more often than they are true (#540)
+MIN_PLACE_STOPS = 30
+MIN_PLACE_SERVED = 0.05
+MIN_SATURDAY_TRIPS = 20
+MIN_WEEKDAY_SHARE = 0.2
 # An Irish sub-district this populous with no recorded crime at all is a reporting gap
 MIN_POPULATION_FOR_ZERO_CRIME = 5000
 
@@ -74,6 +81,75 @@ def zero_crime_warnings(features: pl.DataFrame) -> list[str]:
         "recorded crime at all (a station that stopped reporting?)"
         for row in heavy.iter_rows(named=True)
     ]
+
+
+def timetable_holes() -> tuple[str, list[str]]:
+    """Where the timetable files hold no buses that must be there, as (section, problems):
+    whole councils (their bus count is left blank), places, and lines of a weekday (#540)."""
+    from lix_pipeline.indicators.transport import councils_without_timetable, stops_served
+
+    out = ["## Holes in the bus timetables\n"]
+    paths = {t: data_dir("staged") / f"{t}.parquet"
+             for t in ("naptan", "bods_gtfs", "geo_lsoa", "bus_lines")}  # fmt: skip
+    missing = [t for t, path in paths.items() if not path.exists()]
+    if missing:
+        return "\n".join([*out, f"Not checked: {', '.join(missing)} not staged.\n"]), []
+    naptan, departures, geo, lines = (pl.read_parquet(path) for path in paths.values())
+    stops = stops_served(naptan, departures, geo)
+    percent = (pl.col("share") * 100).alias("% with a bus")
+    councils = councils_without_timetable(stops)
+    places = (
+        stops.filter(~pl.col("lad_cd").is_in(councils["lad_cd"].implode()))
+        .group_by(pl.col("locality").alias("place"), pl.col("lad_nm").alias("council"))
+        .agg(pl.len().alias("stops"), pl.col("served").mean().alias("share"))
+        .filter((pl.col("stops") >= MIN_PLACE_STOPS) & (pl.col("share") < MIN_PLACE_SERVED))
+        .sort("stops", "place", descending=[True, False])
+    )
+    lines = (
+        lines.filter(
+            (pl.col("saturday_trips") >= MIN_SATURDAY_TRIPS)
+            & (pl.col("tuesday_trips") < MIN_WEEKDAY_SHARE * pl.col("saturday_trips"))
+            # Buses in place of trains run at weekends
+            & ~pl.col("company").str.contains("(?i)replacement")
+        )
+        # The feeds overlap at the borders
+        .unique(["company", "line"], keep="first", maintain_order=True)
+        .sort("saturday_trips", "company", "line", descending=[True, False, False])
+    )
+    problems = []
+    for title, rows, says in (
+        (
+            "Councils at next to none of whose stops a bus calls. Their bus frequency is left "
+            "blank: the operators are not in the file. Great Britain's only, whose stops "
+            "are listed apart from the timetables.",
+            councils.select(pl.col("lad_nm").alias("council"), "stops", percent),
+            "no buses in the timetable files for {}: left blank",
+        ),
+        (
+            f"Places of {MIN_PLACE_STOPS} or more stops where a bus calls at fewer than "
+            f"{MIN_PLACE_SERVED:.0%}. The areas there read few buses or none.",
+            places.select("place", "council", "stops", percent),
+            "hardly a stop has a bus in {}: is an operator missing from the timetable file?",
+        ),
+        (
+            f"Lines with {MIN_SATURDAY_TRIPS} or more trips on the Saturday and fewer than "
+            f"{MIN_WEEKDAY_SHARE:.0%} as many on the Tuesday. Some run on Saturdays only; of the "
+            "others the file lacks the weekdays, and the areas along them read too few buses.",
+            lines.select(
+                pl.concat_str("company", "line", separator=" ").alias("line"),
+                "tuesday_trips",
+                "saturday_trips",
+                "feed",
+            ),
+            "next to no weekday trips but many on Saturday for {}: a hole in the file?",
+        ),
+    ):
+        out += [title + "\n", _table(rows) if rows.height else "None.", ""]
+        if rows.height:
+            named = rows[rows.columns[0]].head(5).to_list()
+            more = f" and {rows.height - 5} more" if rows.height > 5 else ""
+            problems.append(says.format(", ".join(named) + more))
+    return "\n".join(out), problems
 
 
 def _table(df: pl.DataFrame) -> str:
@@ -183,6 +259,10 @@ def build_report() -> tuple[str, list[str]]:
 
     import json
 
+    section, holes = timetable_holes()
+    out.append("\n" + section)
+    problems += holes
+
     manifest = json.loads((data_dir("serve") / "manifest.json").read_text())
     stale = {k: v for k, v in manifest.get("sources", {}).items() if v.get("stale")}
     reasons = {
@@ -195,7 +275,7 @@ def build_report() -> tuple[str, list[str]]:
         period = (v.get("period") or {}).get("label")
         return f"{reason}; data for {period}" if period else reason
 
-    out.append("\n## Stale sources\n")
+    out.append("## Stale sources\n")
     out.append(
         "\n".join(f"- {k}: {why(v)} (fetched {v.get('fetched_at')})" for k, v in stale.items())
         if stale
