@@ -207,6 +207,10 @@ export type OverallPercentile1 = number | null;
  */
 export type PercentileWithin1 = ("all" | "nation") | null;
 /**
+ * The % of its residents in urban areas; set when it was asked about
+ */
+export type UrbanShare = number | null;
+/**
  * The codes of the areas with the best figure, more than one when they are level; empty when all are, or when `better` is null
  */
 export type Best = string[];
@@ -228,32 +232,70 @@ export type Measure = string;
 export type Unit1 = string;
 export type Areas = ComparedArea[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off
+ * The rows that were asked about, in that order, as `rows` has them ("theme:safety", "indicator:coast_distance"). A measure that the areas' nation has under another name is given by that one (`stand_ins`)
+ */
+export type Measures = string[];
+/**
+ * What was asked for, in the caller's words
+ */
+export type Asked = string;
+/**
+ * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
+ */
+export type Better1 = ("higher" | "lower") | null;
+/**
+ * The measure's label (English)
+ */
+export type Label3 = string;
+/**
+ * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
+ */
+export type Measure1 = string;
+/**
+ * The unit of its figures; "score" for a 0–100 score
+ */
+export type Unit2 = string;
+/**
+ * The measure's label (English), or the caller's words
+ */
+export type Label4 = string;
+/**
+ * The measure it means; null where none is
+ */
+export type Measure2 = string | null;
+/**
+ * The nations (E, W, S, N, I) here that lack it
+ */
+export type Nations = string[];
+/**
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
+ */
+export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
+/**
+ * What was asked about and has no row: no area here has a figure for it, or no measure has that name
+ */
+export type NotCompared = NotChecked[];
+/**
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too
  */
 export type Note = string | null;
 export type Preset1 = string;
 /**
- * The table row by row: the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better
+ * The table row by row: what was asked about (`measures`), the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better
  */
 export type Rows = ComparedRow[];
-/**
- * In the measure's own unit
- */
 export type AtLeast = number | null;
-/**
- * In the measure's own unit
- */
 export type AtMost = number | null;
 /**
- * "indicator:<id>" or "theme:<id>"; an id, a label or one everyday word ("flat", "hills") is matched too, and a phrase ("not too hilly") is not
+ * "indicator:<id>" or "theme:<id>"; an id, a label or one word ("flat", "hills") is matched too, a phrase ("not too hilly") is not
  */
-export type Measure1 = string;
+export type Measure3 = string;
 /**
  * weight_share × score
  */
 export type Contribution1 = number | null;
 export type Indicators1 = IndicatorValue[];
-export type Label3 = string;
+export type Label5 = string;
 /**
  * As in ThemeScore: the measures the score is without
  */
@@ -311,7 +353,7 @@ export type Kind1 = "year" | "month" | "day" | "range" | "text";
 /**
  * English wording, e.g. 'September 2023 to August 2026'
  */
-export type Label4 = string;
+export type Label6 = string;
 /**
  * First day of the period (ISO date)
  */
@@ -339,12 +381,12 @@ export type Coverage1 = string[];
 export type Description = string;
 export type Direction = string;
 export type Id2 = string;
-export type Label5 = string;
+export type Label7 = string;
 export type Normalise = string;
 export type Role1 = string;
 export type Sources1 = string[];
 export type Theme3 = string;
-export type Unit2 = string;
+export type Unit3 = string;
 export type UnitCode1 = string;
 export type Weight = number;
 /**
@@ -394,25 +436,9 @@ export type Name6 = string;
 export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
- * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
- */
-export type Better1 = ("higher" | "lower") | null;
-/**
- * The measure's label (English)
- */
-export type Label6 = string;
-/**
- * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
- */
-export type Measure2 = string;
-/**
- * The unit of its figures; "score" for a 0–100 score
- */
-export type Unit3 = string;
-/**
  * As in `filters`, which has its limit
  */
-export type Measure3 = string;
+export type Measure4 = string;
 /**
  * The area's figure
  */
@@ -431,26 +457,6 @@ export type Name7 = string;
  * The English name when `name` is another language's
  */
 export type NameEn = string | null;
-/**
- * What was asked for, in the caller's words
- */
-export type Asked = string;
-/**
- * The measure's label (English), or the caller's words
- */
-export type Label7 = string;
-/**
- * The measure it means; null where none is
- */
-export type Measure4 = string | null;
-/**
- * The nations (E, W, S, N, I) here that lack it
- */
-export type Nations = string[];
-/**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
- */
-export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
 /**
  * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
  */
@@ -820,6 +826,7 @@ export interface ComparedArea {
   overall_percentile: OverallPercentile1;
   percentile_within?: PercentileWithin1;
   themes: Themes2;
+  urban_share?: UrbanShare;
 }
 /**
  * Raw indicator values, to the digits a profile and a ranking give
@@ -838,7 +845,7 @@ export interface Themes2 {
 }
 /**
  * One row of the table. The figures are the areas' own (``overall``, ``themes``,
- * ``indicators``).
+ * ``indicators``, ``urban_share``).
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "ComparedRow".
@@ -859,6 +866,8 @@ export interface Comparison {
   areas: Areas;
   estimated?: Estimated;
   indicator_labels: IndicatorLabels;
+  measures?: Measures;
+  not_checked?: NotCompared;
   note?: Note;
   overall_excludes?: OverallExcludes;
   preset: Preset1;
@@ -882,6 +891,37 @@ export interface IndicatorLabels {
   [k: string]: string;
 }
 /**
+ * A condition, or a measure to show, that a ranking could not apply (the areas listed may
+ * or may not meet it), or a measure that a comparison has no figure for.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "NotChecked".
+ */
+export interface NotChecked {
+  asked: Asked;
+  /**
+   * The closest measure that can be a condition here, if there is one
+   */
+  instead?: Measured | null;
+  label: Label4;
+  measure?: Measure2;
+  nations?: Nations;
+  reason: Reason;
+}
+/**
+ * A measure wherever a result lists one: a row of a comparison, a condition of a
+ * ranking (``services.measures``).
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "Measured".
+ */
+export interface Measured {
+  better?: Better1;
+  label: Label3;
+  measure: Measure1;
+  unit: Unit2;
+}
+/**
  * Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) → the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it
  */
 export interface OverallExcludes {
@@ -897,8 +937,8 @@ export interface ThemeLabels {
   [k: string]: string;
 }
 /**
- * Something every area of a ranking has to meet. With neither limit given, the limit is
- * the one that ``IndicatorInfo.condition`` gives for the measure.
+ * What every area of a ranking has to meet, in the measure's own unit. With neither limit
+ * given, the measure's usual one is taken (its `condition` in the catalogue).
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Condition".
@@ -906,7 +946,7 @@ export interface ThemeLabels {
 export interface Condition {
   at_least?: AtLeast;
   at_most?: AtMost;
-  measure: Measure1;
+  measure: Measure3;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -915,7 +955,7 @@ export interface Condition {
 export interface Contribution {
   contribution?: Contribution1;
   indicators: Indicators1;
-  label: Label3;
+  label: Label5;
   left_out?: LeftOut2;
   score: Score2;
   theme: Theme2;
@@ -1009,7 +1049,7 @@ export interface SourceRef {
 export interface SourcePeriod {
   end?: End;
   kind?: Kind1;
-  label: Label4;
+  label: Label6;
   start?: Start;
 }
 /**
@@ -1027,12 +1067,12 @@ export interface IndicatorInfo {
   description: Description;
   direction: Direction;
   id: Id2;
-  label: Label5;
+  label: Label7;
   normalise: Normalise;
   role: Role1;
   sources: Sources1;
   theme: Theme3;
-  unit: Unit2;
+  unit: Unit3;
   unit_code?: UnitCode1;
   weight: Weight;
 }
@@ -1116,24 +1156,11 @@ export interface ThemeWeights {
   [k: string]: number;
 }
 /**
- * A measure wherever a result lists one: a row of a comparison, a condition of a
- * ranking (``services.measures``).
- *
- * This interface was referenced by `Schemas`'s JSON-Schema
- * via the `definition` "Measured".
- */
-export interface Measured {
-  better?: Better1;
-  label: Label6;
-  measure: Measure2;
-  unit: Unit3;
-}
-/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Miss".
  */
 export interface Miss {
-  measure: Measure3;
+  measure: Measure4;
   value: Value2;
 }
 /**
@@ -1148,24 +1175,6 @@ export interface NearMiss {
   misses: Misses;
   name: Name7;
   name_en?: NameEn;
-}
-/**
- * A condition, or a measure to show, that a ranking could not apply: the areas listed may
- * or may not meet it.
- *
- * This interface was referenced by `Schemas`'s JSON-Schema
- * via the `definition` "NotChecked".
- */
-export interface NotChecked {
-  asked: Asked;
-  /**
-   * The closest measure that can be a condition here, if there is one
-   */
-  instead?: Measured | null;
-  label: Label7;
-  measure?: Measure4;
-  nations?: Nations;
-  reason: Reason;
 }
 /**
  * A search result: something a user might mean by a name, postcode or code.
@@ -1267,7 +1276,7 @@ export interface RankedArea {
   left_out?: LeftOut3;
   level: Level2;
   local_authority: LocalAuthority2;
-  measures?: Measures;
+  measures?: Measures1;
   median_price?: MedianPrice1;
   name: Name9;
   name_en?: NameEn2;
@@ -1290,7 +1299,7 @@ export interface LeftOut3 {
 /**
  * Its figure for every measure in the result's `shown`, by the measure
  */
-export interface Measures {
+export interface Measures1 {
   [k: string]: AreaFigure;
 }
 export interface Themes3 {

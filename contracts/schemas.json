@@ -458,6 +458,19 @@
           },
           "title": "Themes",
           "type": "object"
+        },
+        "urban_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The % of its residents in urban areas; set when it was asked about",
+          "title": "Urban Share"
         }
       },
       "required": [
@@ -473,7 +486,7 @@
       "type": "object"
     },
     "ComparedRow": {
-      "description": "One row of the table. The figures are the areas' own (``overall``, ``themes``,\n``indicators``).",
+      "description": "One row of the table. The figures are the areas' own (``overall``, ``themes``,\n``indicators``, ``urban_share``).",
       "properties": {
         "best": {
           "description": "The codes of the areas with the best figure, more than one when they are level; empty when all are, or when `better` is null",
@@ -559,6 +572,22 @@
           "title": "Indicator Labels",
           "type": "object"
         },
+        "measures": {
+          "description": "The rows that were asked about, in that order, as `rows` has them (\"theme:safety\", \"indicator:coast_distance\"). A measure that the areas' nation has under another name is given by that one (`stand_ins`)",
+          "items": {
+            "type": "string"
+          },
+          "title": "Measures",
+          "type": "array"
+        },
+        "not_checked": {
+          "description": "What was asked about and has no row: no area here has a figure for it, or no measure has that name",
+          "items": {
+            "$ref": "#/$defs/NotChecked"
+          },
+          "title": "Not Compared",
+          "type": "array"
+        },
         "note": {
           "anyOf": [
             {
@@ -569,7 +598,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; and of themes the weights switch off",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too",
           "title": "Note"
         },
         "overall_excludes": {
@@ -588,7 +617,7 @@
           "type": "string"
         },
         "rows": {
-          "description": "The table row by row: the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better",
+          "description": "The table row by row: what was asked about (`measures`), the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better",
           "items": {
             "$ref": "#/$defs/ComparedRow"
           },
@@ -622,7 +651,7 @@
     },
     "Condition": {
       "additionalProperties": false,
-      "description": "Something every area of a ranking has to meet. With neither limit given, the limit is\nthe one that ``IndicatorInfo.condition`` gives for the measure.",
+      "description": "What every area of a ranking has to meet, in the measure's own unit. With neither limit\ngiven, the measure's usual one is taken (its `condition` in the catalogue).",
       "properties": {
         "at_least": {
           "anyOf": [
@@ -634,7 +663,6 @@
             }
           ],
           "default": null,
-          "description": "In the measure's own unit",
           "title": "At Least"
         },
         "at_most": {
@@ -647,11 +675,10 @@
             }
           ],
           "default": null,
-          "description": "In the measure's own unit",
           "title": "At Most"
         },
         "measure": {
-          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or one everyday word (\"flat\", \"hills\") is matched too, and a phrase (\"not too hilly\") is not",
+          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or one word (\"flat\", \"hills\") is matched too, a phrase (\"not too hilly\") is not",
           "maxLength": 80,
           "minLength": 1,
           "title": "Measure",
@@ -1429,7 +1456,7 @@
       "type": "object"
     },
     "NotChecked": {
-      "description": "A condition, or a measure to show, that a ranking could not apply: the areas listed may\nor may not meet it.",
+      "description": "A condition, or a measure to show, that a ranking could not apply (the areas listed may\nor may not meet it), or a measure that a comparison has no figure for.",
       "properties": {
         "asked": {
           "description": "What was asked for, in the caller's words",

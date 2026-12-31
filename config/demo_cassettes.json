@@ -19,7 +19,12 @@
      "tool_name": "rank_areas",
      "args": {
       "within": "Leeds",
-      "max_median_price": 350000,
+      "conditions": [
+       {
+        "measure": "house_price",
+        "at_most": 350000
+       }
+      ],
       "limit": 8
      },
      "tool_call_id": "toolu_019seWdPXwEY1vtVqEf4FzTy",
@@ -1377,7 +1382,12 @@
      "tool_name": "rank_areas",
      "args": {
       "within": "Caerdydd",
-      "max_median_price": 300000,
+      "conditions": [
+       {
+        "measure": "house_price",
+        "at_most": 300000
+       }
+      ],
       "limit": 8
      },
      "tool_call_id": "toolu_01VKuazNvzdRuq7Pi2EgDrbS",
@@ -1876,7 +1886,12 @@
      "tool_name": "rank_areas",
      "args": {
       "within": "Dùn Èideann",
-      "max_median_price": 350000,
+      "conditions": [
+       {
+        "measure": "house_price",
+        "at_most": 350000
+       }
+      ],
       "radius_km": 15
      },
      "tool_call_id": "toolu_01HGfCtPnFVZ9yGEU1cZRuKH",

@@ -11,10 +11,11 @@ figures: a new one belongs here with the reply that shows it, in `test_lists_lan
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
+from evals.needs import Ranking
 from lix_api.agent.brief import BETTER, UNJUDGED, WORSE
 from lix_core.config import load_indicators
 
@@ -68,6 +69,7 @@ BETTER_ON = re.compile(
     r"|(?P<bad>worse|worst|weaker|weakest|behind|trails?|trailing|lags?|loses?"
     r"|(?:scores?|scoring) (?:\w+ ){0,2}lower|lower))\b"
 )
+LEADS = re.compile(r"leads?|leading|wins?|winning")
 SAFER = re.compile(r"\b(?:(?P<bad>less safe|least safe)|(?P<good>safer|safest))\b")
 # Words that are about the price without naming it
 CHEAPER = (
@@ -158,9 +160,8 @@ def compared(returns: list[str]) -> tuple[dict[str, dict[str, float]], float | N
             continue
         if not isinstance(data, dict):
             continue
-        for f in data.get("filters") or []:
-            if f.get("measure") == "indicator:house_price" and f.get("at_most"):
-                limit = float(f["at_most"])
+        if ranked := Ranking.read(raw):
+            limit = ranked.limits.get("indicator:house_price", {}).get("at_most", limit)
         if not isinstance(data.get("areas"), list) or "preset" not in data:
             continue
         areas = {
@@ -184,6 +185,7 @@ class _Claim:
     good: bool | None  # said to be better in it; None: ``low`` says which way
     low: bool = False  # said to be the lower (cheaper, nearer) of the row
     most: bool = False  # the lowest of all, or only lower than another
+    leads: bool = False  # said to lead: of three areas that is the best of all
 
     def is_low(self, row: str) -> bool:
         return self.low if self.good is None else self.good == (row in LOW_IS_GOOD)
@@ -245,7 +247,7 @@ def _claims(clause: str) -> list[_Claim]:
             if named and m[0] in ("higher", "lower") and named[0].startswith("crime"):
                 continue
             if named and len(rest[: named.start()].split()) <= 4:
-                out.append(_Claim(rows, bool(m["good"]), most=most))
+                out.append(_Claim(rows, bool(m["good"]), most=most, leads=bool(LEADS.match(m[0]))))
     return out
 
 
@@ -265,7 +267,7 @@ def _carried(clause: str, claim: _Claim) -> _Claim | None:
         nouns = TOPIC
     for rows, noun in nouns.items():
         if (m := noun.match(clause, start)) and m[0]:
-            return _Claim(rows, claim.good, claim.low, claim.most)
+            return _Claim(rows, claim.good, claim.low, claim.most, claim.leads)
     return None
 
 
@@ -342,6 +344,12 @@ def wrong_way_round(reply: str, areas: dict[str, dict[str, float]], limit=None) 
                 of = []  # one or the other
             else:
                 of = subject
+            if len(areas) > 2 and not others:
+                # "Bath is greener and safer", with no word of whom, reads as the safest of the
+                # three, and it was the second (#573)
+                alone = {called[m[0]] for m in name.finditer(sentence)} <= {*of}
+                claims = [replace(c, most=c.most or c.leads or (alone and bool(c.good)))
+                          for c in claims]  # fmt: skip
             opening, about = False, of or subject
             judged = of and len(of) < len(areas) and here >= back and not UNSAID.search(ours)
             judged = judged and not OF_OTHERS.search(clause)

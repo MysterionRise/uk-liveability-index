@@ -3,6 +3,7 @@
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 import numpy as np
@@ -42,12 +43,13 @@ from lix_api.services.search import (
     council_of_city,
     county_scope,
     lookup_code,
+    named_area,
     refuse_shared,
     search_place,
     unlabelled,
 )
 from lix_api.services.text import fold
-from lix_api.store import Store
+from lix_api.store import Store, names_in
 from lix_core.uncertainty import top_share
 
 DEFAULT_RADIUS_KM = 10.0
@@ -211,6 +213,31 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     return dist_km <= km, label, bbox, place.name, km, None, note
 
 
+@lru_cache(maxsize=256)
+def the_place_itself(
+    store: Store, name: str, lon: float, lat: float, measures: tuple[str, ...], preset: str | None
+) -> RankedArea | None:
+    """The neighbourhood that a circle was drawn around, with its own figures for ``measures``:
+    "drier than here" was answered without what it is here. ``name`` and the point are the
+    place's, as the ranking has them. None for a town or a city of several neighbourhoods, and
+    for one that no neighbourhood is called after: no single one is the place."""
+    for place in search_place(store, name, limit=20):
+        centre = place.centre
+        if not centre or math.hypot(centre.lon - lon, centre.lat - lat) > 1e-6:
+            continue
+        level, code = named_area(store, place) or ("msoa", None)
+        if level != "msoa" or code in store.town_parts:
+            return None
+        if not code and place.lsoa21cd in store.lsoa_index:  # a postcode
+            code = store.features["msoa21cd"][store.lsoa_index[place.lsoa21cd]]
+        [area] = rank_areas(
+            store, within=code, level="msoa", preset=preset, limit=1, also_show=measures
+        ).results
+        town = place.place_type in ("City", "Town")
+        return None if town and fold(name) not in names_in(area.name) else area
+    return None
+
+
 @dataclass(frozen=True)
 class Measure:
     """What a ranking is sorted by: the weighted overall, a theme's score or an indicator."""
@@ -319,6 +346,8 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
                 raw_higher_better=spec.direction == "higher_better",
                 raw_comparable=spec.benchmark != "nation",
             )
+    if hint := conds.what_to_sort_by(store, sort_by):
+        raise ValueError(hint)
     themes = ", ".join(f"theme:{t}" for t in store.themes)
     raise ValueError(
         f'Unknown sort_by {sort_by!r}: use "overall", one of {themes}, or "indicator:<id>" '
@@ -364,15 +393,24 @@ def _stand_in(store: Store, indicator_id: str, nations: set[str]) -> str | None:
     return None
 
 
+class NotMeasuredHere(ValueError):
+    """No area of the scope has a figure for ``measure``, which it was to be ranked by."""
+
+    def __init__(self, measure: str, said: str):
+        super().__init__(said)
+        self.measure = measure
+
+
 def _check_available(store: Store, measure: Measure, df: pl.DataFrame) -> None:
     """An indicator or theme ranking over areas that all lack it is a wrong question,
     not an empty list: say where it is available and what stands in for it."""
     if not df.height or df[measure.score_column].null_count() < df.height:
         return
     if measure.sort_by.startswith("theme:"):
-        raise ValueError(
+        raise NotMeasuredHere(
+            measure.sort_by,
             f"{measure.label} is not scored in {_nations_in(store, df)}: the nation declares it "
-            "has too little open data for the theme (shown as limited data)"
+            "has too little open data for the theme (shown as limited data)",
         )
     if measure.sort_by.startswith("indicator:"):
         iid = measure.sort_by.split(":", 1)[1]
@@ -391,7 +429,8 @@ def _check_available(store: Store, measure: Measure, df: pl.DataFrame) -> None:
             if stand_in
             else ""
         )
-        raise ValueError(f"{measure.label} is not available in {here}: {where}.{hint}")
+        said = f"{measure.label} is not available in {here}: {where}.{hint}"
+        raise NotMeasuredHere(measure.sort_by, said)
 
 
 def rank_areas(
@@ -483,9 +522,7 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
-    small_areas = df = df.with_columns(
-        (100 * pl.col("urban").cast(pl.Float64)).alias("urban_share")
-    )
+    small_areas = df = df.with_columns(conds.URBAN_COLUMN)
     checked = conds.check(store, asked, df)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
@@ -554,11 +591,13 @@ def rank_areas(
     _check_available(store, measure, df)
     unfiltered = df
     df = conds.apply(checked, df)
+    meeting = df.height
     if df.height and df[measure.score_column].null_count() == df.height:
         # 1,007 areas of Ireland met a limit on the rain, and an empty list of them was given:
         # it was to be by price, which Ireland has none of
         conds.cannot_sort_by(store, checked, sort_by, measure.sort_by)
-        measure = sort_measure(store, "overall")
+        # The best first: "the dearest" is not the place with the lowest score
+        measure, direction = sort_measure(store, "overall"), "best"
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = unfiltered.filter(pl.col(measure.score_column).is_null())
     if any(f.measure == measure.sort_by for f in checked.filters):
@@ -690,9 +729,16 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None,
-        conds.not_checked_note(store, checked.not_checked), *left_out,
-        conds.council_note(store, checked, small_areas, level), excludes_note(store, excludes),
+        conds.matches_note(checked, total, meeting, candidates, len(results)),
+        conds.idle_note(checked, total), *left_out,
+        conds.pounds_note(checked),
+        conds.council_note(store, checked, small_areas, level),
+        conds.not_the_same_note(checked), excludes_note(store, excludes),
         switched_off_note(store, off), tie.pop("note", None),
+        # Last, where a reply still has them in mind
+        conds.not_checked_note(store, checked.not_checked),
+        conds.people_note(checked, measure.sort_by), conds.limits_note(checked),
+        conds.nothing_else_note(checked, measure.label),
     ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,
@@ -708,11 +754,6 @@ def rank_areas(
     )  # fmt: skip
 
 
-# How the first of a list is said, by the unit of its figures: the lowest and the highest
-_FIRST = {"£": ("cheapest", "dearest"), "metres": ("nearest", "furthest"),
-          "km": ("nearest", "furthest")}  # fmt: skip
-
-
 def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list) -> str:
     """What the list is sorted by and which end is first. A place on a list sorted by the
     overall score was called "the closest to a station" and "the lowest" (#489)."""
@@ -722,7 +763,7 @@ def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list)
         what = label if measure.sort_by == "overall" else f"the {label} score"
         said = f"Sorted by {what}, {'highest' if best else 'lowest'} first"
     else:
-        low, high = _FIRST.get(measure.unit[:1], _FIRST.get(measure.unit, ("lowest", "highest")))
+        low, high = conds.ends_of(measure.sort_by, measure.unit)
         first = high if best == measure.raw_higher_better else low
         said = f"Sorted by {label}, {first} first"
         if not by_figure:

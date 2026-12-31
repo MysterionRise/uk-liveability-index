@@ -355,6 +355,10 @@ def compare_areas(
     locale: QueryLocale = None,
     theme_weights: str | None = Query(None, description=WEIGHTS_DOC),
     indicator_weights: str | None = Query(None, description=MULTIPLIERS_DOC),
+    measures: Annotated[
+        list[MeasureName] | None,
+        Query(max_length=MAX_ALSO_SHOW, description=compare.MEASURES_DOC),
+    ] = None,
 ) -> Comparison:
     return compare.compare_areas(
         get_store(),
@@ -363,6 +367,7 @@ def compare_areas(
         theme_weights=_weights_json("theme_weights", theme_weights),
         indicator_weights=_weights_json("indicator_weights", indicator_weights),
         locale=locale,
+        measures=measures,
     )
 
 

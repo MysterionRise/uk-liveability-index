@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
+from evals.needs import Ranking, checks_of_needs
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 from lix_api.services.profiles import WIDER
@@ -450,6 +451,10 @@ def figures_by_row(returns: list[str]) -> dict[str, set[float]]:
             walk(json.loads(raw))
         except (TypeError, ValueError):
             continue
+        # The figures beside a ranking's areas are words to the model: "742 m"
+        for figures in ranked.figures.values() if (ranked := Ranking.read(raw)) else ():
+            for measure, value in figures.items():
+                add(measure.removeprefix("indicator:"), value)
     return out
 
 
@@ -493,6 +498,10 @@ def _rounded_by_the_reply(
     return any(_rounds_to(c, v) for c in candidates for v in known)
 
 
+# The first of "£340–350k" is thousands too
+_THOUSANDS_TOO = re.compile(r"\s?(?:-|–|to) ?£?\d[\d,.]*k\b", re.I)
+
+
 def grounded_numbers(
     reply: str,
     sources: list[str],
@@ -524,7 +533,7 @@ def grounded_numbers(
         if value <= 10 or (1990 <= value <= 2035 and value == int(value) and not unit):
             continue
         candidates = [value]
-        if unit in ("k", "km"):
+        if unit in ("k", "km") or _THOUSANDS_TOO.match(reply, m.end()):
             candidates.append(value * 1000)
         if any(_matches(c, k) for c in candidates for k in known):
             continue
@@ -544,6 +553,13 @@ def grounded_numbers(
     return unsupported
 
 
+# "I can loosen the pharmacy limit to 800 m" is of a list to come
+_OFFER = re.compile(
+    r"\bI(?: can| could|'ll| will) (?:also )?(?:loosen|relax|widen|raise|lower|tighten|extend)\b"
+    r"[^.;!?]*"
+)
+
+
 @dataclass
 class Grounded(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
@@ -553,7 +569,8 @@ class Grounded(Evaluator):
         # LSOA), and those of the run, the coverage and the page's state among them
         sources = trace.returns + [trace.prompt, trace.instructions or INSTRUCTIONS]
         sources += [json.dumps(c.args) for c in trace.calls]
-        bad = grounded_numbers(trace.reply, sources, figures_by_row(trace.returns))
+        reply = _OFFER.sub("", trace.reply.replace("’", "'"))
+        bad = grounded_numbers(reply, sources, figures_by_row(trace.returns))
         return _ok(not bad, f"unsupported numbers {bad}" if bad else "")
 
 
@@ -820,7 +837,9 @@ def _rank_in_its_nation(returns: list[str], profile: dict) -> int | None:
             continue
         if not isinstance(ranking, dict) or ranking.get("within") != profile["nation_name"]:
             continue
-        if ranking.get("sort_by") != "overall" or ranking.get("filters"):
+        # As the page is given it, and as the model is
+        limited = (r := Ranking.read(raw)) and r.limits
+        if ranking.get("sort_by") != "overall" or ranking.get("filters") or limited:
             continue
         if ranking.get("direction") == "best":
             for row in ranking.get("results") or []:
@@ -1012,4 +1031,4 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(CheapestNamed())
     if expect.get("ranked_within"):
         out.append(RankedWithin(area=expect["ranked_within"]))
-    return out
+    return out + checks_of_needs(expect)

@@ -163,11 +163,16 @@ def rank_areas(
 
 @mcp.tool(annotations=READ_ONLY)
 def compare_areas(
-    areas: Annotated[list[Ref], Field(min_length=2, max_length=5)], preset: Preset = None
+    areas: Annotated[list[Ref], Field(min_length=2, max_length=5)],
+    preset: Preset = None,
+    measures: Annotated[
+        list[MeasureName] | None,
+        Field(max_length=MAX_ALSO_SHOW, description=compare.MEASURES_DOC),
+    ] = None,
 ) -> Comparison:
     """Compare 2–5 areas side by side."""
     try:
-        return compare.compare_areas(get_store(), areas, preset=preset)
+        return compare.compare_areas(get_store(), areas, preset=preset, measures=measures)
     except compare.OneArea as err:
         raise compare.OneArea(err.name, "code_to_explain") from None
 

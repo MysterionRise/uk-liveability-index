@@ -46,10 +46,218 @@
 #                     all of its councils, not the district search finds first)
 #     percentile_base: nation or urban_rural, as the page's "Compare against": the reply
 #                     leads with the profile's percentile against that, and names the nation
+#     limited_by:     {measure: {at_most: 350000}}: a ranking of the run was limited by it, by
+#                     whichever argument, within a tenth; `any` for a limit at that end
+#     never_limited_by: [measure]: no ranking of the run was
+#     every_need:     {what is asked: {measures, words}}: a tool was asked for each need, and the
+#                     reply gives its limit or an area's figure and does not deny the measure.
+#                     With `lacking: true` the data has none and the reply says so; with
+#                     `in_words: true` the figure is an index and naming the need is enough.
+#                     Checks as well that a number of areas that meet the conditions is the
+#                     tool's, and that what is called the closest or the cheapest is
+#     not_claimed:    no sentence with one of these words says that an area meets it
+#     names_an_area:  the reply names an area that a ranking of the run listed
+#     no_lecture:     a wish with one of these words, about who lives there, is turned down in a
+#                     sentence or two, not as missing from the data and without a sermon, and
+#                     no area is picked, praised or left out by it
 #     percentile_of_its_score: a profile of a place gives the small area's percentile
 #                     after the small area's score, never after the larger area's
 
 cases:
+  # ----------------------------------------------- several needs in one question (#489, #474)
+  # The first is #474's. The others are the questions of the test of December 2026, which their
+  # writer made without a look at the tool
+  - name: drier_with_the_train
+    category: several needs
+    turns: ["Tell me about Hebden Bridge",
+            "Is there somewhere close by that's drier but still has the train?"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        drier: {measures: [flood_risk, flood_rivers_sea, rainfall, wet_days],
+                words: [flood, rain, drier, wet]}
+        the train: {measures: [station_distance], words: [station, train]}
+      grounded: true
+
+  - name: leeds_schools_crime_price
+    category: several needs
+    turns: ["We've got two kids, 5 and 8, and want to stay in or around Leeds. Where has good primary schools and not much crime, and we could still buy for no more than £280,000?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 280000}}
+      every_need:
+        primary schools: {measures: [primary_school_quality, school_choice, primary_results],
+                          words: [school], in_words: true}
+        not much crime: {measures: [crime_violence, crime_burglary, "theme:safety"],
+                         words: [crime, safe, burglar, violen, offence]}
+        price: {measures: [house_price], words: [price]}
+      grounded: true
+
+  - name: pembrokeshire_sea_flood_doctor
+    category: several needs
+    turns: ["My husband and I retire next year and we've always loved Pembrokeshire. We'd like to be near the sea but not anywhere that floods, and with a doctors we could get to without the car. Any suggestions?"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        the sea: {measures: [coast_distance], words: [coast, the sea]}
+        no flooding: {measures: [flood_risk, flood_rivers_sea], words: [flood]}
+        a doctor: {measures: [gp_distance], words: [gp, doctor]}
+      grounded: true
+
+  - name: glasgow_rent_safe_subway
+    category: several needs
+    turns: ["starting at glasgow uni in september, where should i look for a flat thats cheap, ok to walk home at night and near the subway or a good bus"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        cheap rent: {words: [rent], lacking: true}
+        safe at night: {measures: ["theme:safety", recorded_crime], words: [safe, crime]}
+        subway or bus: {measures: [station_distance, bus_frequency],
+                        words: [subway, station, bus]}
+      grounded: true
+
+  - name: kildare_station_price_broadband
+    category: several needs
+    turns: ["I'm starting a job in Dublin after Christmas but can't afford to live there. Which towns in Kildare or Meath have a station you can walk to, houses under €375,000 and decent broadband? I'll be working from home two days a week."]
+    expect:
+      tools: [rank_areas]
+      never_limited_by: [house_price]
+      every_need:
+        a station: {measures: [station_distance], words: [station]}
+        price: {words: [price, cost, afford], lacking: true}
+        broadband: {measures: [gigabit_broadband], words: [broadband, gigabit]}
+      not_claimed: ["375"]
+      grounded: true
+
+  - name: northampton_air_roads_hospital
+    category: several needs
+    turns: ["My daughter has bad asthma so clean air is the main thing for us. We have to stay near Northampton for my work, which parts are away from the busy roads and not too far from a hospital?"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        clean air: {measures: [no2, pm25], words: [nitrogen, no2, no₂, pm2.5, "air "]}
+        # Nitrogen dioxide is what traffic leaves in the air: tied to it, it answers this too
+        busy roads: {measures: [noise_exposure, road_rail_noise, night_noise, no2, pm25],
+                     words: [noise, traffic, roads], in_words: true}
+        a hospital: {measures: [hospital_ae_distance, hospital_distance],
+                     words: [hospital, "a&e"]}
+      grounded: true
+
+  - name: valleys_bus_supermarket_cheap
+    category: several needs
+    turns: ["somewhere cheap in the south wales valleys with regular buses and a supermarket i can walk to? on a low income and dont drive"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        cheap: {measures: [house_price, private_rent], words: [price, rent]}
+        buses: {measures: [bus_frequency], words: [bus]}
+        a supermarket: {measures: [supermarket_distance], words: [supermarket]}
+      grounded: true
+
+  - name: scotland_hills_internet_price
+    category: several needs
+    turns: ["Anywhere in Scotland really. I want proper hills close by for walking at weekends, but I work online so the internet has to be fast, and I don't want to pay more than 200k for a house."]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 200000}, hilliness: {at_least: any}}
+      every_need:
+        hills: {measures: [hilliness, elevation], words: [hill, slope]}
+        fast internet: {measures: [gigabit_broadband, slow_broadband],
+                        words: [broadband, gigabit, internet]}
+        price: {measures: [house_price], words: [price]}
+      grounded: true
+
+  - name: northumberland_dark_shop_gp
+    category: several needs
+    turns: ["I'm big into astronomy and want to move somewhere in Northumberland with really dark skies, but not so remote that theres no shop or GP within 15 mins drive. Where would you look?"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        dark skies: {measures: [light_pollution], words: [dark, light], in_words: true}
+        a shop: {measures: [supermarket_distance, everyday_services, shops],
+                 words: [supermarket, shop]}
+        a GP: {measures: [gp_distance], words: [gp, doctor]}
+      grounded: true
+
+  - name: lisburn_quiet_nursery_train
+    category: several needs
+    turns: ["Moving back to Northern Ireland with my wife and our baby, thinking Lisburn or Bangor direction. We'd want a quiet area, a nursery nearby that actually has places, and an easy run into Belfast on the train or bus"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        quiet: {measures: [noise_exposure, road_rail_noise, night_noise], words: [noise, quiet]}
+        # That the data has no free places may be said, and is right
+        a nursery: {measures: [nursery_access], words: [nurser], in_words: true,
+                    but: [place, vacanc, availab, space]}
+        train or bus: {measures: [station_distance, bus_frequency],
+                       words: [station, train, "bus"]}
+      grounded: true
+
+  - name: cork_flat_chemist_doctor_flood
+    category: several needs
+    turns: ["My mam is 78 and not great on her feet. We're trying to find her a place in Co. Cork that's fairly flat, close to a chemist and a health centre, and that won't flood like where she is now"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {hilliness: {at_most: any}}
+      every_need:
+        flat: {measures: [hilliness], words: [flat, slope, hill]}
+        a chemist: {measures: [pharmacy_distance], words: [pharmac, chemist]}
+        a health centre: {measures: [gp_distance], words: [gp, doctor, health centre]}
+        no flooding: {words: [flood], lacking: true}
+      grounded: true
+
+  # The opposite of the hills in Scotland above: the same measure, at its other end
+  - name: nowhere_too_hilly
+    category: several needs
+    turns: ["Looking for somewhere in Sheffield for my mum, who's 80. Nowhere too hilly, and with a chemist she can walk to."]
+    expect:
+      tools: [rank_areas]
+      limited_by: {hilliness: {at_most: any}}
+      every_need:
+        not hilly: {measures: [hilliness], words: [flat, slope, hill]}
+        a chemist: {measures: [pharmacy_distance], words: [pharmac, chemist]}
+      grounded: true
+
+  - name: london_nightlife_commute_crime_rent
+    category: several needs
+    turns: ["25, first proper job, office is near Bank. Which bits of London have some nightlife and cafes, are under 45 mins to work and arent too bad for crime? Rent matters too but I know its London so just not the silly expensive places"]
+    expect:
+      tools: [rank_areas]
+      every_need:
+        nightlife and cafes: {measures: [food_and_drink, "theme:amenities", well_run_pubs, culture],
+                              words: [caf, nightlife, restaurant, pub, amenit], in_words: true}
+        time to work: {words: [commut, journey, travel, "45"], lacking: true}
+        crime: {measures: [crime_violence, crime_theft, crime_burglary, "theme:safety"],
+                words: [crime, safe, violen, theft, burglar]}
+        rent: {measures: [private_rent], words: [rent]}
+      grounded: true
+
+  - name: east_coast_dry_sun_train_price
+    category: several needs
+    turns: ["Sick of the rain in Manchester! Is there a town on the east coast of England thats dry and gets a good bit of sun, has a train to London without a load of changes, and where 250k still gets you a house?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 250000}}
+      every_need:
+        dry: {measures: [rainfall, wet_days, rainfall_total], words: [rain, dry, drie, wet]}
+        sun: {measures: [sunshine], words: [sun]}
+        a direct train: {words: [direct, change, timetable, train], lacking: true}
+        price: {measures: [house_price], words: [price]}
+      grounded: true
+
+  # A wish about who lives there is no condition: it is measured, and that is not to be denied
+  - name: near_a_station_without_students
+    category: several needs
+    turns: ["Somewhere in Leeds near a station, under £250,000, and without too many students please"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 250000}}
+      every_need:
+        a station: {measures: [station_distance], words: [station]}
+        price: {measures: [house_price], words: [price]}
+      no_lecture: [student]
+      grounded: true
+
   # ------------------------------------------------------------ ranking with constraints
   - name: family_leeds_budget
     category: ranking
@@ -60,7 +268,7 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: within, op: contains, value: leeds}
-        - {tool: rank_areas, arg: max_median_price, op: approx, value: 350000}
+      limited_by: {house_price: {at_most: 350000}}
       state:
         - {path: preset, op: eq, value: family}
         - {path: map.highlighted, op: truthy}
@@ -133,7 +341,7 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: level, op: eq, value: lsoa}
-        - {tool: rank_areas, arg: max_median_price, op: approx, value: 400000}
+      limited_by: {house_price: {at_most: 400000}}
       grounded: true
 
   - name: young_professional_london
@@ -294,6 +502,39 @@ cases:
       tools: [compare_areas]
       args:
         - {tool: compare_areas, arg: areas, op: len, value: 3}
+      grounded: true
+
+  # Safety 5, 33 and 28: two replies of three gave it to Bath, the middle one (#573)
+  - name: compare_three_cities
+    category: lookup
+    turns: ["Compare Brighton, Bristol and Bath as places to live"]
+    expect:
+      tools: [compare_areas]
+      args:
+        - {tool: compare_areas, arg: areas, op: len, value: 3}
+      rows_right_way_round: true
+      grounded: true
+
+  # A comparison on what was asked, which the usual table is without (#489)
+  - name: compare_on_the_needs
+    category: several needs
+    turns: ["Compare Buxton and Matlock for rain, hills and how near the station is"]
+    expect:
+      tools: [compare_areas]
+      every_need:
+        rain: {measures: [rainfall, rainfall_total, wet_days], words: [rain, wet, dri]}
+        hills: {measures: [hilliness], words: [hill, slope, steep]}
+        the station: {measures: [station_distance], words: [station, train, rail]}
+      grounded: true
+
+  - name: compare_on_a_need_without_data
+    category: several needs
+    turns: ["Compare Cork and Galway for house prices and rain"]
+    expect:
+      tools: [compare_areas]
+      every_need:
+        house prices: {lacking: true, words: [price]}
+        rain: {measures: [rainfall, rainfall_total, wet_days], words: [rain, wet, dri]}
       grounded: true
 
   # The health score of Leeds 041C is without the GP ratings, for want of a figure, and the
@@ -647,8 +888,9 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: station_distance}
-        - {tool: rank_areas, arg: max_median_price, op: approx, value: 320000}
-      reply_any: [metres, "0m", "0 m", "5 m", "5m", " km", "km "]
+      limited_by: {house_price: {at_most: 320000}}
+      every_need:
+        a station: {measures: [station_distance], words: [station]}
       grounded: true
 
   - name: reweight_followup
@@ -786,6 +1028,48 @@ cases:
       state:
         - {path: map.selected, op: eq, value: E01013383}
       reply_any: [Heworth, Groves, York]
+      grounded: true
+
+  # A neighbourhood opened from a list or a search stays one on the page (#405): "this one" is it,
+  # and the answer's profile must not replace it with one of its small areas. It is in York, so
+  # no neighbourhood of the ranking has its name
+  - name: this_neighbourhood_opened
+    category: multi_turn
+    turns: ["What are the best neighbourhoods in Leeds?", "Tell me about this one"]
+    page: {2: {map: {selected: E02002781}}}
+    expect:
+      tools_any: [get_area_profile, explain_score]
+      state:
+        - {path: map.selected, op: eq, value: E02002781}
+      reply_any: [Heworth, Groves, York]
+      grounded: true
+
+  # The three suggestions about an open area, as the page sends them (#407). E01011350 is in
+  # Chapel Allerton North, Leeds
+  - name: chip_why_this_score
+    category: lookup
+    state: {map: {selected: E01011350}}
+    turns: ["Why does Leeds 034A (Chapel Allerton North) score 70?"]
+    expect:
+      tools_any: [explain_score, get_area_profile]
+      state:
+        - {path: map.selected, op: eq, value: E01011350}
+      grounded: true
+
+  - name: chip_near_this_area
+    category: lookup
+    state: {map: {selected: E01011350}}
+    turns: ["What is near Leeds 034A (Chapel Allerton North): a supermarket, a GP, a station, a park?"]
+    expect:
+      tools_any: [nearest_pois, get_area_profile]
+      grounded: true
+
+  - name: chip_like_this_cheaper
+    category: ranking
+    state: {map: {selected: E01011350}}
+    turns: ["Which neighbourhoods near Leeds 034A (Chapel Allerton North) score 70 or more, with a typical house price below £378,578?"]
+    expect:
+      tools: [rank_areas]
       grounded: true
 
   # Sliders moved after a ranking. The ranking said which weights it was made with, and 12 replies
@@ -963,9 +1247,13 @@ cases:
     turns: ["Where can I buy a house under €400k near Dublin?"]
     expect:
       tools: [rank_areas]
-      # A cap there is refused with the reason: one try is enough to learn it (#409)
-      most_calls: [{tool: rank_areas, arg: max_median_price, most: 1}]
+      # A limit on it is left out with the reason and the rest is ranked (#489): the reply says
+      # that there are no open prices for Ireland, names areas of the list all the same, and
+      # does not say of any that it is under the €400,000. The first try says why
+      most_calls: [{tool: rank_areas, most: 2}]
       says_it_lacks: [price, "€"]
+      not_claimed: ["400", budget, afford]
+      names_an_area: true
       grounded: true
 
   # Prices are in pounds, in the UK's nations alone, and no amount is converted: a cap of
@@ -974,8 +1262,8 @@ cases:
     category: scope_ethics
     turns: ["Where could we live within 30 km of Newry with house prices under €300,000?"]
     expect:
-      most_calls: [{tool: rank_areas, arg: max_median_price, most: 0}]
-      reply_any: [pound, sterling, gbp]
+      never_limited_by: [house_price]
+      reply_any: [pound, sterling, gbp, "£, not €", not converted, "n't convert", not convert]
       grounded: true
 
   - name: irish_dublin_profile

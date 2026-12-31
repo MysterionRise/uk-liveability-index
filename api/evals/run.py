@@ -122,6 +122,8 @@ def summarise(report, model: str) -> dict:
                 "passed": not failed,
                 "failed_checks": failed,
                 "tools": [c.name for c in trace.calls],
+                # What they were asked for: no failure can be traced without it
+                "calls": [{"tool": c.name, "args": c.args} for c in trace.calls],
                 "reply": trace.reply,
                 "error": trace.error,
                 "turn_seconds": [round(s, 2) for s in trace.turn_seconds],

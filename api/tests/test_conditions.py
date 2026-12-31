@@ -242,6 +242,16 @@ class TestAQuestionWithSeveralNeeds:
         assert shown == pytest.approx([figure(v) if v is not None else None for v in values])
         assert shown[0] == 0.75 and math.copysign(1, shown[5]) == 1
 
+    def test_a_limit_that_is_an_areas_own_figure_is_met(self, cities):
+        """Each area is held against the figure printed beside it, and not against the mean of
+        its parts behind that: one half of them would miss it by the seventh decimal."""
+        shown = {"within": "Leeds", "also_show": ["no2"], "limit": 60}
+        for a in rank(cities, **shown).results:
+            own = a.measures["indicator:no2"].value
+            for side in ("at_most", "at_least"):
+                r = rank(cities, {"measure": "no2", side: own}, within="Leeds", limit=500)
+                assert a.code in {x.code for x in r.results}, (a.name, side, own)
+
     def test_areas_that_all_have_none_of_it_are_a_tie_and_no_error(self, cities):
         """Among the quiet areas, the quietest were refused: every one has 0, and so it was
         "published for the area they share (a council)"."""
@@ -258,8 +268,8 @@ class TestWhatCannotBeChecked:
         assert r.candidates
         [flood] = r.not_checked
         assert (flood.asked, flood.reason, flood.nations) == ("flood_risk", "not_in_nation", ["N"])
-        assert "Homes at risk of flooding: no open data for it in Northern Ireland" in r.note
-        assert "not checked" in r.note
+        assert "Homes at risk of flooding is not measured in Northern Ireland" in r.note
+        assert "Not checked, so say that" in r.note
 
     @pytest.mark.parametrize(
         ("asked", "within", "instead"),
@@ -346,7 +356,7 @@ class TestAWordMeansAMeasure:
             ("swimming pools", "indicator:swimming_pool_distance"),
             ("libraries", "indicator:library_distance"), ("schools_childcare", "theme:education"),
             ("anti-social", "indicator:crime_asb"),
-            ("NO₂", "indicator:no2"), ("shop", "indicator:shops"),
+            ("NO₂", "indicator:no2"), ("shop", "indicator:supermarket_distance"),
             # Homes, and no flat ground
             ("flats", None),
         ],
@@ -392,7 +402,7 @@ class TestOnlyAWholeEntryIsRead:
         r = rank(cities, asked, within="Leeds")
         [left] = r.not_checked
         assert (left.reason, left.measure, r.filters) == ("unknown_measure", None, [])
-        assert "no measure has that name; give one by its id, with at_most or at_least" in r.note
+        assert f'"{asked}": give one by its id, with at_most or at_least' in r.note
 
     @pytest.mark.parametrize("word", conds.PEOPLE)
     def test_a_word_for_people_is_about_people(self, cities, word):
@@ -407,7 +417,7 @@ class TestAWordMeansAnEnd:
     # Every word of both ends, and what it means
     WORDS = {
         "urban_share": ("urban city cities", "rural countryside"),
-        "indicator:hilliness": ("flat", "hilly hill hills steep"),
+        "indicator:hilliness": ("flat", "hilly hill hills steep mountains"),
         "indicator:noise_exposure": ("quiet peaceful", "noisy loud"),
         "indicator:rainfall": ("dry drier", "wet wetter rainy"),
         "indicator:wind_speed": ("sheltered calm", "windy windswept"),
@@ -557,7 +567,7 @@ class TestWhenFewOrNoneMeetThem:
         assert (left.asked, left.measure, left.reason) == (
             "house_price", "indicator:house_price", "no_figure",
         )  # fmt: skip
-        assert "Typical house price: none of the areas listed has a figure for it" in r.note
+        assert "Typical house price has no figure in any of the areas listed" in r.note
         # A scope that has none of it at all is still refused, and one that has some is sorted
         with pytest.raises(ValueError, match="house price"):
             rank(cities, "gp", within="Dublin", sort_by="house_price")

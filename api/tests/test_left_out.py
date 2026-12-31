@@ -160,7 +160,7 @@ def test_a_ranking_by_what_the_measure_is_no_part_of_does_not_name_it(no_gp):
         result = rank_areas(no_gp, within="Ireland", **asked)
         assert len(result.results) == 3
         assert not any(listed(result).values()), asked
-        assert as_read("rank_areas", result, no_gp) is result, asked
+        assert "left_out" not in as_read("rank_areas", result, no_gp), asked
 
 
 @pytest.mark.parametrize("earlier", [False, True])
@@ -183,6 +183,17 @@ def test_one_row_is_ranked_and_an_odd_one_hides_no_other(no_gp):
     rows = [{"left_out": {"gp_distance": 1}}, {"left_out": [["gp_distance"]]}, {"left_out": {}}]
     said = as_read("rank_areas", {"results": rows}, no_gp)["left_out"]
     assert said == f"Of the 3 areas listed, 1 is ranked without {GP}{SAY_SO}"
+
+
+def test_a_row_that_was_read_once_is_still_a_row(no_gp):
+    """The second call of a question reads the first one's list again, in the form it was read in:
+    "of the 20 areas listed, 7" became "of the 7 areas listed, 7"."""
+    result = rank_areas(no_gp, within="Ireland", sort_by="theme:health", also_show=["gp_distance"])
+    once = as_read("rank_areas", result, no_gp)
+    assert once["left_out"] == f"Of the 3 areas listed, 2 are ranked without {GP}{SAY_SO}"
+    assert sum("left_out" in row for row in once["results"]) == 2
+    assert as_read("rank_areas", once, no_gp) == once
+    assert json.loads(json.dumps(as_read("rank_areas", json.dumps(once), no_gp))) == once
 
 
 @pytest.mark.parametrize("earlier", [False, True])

@@ -192,10 +192,15 @@ _RULES: list[tuple[str, str, callable]] = [
      "rank_areas",
      lambda m: {"within": m.group(1).strip(), "level": "msoa", "limit": 5,
                 "sort_by": "indicator:noise_exposure"}),
+    (r"\b(?:areas?|neighbourhoods?|somewhere)\b.*?\b(?:in|near|around)\b ([A-Za-z][\w' -]+?) with (.+)",
+     "rank_areas",
+     lambda m: {"within": m.group(1).strip(), "level": "msoa", "limit": 5,
+                "conditions": [{"measure": need.removeprefix("a ")} for need in
+                               re.split(r", | and ", m.group(2).strip(" ?."))][:8]}),
     (r"\b(?:best|top|rank)\b.*\b(?:in|near|around)\b ([A-Za-z][\w' -]+?)(?: under £?([\d,]+)k?)?[?.]?$",
      "rank_areas",
      lambda m: {"within": m.group(1).strip(), "level": "msoa", "limit": 5,
-                **({"max_median_price": float(m.group(2).replace(",", "")) * (1000 if len(m.group(2)) <= 4 else 1)}
+                **({"conditions": [{"measure": "house_price", "at_most": float(m.group(2).replace(",", "")) * (1000 if len(m.group(2)) <= 4 else 1)}]}
                    if m.group(2) else {})}),
     (r"\b(?:tell me about|profile|what is|how is)\b (.+)", "get_area_profile",
      lambda m: {"area": m.group(1).strip(" ?.")}),
