@@ -6,7 +6,11 @@ import hashlib
 import io
 import json
 import re
+import signal
+import subprocess
 import sys
+import threading
+import time
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -81,6 +85,20 @@ def archive(files: dict[str, str]) -> bytes:
         for name, text in files.items():
             zf.writestr(name, text)
     return out.getvalue()
+
+
+def drop_archives(network) -> None:
+    """The connection goes in the middle of every archive, and of nothing else."""
+    whole = requests.Response.iter_content
+
+    def iter_content(response, chunk_size=1, **options):
+        for chunk in whole(response, chunk_size, **options):
+            if chunk.startswith(b"PK"):
+                yield chunk[:2]
+                raise requests.ConnectionError("the connection was dropped")
+            yield chunk
+
+    network.setattr(requests.Response, "iter_content", iter_content)
 
 
 class Feed:
@@ -242,15 +260,11 @@ def test_an_incomplete_edition_on_disk_does_not_judge_the_next(feed, monkeypatch
 def test_an_interrupted_download_does_not_forget_the_edition_on_disk(feed, monkeypatch):
     """The next try is compared with it all the same."""
 
-    def dropped(response, chunk_size):
-        yield b"PK"
-        raise requests.ConnectionError("the connection was dropped")
-
     feed.publish(edition(WHOLE))
     feed.fetch()
     feed.publish(edition([WHOLE[1]]))
     with monkeypatch.context() as network:
-        network.setattr(requests.Response, "iter_content", dropped)
+        drop_archives(network)
         with pytest.raises(requests.ConnectionError):
             feed.fetch()
     assert not _read_meta(feed.folder)["completed"]
@@ -469,6 +483,20 @@ def test_a_refused_edition_does_not_stay_in_the_lock_after_force(translink):
     assert translink.lock[translink.slug]["resolved"]["url"] == translink.november
 
 
+def test_a_download_that_drops_leaves_the_lock_as_it_was(translink, monkeypatch):
+    """Force writes January's edition into the lock first. When the connection then went,
+    November's timetable was said to be January's until the next refresh (#528)."""
+    with monkeypatch.context() as network:
+        drop_archives(network)
+        with pytest.raises(requests.ConnectionError):
+            translink.fetch(force=True)
+    assert translink.lock[translink.slug]["resolved"]["url"] == translink.november
+    assert translink.edition()[0] == f"Ulsterbus {NOVEMBER}"  # and what came of the other
+    translink.fetch(force=True)
+    assert translink.lock[translink.slug]["resolved"]["url"] == translink.january
+    assert translink.edition() == [f"Ulsterbus {JANUARY}"]
+
+
 def test_a_refresh_that_stops_says_what_it_refused(translink, refresh, tmp_path):
     """Another source fails on the same night, and without --keep-going the run ends there:
     its log said nothing of the timetable, and the lock went on naming the refused one."""
@@ -620,6 +648,106 @@ def test_a_process_killed_between_the_two_moves_loses_no_edition(feed, monkeypat
     swap.compared.clear()
     feed.fetch()
     assert swap.compared == [True] and feed.holds(swap.editions[1])
+
+
+def waits(caplog) -> bool:
+    return "is fetching it: waiting for that to end" in caplog.text
+
+
+def test_two_fetches_at_the_same_time_lose_no_edition(feed, monkeypatch, caplog):
+    """The second cleared away the files that the first was still checking. The first then
+    passed them, and moved in an empty folder whose notes said that it was complete."""
+    swap = Swap(feed, monkeypatch)
+    checking, go_on = threading.Event(), threading.Event()
+    swap.compared.clear()
+
+    def check(new: Path, last: Path | None) -> list[str]:
+        first = not checking.is_set()
+        checking.set()
+        if first:
+            go_on.wait(30)
+        return swap.check(new, last)
+
+    monkeypatch.setattr(fetch_mod, "timetable_check", lambda slug: check)
+    failed = []
+
+    def run() -> None:
+        try:
+            feed.fetch()
+        except BaseException as e:
+            failed.append(e)
+
+    one, two = threading.Thread(target=run), threading.Thread(target=run)
+    one.start()
+    assert checking.wait(30)
+    two.start()
+    while two.is_alive() and not waits(caplog):
+        time.sleep(0.01)
+    go_on.set()
+    one.join(30)
+    two.join(30)
+    assert failed == [] and feed.holds(swap.editions[1])
+    assert _read_meta(feed.folder)["sha256"] == swap.sums[1]
+    assert feed.lock["bods_gtfs"]["fetched"]["sha256"] == swap.sums[1]
+
+
+def test_a_fetch_waits_for_another_process_and_says_which(feed, caplog):
+    """Until that one ends, however it ends: nothing is left behind that holds the feed."""
+    feed.publish(edition(WHOLE))
+    code = (
+        "import time; from lix_pipeline.fetch.http import sole_fetch\n"
+        "with sole_fetch('bods_gtfs'): print('held', flush=True); time.sleep(60)"
+    )
+    other = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    try:
+        assert other.stdout.readline() == "held\n"
+        fetching = threading.Thread(target=feed.fetch)
+        fetching.start()
+        while fetching.is_alive() and not waits(caplog):
+            time.sleep(0.01)
+        assert f"Process {other.pid} is fetching it" in caplog.text
+        assert not feed.folder.exists()
+        other.send_signal(signal.SIGKILL)
+        fetching.join(30)
+    finally:
+        other.kill()
+        other.wait()
+    assert feed.holds(edition(WHOLE))
+
+
+def test_no_folder_without_its_files_says_that_it_is_complete(feed, monkeypatch):
+    """Whatever takes the new files away before they are moved in."""
+    import shutil
+
+    swap = Swap(feed, monkeypatch)
+
+    def check(new: Path, last: Path | None) -> list[str]:
+        shutil.rmtree(new)
+        return []
+
+    monkeypatch.setattr(fetch_mod, "timetable_check", lambda slug: check)
+    with pytest.raises(RuntimeError, match="files of the new edition are gone"):
+        feed.fetch()
+    assert feed.holds(swap.editions[0])
+    # A folder that an earlier version left like this is not taken at its word
+    monkeypatch.setattr(fetch_mod, "timetable_check", lambda slug: swap.check)
+    for name in FILES:
+        (feed.folder / name).unlink()
+    fetch("bods_gtfs", registry=feed.registry)
+    assert feed.holds(swap.editions[1])
+
+
+def test_two_folders_without_notes_are_left_to_a_person(feed, monkeypatch):
+    swap = Swap(feed, monkeypatch)
+    outgoing = feed.folder.parent / ".outgoing" / "bods_gtfs"
+    outgoing.parent.mkdir(exist_ok=True)
+    feed.folder.rename(outgoing)
+    feed.folder.mkdir()
+    (feed.folder / "stops.txt").write_text("somebody's")
+    with pytest.raises(RuntimeError, match="Look at both and delete one"):
+        feed.fetch()
+    assert (outgoing / "trips.txt").read_text() == swap.editions[0]["trips.txt"]
+    assert (feed.folder / "stops.txt").read_text() == "somebody's"
 
 
 def test_an_archive_that_has_a_name_twice_is_taken(feed, monkeypatch):

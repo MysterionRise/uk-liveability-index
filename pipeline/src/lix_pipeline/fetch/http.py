@@ -1,5 +1,7 @@
 """HTTP download engine: cached, resumable, checksummed downloads into data/raw/{slug}/."""
 
+import contextlib
+import fcntl
 import fnmatch
 import hashlib
 import json
@@ -7,7 +9,7 @@ import os
 import shutil
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -114,9 +116,47 @@ def _settle(dest_dir: Path) -> None:
     dest_dir = dest_dir.resolve()
     incoming, outgoing = _beside(dest_dir)
     if outgoing.exists() and not _meta_path(dest_dir).exists():
-        os.replace(outgoing, dest_dir)
+        try:
+            os.replace(outgoing, dest_dir)
+        except OSError as e:
+            raise RuntimeError(
+                f"The last edition of {dest_dir.name} is in {outgoing}, and cannot go back to "
+                f"{dest_dir}, which holds something without notes ({e}). Look at both and delete "
+                "one: the second to go on from the last edition, the first to do without it."
+            ) from e
     for left in (incoming, outgoing):
         shutil.rmtree(left, ignore_errors=True)
+
+
+def _whole(dest_dir: Path, meta: dict) -> bool:
+    """The folder has every file its notes name. Notes without a checksum are those of a
+    first download that never ended."""
+    names = meta.get("extracted") or []
+    return bool(names and meta.get("sha256")) and all((dest_dir / n).is_file() for n in names)
+
+
+@contextlib.contextmanager
+def sole_fetch(slug: str) -> Iterator[None]:
+    """Hold a dataset whose editions are checked for one process at a time, from before a
+    stop's leftovers are cleared until after the swap. A second one waits: it would clear
+    away the edition that the first is still checking. The system drops the hold when a
+    process dies, so none is ever left behind."""
+    raw = data_dir("raw")
+    raw.mkdir(parents=True, exist_ok=True)
+    with open(raw / f".{slug}.lock", "a+") as holder:
+        try:
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            holder.seek(0)
+            pid = holder.read().strip()
+            who = f"Process {pid}" if pid else "Another process"
+            logger.warning(f"[{slug}] {who} is fetching it: waiting for that to end")
+            fcntl.flock(holder, fcntl.LOCK_EX)
+        holder.truncate(0)
+        holder.write(str(os.getpid()))
+        holder.flush()
+        yield
+        holder.truncate(0)
 
 
 def _swap_checked(
@@ -138,9 +178,7 @@ def _swap_checked(
     back on a refusal is a failure like any other: a build would go on without the source."""
     dest_dir = dest_dir.resolve()
     incoming, outgoing = _beside(dest_dir)
-    names = meta.get("extracted") or []
-    # Notes without a checksum are those of a first download that never ended
-    whole = bool(names and meta.get("sha256")) and all((dest_dir / n).is_file() for n in names)
+    whole = _whole(dest_dir, meta)
     try:
         with zipfile.ZipFile(archive) as zf:
             new_meta["extracted"] = _safe_extract(zf, incoming, patterns)
@@ -157,6 +195,8 @@ def _swap_checked(
                 raise RuntimeError(f"{e} No earlier edition is on disk to build from.") from e
         if warnings:
             new_meta["warnings"] = warnings
+        if not _whole(incoming, new_meta):
+            raise RuntimeError(f"The files of the new edition are gone from {incoming}")
         _write_meta(incoming, new_meta)
         outgoing.parent.mkdir(exist_ok=True)
         os.replace(dest_dir, outgoing)
@@ -253,7 +293,7 @@ def download(
     place atomically. ``check`` reads the files of a new archive before they replace the
     last edition's, with the last edition's folder beside it unless ``force``; when it
     raises, the last edition stands. What it returns is kept in the meta's ``warnings`` for
-    as long as the edition is.
+    as long as the edition is. A source with a check is downloaded within ``sole_fetch``.
     """
     dest_dir = data_dir("raw") / slug
     session = session or make_session()
@@ -265,7 +305,9 @@ def download(
     # Plain HTTP sources are versioned by Last-Modified, which older metas recorded alone
     meta_version = meta.get("version") or meta.get("last_modified")
     same_source = meta.get("url") == url and (version is None or meta_version == version)
-    cached = bool(meta.get("completed") and same_source) and not force
+    # Notes that a checked source's files are gone from are not taken at their word
+    at_hand = check is None or _whole(dest_dir, meta)
+    cached = bool(meta.get("completed") and same_source and at_hand) and not force
     if cached and not revalidate:
         logger.info(f"[{slug}] Already downloaded — skipping (use --force to re-download)")
         return meta
@@ -286,7 +328,7 @@ def download(
         headers["If-Range"] = partial_validator
     elif resume_from:
         resume_from = 0
-    if not resume_from and not force and same_source:
+    if not resume_from and not force and same_source and at_hand:
         if meta.get("etag"):
             headers["If-None-Match"] = meta["etag"]
         elif meta.get("last_modified"):

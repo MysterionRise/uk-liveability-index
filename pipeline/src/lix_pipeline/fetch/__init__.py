@@ -4,6 +4,7 @@ resolve(slug)  →  lock["resolved"]   (url + version; written to datasets.lock.
 fetch(slug)    →  data/raw/{slug}/   (lock["fetched"]: sha256, size, when)
 """
 
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -20,14 +21,15 @@ from lix_core.config import DatasetSpec, HttpAccess, load_registry
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir, get_project_root
 from lix_pipeline.fetch import arcgis, ckan, govuk, html, keyed, nomis, overture, wcs, wfs
-from lix_pipeline.fetch.http import _read_meta, _write_meta, download, download_set
-from lix_pipeline.fetch.lock import read_lock, update_entry
-from lix_pipeline.fetch.outage import (
-    IncompleteEdition,
-    InMaintenance,
-    outage,
-    raise_if_maintenance,
+from lix_pipeline.fetch.http import (
+    _read_meta,
+    _write_meta,
+    download,
+    download_set,
+    sole_fetch,
 )
+from lix_pipeline.fetch.lock import read_lock, update_entry
+from lix_pipeline.fetch.outage import InMaintenance, outage, raise_if_maintenance
 from lix_pipeline.fetch.session import make_session
 from lix_pipeline.fetch.timetables import timetable_check
 
@@ -409,23 +411,28 @@ def fetch(
         urls = {t: spec.access.url.format(tile=t) for t in spec.access.tiles}
         meta = download_set(slug, urls, spec.format, resolved.get("version"), force, session)
     else:
-        try:
-            meta = download(
-                slug,
-                resolved["url"],
-                spec.format,
-                extract=spec.extract,
-                force=force,
-                version=resolved.get("version"),
-                session=session,
-                read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
-                revalidate=revalidate,
-                check=check,
-            )
-        except IncompleteEdition:
-            if held := edition_on_disk(slug, entry.get("resolved")):
-                update_entry(slug, "resolved", held)
-            raise
+        with sole_fetch(slug) if check else contextlib.nullcontext():
+            try:
+                meta = download(
+                    slug,
+                    resolved["url"],
+                    spec.format,
+                    extract=spec.extract,
+                    force=force,
+                    version=resolved.get("version"),
+                    session=session,
+                    read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
+                    revalidate=revalidate,
+                    check=check,
+                )
+            except BaseException:
+                # Refused or cut short: the lock names the edition the folder holds
+                if check and (held := edition_on_disk(slug, entry.get("resolved"))):
+                    update_entry(slug, "resolved", held)
+                raise
+            if check and read_lock().get(slug, {}).get("resolved") != resolved:
+                # The process this one waited for has put the last edition's back
+                update_entry(slug, "resolved", resolved)
 
     previous = entry.get("fetched", {}).get("sha256")
     changed = not previous or (bool(meta.get("sha256")) and previous != meta["sha256"])
