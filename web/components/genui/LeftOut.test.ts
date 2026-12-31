@@ -76,7 +76,7 @@ const ranking = (rows: (Record<string, number> | undefined)[]) =>
     } as unknown as RankResult,
   });
 /** The marks beside the names, row by row, and the lines under the list. */
-const marks = (html: string) => [...html.matchAll(/<li>.*?<\/li>/gs)].map(([row]) => row.match(/data-testid="without-mark">([^<]*)</)?.[1] ?? "");
+const marks = (html: string) => [...html.matchAll(/<li[ >].*?<\/li>/gs)].map(([row]) => row.match(/data-testid="without-mark">([^<]*)</)?.[1] ?? "");
 const under = (html: string) => [...html.matchAll(/data-testid="without">([^<]*)</g)].map((m) => m[1]);
 
 describe("a ranking by scores that are without a measure (#536)", () => {

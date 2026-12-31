@@ -49,6 +49,7 @@ from lix_api.models import (
     Place,
     PoiResult,
     RankResult,
+    ResolvedFrom,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
 from lix_api.services.names import council_name, localised
@@ -459,6 +460,8 @@ def _open_area(store, code: str, card: Card | None, locale: str) -> str:
     conversation is the browser's to send. With no card of the conversation it was the user
     who opened it, and "tell me about this one" was answered with the first of an earlier
     list, 3 times in 10 (#417)."""
+    if code in store.wider_areas:
+        return _open_whole(store, code, locale)
     line = f"Small area open on the page: {code}"
     row = store.features.row(store.lsoa_index[code], named=True)
     if card and card.larger != code and (asked := search.lookup_code(store, card.larger)):
@@ -472,6 +475,20 @@ def _open_area(store, code: str, card: Card | None, locale: str) -> str:
         f"{line}, in the neighbourhood {name} ({row['msoa21cd']}), {council}: compare that "
         f"neighbourhood with another town or neighbourhood{whose}"
     )
+
+
+def _open_whole(store, code: str, locale: str) -> str:
+    """The same of a neighbourhood or a council. Only the user opens one, from a list, a search
+    or the shortlist: a card of the conversation opens its small area (#405)."""
+    level, i = store.wider_areas[code]
+    row = store.features.row(i, named=True)
+    council = council_name(store, row["lad_nm"], locale)
+    if level == "msoa":
+        name = localised(row, "msoa_name", locale)
+        what = f"Neighbourhood open on the page: {name} ({code}), {council}"
+    else:
+        what = f"Council open on the page: {council} ({code})"
+    return f'{what}. The user opened it: "this one" and "here" are {code}'
 
 
 def _title(store, code: str, locale: str) -> str:
@@ -553,6 +570,14 @@ def _show_areas(ctx: RunContext[Deps], codes: list[str], bbox=None) -> None:
     view.bbox = bbox or areas.box_of(get_store(), codes) or view.bbox
 
 
+def _open(ctx: RunContext[Deps], small_area: str, asked: ResolvedFrom | None) -> None:
+    """Open the card of a small area on the page, unless the larger one it was ``asked`` for by
+    is open there: that one's card shows a small area of it already (#405)."""
+    view = ctx.deps.state.map
+    if not asked or asked.code != view.selected:
+        view.selected = small_area
+
+
 def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
     snapshot = StateSnapshotEvent(
         type=EventType.STATE_SNAPSHOT, snapshot=ctx.deps.state.model_dump(mode="json")
@@ -583,7 +608,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
     profile: AreaProfile = areas.area_profile(
         get_store(), _as_asked(ctx, area), **_weights(ctx), **_locale(ctx)
     )
-    ctx.deps.state.map.selected = profile.lsoa21cd
+    _open(ctx, profile.lsoa21cd, profile.resolved_from)
     ctx.deps.state.map.bbox = profile.bbox
     return _with_state(ctx, profile)
 
@@ -717,7 +742,7 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     )
     # The map follows the conversation: select and show the area being explained
     row = store.features.row(store.lsoa_index[result.lsoa21cd], named=True)
-    ctx.deps.state.map.selected = result.lsoa21cd
+    _open(ctx, result.lsoa21cd, result.resolved_from)
     ctx.deps.state.map.bbox = (row["bbox_w"], row["bbox_s"], row["bbox_e"], row["bbox_n"])
     return _with_state(ctx, result)
 

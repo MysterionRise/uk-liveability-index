@@ -7,12 +7,13 @@ import { useData, useLiveability } from "@/components/AppData";
 import type { Searched } from "@/components/PanelContext";
 import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
 import { LeftOut } from "@/components/genui/LeftOut";
-import { Band, Card, Muted, ScoreBar, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
+import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
+import { boxOf } from "@/lib/areas";
 import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { bandOf } from "@/lib/scoring";
-import { bboxOf, effectiveWeights } from "@/lib/state";
+import { type Bbox, bboxOf, effectiveWeights } from "@/lib/state";
 import { encodeHash } from "@/lib/urlState";
 import { extremes, weightingOf, wholeOf } from "@/lib/whole";
 
@@ -25,7 +26,7 @@ const ICONS = {
   tick: "m3 8.5 3.2 3.2L13 4.8",
 };
 
-function Icon({ of, filled }: { of: keyof typeof ICONS; filled?: boolean }) {
+export function Icon({ of, filled }: { of: keyof typeof ICONS; filled?: boolean }) {
   return (
     <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
       <path d={ICONS[of]} />
@@ -107,9 +108,13 @@ function CopyLink({ code }: { code: string }) {
 
 export function AreaProfileCard({
   profile,
+  opened,
   searched,
 }: {
   profile: AreaProfile;
+  /** The code of the area whose card was opened, when that is a neighbourhood or a council: the
+   * card's buttons are about it, and its figures about one small area of it (#405) */
+  opened?: string | null;
   /** What the search box was asked for, when it is not this small area by name */
   searched?: Searched | null;
 }) {
@@ -117,6 +122,8 @@ export function AreaProfileCard({
   const { manifest, scores } = useData();
   const locale = useLocale();
   const t = useTranslations("Profile");
+  const ta = useTranslations("Actions");
+  const tc = useTranslations("Comparison");
   const tb = useTranslations("Band");
   const join = useListJoiner();
   const tw = useTranslations("Weights");
@@ -217,7 +224,6 @@ export function AreaProfileCard({
   const compared = [best.length && t("amongBest", { themes: names(best) }), lowest.length && t("amongLowest", { themes: names(lowest) })]
     .filter(Boolean)
     .join("; ");
-  const saved = state.shortlist.some((i) => i.code === profile.lsoa21cd);
   // Without a separate neighbourhood (a nation whose small areas are their own mid
   // tier) the area itself heads the card beside its council
   const title = `${profile.neighbourhood ?? profile.lsoa_name}, ${profile.local_authority}`;
@@ -225,6 +231,19 @@ export function AreaProfileCard({
   const english = [profile.neighbourhood_en, profile.local_authority_en]
     .filter(Boolean)
     .join(", ");
+  // The larger place that was asked for has figures of its own, theme by theme: they stand
+  // beside the small area's, which had been read as the place's (#256)
+  const beside = asked?.overall != null && Object.keys(asked.themes ?? {}).length > 0 ? asked : null;
+  // What the buttons act on: the area that was opened, else the small area
+  const subject =
+    opened && opened !== profile.lsoa21cd
+      ? { code: opened, name: asked?.kind === "lad" ? asked.name : title, wider: true }
+      : { code: profile.lsoa21cd, name: title, wider: false };
+  const saved = state.shortlist.some((i) => i.code === subject.code);
+  const saveLabel = subject.wider
+    ? ta(saved ? "savedNamed" : "saveNamed", { name: subject.name })
+    : t(saved ? "inShortlist" : "addToShortlist");
+  const show = (selected: string, bbox: Bbox | null) => update((s) => ({ ...s, map: { ...s.map, selected, bbox } }));
 
   return (
     <Card
@@ -240,16 +259,12 @@ export function AreaProfileCard({
           <button
             className={ICON_BUTTON}
             title={t("showOnMap")}
-            onClick={() =>
-              update((s) => ({
-                ...s,
-                map: {
-                  ...s.map,
-                  selected: profile.lsoa21cd,
-                  bbox: bboxOf(profile.bbox),
-                },
-              }))
-            }
+            onClick={() => {
+              const part = bboxOf(profile.bbox);
+              if (!subject.wider) return show(profile.lsoa21cd, part);
+              // The card has the small area's box alone, which will do where no other is found
+              void boxOf(subject.code).catch(() => null).then((box) => show(subject.code, box ?? part));
+            }}
           >
             <Icon of="pin" />
             <span className="sr-only">{t("showOnMap")}</span>
@@ -257,20 +272,20 @@ export function AreaProfileCard({
           {/* It takes the area out again too, so it never goes out of use under the focus */}
           <button
             className={ICON_BUTTON}
-            title={saved ? t("inShortlist") : t("addToShortlist")}
+            title={saveLabel}
             onClick={() =>
               update((s) => ({
                 ...s,
-                shortlist: s.shortlist.some((i) => i.code === profile.lsoa21cd)
-                  ? s.shortlist.filter((i) => i.code !== profile.lsoa21cd)
-                  : [...s.shortlist, { code: profile.lsoa21cd, name: title, centre: profile.centre }],
+                shortlist: s.shortlist.some((i) => i.code === subject.code)
+                  ? s.shortlist.filter((i) => i.code !== subject.code)
+                  : [...s.shortlist, { code: subject.code, name: subject.name, centre: profile.centre }],
               }))
             }
           >
             <Icon of="star" filled={saved} />
-            <span className="sr-only">{saved ? t("inShortlist") : t("addToShortlist")}</span>
+            <span className="sr-only">{saveLabel}</span>
           </button>
-          <CopyLink code={profile.lsoa21cd} />
+          <CopyLink code={subject.code} />
         </>
       }
     >
@@ -321,11 +336,22 @@ export function AreaProfileCard({
         )}
 
       <div className="mt-3" data-testid="theme-bars">
+        {beside && (
+          <div data-testid="part-and-whole">
+            <div className={`${TWO_FIGURES} !items-end pb-1 text-[10px] text-[var(--text-muted)]`}>
+              <span className="col-span-2">{t("partAndWhole", { part: profile.lsoa_name, whole: beside.name })}</span>
+              <span className="text-right">{t("part")}</span>
+              <span className="text-right">{t("whole")}</span>
+            </div>
+            <ScoreBar label={tc("overall")} score={profile.overall} whole={beside.overall} />
+          </div>
+        )}
         {profile.themes.map((th) => (
           <Fragment key={th.theme}>
           <ScoreBar
             label={labels.theme(th.theme)}
             score={th.score}
+            whole={beside ? (beside.themes?.[th.theme] ?? null) : undefined}
             theme={th.theme}
             hint={
               withinNation

@@ -330,7 +330,10 @@
     "comparedAll": "Compared with other areas, {parts}.",
     "comparedNation": "Compared with other areas {nationIn}, {parts}.",
     "comparedUrbanRural": "Compared with similar urban/rural areas, {parts}.",
-    "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall."
+    "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall.",
+    "part": "part",
+    "whole": "whole",
+    "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}."
   },
   "Poi": {
     "phases": {
@@ -433,6 +436,14 @@
       "closest": "The closest measure here: “{label}”."
     }
   },
+  "Actions": {
+    "open": "Open",
+    "openNamed": "Open {name}",
+    "save": "Save",
+    "saveNamed": "Save {name}",
+    "saved": "Saved",
+    "savedNamed": "Saved: {name}. Press to remove"
+  },
   "Comparison": {
     "title": "Side by side",
     "subtitle": "Weighting: {preset}",
@@ -475,7 +486,11 @@
     "remove": "Remove",
     "compareThese": "Compare these",
     "compareFirst": "Compare the first {count, number}",
-    "compareError": "Couldn't compare: {error}"
+    "compareError": "Couldn't compare: {error}",
+    "removed": "Removed",
+    "removedNamed": "Removed: {name}",
+    "undo": "Undo",
+    "undoNamed": "Undo: keep {name}"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, read-only) over tables lsoa, pois, areas, places, indicators",
