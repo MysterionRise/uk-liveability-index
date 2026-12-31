@@ -8,6 +8,7 @@ new one is in neither.
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -28,10 +29,12 @@ from lix_api.models import (
 )
 from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
+    ESTIMATED_NOTE,
     INDICATOR_WORDS,
     THEME_WORDS,
     _plain,
     area_score,
+    estimated,
     figure,
     figure_of,
     match_theme,
@@ -814,6 +817,34 @@ def _gap(f: RankFilter, spread: float) -> pl.Expr:
     return over / spread
 
 
+def estimates_in(checked: Checked, sort_by: str, level: str) -> list[pl.Expr]:
+    """A column for each measure shown or sorted by, of whether an area's figure is an estimate.
+    For the group-by that makes larger areas; at the level of the small areas, for each row."""
+    out = []
+    for m in dict.fromkeys([*(s.measure for s in checked.shown), sort_by]):
+        kind, _, ident = m.partition(":")
+        if kind == "indicator":
+            own = pl.col(f"q__{ident}") == "imputed"
+            out.append((own if level == "lsoa" else estimated(ident)).alias(f"estimated__{m}"))
+    return out
+
+
+def estimated_of(row: dict, measures: Iterable[str]) -> list[str]:
+    return [m for m in measures if row.get(f"estimated__{m}")]
+
+
+def estimates_note(checked: Checked, sorted_by: str | None, sort_by: str, rows) -> str | None:
+    """Which measures have an estimate among ``rows``, the areas listed."""
+    labels = {m.measure: m.label for m in checked.shown} | ({sort_by: sorted_by or ""})
+    counts = Counter(m for r in rows for m in r.estimated)
+    said = [
+        f"{labels[m]} in "
+        + ("every area listed" if n == len(rows) else f"{n} of the {len(rows)} areas listed")
+        for m, n in counts.items()
+    ]
+    return ESTIMATED_NOTE.format(rows="; ".join(said)) if said else None
+
+
 def near_misses(
     store: Store, scores: pl.DataFrame, checked: Checked, df: pl.DataFrame, name_of
 ) -> list[NearMiss]:
@@ -840,6 +871,7 @@ def near_misses(
         out.append(NearMiss(
             code=r["code"], name=name_of(r), local_authority=r["lad_nm"], misses=misses,
             name_en=r["name_en"] if r["name_en"] != r["name"] else None,
+            estimated=estimated_of(r, [m.measure for m in misses]),
         ))  # fmt: skip
     return out
 

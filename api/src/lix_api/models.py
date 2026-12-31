@@ -312,6 +312,11 @@ class RankedArea(BaseModel):
         default_factory=dict,
         description="Its figure for every measure in the result's `shown`, by the measure",
     )
+    estimated: list[str] = Field(
+        default_factory=list,
+        description="The measures in `measures` and the one ranked by whose figure here is an "
+        "estimate and no count, as in Comparison",
+    )
 
 
 class CouncilPart(BaseModel):
@@ -460,6 +465,11 @@ class NearMiss(BaseModel):
     )
     local_authority: str
     misses: list[Miss] = Field(description="The conditions it does not meet")
+    estimated: list[str] = Field(
+        default_factory=list,
+        description="The measures in `misses` whose figure here is an estimate and no count, as in "
+        "Comparison",
+    )
 
 
 class RankResult(BaseModel):
@@ -627,7 +637,8 @@ class Comparison(BaseModel):
     estimated: dict[str, list[str]] = Field(
         default_factory=dict,
         description="Indicator id → the codes of the areas whose figure is an estimate from "
-        "another source and no count (Greater Manchester's crime)",
+        "another source and no count (Greater Manchester's crime): more than half of its "
+        "residents live where it is one",
     )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict, description=OVERALL_EXCLUDES

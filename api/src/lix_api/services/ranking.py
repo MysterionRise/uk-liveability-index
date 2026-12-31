@@ -503,7 +503,11 @@ def rank_areas(
                 "raw__house_price",
                 *measure.feature_columns,
                 *(conds.column_of(m) for m in named),
-                *(f"q__{m.partition(':')[2]}" for m in named),
+                *(
+                    f"q__{m.partition(':')[2]}"
+                    for m in [*named, measure.sort_by]
+                    if m.startswith("indicator:")
+                ),
                 *(
                     f"{c}_{lang}"
                     for c in ("lsoa21nm", "msoa_name", "lad_nm")
@@ -560,6 +564,7 @@ def rank_areas(
             # Among them the share of its people in urban small areas: urban or rural as a whole
             *[weighted_mean_of(c).alias(c) for c in numeric],
             *conds.of_the_parts(checked),
+            *conds.estimates_in(checked, measure.sort_by, level),
             # Northern Ireland's neighbourhoods are its small areas, by the one code
             (pl.col("lsoa21cd") == pl.col(code_col)).any().alias("small"),
             ((pl.col("pwc_lat") * w).sum() / w.sum()).alias("pwc_lat"),
@@ -589,6 +594,7 @@ def rank_areas(
             in_locale("lad_nm").alias("lad_nm"),
             pl.col("lad_nm").alias("lad_nm_en"),
             pl.lit(True).alias("small"),
+            *conds.estimates_in(checked, measure.sort_by, level),
         )
 
     total = df.height
@@ -725,6 +731,9 @@ def rank_areas(
                 )
                 for m in checked.shown
             },
+            estimated=conds.estimated_of(
+                r, dict.fromkeys([*(m.measure for m in checked.shown), measure.sort_by])
+            ),
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
@@ -740,6 +749,7 @@ def rank_areas(
         conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),
         conds.not_the_same_note(checked), excludes_note(store, excludes),
+        conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
         switched_off_note(store, off), tie.pop("note", None),
         # Last, where a reply still has them in mind
         conds.not_checked_note(store, checked.not_checked),

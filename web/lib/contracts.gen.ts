@@ -444,6 +444,10 @@ export type Measure4 = string;
  */
 export type Value2 = number;
 export type Code3 = string;
+/**
+ * The measures in `misses` whose figure here is an estimate and no count, as in Comparison
+ */
+export type Estimated1 = string[];
 export type LocalAuthority1 = string;
 /**
  * The conditions it does not meet
@@ -601,6 +605,10 @@ export type Preset4 = string;
  */
 export type RadiusKm = number | null;
 export type Code5 = string;
+/**
+ * The measures in `measures` and the one ranked by whose figure here is an estimate and no count, as in Comparison
+ */
+export type Estimated2 = string[];
 export type Level2 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type LocalAuthority2 = string;
 /**
@@ -882,7 +890,7 @@ export interface AcrossNations {
   [k: string]: string;
 }
 /**
- * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)
+ * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime): more than half of its residents live where it is one
  */
 export interface Estimated {
   [k: string]: string[];
@@ -1171,6 +1179,7 @@ export interface Miss {
  */
 export interface NearMiss {
   code: Code3;
+  estimated?: Estimated1;
   local_authority: LocalAuthority1;
   misses: Misses;
   name: Name7;
@@ -1273,6 +1282,7 @@ export interface OverallExcludes1 {
 export interface RankedArea {
   centre: Point;
   code: Code5;
+  estimated?: Estimated2;
   left_out?: LeftOut3;
   level: Level2;
   local_authority: LocalAuthority2;

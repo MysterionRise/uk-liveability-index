@@ -561,7 +561,7 @@
             },
             "type": "array"
           },
-          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)",
+          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime): more than half of its residents live where it is one",
           "title": "Estimated",
           "type": "object"
         },
@@ -1415,6 +1415,14 @@
           "title": "Code",
           "type": "string"
         },
+        "estimated": {
+          "description": "The measures in `misses` whose figure here is an estimate and no count, as in Comparison",
+          "items": {
+            "type": "string"
+          },
+          "title": "Estimated",
+          "type": "array"
+        },
         "local_authority": {
           "title": "Local Authority",
           "type": "string"
@@ -2229,6 +2237,14 @@
         "code": {
           "title": "Code",
           "type": "string"
+        },
+        "estimated": {
+          "description": "The measures in `measures` and the one ranked by whose figure here is an estimate and no count, as in Comparison",
+          "items": {
+            "type": "string"
+          },
+          "title": "Estimated",
+          "type": "array"
         },
         "left_out": {
           "additionalProperties": {
