@@ -1049,7 +1049,7 @@ cases:
   - name: chip_why_this_score
     category: lookup
     state: {map: {selected: E01011350}}
-    turns: ["Why does Chapel Allerton North, Leeds (Leeds 034A) score 70?"]
+    turns: ["Why does Leeds 034A (Chapel Allerton North) score 70?"]
     expect:
       tools_any: [explain_score, get_area_profile]
       state:
@@ -1059,7 +1059,7 @@ cases:
   - name: chip_near_this_area
     category: lookup
     state: {map: {selected: E01011350}}
-    turns: ["What is near Chapel Allerton North, Leeds (Leeds 034A): a supermarket, a GP, a station, a park?"]
+    turns: ["What is near Leeds 034A (Chapel Allerton North): a supermarket, a GP, a station, a park?"]
     expect:
       tools_any: [nearest_pois, get_area_profile]
       grounded: true
@@ -1067,7 +1067,7 @@ cases:
   - name: chip_like_this_cheaper
     category: ranking
     state: {map: {selected: E01011350}}
-    turns: ["Which neighbourhoods near Chapel Allerton North, Leeds (Leeds 034A) score 70 or more, with a typical house price below £378,578?"]
+    turns: ["Which neighbourhoods near Leeds 034A (Chapel Allerton North) score 70 or more, with a typical house price below £378,578?"]
     expect:
       tools: [rank_areas]
       grounded: true
