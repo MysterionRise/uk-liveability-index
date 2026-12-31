@@ -143,6 +143,8 @@ for (const [width, height] of [[1400, 900], [390, 844]]) {
   test(`once a reply has its words, its cards after the first are a line each, at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const { answered, lists, area, words } = await askOfTenby(page);
+    // A click in the box for the next question is no scrolling, though the box can scroll
+    await chat(page).locator("textarea").click();
     answered.open();
     // The words are on show, and the question kept its place above them
     await expect(words).toBeInViewport({ ratio: 1, timeout: 15_000 });

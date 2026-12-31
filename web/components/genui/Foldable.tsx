@@ -27,8 +27,10 @@ export function FoldedCards({ children }: { children: ReactNode }) {
   const byKey = ({ key, target }: KeyboardEvent) => {
     if (SCROLL_KEYS.includes(key) && !(target instanceof HTMLTextAreaElement)) hold();
   };
-  // The bar has no element of its own: a press on it is one on what it scrolls
+  // The bar has no element of its own: a press on it is one on what it scrolls. The box for the
+  // next question can scroll too, and a click there is no reading
   const byBar = ({ target }: PointerEvent) => {
+    if (target instanceof HTMLTextAreaElement) return;
     if (target instanceof Element && /auto|scroll/.test(getComputedStyle(target).overflowY)) hold();
   };
   const toTheEnd = ({ target }: MouseEvent) => {
