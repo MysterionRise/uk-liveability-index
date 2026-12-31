@@ -448,7 +448,7 @@ export type Measure4 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area here has a figure for it
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
  */
 export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
 /**
@@ -1203,7 +1203,7 @@ export interface PoiResult {
 /**
  * One condition a ranking was limited by, as it was applied: a measure and the figure
  * it had to stay under or reach. ``measure`` can also be "urban_share", for the choice of
- * urban or rural areas.
+ * urban or rural areas: at_least 50 is urban, at_most 50 rural.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "RankFilter".

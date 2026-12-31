@@ -4,9 +4,9 @@ These are the contract with the front end: `make schemas` exports them as JSON S
 and TypeScript types, so the UI renders exactly what the tools return.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Level = Literal["lsoa", "msoa", "lad", "region", "nation"]
 Locale = Literal["en", "cy", "gd", "ga"]
@@ -361,12 +361,25 @@ class Condition(BaseModel):
     """Something every area of a ranking has to meet. With neither limit given, the limit is
     the one that ``IndicatorInfo.condition`` gives for the measure."""
 
+    model_config = ConfigDict(extra="forbid")
+
     measure: MeasureName = Field(
         description='"indicator:<id>" or "theme:<id>"; an id, a label or an everyday word is '
         "matched too"
     )
     at_most: Limit | None = Field(None, description="In the measure's own unit")
     at_least: Limit | None = Field(None, description="In the measure's own unit")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _knows_its_fields(cls, given: Any) -> Any:
+        """A limit called "max" was passed over, and the default one held in its place."""
+        if isinstance(given, dict) and (unknown := [k for k in given if k not in cls.model_fields]):
+            said = ", ".join(repr(str(k)[:40]) for k in unknown[:3])
+            raise ValueError(
+                f"A condition has a measure and its limits at_most and at_least, and no {said}"
+            )
+        return given
 
 
 class DefaultLimit(BaseModel):
@@ -386,7 +399,7 @@ class DefaultLimit(BaseModel):
 class RankFilter(Measured):
     """One condition a ranking was limited by, as it was applied: a measure and the figure
     it had to stay under or reach. ``measure`` can also be "urban_share", for the choice of
-    urban or rural areas."""
+    urban or rural areas: at_least 50 is urban, at_most 50 rural."""
 
     at_most: float | None = Field(None, description="Areas above this are left out")
     at_least: float | None = Field(None, description="Areas below this are left out")
@@ -420,7 +433,8 @@ class NotChecked(BaseModel):
         "unknown_measure: the index has no measure of that name · about_people: it describes "
         "who lives there, which is no condition for a place · no_shared_scale: each nation "
         "makes this score its own way, so no limit holds in two · no_figure: the measure "
-        "exists, but no area here has a figure for it"
+        "exists, but no area listed has a figure for it (one that the list was to be sorted by "
+        "stands here too, and the list is by the overall score)"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"

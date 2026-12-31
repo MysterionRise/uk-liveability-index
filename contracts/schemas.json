@@ -621,6 +621,7 @@
       "type": "object"
     },
     "Condition": {
+      "additionalProperties": false,
       "description": "Something every area of a ranking has to meet. With neither limit given, the limit is\nthe one that ``IndicatorInfo.condition`` gives for the measure.",
       "properties": {
         "at_least": {
@@ -1474,7 +1475,7 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area here has a figure for it",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
           "enum": [
             "not_in_nation",
             "unknown_measure",
@@ -1807,7 +1808,7 @@
       "type": "object"
     },
     "RankFilter": {
-      "description": "One condition a ranking was limited by, as it was applied: a measure and the figure\nit had to stay under or reach. ``measure`` can also be \"urban_share\", for the choice of\nurban or rural areas.",
+      "description": "One condition a ranking was limited by, as it was applied: a measure and the figure\nit had to stay under or reach. ``measure`` can also be \"urban_share\", for the choice of\nurban or rural areas: at_least 50 is urban, at_most 50 rural.",
       "properties": {
         "at_least": {
           "anyOf": [

@@ -94,14 +94,18 @@ def list_indicators(
 
 
 def presets(store: Store) -> dict:
-    def theme(k: str, v) -> dict:
-        limit = default_limit(f"theme:{k}")
-        return v.model_dump() | {"condition": limit and limit.model_dump()}
+    def condition(measure: str) -> dict | None:
+        limit = default_limit(measure)
+        return limit and limit.model_dump()
 
     return {
         "default": store.default_preset,
         "presets": {k: v.model_dump() for k, v in store.presets.items()},
-        "themes": {k: theme(k, v) for k, v in store.themes.items()},
+        "themes": {
+            k: v.model_dump() | {"condition": condition(f"theme:{k}")}
+            for k, v in store.themes.items()
+        },
+        "overall": {"condition": condition("overall")},
     }
 
 

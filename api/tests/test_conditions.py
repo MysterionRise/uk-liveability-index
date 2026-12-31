@@ -97,6 +97,7 @@ class TestTheTableOfLimits:
         themes = catalogue.presets(cities)["themes"]
         assert themes["safety"]["condition"]["at_least"] == 60
         assert themes["community"]["condition"] is None
+        assert catalogue.presets(cities)["overall"]["condition"]["at_least"] == 60
 
     def test_the_limit_is_the_nations_own_where_the_areas_are_all_in_it(self, cities):
         """Under 20 violent crimes is every area of Ireland, whose stations count another way."""
@@ -615,6 +616,7 @@ class TestTheThreeDoors:
             {"conditions": [{"at_most": 3}]},
             {"conditions": [{"measure": "no2", "at_most": "low"}]},
             {"conditions": ["no2"]},
+            {"conditions": [{"measure": "no2", "max": 5}]},
             {"min_theme_scores": {f"t{i}": 1 for i in range(33)}},
         ],
     )
@@ -623,6 +625,16 @@ class TestTheThreeDoors:
 
         with TestClient(app) as client:
             assert client.post("/api/v1/rank", json=body).status_code == 422
+
+    def test_a_limit_by_another_name_is_refused_with_the_right_ones(self, store):
+        """ "max" was passed over, and the measure's usual limit held in its place."""
+        from lix_api.main import app
+
+        body = {"conditions": [{"measure": "no2", "max": 5, "x" * 500: 1}]}
+        with TestClient(app) as client:
+            said = client.post("/api/v1/rank", json=body).text
+        assert "its limits at_most and at_least, and no 'max', 'xxx" in said
+        assert "x" * 41 not in said.partition("and no 'max'")[2].partition('"')[0]
 
     def test_a_limit_is_a_finite_number(self, store):
         from lix_api.main import app
