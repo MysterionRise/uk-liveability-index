@@ -231,6 +231,36 @@ for (const [width, height, large] of [[1400, 900], [390, 844], [375, 667], [360,
   });
 }
 
+for (const [width, height] of [[1400, 900], [390, 844]]) {
+  test(`a long question that is closed again is in view, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.getByTestId("tab-assistant").click();
+    // Its answer is longer than the panel, so that the end of the chat is far from the question
+    await replay(page, () => say("a1", ANSWER.repeat(8)));
+    await send(box(page), LONG);
+    await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+    const asked = page.getByTestId("copilot-user-message");
+    await asked.getByRole("button", { name: en.SidePanel.showMore }).click();
+    await asked.getByRole("button", { name: en.SidePanel.showLess }).click();
+    const more = asked.getByRole("button", { name: en.SidePanel.showMore });
+    await expect(more).toBeFocused();
+    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(asked.getByText("Where can we live")).toBeInViewport();
+  });
+}
+
+test("a web address in a question is shown whole on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.getByTestId("tab-assistant").click();
+  await replay(page, () => say("a1", ANSWER));
+  await send(box(page), `Is this a good place? https://example.org/${"homes".repeat(30)}`);
+  const text = page.getByTestId("copilot-user-message").getByText("Is this a good place?");
+  await expect(text).toBeVisible();
+  expect(await text.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+});
+
 /** Whether the map is on show, and holds still over a place. */
 const shows = (page: Page, at: [number, number]) =>
   page.evaluate((place) => {

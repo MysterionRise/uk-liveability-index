@@ -109,8 +109,15 @@ export function Question({ content = "" }: { content?: string }) {
     observer.observe(text.current);
     return () => observer.disconnect();
   }, [content, opened]);
+  // Closed from its last line, four screens down, it left the reader at the end of the answer
+  const bubble = useRef<HTMLDivElement>(null);
+  const wasOpened = useRef(false);
+  useLayoutEffect(() => {
+    if (wasOpened.current && !opened) bubble.current?.scrollIntoView({ block: "nearest" });
+    wasOpened.current = opened;
+  }, [opened]);
   return (
-    <div className="cpk:prose cpk:dark:prose-invert cpk:bg-muted cpk:relative cpk:max-w-[80%] cpk:rounded-[18px] cpk:px-4 cpk:py-1.5 cpk:inline-block cpk:whitespace-pre-wrap">
+    <div ref={bubble} className="cpk:prose cpk:dark:prose-invert cpk:bg-muted cpk:relative cpk:max-w-[80%] cpk:rounded-[18px] cpk:px-4 cpk:py-1.5 cpk:inline-block cpk:whitespace-pre-wrap wrap-anywhere">
       <div id={id} ref={text} className={opened ? "" : "max-h-[clamp(2lh,round(down,100dvh_-_28rem,1lh),8lh)] overflow-hidden"}>
         {content}
       </div>
