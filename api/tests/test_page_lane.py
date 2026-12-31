@@ -4,6 +4,7 @@ assistant has to know what "this one" is then."""
 
 import json
 import shutil
+from collections import deque
 
 import polars as pl
 import pytest
@@ -11,12 +12,14 @@ from fastapi.testclient import TestClient
 
 from lix_api.agent.agent import _state_lines
 from lix_api.agent.state import LiveabilityState, MapView
-from lix_api.main import app
+from lix_api.main import app, limits
 from lix_api.store import Store, set_store
 
 
 @pytest.fixture
-def client(store):
+def client(store, monkeypatch):
+    # These questions are not taken from the 20 a minute that the other files' tests share
+    monkeypatch.setattr(limits, "recent", deque())
     return TestClient(app)
 
 
