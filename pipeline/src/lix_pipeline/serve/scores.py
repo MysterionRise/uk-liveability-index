@@ -331,6 +331,24 @@ def built_from(root: Path | None = None) -> dict | None:
     return {"commit": commit, "uncommitted": [s[3:] for s in status.splitlines() if s.strip()]}
 
 
+def built_by_hand() -> dict | None:
+    """What ``lix score`` builds a pack from: the commit that ``lix indicators`` noted when it
+    started, since most of the pack is its work, and what was not committed at either step."""
+    from lix_pipeline.refresh.plan import indicators_sidecar
+    from lix_pipeline.stage.graph import read_sidecar
+
+    noted, now = read_sidecar(indicators_sidecar()).get("built_from"), built_from()
+    if not (noted and now):
+        return noted or now
+    if noted["commit"] != now["commit"]:
+        logger.warning(
+            f"The indicators were built from commit {noted['commit']}, and {now['commit']} is "
+            "checked out now: the pack names the first"
+        )
+    uncommitted = sorted({*noted["uncommitted"], *now["uncommitted"]})
+    return {**noted, "uncommitted": uncommitted}
+
+
 def manifest(
     files: dict[str, Path],
     lsoa_count: int | None = None,
@@ -405,8 +423,9 @@ def manifest(
 
 
 def build_serve(code: dict | None = None) -> dict[str, Path]:
-    """``code``: what ``built_from`` said when the build started (default: now)."""
-    code = code or built_from()
+    """``code``: what ``built_from`` said when the build started (default: what
+    ``built_by_hand`` finds)."""
+    code = code or built_by_hand()
     out = data_dir("serve")
     out.mkdir(parents=True, exist_ok=True)
     features = build_features()

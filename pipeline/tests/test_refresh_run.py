@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from lix_pipeline.refresh import run as run_mod
-from lix_pipeline.refresh.plan import RefreshPlan
+from lix_pipeline.refresh.plan import RefreshPlan, Step
 from lix_pipeline.refresh.run import RefreshFailed, refresh
 
 
@@ -54,6 +54,30 @@ def test_keep_going_builds_from_the_locked_editions(two_sources):
     assert two_sources == ["b"]
     assert log["kept"] == ["a"] and log["failures"][0]["phase"] == "resolve"
     assert "validate" in log["phases"]  # the run went on to the end
+
+
+def test_the_pack_gets_the_commit_that_the_run_started_from(two_sources, monkeypatch):
+    """A merge can arrive in the hours between the first download and the scores (#606)."""
+    head, scored = ["before"], []
+    monkeypatch.setattr("lix_pipeline.serve.scores.built_from", lambda: {"commit": head[0]})
+    monkeypatch.setattr(
+        run_mod, "fetch", lambda slug, **kw: head.append(head.pop() + " merge") or {}
+    )
+    plan = RefreshPlan(nations=["E"], indicators=[Step("house_price", "code changed")])
+    monkeypatch.setattr(run_mod.planning, "make_plan", lambda *a, **k: plan)
+    monkeypatch.setattr(run_mod.planning, "indicator_fingerprints", lambda *a: {})
+    monkeypatch.setattr("lix_pipeline.indicators.build_all", lambda only: None)
+    monkeypatch.setattr(run_mod.planning, "serve_step", lambda force: Step("score", "forced"))
+    monkeypatch.setattr(run_mod.planning, "serve_fingerprint", lambda: ("", {}))
+    monkeypatch.setattr("lix_pipeline.qa.report.write_report", list)
+    monkeypatch.setattr(
+        "lix_pipeline.serve.scores.build_serve", lambda code=None: scored.append(code)
+    )
+    refresh(keep_going=True)
+    assert head == ["before merge"] and scored == [{"commit": "before"}]
+    # For a ``lix score`` by hand after it
+    noted = run_mod.graph.read_sidecar(run_mod.planning.indicators_sidecar())
+    assert noted["built_from"] == {"commit": "before"}
 
 
 def test_a_publisher_in_maintenance_keeps_its_edition_without_keep_going(two_sources, monkeypatch):

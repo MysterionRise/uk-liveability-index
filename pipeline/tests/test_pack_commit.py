@@ -5,11 +5,16 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import polars as pl
 import pytest
 
 from lix_core.paths import get_project_root
+from lix_pipeline import indicators
+from lix_pipeline.cli import main
+from lix_pipeline.qa import report
+from lix_pipeline.refresh import plan as planning
 from lix_pipeline.serve import lookups, scores
 
 spec = importlib.util.spec_from_file_location(
@@ -97,24 +102,82 @@ def test_other_packages_are_another_build(repo):
     assert "uv.lock" in problem
 
 
-def test_the_commit_is_the_one_that_the_build_started_from(tmp_path, monkeypatch):
-    """A merge that arrived during the build's hour was taken for a part of the pack."""
+@pytest.fixture
+def build(tmp_path, monkeypatch) -> SimpleNamespace:
+    """The commands without their work. ``git``: what is checked out; ``during``: what happens
+    to it while a step runs; ``pack()``: the commit that the pack names."""
     monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
-    head = ["before"]
+    git, during = {"commit": "before", "uncommitted": []}, {}
 
-    def features() -> pl.DataFrame:
-        head[0] = "merged meanwhile"
-        return pl.DataFrame({"nation": ["E"]})
+    def step(name: str, result=None):
+        def run(*_, **__):
+            git.update(during.get(name, {}))
+            return result
 
-    for name, stub in {
-        "built_from": lambda: {"commit": head[0]}, "build_features": features,
-        "compact_scores": lambda f: f, "correlation_matrix": lambda f: {},
-        "context_ids": lambda *_: [], "manifest": lambda files, code=None, **_: {"code": code},
-    }.items():  # fmt: skip
-        monkeypatch.setattr(scores, name, stub)
-    monkeypatch.setattr(lookups, "build_lookups", lambda f: {})
-    pack = scores.build_serve()
-    assert json.loads(pack["manifest.json"].read_text())["code"] == {"commit": "before"}
+        return run
+
+    for where, name, stub in (
+        (scores, "built_from", lambda: dict(git)),
+        (scores, "build_features", step("score", pl.DataFrame({"nation": ["E"]}))),
+        (scores, "compact_scores", lambda f: f),
+        (scores, "correlation_matrix", lambda f: {}),
+        (scores, "context_ids", lambda *_: []),
+        (scores, "manifest", lambda files, code=None, **_: {"code": code}),
+        (lookups, "build_lookups", lambda f: {}),
+        (indicators, "build_all", step("indicators")),
+        (planning, "indicator_fingerprints", lambda *_: {}),
+        (planning, "serve_fingerprint", lambda: ("", {})),
+        (report, "write_report", list),
+        (scores.logger, "propagate", True),
+    ):
+        monkeypatch.setattr(where, name, stub)
+    return SimpleNamespace(
+        git=git,
+        during=during,
+        pack=lambda: json.loads((tmp_path / "serve" / "manifest.json").read_text())["code"],
+    )
+
+
+def lix(*args: str) -> None:
+    with pytest.raises(SystemExit) as end:
+        main(list(args))
+    assert end.value.code == 0
+
+
+def test_the_commit_is_the_one_that_the_build_started_from(build):
+    """A merge that arrived during the build's hour was taken for a part of the pack."""
+    build.during["score"] = {"commit": "merged meanwhile"}
+    scores.build_serve()
+    assert build.pack()["commit"] == "before"
+
+
+def test_a_pack_built_by_hand_names_the_commit_of_its_indicators(build, caplog):
+    """``lix indicators && lix score``: the first takes the longest, and only the second
+    looked at the commit."""
+    build.during["indicators"] = {"commit": "merged meanwhile"}
+    lix("indicators")
+    lix("score")
+    assert build.pack() == {"commit": "before", "uncommitted": []}
+    assert "built from commit before" in caplog.text and "merged" in caplog.text
+
+
+def test_a_few_indicators_do_not_make_the_table_new(build):
+    lix("indicators")
+    build.git["commit"] = "later"
+    lix("indicators", "--only", "house_price")
+    lix("score")
+    assert build.pack()["commit"] == "before"
+    lix("indicators")
+    lix("score")
+    assert build.pack()["commit"] == "later"
+
+
+def test_what_was_not_committed_at_either_step_is_named(build):
+    build.git["uncommitted"] = ["config/indicators.yaml"]
+    lix("indicators")
+    build.git["uncommitted"] = [CODE]
+    lix("score")
+    assert build.pack()["uncommitted"] == ["config/indicators.yaml", CODE]
 
 
 def test_what_does_not_build_the_pack_may_change(repo):

@@ -242,9 +242,11 @@ def _indicators(args: argparse.Namespace) -> int:
     from lix_pipeline.fetch.lock import read_lock
     from lix_pipeline.indicators import build_all
     from lix_pipeline.refresh import plan as planning
+    from lix_pipeline.serve.scores import built_from
     from lix_pipeline.stage import graph
 
     only = args.only.split(",") if args.only else None
+    code = built_from()
     build_all(only=only)
     # Record what the rebuilt indicators were built from, as `lix refresh` does, so the
     # next plan neither rebuilds them again nor misses a table re-staged since (#215)
@@ -255,9 +257,12 @@ def _indicators(args: argparse.Namespace) -> int:
     if only and meta:
         fps = {**(meta.get("indicators") or {}), **fps}
         nations = meta.get("nations") or nations
+        # The rest of the table is still what the earlier commit built
+        code = meta.get("built_from")
     graph.write_sidecar(
-        planning.indicators_sidecar(), "indicators", "", {}, indicators=fps, nations=nations
-    )
+        planning.indicators_sidecar(), "indicators", "", {}, indicators=fps, nations=nations,
+        built_from=code,
+    )  # fmt: skip
     return 0
 
 

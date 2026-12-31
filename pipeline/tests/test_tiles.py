@@ -95,7 +95,7 @@ def test_an_area_that_the_writer_breaks_is_written_again(tmp_path, monkeypatch, 
     monkeypatch.setattr(tiles.logger, "propagate", True)
     with caplog.at_level(logging.INFO):
         path = tiles.write_layer(parish, tmp_path / "lsoa.pmtiles", "lsoa")
-    assert "1 areas painted in part, written again" in caplog.text
+    assert "1 areas painted in part, written again on the grid: I01002116 at zoom 10" in caplog.text
     true = tiles.true_sizes(parish)
     for zoom in range(9, 15):
         share = tiles.painted_share(path, true, "lsoa", zoom)["share"][0]
@@ -104,7 +104,23 @@ def test_an_area_that_the_writer_breaks_is_written_again(tmp_path, monkeypatch, 
 
 def test_the_writer_warns(councils, tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(tiles, "MIN_PAINTED", 1.1)
+    monkeypatch.setattr(tiles, "WIDE", float("inf"))  # too small to repair
     monkeypatch.setattr(tiles.logger, "propagate", True)
     with caplog.at_level(logging.WARNING):
         tiles.write_layer(councils, tmp_path / "lad.pmtiles", "lad")
     assert "lad.pmtiles: 2 areas under 110% at zoom 7:" in caplog.text
+
+
+def test_no_repair_moves_a_border_out_of_its_place(councils, tmp_path, monkeypatch):
+    """The grid of zoom 4 has steps of 600 metres: no border may be laid on it."""
+    monkeypatch.setattr(tiles, "MIN_PAINTED", 1.1)  # every area counts as painted in part
+    with pytest.raises(ValueError, match=r"lad\.pmtiles: .*E1 at zoom 4 by up to 2\d\d m"):
+        tiles.write_layer(councils, tmp_path / "lad.pmtiles", "lad")
+    # Some 16 metres at zoom 8, twice that at zoom 7
+    plain = councils.set_geometry(shapely.buffer(councils.centroid.values, 9000)).set_index(
+        [[7, 3]]
+    )
+    moved = tiles.on_the_grid(plain, {"E1": 8}).to_crs(27700).geometry
+    assert 5 < moved[7].hausdorff_distance(plain.geometry[7]) < tiles.MAX_MOVE_M
+    with pytest.raises(ValueError, match="20 m: E2 at zoom 7 by up to 3[0-9] m$"):
+        tiles.on_the_grid(plain, {"E1": 8, "E2": 7})

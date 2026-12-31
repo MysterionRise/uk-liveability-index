@@ -209,6 +209,7 @@ def refresh(
                 lock, catalogue.indicators, registry, nations
             ),
             nations=list(nations),
+            built_from=code,
         )
     phase("indicators", t0, rebuilt=rebuilt)
 
