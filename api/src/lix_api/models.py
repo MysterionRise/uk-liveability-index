@@ -126,6 +126,14 @@ class IndicatorValue(BaseModel):
         "nation where `benchmark` is nation or the nation compares its areas among themselves "
         "(`percentile_within`). A strength and a weak spot go by it, not by the score",
     )
+    percentile_nation: float | None = Field(
+        None, description="The same among the areas of its nation"
+    )
+    percentile_urban_rural: float | None = Field(
+        None,
+        description="The same among the areas of its urban/rural class; among those of its nation "
+        "where `benchmark` is nation and several nations have the measure",
+    )
     quality: str = "ok"
     role: str = "scored"
     benchmark: Literal["uk", "nation"] = Field(
@@ -181,6 +189,13 @@ class ResolvedFrom(BaseModel):
         description="Its own typical house price, which those two give for it as well: the "
         "small area's is among the profile's `key_facts`",
     )
+
+
+class StrongAndWeak(BaseModel):
+    """What an area does best and worst in, as on AreaProfile, among other areas than there."""
+
+    strengths: list[IndicatorValue]
+    weaknesses: list[IndicatorValue]
 
 
 class AreaProfile(BaseModel):
@@ -244,6 +259,11 @@ class AreaProfile(BaseModel):
     )
     weaknesses: list[IndicatorValue] = Field(
         description="Up to three in which it is furthest below the middle, the worst first"
+    )
+    compared_within: dict[Literal["nation", "urban_rural"], StrongAndWeak] = Field(
+        default_factory=dict,
+        description="`strengths` and `weaknesses` among the areas of its nation, and among those "
+        "of its urban/rural class (by `percentile_nation` and `percentile_urban_rural`)",
     )
     key_facts: list[IndicatorValue]
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
@@ -743,6 +763,8 @@ class Explanation(BaseModel):
     percentile_within: Literal["all", "nation"] | None = Field(
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
+    overall_percentile_nation: float | None = Field(None, description="As on AreaProfile")
+    overall_percentile_urban_rural: float | None = Field(None, description="As on AreaProfile")
     contributions: list[Contribution]
     caveats: list[str]
     sources: list[SourceRef]

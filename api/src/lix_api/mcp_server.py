@@ -120,6 +120,7 @@ def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
     preset: balanced (default), family, young_professional, retiree or commuter.
     """
     profile = areas.area_profile(get_store(), area, preset=preset)
+    profile.compared_within = {}  # for a page that is set to it; each measure has its percentiles
     return ProfileWithCodes(**dict(profile), **_codes(profile), on_crime=estimated_crime(profile))
 
 

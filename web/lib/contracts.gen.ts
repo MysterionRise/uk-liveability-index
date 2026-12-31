@@ -28,15 +28,6 @@ export type Band = number | null;
 export type Bbox = [unknown, unknown, unknown, unknown];
 export type Lat = number;
 export type Lon = number;
-export type Coverage = number | null;
-/**
- * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)
- */
-export type FlagCodes = string[];
-/**
- * Caveats that apply to this area
- */
-export type Flags = string[];
 /**
  * uk: ranked against every area in the build (the UK and Ireland) · nation: within its nation
  */
@@ -51,6 +42,14 @@ export type Label = string;
  * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
  */
 export type Percentile = number | null;
+/**
+ * The same among the areas of its nation
+ */
+export type PercentileNation = number | null;
+/**
+ * The same among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure
+ */
+export type PercentileUrbanRural = number | null;
 export type Quality = string;
 export type Role = string;
 /**
@@ -71,6 +70,17 @@ export type UnitCode = string;
  * Raw value in `unit`
  */
 export type Value1 = number | null;
+export type Strengths = IndicatorValue[];
+export type Weaknesses = IndicatorValue[];
+export type Coverage = number | null;
+/**
+ * The caveats' codes (imputed, low_n, broadcast_lad, not_available, theme_gap, theme_off)
+ */
+export type FlagCodes = string[];
+/**
+ * Caveats that apply to this area
+ */
+export type Flags = string[];
 export type KeyFacts = IndicatorValue[];
 /**
  * In the locale asked for
@@ -145,7 +155,7 @@ export type Overall1 = number | null;
 /**
  * Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first
  */
-export type Strengths = IndicatorValue[];
+export type Strengths1 = IndicatorValue[];
 /**
  * Median score across the build
  */
@@ -174,11 +184,11 @@ export type PercentileAll = number | null;
 /**
  * Better than this % of the neighbourhoods in the same nation
  */
-export type PercentileNation = number | null;
+export type PercentileNation1 = number | null;
 /**
  * Better than this % of the neighbourhoods of the same urban/rural class
  */
-export type PercentileUrbanRural = number | null;
+export type PercentileUrbanRural1 = number | null;
 /**
  * 0–100, higher is better
  */
@@ -193,7 +203,7 @@ export type UrbanRuralLabel = string | null;
 /**
  * Up to three in which it is furthest below the middle, the worst first
  */
-export type Weaknesses = IndicatorValue[];
+export type Weaknesses1 = IndicatorValue[];
 export type Code1 = string;
 export type Level = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type Name1 = string;
@@ -330,6 +340,14 @@ export type Name3 = string;
 export type Note1 = string | null;
 export type Overall3 = number | null;
 export type OverallPercentile2 = number | null;
+/**
+ * As on AreaProfile
+ */
+export type OverallPercentileNation1 = number | null;
+/**
+ * As on AreaProfile
+ */
+export type OverallPercentileUrbanRural1 = number | null;
 /**
  * What overall_percentile compares against (see AreaProfile)
  */
@@ -730,6 +748,7 @@ export interface AreaProfile {
   band?: Band;
   bbox: Bbox;
   centre: Point;
+  compared_within?: ComparedWithin;
   coverage: Coverage;
   flag_codes?: FlagCodes;
   flags?: Flags;
@@ -757,11 +776,11 @@ export interface AreaProfile {
    * Set when the reference named something larger than this small area: the profile is of one small area inside it, and this is the larger area's own score
    */
   resolved_from?: ResolvedFrom | null;
-  strengths: Strengths;
+  strengths: Strengths1;
   themes: Themes1;
   urban_rural: UrbanRural;
   urban_rural_label?: UrbanRuralLabel;
-  weaknesses: Weaknesses;
+  weaknesses: Weaknesses1;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -770,6 +789,22 @@ export interface AreaProfile {
 export interface Point {
   lat: Lat;
   lon: Lon;
+}
+/**
+ * `strengths` and `weaknesses` among the areas of its nation, and among those of its urban/rural class (by `percentile_nation` and `percentile_urban_rural`)
+ */
+export interface ComparedWithin {
+  [k: string]: StrongAndWeak;
+}
+/**
+ * What an area does best and worst in, as on AreaProfile, among other areas than there.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "StrongAndWeak".
+ */
+export interface StrongAndWeak {
+  strengths: Strengths;
+  weaknesses: Weaknesses;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -781,6 +816,8 @@ export interface IndicatorValue {
   id: Id;
   label: Label;
   percentile?: Percentile;
+  percentile_nation?: PercentileNation;
+  percentile_urban_rural?: PercentileUrbanRural;
   quality?: Quality;
   role?: Role;
   score?: Score;
@@ -827,8 +864,8 @@ export interface ThemeScore {
   nation_median?: NationMedian;
   percentile?: Percentile1;
   percentile_all?: PercentileAll;
-  percentile_nation?: PercentileNation;
-  percentile_urban_rural?: PercentileUrbanRural;
+  percentile_nation?: PercentileNation1;
+  percentile_urban_rural?: PercentileUrbanRural1;
   score?: Score1;
   theme: Theme1;
 }
@@ -1034,6 +1071,8 @@ export interface Explanation {
   note?: Note1;
   overall: Overall3;
   overall_percentile: OverallPercentile2;
+  overall_percentile_nation?: OverallPercentileNation1;
+  overall_percentile_urban_rural?: OverallPercentileUrbanRural1;
   percentile_within?: PercentileWithin2;
   preset: Preset2;
   /**

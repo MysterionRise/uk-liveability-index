@@ -158,10 +158,10 @@ How to work:
   the weights alone. `rail_service` counts how many people use the stations around, not how near
   they are.
 - Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
-  (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
-  is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
-  rail service, for most areas have less, and 90 is poor for gigabit broadband, for most have
-  more. Give the percentile when you judge a measure.
+  (better than that % of the areas that `percentile_within` names, or of the area's nation
+  where `benchmark` is "nation"), never by its score or its figure. The scales differ: a score
+  of 20 is good for rail service, for most areas have less, and 90 is poor for gigabit
+  broadband, for most have more. Give the percentile when you judge a measure.
 - An indicator a nation lacks has a substitute where one exists (the tools say what
   stands in for what); rank by the substitute there.
 - Besides the scored indicators, the index carries context measures (role "context"):
@@ -519,10 +519,10 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
 # "Compare against", where the user has chosen something else than every area. The percentiles
 # that the page then shows are the first of a profile (`brief.on_the_pages_base`, #417)
 BASES = {
-    "nation": "each area's own nation: a profile's `overall_percentile` and its themes' "
-    "`percentile` are within it. Give those, and name the nation",
-    "urban_rural": "areas of one urban/rural type: a profile's `overall_percentile` and its "
-    "themes' `percentile` are within it. Give those, and name the type",
+    "nation": "each area's own nation: a profile's `overall_percentile` and the `percentile` of "
+    "its themes and measures are within it. Give those, and name the nation",
+    "urban_rural": "areas of one urban/rural type: a profile's `overall_percentile` and the "
+    "`percentile` of its themes and measures are within it. Give those, and name the type",
 }
 
 

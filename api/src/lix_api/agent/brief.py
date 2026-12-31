@@ -33,7 +33,7 @@ from lix_api.services.conditions import FEW, NOT_CONDITIONS, end_wanted, ends_of
 from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit, measured
 from lix_api.services.names import told_apart
 from lix_api.services.ranking import the_place_itself
-from lix_api.services.scoring import resolve_weights
+from lix_api.services.scoring import in_each_nation, resolve_weights
 from lix_core.config import IndicatorSpec
 
 if TYPE_CHECKING:
@@ -64,6 +64,8 @@ class BriefIndicator(BaseModel):
     value: float | None = None
     score: float | None = None
     percentile: float | None = Field(None, description="Better than this % of areas")
+    percentile_nation: float | None = None
+    percentile_urban_rural: float | None = None
     quality: str
     benchmark: Literal["uk", "nation"] | None = Field(
         None, description="nation: its score is a rank within the area's own nation"
@@ -89,6 +91,8 @@ class BriefExplanation(BaseModel):
     overall: float | None
     overall_percentile: float | None
     percentile_within: Literal["all", "nation"] | None = None
+    overall_percentile_nation: float | None = None
+    overall_percentile_urban_rural: float | None = None
     contributions: list[BriefContribution]
     note: str
     source_ids: list[str] | None = Field(
@@ -96,24 +100,34 @@ class BriefExplanation(BaseModel):
     )
 
 
-def _row(v: IndicatorValue) -> dict:
-    row = v.model_dump(include={"id", "label", "unit", "value", "score", "percentile", "quality"})
+# What the page can be set to compare with besides every area, and a measure's percentile there
+PAGE_BASES = ("nation", "urban_rural")
+OF_A_BASE = {f"percentile_{base}" for base in PAGE_BASES}
+
+
+def _row(v: IndicatorValue, every_base: bool) -> dict:
+    kept = {"id", "label", "unit", "value", "score", "percentile", "quality"}
+    row = v.model_dump(include=kept | (OF_A_BASE if every_base else set()))
     row["stands_in_for"] = v.stands_in_for
     row["benchmark"] = "nation" if v.benchmark == "nation" else None
     row["caveats"] = None if v.quality in PLAIN_QUALITIES else v.caveats
     return {k: value for k, value in row.items() if value is not None}
 
 
-def _brief(e: Explanation, sources: bool) -> dict:
+def _brief(e: Explanation, sources: bool, every_base: bool) -> dict:
+    left_out = {"contributions", "caveats", "sources", "note"}
+    left_out |= set() if every_base else {f"overall_{name}" for name in OF_A_BASE}
     brief = BriefExplanation(
-        **e.model_dump(exclude={"contributions", "caveats", "sources", "note"}, exclude_none=True)
+        **e.model_dump(exclude=left_out, exclude_none=True)
         | {"overall": e.overall, "overall_percentile": e.overall_percentile},
         contributions=[
             {
                 **c.model_dump(exclude={"indicators"}),
                 # A substitute is a context measure that stands where a scored one is missing
                 "indicators": [
-                    _row(v) for v in c.indicators if v.role == "scored" or v.stands_in_for
+                    _row(v, every_base)
+                    for v in c.indicators
+                    if v.role == "scored" or v.stands_in_for
                 ],
             }
             for c in e.contributions
@@ -125,13 +139,13 @@ def _brief(e: Explanation, sources: bool) -> dict:
 
 
 def brief_explanation(
-    content: object, *, one_theme: bool = True, sources: bool = False
+    content: object, *, one_theme: bool = True, sources: bool = False, every_base: bool = False
 ) -> dict | None:
     """The short form of an explanation, given as the object, a dictionary or JSON text
     (the page sends an earlier turn's results back as text); None for anything else, a
     short form included. ``one_theme`` False leaves an explanation of a single theme alone:
     somebody asked for it in full. ``sources`` adds the sources' ids, for a reader without
-    the page's card."""
+    the page's card. ``every_base`` keeps the percentiles that `on_the_pages_base` picks from."""
     try:
         if isinstance(content, str):
             content = Explanation.model_validate_json(content)
@@ -141,7 +155,7 @@ def brief_explanation(
         return None
     if len(content.contributions) < 2 and not one_theme:
         return None
-    return _brief(content, sources)
+    return _brief(content, sources, every_base)
 
 
 # What a reader of a ranking's words has no use for: a box and points for the map, and what the
@@ -1011,31 +1025,91 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     } | content
 
 
-def on_the_pages_base(content: object, base: str | None) -> dict | None:
-    """A profile whose headline is the percentile that its card shows, where the page compares
+def _measures_on(values: object, base: str | None, store: "Store") -> object:
+    """Measures with the one `percentile` that goes by the page's base."""
+    if not isinstance(values, list):
+        return values
+    read = []
+    for v in values:
+        if not isinstance(v, dict) or not OF_A_BASE & v.keys():
+            read.append(v)
+            continue
+        own = v.get(f"percentile_{base}")
+        kept = {k: x for k, x in v.items() if k not in OF_A_BASE}
+        if own is not None:
+            spec = store.indicators.get(str(v.get("id")))
+            # Said of the nation where it is not: only England has GP ratings, and these are
+            # among its areas of one type
+            if base == "urban_rural" and spec and not in_each_nation(store, spec):
+                kept.pop("benchmark", None)
+            kept["percentile"] = own
+        read.append(kept)
+    return read
+
+
+def _with_measures_on(content: dict, base: str | None, store: "Store") -> dict:
+    """A profile or an explanation, its measures compared as the page is set to, and the
+    strengths and weak spots those among the same areas: the assistant called Anniesland East's
+    rain a weak spot of Glasgow's, on a page that compares Scotland's areas (#579)."""
+    read = {k: v for k, v in content.items() if k != "compared_within"}
+    within = content.get("compared_within")
+    sides = within.get(base) if isinstance(within, dict) else None
+    if isinstance(sides, dict):
+        read |= {k: sides[k] for k in ("strengths", "weaknesses") if k in sides}
+    for listed in ("strengths", "weaknesses", "key_facts"):
+        if listed in read:
+            read[listed] = _measures_on(read[listed], base, store)
+    if isinstance(read.get("contributions"), list):
+        read["contributions"] = [
+            c | {"indicators": _measures_on(c.get("indicators"), base, store)}
+            if isinstance(c, dict)
+            else c
+            for c in read["contributions"]
+        ]
+    return read
+
+
+def _explained_on(content: dict, base: str | None, store: "Store") -> dict:
+    """An explanation whose headline is the percentile that the profile's card shows. One from
+    before it had the others has that among every area alone, and it is called so."""
+    shown = content.get(f"overall_percentile_{base}")
+    among_all = content.get("percentile_within") == "all"  # Ireland's is within Ireland
+    read = {k: v for k, v in content.items() if k.removeprefix("overall_") not in OF_A_BASE}
+    if base not in PAGE_BASES or (shown is None and not among_all):
+        return read
+    if shown is None:
+        name = "overall_percentile"
+        return {f"{name}_all" if k == name else k: v for k, v in read.items()}
+    at = store.lsoa_index.get(str(content.get("lsoa21cd")))
+    row = {} if at is None else store.features.row(at, named=True)
+    within = store.nation_names.get(row.get("nation"), "its nation")
+    if base == "urban_rural":
+        within = f"areas of the same type: {row.get('ruc21nm')}"
+    every = {"overall_percentile_all": read.get("overall_percentile")} if among_all else {}
+    return read | {"overall_percentile": shown, "percentile_within": within} | every
+
+
+def on_the_pages_base(content: object, base: str | None, store: "Store") -> dict | None:
+    """A profile or an explanation by what the page compares with: its measures
+    (`_with_measures_on`), and as its headline the percentile that the card shows, where that is
     within each nation or each urban/rural type.
 
-    It has three percentiles, and `overall_percentile` was the one among every area whatever the
-    page compares with. An instruction said which to give, and "how good a place to live is
-    Dundee?" was still answered with "better than 34% of the UK and Ireland", alone or first, in
-    3 replies of 5 on Haiku, beside a card that says 49% (#417). Here `overall_percentile`, and a
-    theme's `percentile`, are the page's, `percentile_within` names their base in words, and they
-    stand first. The one among every area keeps its name that ends in `_all`; the band and the
-    range go by it, and say so. An explanation has that one alone, and it is called so. None
-    where the page compares with every area, and for anything else."""
+    A profile has three percentiles, and `overall_percentile` was the one among every area
+    whatever the page compares with. An instruction said which to give, and "how good a place to
+    live is Dundee?" was still answered with "better than 34% of the UK and Ireland", alone or
+    first, in 3 replies of 5 on Haiku, beside a card that says 49% (#417). Here
+    `overall_percentile`, and a theme's `percentile`, are the page's, `percentile_within` names
+    their base in words, and they stand first. The one among every area keeps its name that ends
+    in `_all`; the band and the range go by it, and say so. None for anything else."""
     content = as_object(content)
-    if content is None or base not in ("nation", "urban_rural"):
+    if content is None:
         return None
+    content = _with_measures_on(content, base, store)
     if "contributions" in content:
-        if content.get("percentile_within") != "all":  # Ireland's is within Ireland
-            return None
-        return {
-            "overall_percentile_all" if k == "overall_percentile" else k: v
-            for k, v in content.items()
-        }
+        return _explained_on(content, base, store)
     shown, themes = content.get(f"overall_percentile_{base}"), content.get("themes")
-    if shown is None or not isinstance(themes, list):
-        return None
+    if base not in PAGE_BASES or shown is None or not isinstance(themes, list):
+        return content
     within = content.get("nation_name")
     if base == "urban_rural":
         kind = content.get("urban_rural_label") or content.get("urban_rural")
@@ -1106,8 +1180,8 @@ def _other_form(
     if tool in ("explain_score", "get_area_profile"):
         read = _as_returned(content)
         if tool == "explain_score":
-            read = brief_explanation(read, one_theme=earlier) or read
-        read = on_the_pages_base(read, base) or read
+            read = brief_explanation(read, one_theme=earlier, every_base=True) or read
+        read = on_the_pages_base(read, base, store) or read
         if said := estimated_crime(read):
             read = as_object(read) | {"on_crime": said}  # last, as in a comparison
         coded = with_its_code(read)

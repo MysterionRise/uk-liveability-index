@@ -14,7 +14,7 @@ vi.mock("@/components/AppData", () => ({
   useData: () => ({
     manifest: {
       themes: {}, presets: { balanced: { label: "Balanced" } }, geography: { active: ["E"], nations: {} },
-      indicators: Object.entries(names).map(([id, label]) => ({ id, label, theme: "transport" })),
+      indicators: Object.entries(names).map(([id, label]) => ({ id, label, theme: "transport" })), scored_indicators: Object.keys(names),
     },
     scores: null,
   }),

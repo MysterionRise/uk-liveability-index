@@ -100,9 +100,27 @@ class TestEverythingTheUserCanSet:
                 assert as_read("get_area_profile", read, store, base=base) == read
         assert as_read("get_area_profile", profile, store, base="uk")["overall_percentile"] == 34.0
 
-    def test_an_explanation_has_the_percentile_among_every_area_by_that_name(self, store):
+    def test_an_explanation_has_the_percentile_that_the_card_shows(self, store):
+        why = explain.explain_score(store, "Headingley").model_dump(mode="json")
+        why |= {"overall_percentile": 34.0, "overall_percentile_nation": 49.0,
+                "overall_percentile_urban_rural": 16.0}  # fmt: skip
+        for base, name, shown in (
+            ("nation", "England", 49.0),
+            ("urban_rural", "areas of the same type: Urban", 16.0),
+        ):
+            for content in (why, json.dumps(why)):
+                for earlier in (True, False):
+                    read = as_read("explain_score", content, store, base=base, earlier=earlier)
+                    assert (read["overall_percentile"], read["percentile_within"]) == (shown, name)
+                    assert read["overall_percentile_all"] == 34.0
+                    assert not [k for k in read if k.endswith(("_nation", "_urban_rural"))]
+        read = as_read("explain_score", why, store, base="uk")
+        assert [read[k] for k in read if "percentile" in k] == [34.0, "all"]
+
+    def test_an_older_explanation_has_the_one_among_every_area_by_that_name(self, store):
         """It has no other, and a card beside it may show the nation's."""
         why = explain.explain_score(store, "Headingley").model_dump(mode="json")
+        why = {k: v for k, v in why.items() if not k.endswith(("_nation", "_urban_rural"))}
         assert why["percentile_within"] == "all"
         read = as_read("explain_score", why, store, base="nation")
         assert read["overall_percentile_all"] == why["overall_percentile"]

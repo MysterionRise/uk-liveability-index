@@ -77,6 +77,20 @@
         "centre": {
           "$ref": "#/$defs/Point"
         },
+        "compared_within": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StrongAndWeak"
+          },
+          "description": "`strengths` and `weaknesses` among the areas of its nation, and among those of its urban/rural class (by `percentile_nation` and `percentile_urban_rural`)",
+          "propertyNames": {
+            "enum": [
+              "nation",
+              "urban_rural"
+            ]
+          },
+          "title": "Compared Within",
+          "type": "object"
+        },
         "coverage": {
           "anyOf": [
             {
@@ -908,6 +922,32 @@
           ],
           "title": "Overall Percentile"
         },
+        "overall_percentile_nation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As on AreaProfile",
+          "title": "Overall Percentile Nation"
+        },
+        "overall_percentile_urban_rural": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "As on AreaProfile",
+          "title": "Overall Percentile Urban Rural"
+        },
         "percentile_within": {
           "anyOf": [
             {
@@ -1114,6 +1154,32 @@
           "default": null,
           "description": "Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score",
           "title": "Percentile"
+        },
+        "percentile_nation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The same among the areas of its nation",
+          "title": "Percentile Nation"
+        },
+        "percentile_urban_rural": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The same among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure",
+          "title": "Percentile Urban Rural"
         },
         "quality": {
           "default": "ok",
@@ -2717,6 +2783,31 @@
         "attribution"
       ],
       "title": "SourceRef",
+      "type": "object"
+    },
+    "StrongAndWeak": {
+      "description": "What an area does best and worst in, as on AreaProfile, among other areas than there.",
+      "properties": {
+        "strengths": {
+          "items": {
+            "$ref": "#/$defs/IndicatorValue"
+          },
+          "title": "Strengths",
+          "type": "array"
+        },
+        "weaknesses": {
+          "items": {
+            "$ref": "#/$defs/IndicatorValue"
+          },
+          "title": "Weaknesses",
+          "type": "array"
+        }
+      },
+      "required": [
+        "strengths",
+        "weaknesses"
+      ],
+      "title": "StrongAndWeak",
       "type": "object"
     },
     "ThemeScore": {
