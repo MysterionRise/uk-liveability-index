@@ -78,6 +78,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
     "ods_gp": ["ods_gp", "phs_gp_practices", "bso_gp_list_sizes", "nspl", *LOW_BOUNDARIES],
     "gias": ["gias", *LOW_BOUNDARIES],
     # The closed schools that converted ones were before
+    "ofsted_schools": ["ofsted_schools", "gias"],
     "ks2_results": ["ks2_results", "gias"],
     "ks4_results": ["ks4_results", "gias"],
     "fsa_fhrs": ["fsa_fhrs", "nspl", *LOW_BOUNDARIES],

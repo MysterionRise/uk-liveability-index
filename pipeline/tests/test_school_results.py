@@ -1,5 +1,6 @@
 """A school that converted carries the results of the school it was before (#542)."""
 
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,7 +8,15 @@ import polars as pl
 import pytest
 
 from lix_pipeline.qa.report import results_of_schools
-from lix_pipeline.stage.schools import predecessors, stage_ks2_results, stage_ks4_results
+from lix_pipeline.stage import schools
+from lix_pipeline.stage.schools import (
+    OEIF_SUB,
+    REPORT_CARD_AREAS,
+    predecessors,
+    stage_ks2_results,
+    stage_ks4_results,
+    stage_ofsted_schools,
+)
 
 CLOSED, CONVERTED = "Closed", "Academy Converter"
 MERGED = "Result of Amalgamation/Merger"
@@ -63,20 +72,61 @@ SCHOOLS = [
     school(10, "2010", "BD10 1AA", closed="31-03-2027", reason=CONVERTED),
     academy(110, "2010", "BD10 1AA", "01-04-2027")
     | {"EstablishmentStatus (name)": "Proposed to open"},
+    # Moves to a new building on the day it converts: only the number says that it is the same
+    school(11, "2011", "BD11 1AA", closed="31-08-2026", reason=CONVERTED),
+    academy(111, "2011", "BD11 2BB", "01-09-2026"),
+    # A sponsor takes a school over
+    school(12, "2012", "BD12 1AA", closed="31-08-2026", reason="For Academy"),
+    academy(112, "4012", "BD12 1AA", "01-09-2026"),
+    # Converted and closed for good; two years later a new school gets the number and the site
+    school(13, "2013", "BD13 1AA", closed="31-08-2024", reason=CONVERTED),
+    academy(113, "2013", "BD13 1AA", "01-09-2026"),
+    # New number, and no address in the file yet
+    school(14, "2014", "BD14 1AA", closed="31-08-2026", reason="Fresh Start"),
+    academy(114, "4014", "", "01-09-2026"),
 ]
 
 
 @pytest.fixture
 def raw(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
-    for slug in ("gias", "ks2_results", "ks4_results"):
+    monkeypatch.setattr(schools, "LINKS_BY_HAND", {114: 14, 900: 901})
+    for slug in ("gias", "ks2_results", "ks4_results", "ofsted_schools"):
         (tmp_path / "raw" / slug).mkdir(parents=True)
     pl.DataFrame(SCHOOLS).write_csv(tmp_path / "raw" / "gias" / "gias.csv")
     return tmp_path / "raw"
 
 
 def test_a_conversion_has_one_predecessor_and_a_merger_has_none(raw):
-    assert predecessors().rows() == [(101, 1), (102, 2), (109, 9)]
+    assert predecessors().rows() == [
+        (101, 1), (102, 2), (109, 9), (111, 11), (112, 12), (114, 14),
+    ]  # fmt: skip
+
+
+def test_the_links_set_by_hand_are_no_school_twice():
+    links = schools.LINKS_BY_HAND
+    assert links[152870] == 137196  # Meridian Academy was Ormiston Maritime Academy
+    assert len({*links, *links.values()}) == 2 * len(links)
+
+
+def test_a_converted_school_keeps_its_inspection_until_it_has_its_own(raw):
+    """Olton Primary counted as never inspected, with a report under its old number (#542)."""
+    empty = dict.fromkeys(
+        [*REPORT_CARD_AREAS, *OEIF_SUB, "Safeguarding standards", "Publication date",
+         "Ungraded inspection overall outcome", "Date of latest ungraded inspection",
+         "Category of concern"], "NULL",
+    )  # fmt: skip
+    pl.DataFrame([
+        empty | {"URN": urn, "Ofsted phase": "Primary",
+                 "Latest OEIF overall effectiveness": grade,
+                 "Inspection start date of latest OEIF graded inspection": "11/01/2024"}
+        for urn, grade in ((1, "1"), (9, "4"), (109, "2"))
+    ]).write_csv(raw / "ofsted_schools" / "ofsted_schools.csv")  # fmt: skip
+    df = stage_ofsted_schools(as_of=date(2026, 12, 1)).collect().sort("urn")
+    assert df.select("urn", "predecessor").rows() == [(1, None), (9, None), (101, 1), (109, None)]
+    quality = dict(df.select("urn", "quality").iter_rows())
+    assert quality[101] == quality[1] > quality[109] > quality[9]
+    assert df["inspection_date"].unique().to_list() == [date(2024, 1, 11)]
 
 
 def test_a_converted_primary_keeps_its_predecessors_results(raw):
@@ -133,7 +183,10 @@ def test_the_quality_report_counts_whose_results_the_schools_carry(raw):
     pl.DataFrame(
         {
             "urn": [101, 102, 109, 120, 121, 122, 123, 124],
+            "name": ["A", "B", "C", "Nine Elms Infants", "Meridian Primary", "F", "G", "H"],
             "phase": ["Primary"] * 7 + ["Secondary"],
+            "high_age": [11, 11, 11, 7, 11, 11, 11, 16],
+            "opened_as": [CONVERTED] * 6 + [None, CONVERTED],
             "type_group": ["Academies"] * 5 + ["Independent schools", "Welsh schools", "Academies"],
             "lsoa21cd": ["E01000001"] * 6 + ["W01000001", "E01000001"],
         }
@@ -142,5 +195,7 @@ def test_the_quality_report_counts_whose_results_the_schools_carry(raw):
         {"urn": [101, 102, 109, 1, 2], "period": "202526", "predecessor": [1, 2, None, None, None]}
     ).write_parquet(staged / "ks2_results.parquet")
     text = results_of_schools([measure, *others])
-    assert "| measure | open schools | own result | predecessor's | none |" in text
-    assert "| primary_results | 5 | 1 | 2 | 2 |" in text
+    assert "| predecessor's | none | of them: pupils leave before the tests |" in text
+    assert "| primary_results | 5 | 1 | 2 | 2 | 1 |" in text
+    # An infant school has no results to lose; the other has, under a number nobody has found
+    assert "`LINKS_BY_HAND`): Meridian Primary (121)." in text

@@ -197,7 +197,8 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   nearby schools (key stage 2 within 2km, Attainment 8 within 5km), weighted by
   distance; where there is none that near, the nearest one's count. A school that has
   become an academy, or changed trust, has a new number, and until its own results are
-  published it keeps those under the old one. A school that enters under half of its
+  published it keeps those under the old one; its inspection is carried in the same way
+  for the quality of schools nearby. A school that enters under half of its
   pupils for GCSE English and maths has no figure. Results reflect pupils' backgrounds
   as well as teaching, and Progress 8 isn't published for 2024/25 and 2025/26, so they
   make up only 40% of a school's quality.
