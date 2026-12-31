@@ -248,8 +248,20 @@ that fails to resolve or fetch stops the run before anything is rebuilt: a publi
 moved or reshaped a file is a registry fix, not something to build around. A publisher's
 maintenance window is the other case: `lix refresh --keep-going` (`make refresh
 REFRESH_FLAGS=--keep-going`) builds from the editions the lock names for the sources it
-could not reach and lists them at the end. The run's plan, timings and changed sources
-go to `data/logs/refresh-*.json`.
+could not reach and lists them at the end. A new edition of a timetable is read before it
+takes the last one's place, because a file can arrive whole and lack a part of a country's
+buses. It is refused when more than 1% of the trips of its reference day have no stop
+times, or when a place (a square of 20 km with at least 1,000 daytime departures) loses more
+than a quarter of its departures. The refresh then goes on from the last edition, and the log
+gives the feed, the councils and the companies under `refused`. Where the buses are really
+gone, `lix fetch --slug <feed> --force` takes the edition the publisher has now. Only one
+process at a time fetches a timetable: a second one says which it waits for. An edition that is
+taken can still have lost much: read `warnings` in the log before the data goes out.
+It names every feed whose departures or stops per trip fall by more than 10%, and every
+company with at least 10,000 departures that loses more than half of them. The check does
+not see places with fewer departures than that: Shetland, and those where nearly half of
+Northern Ireland's trains stop. The run's plan, timings and changed sources go to
+`data/logs/refresh-*.json`.
 
 After a refresh: read `data/serve/qa.md` (the correlation report, the stale list and the
 anchor review), fix any anchor the data has genuinely moved past, add a `period:` to the

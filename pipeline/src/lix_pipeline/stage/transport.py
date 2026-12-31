@@ -17,6 +17,7 @@ import polars as pl
 from lix_core.codes import in_scope
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
+from lix_pipeline.fetch.outage import IncompleteEdition
 
 logger = setup_logging("stage.transport")
 
@@ -279,6 +280,14 @@ def reference_tuesday(start: date, end: date, trips_on=None) -> date:
     return next((d for d in around if trips[d] >= NORMAL_SHARE * median), day)
 
 
+def is_gtfs(slug: str) -> bool:
+    return slug.startswith("bods_gtfs") or slug.endswith("_gtfs")
+
+
+def is_txc(slug: str) -> bool:
+    return slug.startswith("translink_") and slug.endswith("_txc")
+
+
 def gtfs_feeds() -> list[str]:
     """Registry slugs ``bods_gtfs*`` or ``*_gtfs`` (Ireland's NTA feed) that cover an
     active nation and have been fetched."""
@@ -289,7 +298,7 @@ def gtfs_feeds() -> list[str]:
     return [
         slug
         for slug, spec in load_registry().items()
-        if (slug.startswith("bods_gtfs") or slug.endswith("_gtfs"))
+        if is_gtfs(slug)
         and active & set(spec.coverage)
         and (data_dir("raw") / slug / "stops.txt").exists()
     ]
@@ -329,26 +338,28 @@ def txc_feeds() -> list[str]:
     return [
         slug
         for slug, spec in load_registry().items()
-        if slug.startswith("translink_")
-        and slug.endswith("_txc")
-        and active & set(spec.coverage)
-        and (data_dir("raw") / slug).is_dir()
+        if is_txc(slug) and active & set(spec.coverage) and (data_dir("raw") / slug).is_dir()
     ]
 
 
 def _txc_departures(root) -> pl.DataFrame:
-    from lix_pipeline.stage.geo import lonlat_to_bng
-    from lix_pipeline.stage.txc import txc_departures
+    return txc_edition(root)[0]
 
-    df = txc_departures(root)
+
+def txc_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
+    """As ``gtfs_edition``; Translink's files are of one company."""
+    from lix_pipeline.stage.geo import lonlat_to_bng
+    from lix_pipeline.stage.txc import txc_timetable
+
+    df, day, stops_per_trip = txc_timetable(root)
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
-    day = df["reference_day"][0] if df.height else None
     logger.info(
         f"{root.name}: {df.height:,} stops served on {day}; "
         f"median {df['per_hour'].median():.1f} departures an hour (07:00–19:00)"
     )
-    return df
+    return df, {}, stops_per_trip
 
 
 def gtfs_reference_day(root: Path) -> date | None:
@@ -427,21 +438,31 @@ def _refuse_missing_stop_times(con, feed: str, day: date) -> None:
     FROM (SELECT DISTINCT trip_id FROM trips)
     """).fetchone()
     if missing > MISSING_STOP_TIMES * trips:
-        raise ValueError(
+        raise IncompleteEdition(
             f"{feed}: {missing:,} of the {trips:,} trips that run on {day:%d %B %Y} "
             f"({missing / trips:.0%}) have no stop times, so the file is incomplete and its "
             f"departures would be too few. Keep the feed's last edition, or fetch a later one."
         )
 
 
-def _gtfs_departures(root) -> pl.DataFrame:
+def _refuse_no_departures(feed: str, df: pl.DataFrame, day: date) -> None:
+    """Stop at a feed with no trip on its reference day, or none with a time."""
+    if df.is_empty():
+        raise IncompleteEdition(
+            f"{feed}: no departures between {DAYTIME[0][:5]} and {DAYTIME[1][:5]} on "
+            f"{day:%d %B %Y}, its reference day, so the file lacks its trips or their times."
+        )
+
+
+def _gtfs_day(root: Path) -> tuple:
+    """A connection that holds one feed's ``trips`` of its reference day and their stop
+    ``calls``, and that day. A feed whose trips lack their stop times is refused."""
     import duckdb
 
-    from lix_pipeline.stage.geo import lonlat_to_bng
-
     con = duckdb.connect()
-    root = Path(root)
     day = gtfs_reference_day(root)
+    if day is None:
+        raise IncompleteEdition(f"{root.name}: calendar.txt names no days, so no trip runs.")
     # A departure is a line leaving a stop at a time, counted once however many trips say
     # so. A feed holds overlapping copies of a timetable (an operator publishes the next
     # version before the last one ends): on 24 November 2026 England's feed ran 464,419
@@ -476,6 +497,40 @@ def _gtfs_departures(root) -> pl.DataFrame:
     JOIN trips USING (trip_id)
     """)
     _refuse_missing_stop_times(con, root.name, day)
+    return con, day
+
+
+def _gtfs_departures(root) -> pl.DataFrame:
+    root = Path(root)
+    return _departures_by_stop(root, *_gtfs_day(root))
+
+
+def gtfs_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
+    """What one edition of a feed holds: its departures by stop, as the stager counts them,
+    and by company (stop departures of the daytime, a company by its name), and the stops a
+    trip calls at."""
+    con, day = _gtfs_day(root)
+    names = "SELECT NULL AS agency_id, NULL AS agency_name WHERE false"
+    if (root / "agency.txt").exists() and "agency_id" in _header(root / "agency.txt"):
+        names = f"SELECT * FROM read_csv('{root / 'agency.txt'}', all_varchar=true)"
+    companies = con.execute(f"""
+    WITH names AS (SELECT agency_id, min(agency_name) AS name FROM ({names}) GROUP BY agency_id)
+    SELECT coalesce(names.name, trips.agency) AS company,
+           count(DISTINCT (calls.stop_id, trips.line, trips.direction, calls.departure_time))
+    FROM calls JOIN trips USING (trip_id) LEFT JOIN names ON names.agency_id = trips.agency
+    WHERE calls.counts
+    GROUP BY company
+    """).fetchall()
+    stops = _departures_by_stop(root, con, day)
+    (calls_per_trip,) = con.execute(
+        "SELECT count(*) / count(DISTINCT trip_id) FROM calls"
+    ).fetchone()
+    return stops, dict(companies), calls_per_trip
+
+
+def _departures_by_stop(root: Path, con, day: date) -> pl.DataFrame:
+    from lix_pipeline.stage.geo import lonlat_to_bng
+
     counts = con.execute("""
     SELECT calls.stop_id,
            count(DISTINCT (trips.agency, trips.line, trips.direction, calls.departure_time))
@@ -493,6 +548,7 @@ def _gtfs_departures(root) -> pl.DataFrame:
     df = stops.join(counts, on="stop_id", how="inner").with_columns(
         (pl.col("departures") / 12).alias("per_hour"), pl.lit(day).alias("reference_day")
     )
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     logger.info(

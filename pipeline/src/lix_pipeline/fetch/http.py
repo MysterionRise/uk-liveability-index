@@ -1,11 +1,15 @@
 """HTTP download engine: cached, resumable, checksummed downloads into data/raw/{slug}/."""
 
+import contextlib
+import fcntl
 import fnmatch
 import hashlib
 import json
 import os
+import shutil
 import time
 import zipfile
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,7 +18,7 @@ from tqdm import tqdm
 
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
-from lix_pipeline.fetch.outage import raise_if_maintenance
+from lix_pipeline.fetch.outage import IncompleteEdition, raise_if_maintenance
 from lix_pipeline.fetch.session import make_session
 
 logger = setup_logging("download")
@@ -34,6 +38,10 @@ MAGIC_BYTES = {
 }
 ERROR_BODY_PREFIXES = (b"{", b"<!doctype", b"<html", b"<?xml")
 
+# Reads the folder of a new edition with that of the last one (None: not to be compared).
+# It raises ``IncompleteEdition`` to refuse it, or returns what a person should read.
+Check = Callable[[Path, Path | None], list[str]]
+
 
 def _meta_path(dest_dir: Path) -> Path:
     return dest_dir / ".meta.json"
@@ -49,8 +57,11 @@ def _read_meta(dest_dir: Path) -> dict:
 
 def _write_meta(dest_dir: Path, meta: dict) -> None:
     dest_dir.mkdir(parents=True, exist_ok=True)
-    with open(_meta_path(dest_dir), "w") as f:
+    path = _meta_path(dest_dir)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w") as f:
         json.dump(meta, f, indent=2)
+    os.replace(tmp, path)
 
 
 def _safe_extract(
@@ -91,6 +102,115 @@ def _remove_extracted(dest_dir: Path, meta: dict) -> None:
             while parent != dest_dir and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
+
+
+def _beside(dest_dir: Path) -> tuple[Path, Path]:
+    """Where a new edition waits for its check, and where the last one waits for the moment
+    in which they change places. Each has the dataset's name, which the check's readers log."""
+    return tuple(dest_dir.parent / kind / dest_dir.name for kind in (".incoming", ".outgoing"))
+
+
+def _settle(dest_dir: Path) -> None:
+    """Put the last edition back where a stop in the middle of a swap left the folder
+    empty, and clear away what else the stop left behind."""
+    dest_dir = dest_dir.resolve()
+    incoming, outgoing = _beside(dest_dir)
+    if outgoing.exists() and not _meta_path(dest_dir).exists():
+        try:
+            os.replace(outgoing, dest_dir)
+        except OSError as e:
+            raise RuntimeError(
+                f"The last edition of {dest_dir.name} is in {outgoing}, and cannot go back to "
+                f"{dest_dir}, which holds something without notes ({e}). Look at both and delete "
+                "one: the second to go on from the last edition, the first to do without it."
+            ) from e
+    for left in (incoming, outgoing):
+        shutil.rmtree(left, ignore_errors=True)
+
+
+def _whole(dest_dir: Path, meta: dict) -> bool:
+    """The folder has every file its notes name. Notes without a checksum are those of a
+    first download that never ended."""
+    names = meta.get("extracted") or []
+    return bool(names and meta.get("sha256")) and all((dest_dir / n).is_file() for n in names)
+
+
+@contextlib.contextmanager
+def sole_fetch(slug: str) -> Iterator[None]:
+    """Hold a dataset whose editions are checked for one process at a time, from before a
+    stop's leftovers are cleared until after the swap. A second one waits: it would clear
+    away the edition that the first is still checking. The system drops the hold when a
+    process dies, so none is ever left behind."""
+    raw = data_dir("raw")
+    raw.mkdir(parents=True, exist_ok=True)
+    with open(raw / f".{slug}.lock", "a+") as holder:
+        try:
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            holder.seek(0)
+            pid = holder.read().strip()
+            who = f"Process {pid}" if pid else "Another process"
+            logger.warning(f"[{slug}] {who} is fetching it: waiting for that to end")
+            fcntl.flock(holder, fcntl.LOCK_EX)
+        holder.truncate(0)
+        holder.write(str(os.getpid()))
+        holder.flush()
+        yield
+        holder.truncate(0)
+
+
+def _swap_checked(
+    archive: Path,
+    dest_dir: Path,
+    patterns: list[str] | None,
+    meta: dict,
+    new_meta: dict,
+    check: Check | None,
+    compare: bool,
+) -> dict:
+    """Extract ``archive`` beside ``dest_dir`` and let the two folders change places once
+    ``check`` has passed the new one (None: the same file again); returns its notes.
+
+    Whatever stops this, a folder's notes are true of its files. The notes of the new
+    edition are written into its folder first and move with it, so there is no moment in
+    which one edition's notes lie beside the other's files. Until then the last edition is
+    untouched. What the check refuses leaves it as it was; without a last edition to fall
+    back on a refusal is a failure like any other: a build would go on without the source."""
+    dest_dir = dest_dir.resolve()
+    incoming, outgoing = _beside(dest_dir)
+    whole = _whole(dest_dir, meta)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            new_meta["extracted"] = _safe_extract(zf, incoming, patterns)
+        # Out of the last edition's folder before that is read: a reader of Translink's
+        # files looks into archives too, and would count the new edition with the last
+        archive.unlink()
+        warnings = meta.get("warnings")
+        if check is not None:
+            try:
+                warnings = check(incoming, dest_dir if whole and compare else None)
+            except IncompleteEdition as e:
+                if whole:
+                    raise
+                raise RuntimeError(f"{e} No earlier edition is on disk to build from.") from e
+        if warnings:
+            new_meta["warnings"] = warnings
+        if not _whole(incoming, new_meta):
+            raise RuntimeError(f"The files of the new edition are gone from {incoming}")
+        _write_meta(incoming, new_meta)
+        outgoing.parent.mkdir(exist_ok=True)
+        os.replace(dest_dir, outgoing)
+        os.replace(incoming, dest_dir)
+    except BaseException:
+        _settle(dest_dir)
+        if _read_meta(dest_dir) != new_meta:  # the last edition stands
+            archive.unlink(missing_ok=True)
+            kept = {k: v for k, v in meta.items() if not k.startswith("partial_")}
+            _write_meta(dest_dir, {**kept, "completed": whole})
+        raise
+    shutil.rmtree(outgoing, ignore_errors=True)
+    logger.info(f"[{dest_dir.name}] Extracted {len(new_meta['extracted'])} file(s) to {dest_dir}")
+    return new_meta
 
 
 def _prune(dest_dir: Path, fmt: str, keep: set[str]) -> list[str]:
@@ -160,6 +280,7 @@ def download(
     poll_s: float = 15,
     read_timeout_s: float = 300,
     revalidate: bool = False,
+    check: Check | None = None,
 ) -> dict:
     """Download ``url`` into data/raw/{slug}/{slug}.{fmt} (extracting zips) and return its meta.
 
@@ -169,17 +290,24 @@ def download(
     (ETag or Last-Modified), otherwise a fresh download whose checksum is compared with
     the old one. Downloads stream to ``{file}.part`` and resume with an HTTP Range
     request if a previous attempt was interrupted. The finished file is moved into
-    place atomically.
+    place atomically. ``check`` reads the files of a new archive before they replace the
+    last edition's, with the last edition's folder beside it unless ``force``; when it
+    raises, the last edition stands. What it returns is kept in the meta's ``warnings`` for
+    as long as the edition is. A source with a check is downloaded within ``sole_fetch``.
     """
     dest_dir = data_dir("raw") / slug
     session = session or make_session()
+    if check is not None:
+        _settle(dest_dir)
 
     # Check cache: a different URL or version means a new upstream release
     meta = _read_meta(dest_dir)
     # Plain HTTP sources are versioned by Last-Modified, which older metas recorded alone
     meta_version = meta.get("version") or meta.get("last_modified")
     same_source = meta.get("url") == url and (version is None or meta_version == version)
-    cached = bool(meta.get("completed") and same_source) and not force
+    # Notes that a checked source's files are gone from are not taken at their word
+    at_hand = check is None or _whole(dest_dir, meta)
+    cached = bool(meta.get("completed") and same_source and at_hand) and not force
     if cached and not revalidate:
         logger.info(f"[{slug}] Already downloaded — skipping (use --force to re-download)")
         return meta
@@ -200,7 +328,7 @@ def download(
         headers["If-Range"] = partial_validator
     elif resume_from:
         resume_from = 0
-    if not resume_from and not force and same_source:
+    if not resume_from and not force and same_source and at_hand:
         if meta.get("etag"):
             headers["If-None-Match"] = meta["etag"]
         elif meta.get("last_modified"):
@@ -231,11 +359,15 @@ def download(
         # Range unsupported): start over
         resume_from = 0
         mode = "wb"
+        # The files on disk until the new edition's replace them; where that waits for a
+        # check they are the last edition's to the end, and so are their notes
+        last = meta if check is not None else {"extracted": meta.get("extracted")}
         _write_meta(
             dest_dir,
             {
                 "slug": slug,
                 "url": url,
+                **last,
                 "completed": False,
                 "partial_etag": resp.headers.get("ETag"),
                 "partial_last_modified": resp.headers.get("Last-Modified"),
@@ -284,15 +416,6 @@ def download(
         f"({size / 1e6:.1f} MB)"
     )
 
-    extracted = None
-    if fmt == "zip":
-        logger.info(f"[{slug}] Extracting ZIP archive...")
-        _remove_extracted(dest_dir, meta)
-        with zipfile.ZipFile(out_file) as zf:
-            extracted = _safe_extract(zf, dest_dir, extract)
-        out_file.unlink()
-        logger.info(f"[{slug}] Extracted {len(extracted)} file(s) to {dest_dir}")
-
     new_meta = {
         "slug": slug,
         "url": url,
@@ -303,13 +426,24 @@ def download(
         "etag": resp.headers.get("ETag"),
         "bytes": size,
         "sha256": digest,
-        "extracted": extracted,
+        "extracted": None,
         "completed": True,
     }
     if cached:
         new_meta["revalidated_at"] = now
-    _write_meta(dest_dir, new_meta)
 
+    if fmt == "zip":
+        logger.info(f"[{slug}] Extracting ZIP archive...")
+        if check is not None:
+            other = check if meta.get("sha256") != digest else None
+            return _swap_checked(out_file, dest_dir, extract, meta, new_meta, other, not force)
+        _remove_extracted(dest_dir, meta)
+        with zipfile.ZipFile(out_file) as zf:
+            new_meta["extracted"] = _safe_extract(zf, dest_dir, extract)
+        out_file.unlink()
+        logger.info(f"[{slug}] Extracted {len(new_meta['extracted'])} file(s) to {dest_dir}")
+
+    _write_meta(dest_dir, new_meta)
     return new_meta
 
 
