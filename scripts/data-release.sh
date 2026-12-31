@@ -7,8 +7,9 @@
 #
 # Refuses to run with an uncommitted lockfile, so the release always matches a commit
 # that records exactly which source editions went into it; and refuses a pack that is
-# not what that commit builds: uncommitted code or configuration, a commit to them made
-# after the pack was built, or a step the planner would still rebuild.
+# not what that commit builds: uncommitted code or configuration, files of theirs that differ
+# from the commit the pack names (or, in a pack that names none, a commit made after it was
+# built), or a step the planner would still rebuild.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -16,6 +16,7 @@ the same maths as ``lix_core.scoring`` whenever weights change.
 import hashlib
 import json
 import math
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -32,7 +33,7 @@ from lix_core.config import (
     load_weights,
 )
 from lix_core.log import setup_logging
-from lix_core.paths import data_dir
+from lix_core.paths import data_dir, get_project_root
 from lix_core.quality import QUALITY_CODE, QUALITY_LEVELS
 from lix_core.scoring import band, headline_within, normalise, score_lsoas
 from lix_core.uncertainty import percentile_interval
@@ -304,6 +305,29 @@ def languages() -> list[dict]:
     return out
 
 
+# What builds a pack: the same list as in scripts/data_release.py, which refuses to release
+# a pack when these differ from the commit it names
+BUILD_PATHS = ("core/src", "pipeline/src", "config", ":(exclude)config/datasets.lock.json")
+
+
+def built_from(root: Path | None = None) -> dict | None:
+    """The checked-out commit, and the files of the build that differ from it; None where
+    there is no git repository to ask."""
+    root = root or get_project_root()
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+        ).stdout
+
+    try:
+        commit = git("rev-parse", "HEAD").strip()
+        status = git("status", "--porcelain", "--", *BUILD_PATHS)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return {"commit": commit, "uncommitted": [s[3:] for s in status.splitlines() if s.strip()]}
+
+
 def manifest(
     files: dict[str, Path],
     lsoa_count: int | None = None,
@@ -326,6 +350,7 @@ def manifest(
     return {
         "schema_version": SERVE_SCHEMA_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "built_from": built_from(),
         # The data release this build ships in (set by scripts/data-release.sh), and how
         # recent the data gets: the latest period end across the sources
         "data_release": os.environ.get("LIX_DATA_RELEASE") or None,
