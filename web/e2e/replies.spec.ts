@@ -5,6 +5,7 @@ import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
 import { gate, replay, say, toolCall } from "./replay";
 import { send } from "./send";
+import { largeText } from "./text";
 
 /**
  * Where a conversation starts and how a reply ends (#407): the suggestions are about the area
@@ -142,12 +143,22 @@ const header = (card: Locator) => card.getByRole("heading").first().getByRole("b
 for (const [width, height] of [[1400, 900], [390, 844]]) {
   test(`once a reply has its words, its cards after the first are a line each, at ${width}×${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
+    // In GitHub's wide font the words take two lines on a phone
+    await largeText(page, 100);
     const { answered, lists, area, words } = await askOfTenby(page);
     // A click in the box for the next question is no scrolling, though the box can scroll
     await chat(page).locator("textarea").click();
     answered.open();
-    // The words are on show, and the question kept its place above them
-    await expect(words).toBeInViewport({ ratio: 1, timeout: 15_000 });
+    // The words begin above the box for the next question, and the question kept its place
+    await expect(words).toBeInViewport({ timeout: 15_000 });
+    const firstLine = () => words.evaluate((p) => {
+      const line = document.createRange();
+      line.setStart(p.firstChild!, 0);
+      line.setEnd(p.firstChild!, 10);
+      return line.getBoundingClientRect().bottom;
+    });
+    const box = async () => (await chat(page).locator("textarea").boundingBox())!.y;
+    await expect.poll(async () => (await firstLine()) <= (await box())).toBe(true);
     await expect(page.getByTestId("copilot-user-message")).toBeInViewport();
     for (const folded of [lists.nth(1), area, lists.nth(2)]) {
       await expect(header(folded)).toHaveAttribute("aria-expanded", "false");
