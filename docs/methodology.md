@@ -195,8 +195,12 @@ may be scored. The build's QA report lists scored indicators that correlate abov
   count.
 - **School results nearby** (shown on their own as context) average the results of
   nearby schools (key stage 2 within 2km, Attainment 8 within 5km), weighted by
-  distance. Results reflect pupils' backgrounds as well as teaching, and progress
-  measures aren't published for 2024/25, so they make up only 40% of a school's quality.
+  distance; where there is none that near, the nearest one's count. A school that has
+  become an academy, or changed trust, has a new number, and until its own results are
+  published it keeps those under the old one. A school that enters under half of its
+  pupils for GCSE English and maths has no figure. Results reflect pupils' backgrounds
+  as well as teaching, and Progress 8 isn't published for 2024/25 and 2025/26, so they
+  make up only 40% of a school's quality.
 - **Area-level values** are copied to each LSOA where a source isn't published for
   smaller areas: council tax per billing authority (`broadcast_lad`), household income
   per MSOA, Northern Ireland's house prices per ward (`broadcast_msoa`, or `broadcast_lad`

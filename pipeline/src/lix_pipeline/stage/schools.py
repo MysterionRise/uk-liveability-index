@@ -490,11 +490,73 @@ def stage_ofsted_schools(as_of: date | None = None) -> pl.LazyFrame:
     return df.lazy()
 
 
+# Why GIAS says a school closed when another goes on with its pupils the next day: it
+# became an academy, or a new trust took it on. A merger or a closure is none of these
+CONVERSIONS = ("Academy Converter", "For Academy", "Fresh Start")
+ACADEMY_GROUPS = ("Academies", "Free Schools")
+
+
+def predecessors() -> pl.DataFrame:
+    """The school each converted school was before (``urn``, ``predecessor``), from GIAS.
+
+    The new school opens the day after the old one closed, under the same number of the same
+    authority or, where the number changed, at the same postcode. A school with two such
+    predecessors, or one that two came out of, is left out: that is a merger or a split, and
+    an infant and a junior school that convert on one site cannot be told apart."""
+    day = lambda c: pl.col(c).str.to_date("%d-%m-%Y", strict=False)  # noqa: E731
+    raw = pl.read_csv(
+        data_dir("raw") / "gias" / "gias.csv", encoding="cp1252", infer_schema_length=0
+    ).select(
+        pl.col("URN").cast(pl.Int64).alias("urn"),
+        pl.concat_str("LA (code)", "EstablishmentNumber", separator="/").alias("number"),
+        pl.col("Postcode").str.strip_chars().replace("", None).alias("postcode"),
+        pl.col("PhaseOfEducation (name)").alias("phase"),
+        (
+            pl.col("EstablishmentTypeGroup (name)").is_in(ACADEMY_GROUPS)
+            & pl.col("EstablishmentStatus (name)").str.starts_with("Open")
+        ).alias("academy"),
+        pl.col("ReasonEstablishmentClosed (name)").alias("reason"),
+        day("OpenDate").alias("opened"),
+        day("CloseDate").alias("closed"),
+    )
+    old = raw.filter(pl.col("reason").is_in(CONVERSIONS)).select(
+        pl.col("urn").alias("predecessor"),
+        "number",
+        "postcode",
+        "phase",
+        (pl.col("closed") + pl.duration(days=1)).alias("opened"),
+    )
+    new = raw.filter("academy").select("urn", "number", "postcode", "phase", "opened")
+    links = pl.DataFrame(schema={"urn": pl.Int64, "predecessor": pl.Int64})
+    for key in ("number", "postcode"):
+        found = (
+            old.join(links, on="predecessor", how="anti")
+            .join(new.join(links, on="urn", how="anti"), on=[key, "opened", "phase"], how="inner")
+            .filter((pl.len().over("urn") == 1) & (pl.len().over("predecessor") == 1))
+        )
+        links = pl.concat([links, found.select("urn", "predecessor")])
+    return links.sort("urn")
+
+
+def carry_results(results: pl.DataFrame) -> pl.DataFrame:
+    """Give a converted school without a result its predecessor's: the tables keep it under
+    the old school's number (#542). ``predecessor`` is that number, null for an own result."""
+    carried = (
+        predecessors()
+        .join(results, on="urn", how="anti")
+        .join(results, left_on="predecessor", right_on="urn", how="inner")
+    )
+    logger.info(f"{carried.height:,} converted schools take their predecessor's result")
+    own = results.with_columns(pl.lit(None, pl.Int64).alias("predecessor"))
+    return pl.concat([own, carried.select(own.columns)])
+
+
 def stage_ks2_results() -> pl.LazyFrame:
     """Share of pupils meeting the expected standard in reading, writing and maths.
 
     The three-year average (steadier for small primaries) where published, otherwise
     the latest year. Special schools and suppressed results are left out downstream.
+    A converted school has its predecessor's.
     """
     raw = pl.scan_csv(data_dir("raw") / "ks2_results" / "ks2_results.csv", infer_schema=False)
     rwm = raw.filter(pl.col("subject") == "Reading, writing and maths").with_columns(
@@ -522,11 +584,20 @@ def stage_ks2_results() -> pl.LazyFrame:
         f"KS2: {df.height:,} primaries ({latest}); "
         f"median {df['ks2_rwm_pct'].median():.0f}% meet the standard"
     )
-    return df.lazy()
+    return carry_results(df).lazy()
+
+
+# Attainment 8 says nothing of a school that enters under this share of its pupils for GCSE
+# English and maths: it teaches another programme, and what it does not enter counts as 0.
+# In 2025/26 that is one mainstream school (Europa School UK: 2% entered, Attainment 8 of
+# 1.4) and five colleges that take pupils from 14. The next lowest, an ordinary school,
+# enters 74% (#541)
+MIN_ENTERED_PCT = 50
 
 
 def stage_ks4_results() -> pl.LazyFrame:
-    """Average Attainment 8 per state secondary school, all pupils, latest year."""
+    """Average Attainment 8 per state secondary school, all pupils, latest year. A school
+    that enters few of its pupils for GCSEs has none, a converted one its predecessor's."""
     raw = pl.scan_csv(data_dir("raw") / "ks4_results" / "ks4_results.csv", infer_schema=False)
     latest = raw.select(pl.col("time_period").max()).collect().item()
     all_pupils = ("breakdown", "sex", "disadvantage_status", "first_language",
@@ -540,16 +611,25 @@ def stage_ks4_results() -> pl.LazyFrame:
             pl.col("attainment8_average").cast(pl.Float64, strict=False).alias("attainment8"),
             pl.col("pupil_count").cast(pl.Int32, strict=False).alias("pupils"),
             pl.lit(latest).alias("period"),
+            pl.col("school_name"),
+            pl.col("engmath_entering_percent").cast(pl.Float64, strict=False).alias("entered"),
         )
         .filter(pl.col("attainment8").is_not_null() & (pl.col("pupils") >= 10))
         .unique("urn")
         .collect()
     )
+    other = df.filter(pl.col("entered") < MIN_ENTERED_PCT).sort("urn")
+    if other.height:
+        logger.info(
+            f"KS4: {other.height} schools left out that enter under {MIN_ENTERED_PCT}% of their "
+            f"pupils for GCSE English and maths: {', '.join(other['school_name'])}"
+        )
+    df = df.join(other, on="urn", how="anti").drop("school_name", "entered")
     logger.info(
         f"KS4: {df.height:,} state secondaries ({latest}); "
         f"median Attainment 8 {df['attainment8'].median():.1f}"
     )
-    return df.lazy()
+    return carry_results(df).lazy()
 
 
 def stage_wg_ks4_la() -> pl.LazyFrame:

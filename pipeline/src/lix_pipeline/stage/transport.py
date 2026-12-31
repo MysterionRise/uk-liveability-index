@@ -558,6 +558,50 @@ def _departures_by_stop(root: Path, con, day: date) -> pl.DataFrame:
     return df
 
 
+def stage_bus_lines() -> pl.LazyFrame:
+    """The trips of every bus line of the GTFS feeds in scope on the reference Tuesday and on
+    the Saturday after it. No indicator reads them: a line with many trips on a Saturday and
+    next to none on a weekday is a hole in the file, and the build's report names it (Greater
+    Manchester's 36 ran 4 and 126 in the file of 12 November 2026, #540)."""
+    frames = [_line_trips(data_dir("raw") / slug).with_columns(feed=pl.lit(slug))
+              for slug in gtfs_feeds()]  # fmt: skip
+    if not frames:
+        raise FileNotFoundError("No GTFS feed fetched for the active nations")
+    df = pl.concat(frames).sort("feed", "company", "line")
+    logger.info(f"{df.height:,} bus lines in {len(frames)} feeds")
+    return df.lazy()
+
+
+def _line_trips(root: Path) -> pl.DataFrame:
+    import duckdb
+
+    tuesday = gtfs_reference_day(root)
+    saturday = tuesday + timedelta(days=4)
+
+    def table(name: str) -> str:
+        return f"read_csv('{root / name}', all_varchar=true)"
+
+    # A line's trips, not its journeys: a file's overlapping copies of a timetable count
+    # double on both days. Buses are route type 3, coaches 200 to 209 and buses 700 to 716
+    return duckdb.connect().execute(f"""
+    WITH tuesday AS ({_active_services(root, tuesday)}),
+         saturday AS ({_active_services(root, saturday)}),
+         companies AS (SELECT agency_id, min(agency_name) AS company
+                       FROM {table("agency.txt")} GROUP BY agency_id)
+    SELECT coalesce(company, r.agency_id) AS company,
+           coalesce(nullif(r.route_short_name, ''), nullif(r.route_long_name, ''), r.route_id)
+               AS line,
+           count(*) FILTER (WHERE service_id IN (SELECT service_id FROM tuesday))
+               AS tuesday_trips,
+           count(*) FILTER (WHERE service_id IN (SELECT service_id FROM saturday))
+               AS saturday_trips
+    FROM {table("trips.txt")} JOIN {table("routes.txt")} r USING (route_id)
+    LEFT JOIN companies USING (agency_id)
+    WHERE r.route_type = '3' OR r.route_type SIMILAR TO '(20|70|71)[0-9]'
+    GROUP BY 1, 2
+    """).pl()  # fmt: skip
+
+
 def _orr_sheet(reader, sheet: str, first_col: str) -> pl.DataFrame:
     probe = reader.load_sheet_by_name(sheet, header_row=None, n_rows=12).to_polars()
     first = probe[probe.columns[0]].to_list()
