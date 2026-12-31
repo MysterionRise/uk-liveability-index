@@ -25,7 +25,7 @@ from lix_api.models import (
     NotCheckedReason,
     RankFilter,
 )
-from lix_api.services.measures import in_unit, measured, on_a_scale
+from lix_api.services.measures import URBAN, in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     THEME_WORDS,
@@ -54,8 +54,6 @@ class Default:
 # takes for a walk of 15 minutes
 WALK_M = 1200
 WALK = "a walk of about 15 minutes"
-# The share of an area's people who live in small areas that count as urban
-URBAN = "urban_share"
 
 # An index from 0 to 1 is log(1 + n) / log(1 + cap), where n counts the places around, each
 # worth 1 at the door and 0.14 at the edge of the circle: the limits below say what n is
@@ -479,9 +477,11 @@ def column_of(measure: str) -> str:
     return {"theme": f"theme__{ident}", "indicator": f"raw__{ident}"}.get(kind, kind)
 
 
+# Its column, which a pack has as a yes or no of each small area
+URBAN_COLUMN = (100 * pl.col("urban").cast(pl.Float64)).alias(URBAN)
+
+
 def _facts(store: Store, measure: str) -> dict:
-    if measure == URBAN:
-        return {"measure": URBAN, "label": "Residents in urban areas", "unit": "%"}
     return measured(measure, store.indicators, {t: s.label for t, s in store.themes.items()})
 
 
@@ -847,9 +847,13 @@ def limits_note(checked: Checked) -> str | None:
     )
 
 
-def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
+def not_checked_note(
+    store: Store, left: Sequence[NotChecked], compared: bool = False
+) -> str | None:
     """What could not be applied, for the reader of a result's note. Two things that are not to
-    be mixed up: the data has no figure, or it has one and nobody is to be judged by it."""
+    be mixed up: the data has no figure, or it has one and nobody is to be judged by it.
+    ``compared``: of a comparison, which only shows a measure and holds nobody to it."""
+    limits = "" if compared else ", with at_most or at_least"
     people = [n for n in left if n.reason == "about_people"]
     said, lacking = [], []
     for n in left:
@@ -861,17 +865,17 @@ def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
             "no_figure": f"{n.label} has no figure in any of the areas listed",
             "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
             "limit holds (a list can be sorted by it, or show it)",
-            "unknown_measure": f'no measure is called "{n.label}": give one by its id, with '
-            "at_most or at_least (look in list_indicators before you say that there is none)",
+            "unknown_measure": f'no measure is called "{n.label}": give one by its id{limits} '
+            "(look in list_indicators before you say that there is none)",
         }[n.reason]
         if n.instead:
             why += f"; the closest here is {n.instead.label}: ask for {n.instead.measure}"
         lacking.append(why)
     if lacking:
-        said.append(
-            f"Not checked, so say that, and don't say that the areas listed meet it: "
-            f"{'. '.join(lacking)}"
-        )
+        opening = "Not checked, so say that, and don't say that the areas listed meet it"
+        if compared:
+            opening = "Not compared, so say that"
+        said.append(f"{opening}: {'. '.join(lacking)}")
     if people:
         said.append(
             f"{_and([n.label for n in people])}: measured, but areas are not picked by who lives "

@@ -423,8 +423,8 @@ NotCheckedReason = Literal[
 
 
 class NotChecked(BaseModel):
-    """A condition, or a measure to show, that a ranking could not apply: the areas listed may
-    or may not meet it."""
+    """A condition, or a measure to show, that a ranking could not apply (the areas listed may
+    or may not meet it), or a measure that a comparison has no figure for."""
 
     asked: str = Field(description="What was asked for, in the caller's words")
     measure: str | None = Field(None, description="The measure it means; null where none is")
@@ -574,11 +574,14 @@ class ComparedArea(BaseModel):
     indicators: dict[str, float | None] = Field(
         description="Raw indicator values, to the digits a profile and a ranking give"
     )
+    urban_share: float | None = Field(
+        None, description="The % of its residents in urban areas; set when it was asked about"
+    )
 
 
 class ComparedRow(Measured):
     """One row of the table. The figures are the areas' own (``overall``, ``themes``,
-    ``indicators``)."""
+    ``indicators``, ``urban_share``)."""
 
     best: list[str] = Field(
         default_factory=list,
@@ -592,8 +595,21 @@ class Comparison(BaseModel):
     areas: list[ComparedArea]
     rows: list[ComparedRow] = Field(
         default_factory=list,
-        description="The table row by row: the overall, each theme, each indicator. Which area "
-        "a row favours is said here, so nobody need work out whether more is better",
+        description="The table row by row: what was asked about (`measures`), the overall, each "
+        "theme, each indicator. Which area a row favours is said here, so nobody need work out "
+        "whether more is better",
+    )
+    measures: list[str] = Field(
+        default_factory=list,
+        description="The rows that were asked about, in that order, as `rows` has them "
+        '("theme:safety", "indicator:coast_distance"). A measure that the areas\' nation has '
+        "under another name is given by that one (`stand_ins`)",
+    )
+    not_checked: list[NotChecked] = Field(
+        default_factory=list,
+        title="Not Compared",  # the page's types are named by it, and "Not Checked" is an entry's
+        description="What was asked about and has no row: no area here has a figure for it, or "
+        "no measure has that name",
     )
     indicator_labels: dict[str, str]
     theme_labels: dict[str, str]
@@ -620,7 +636,8 @@ class Comparison(BaseModel):
         None,
         description="How to speak of the rows in across_nations (English): each area's "
         "figure as its own nation's, never one against the other; of estimated figures; of "
-        "overalls that rest on different themes; and of themes the weights switch off",
+        "overalls that rest on different themes; of themes the weights switch off; and of the "
+        "measures asked about, those that are not here (`not_checked`) too",
     )
 
 

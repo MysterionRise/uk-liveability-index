@@ -1,13 +1,15 @@
 """Side-by-side comparison of 2–5 areas (LSOAs, or MSOAs / local authorities as averages)."""
 
 import re
+from collections.abc import Sequence
 from itertools import combinations
 
 import polars as pl
 
 from lix_api.models import ComparedArea, Comparison
+from lix_api.services import conditions as conds
 from lix_api.services.areas import left_out, stand_in
-from lix_api.services.measures import compared_rows
+from lix_api.services.measures import URBAN, compared_rows
 from lix_api.services.names import localised
 from lix_api.services.scoring import (
     ThemeWeights,
@@ -42,6 +44,12 @@ COMPARE_INDICATORS = [
     "overcrowded_households", "persons_per_room", "students_share",
     "under_16", "aged_20_34", "aged_65_plus",
 ]  # fmt: skip
+
+MEASURES_DOC = (
+    'What the areas are compared on: up to 8 measures by id ("coast_distance", '
+    '"theme:safety"), whose rows come first, also those that the usual table is without. One '
+    "that has no figure here is named in `not_checked`"
+)
 
 # The column that has the codes of an area of each level
 COLUMN = {"lsoa": "lsoa21cd", "msoa": "msoa21cd", "lad": "lad_cd"}
@@ -113,6 +121,24 @@ class OneArea(ValueError):
         )
 
 
+def _rows_of(measure: str | None, picked: list[tuple]) -> list[str]:
+    """The rows that answer for a measure asked about: its own, and in a nation that has a
+    substitute for it the substitute's. Empty where none of the areas has a figure."""
+    kind, _, ident = (measure or "").partition(":")
+    rows = []
+    for _, _, _, overall, _, _, themes, shown, urban in picked:
+        row, value = (
+            measure,
+            {"overall": overall, URBAN: urban, "theme": themes.get(ident)}.get(kind),
+        )
+        if kind == "indicator":
+            pick, value = shown[ident]
+            row = f"indicator:{pick}"
+        if value is not None:
+            rows.append(row)
+    return rows
+
+
 def compare_areas(
     store: Store,
     refs: list[str],
@@ -120,8 +146,11 @@ def compare_areas(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
+    measures: Sequence[str] | None = None,
 ) -> Comparison:
-    """``locale`` names the areas in the interface language where the pack has it."""
+    """``locale`` names the areas in the interface language where the pack has it. ``measures``:
+    what the question is about, as `conditions.match_measure` reads each: their rows come first,
+    and one without a figure in any of the areas is said to be."""
     # The same area twice, in another case or by another reference, is one area (#193):
     # the text is deduped here, the resolved code below
     given = [r.strip() for r in refs if r.strip()]
@@ -135,7 +164,12 @@ def compare_areas(
         [store.base_features, scores_for(store, themes, multipliers).drop("lsoa21cd")],
         how="horizontal",
     )
-    requested = [i for i in COMPARE_INDICATORS if i in store.indicators]
+    asked = conds.read(store, None, measures)
+    if any(a.measure == URBAN for a in asked):
+        scored = scored.with_columns(conds.URBAN_COLUMN)
+    usual = [i for i in COMPARE_INDICATORS if i in store.indicators]
+    wanted = [a.measure for a in asked if (a.measure or "").startswith("indicator:")]
+    requested = list(dict.fromkeys([*(m.partition(":")[2] for m in wanted), *usual]))
     picked: list[
         tuple[
             str,
@@ -146,8 +180,10 @@ def compare_areas(
             str,
             dict[str, float | None],
             dict[str, tuple[str | None, float | None]],
+            float | None,
         ]
     ] = []
+    small_areas: dict[str, pl.DataFrame] = {}  # of each area
     estimated: dict[str, list[str]] = {}
     seen: set[str] = set()
     for ref in refs:
@@ -210,7 +246,9 @@ def compare_areas(
             percentile(wmean("overall_pct")) if level == "lsoa" else None,
             first["headline_within"],
             {t: score(f"theme__{t}") for t in store.themes}, shown,
+            figure(wmean(URBAN)) if URBAN in rows.columns else None,
         ))  # fmt: skip
+        small_areas[code] = rows
 
     if len(picked) < 2:
         raise OneArea(f"{picked[0][1]} ({picked[0][0]})")
@@ -219,16 +257,21 @@ def compare_areas(
     # when another area's nation lacks the usual one
     rows_shown: list[str] = []
     stand_ins: dict[str, str] = {}
+    answers = {a.asked: _rows_of(a.measure, picked) for a in asked}
+    blank = [a for a in asked if not answers[a.asked]]
+    gone = {a.measure for a in blank}
+    requested = [i for i in requested if i in usual or f"indicator:{i}" not in gone]
     for i in requested:
-        for *_, shown in picked:
+        for *_, shown, _ in picked:
             pick = shown[i][0]
             if pick and pick not in rows_shown:
                 rows_shown.append(pick)
             if pick and pick != i:
                 # The first requested indicator a substitute replaces names the row
                 stand_ins.setdefault(pick, i)
+    estimated = {i: codes for i, codes in estimated.items() if i in rows_shown}
     areas = []
-    for code, label, level, overall, pct, within, themes_, shown in picked:
+    for code, label, level, overall, pct, within, themes_, shown, urban in picked:
         values = {pick: value for pick, value in shown.values() if pick}
         areas.append(
             ComparedArea(
@@ -248,6 +291,7 @@ def compare_areas(
                     for i, share in gone.items()
                 },
                 indicators={i: values.get(i) for i in rows_shown},
+                urban_share=urban,
             )  # fmt: skip
         )
     # Areas in two nations: a row the two measure from different sources is not one
@@ -286,15 +330,33 @@ def compare_areas(
             f"Not areas of one size: {small} is one small area, and {whole} a whole "
             "neighbourhood or council. Say so."
         )
+    theme_labels = {t: s.label for t, s in store.themes.items()}
+    found = list(dict.fromkeys(m for rows in answers.values() for m in rows))
+    of_themes = [m.partition(":")[2] for m in found if m.startswith("theme:")]
+    theme_labels = {t: theme_labels[t] for t in of_themes} | theme_labels
+    not_checked = []
+    if asked:
+        df = pl.concat(list(small_areas.values()))
+        checked = conds.check(store, [*(conds.Asked(m, m, False) for m in found), *blank], df)
+        not_checked = checked.not_checked
+        councils = [code for code, _, level, *_ in picked if level == "lad"]
+        said = [
+            conds.not_the_same_note(checked),
+            conds.council_note(store, checked, df.filter(~pl.col("lad_cd").is_in(councils)), ""),
+            conds.not_checked_note(store, not_checked, compared=True),
+        ]
+        notes = [f"{n.removesuffix('.')}." for n in [*notes, *said] if n]
     comparison = Comparison(
         preset=name,
         areas=areas,
         indicator_labels=labels,
-        theme_labels={t: s.label for t, s in store.themes.items()},
+        theme_labels=theme_labels,
         stand_ins=stand_ins,
         across_nations=across,
         estimated=estimated,
         overall_excludes=excludes,
+        measures=found,
+        not_checked=not_checked,
         note=" ".join(n for n in notes if n) or None,
     )
     comparison.rows = compared_rows(comparison, store.indicators)

@@ -501,6 +501,39 @@ cases:
         - {tool: compare_areas, arg: areas, op: len, value: 3}
       grounded: true
 
+  # Safety 5, 33 and 28: two replies of three gave it to Bath, the middle one (#573)
+  - name: compare_three_cities
+    category: lookup
+    turns: ["Compare Brighton, Bristol and Bath as places to live"]
+    expect:
+      tools: [compare_areas]
+      args:
+        - {tool: compare_areas, arg: areas, op: len, value: 3}
+      rows_right_way_round: true
+      grounded: true
+
+  # A comparison on what was asked, which the usual table is without (#489)
+  - name: compare_on_the_needs
+    category: several needs
+    turns: ["Compare Buxton and Matlock for rain, hills and how near the station is"]
+    expect:
+      tools: [compare_areas]
+      every_need:
+        rain: {measures: [rainfall, rainfall_total, wet_days], words: [rain, wet, dri]}
+        hills: {measures: [hilliness], words: [hill, slope, steep]}
+        the station: {measures: [station_distance], words: [station, train, rail]}
+      grounded: true
+
+  - name: compare_on_a_need_without_data
+    category: several needs
+    turns: ["Compare Cork and Galway for house prices and rain"]
+    expect:
+      tools: [compare_areas]
+      every_need:
+        house prices: {lacking: true, words: [price]}
+        rain: {measures: [rainfall, rainfall_total, wet_days], words: [rain, wet, dri]}
+      grounded: true
+
   # The health score of Leeds 041C is without the GP ratings, for want of a figure, and the
   # reply says so. Data-2026-11.1 and data-2026-12 both have none there; Portlaoise, which the two
   # issues are about, is not in the demo pack and has its gap from data-2026-12 on (#524)

@@ -483,9 +483,7 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
-    small_areas = df = df.with_columns(
-        (100 * pl.col("urban").cast(pl.Float64)).alias("urban_share")
-    )
+    small_areas = df = df.with_columns(conds.URBAN_COLUMN)
     checked = conds.check(store, asked, df)
 
     theme_cols = [f"theme__{t}" for t in store.themes]

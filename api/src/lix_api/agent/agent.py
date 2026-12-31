@@ -667,17 +667,25 @@ def rank_areas(
 
 @agent.tool
 @_recoverable
-def compare_areas(ctx: RunContext[Deps], areas: list[str]) -> ToolReturn:
+def compare_areas(
+    ctx: RunContext[Deps],
+    areas: list[str],
+    measures: Annotated[list[MeasureName] | None, Field(max_length=MAX_ALSO_SHOW)] = None,
+) -> ToolReturn:
     """Compare 2–5 areas side by side.
 
     Args:
         areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
             or a postcode, place, neighbourhood or local authority
+        measures: every need that the question names, by the ids of rank_areas' conditions
+            (sunshine, hilliness and coast_distance are in no comparison unless asked for);
+            left out of a plain "compare A and B"
     """
     try:
         result: Comparison = compare.compare_areas(
-            get_store(), _as_compared(ctx, areas), **_weights(ctx), **_locale(ctx)
-        )
+            get_store(), _as_compared(ctx, areas), measures=measures,
+            **_weights(ctx), **_locale(ctx),
+        )  # fmt: skip
     except compare.OneArea as err:
         raise compare.OneArea(err.name, "small_area_code") from None
     _show_areas(ctx, [a.code for a in result.areas])
