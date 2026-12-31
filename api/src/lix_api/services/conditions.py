@@ -53,11 +53,14 @@ class Default:
 # takes for a walk of 15 minutes
 WALK_M = 1200
 WALK = "a walk of about 15 minutes"
+# The share of an area's people who live in small areas that count as urban
+URBAN = "urban_share"
 
 # An index from 0 to 1 is log(1 + n) / log(1 + cap), where n counts the places around, each
 # worth 1 at the door and 0.14 at the edge of the circle: the limits below say what n is
 DEFAULTS: dict[str, Default] = {
     "overall": Default("above the middle of the build, 59", at_least=60),
+    URBAN: Default("in a town or a city: half its people or more", at_least=50),
     # Safety
     "theme:safety": Default("above the middle of every nation but Ireland", at_least=60),
     "indicator:crime_violence": Default(
@@ -120,8 +123,11 @@ DEFAULTS: dict[str, Default] = {
     "theme:education": Default("above the middle of every nation that is scored", at_least=60),
     "indicator:primary_school_quality": Default("rated Good (0.7), with middling results",
                                                 at_least=0.62),
-    "indicator:secondary_school_quality": Default("rated Good (0.7), with middling results",
-                                                  at_least=0.62),
+    "indicator:secondary_school_quality": Default(
+        "in England rated Good (0.7), with middling results; in Scotland and Wales, which have "
+        "no ratings, results better than those of 60% of the schools or of the councils",
+        at_least=0.62, by_nation={"S": 0.6, "W": 0.6},
+    ),
     "indicator:school_choice": Default("as good as two schools of each kind near the door",
                                        at_least=0.7),
     "indicator:primary_results": Default("above the middle of England, 63", at_least=65),
@@ -284,8 +290,10 @@ WORDS = {
                     "bus_frequency"),
     **dict.fromkeys(("sea", "the sea", "seaside", "coast", "the coast"), "coast_distance"),
     **dict.fromkeys(("beach", "beaches"), "bathing_water_distance"),
-    **dict.fromkeys(("hills", "hilly", "flat", "steep", "slope"), "hilliness"),
-    **dict.fromkeys(("wind", "windy"), "wind_speed"),
+    **dict.fromkeys(("slope", "slopes"), "hilliness"),
+    "wind": "wind_speed",
+    # In every nation, which the wet days are not
+    "rain": "rainfall",
     **dict.fromkeys(("rent", "rents", "renting"), "private_rent"),
     **dict.fromkeys(("price", "prices"), "house_price"),
     **dict.fromkeys(("cycling", "cycle lanes", "cycle paths", "bike lanes"),
@@ -297,7 +305,7 @@ WORDS = {
     "post office": "post_office_distance",
     "swimming pool": "swimming_pool_distance",
     **dict.fromkeys(("planes", "aircraft", "flight path"), "aircraft_noise"),
-    **dict.fromkeys(("snow", "snowy"), "snow_days"),
+    "snow": "snow_days",
     **dict.fromkeys(("dark skies", "stars"), "light_pollution"),
     "radon": "radon_potential",
     # Asked for, and no condition: the reply is that, and not that there is no such measure
@@ -310,7 +318,64 @@ WORDS = {
     "deprivation": "imd",
 }  # fmt: skip
 
-URBAN = "urban_share"
+
+@dataclass(frozen=True)
+class Ends:
+    """The words for the two ends of a measure. "Hills" took the limit for "flat", at most 5%,
+    and listed flat places. ``usual``: the end that ``DEFAULTS`` has a limit for; ``other``:
+    the opposite one, with ``limit``."""
+
+    usual: tuple[str, ...]
+    other: tuple[str, ...]
+    limit: Default
+
+
+ENDS: dict[str, Ends] = {
+    URBAN: Ends(
+        ("urban", "city", "cities"), ("rural", "countryside", "the countryside"),
+        Default("in the country or a village: half its people or more", at_most=50),
+    ),
+    "indicator:hilliness": Ends(
+        ("flat",), ("hilly", "hills", "steep"),
+        Default("proper hills: a slope of 1 in 12, which one neighbourhood in ten has, and "
+                "nearly half of them in Wales", at_least=8),
+    ),
+    "indicator:noise_exposure": Ends(
+        ("quiet", "peaceful"), ("noisy", "loud"),
+        Default("one home in five on a loud road or line", at_least=20),
+    ),
+    "indicator:rainfall": Ends(
+        ("dry", "drier"), ("wet", "wetter", "rainy"),
+        Default("a fifth of Scotland and half of Wales have it; a sixth of England has 900",
+                at_least=1_200, by_nation={"E": 900}),
+    ),
+    "indicator:wind_speed": Ends(
+        ("sheltered", "calm"), ("windy", "windswept"),
+        Default("a tenth of England's neighbourhoods and three in ten of Scotland's", at_least=5),
+    ),
+    "indicator:snow_days": Ends(
+        (), ("snowy",), Default("a tenth of England and two fifths of Scotland", at_least=10),
+    ),
+    "indicator:house_price": Ends(
+        ("cheap", "cheaper", "affordable", "budget"), ("expensive", "pricey"),
+        Default("the dearer quarter of England, and the dearest tenth of the other nations",
+                at_least=400_000, by_nation={"S": 300_000, "W": 320_000, "N": 230_000}),
+    ),
+}  # fmt: skip
+_ENDED = {w: (m, False) for m, e in ENDS.items() for w in e.usual}
+_ENDED |= {w: (m, True) for m, e in ENDS.items() for w in e.other}
+# What a word on its own means as a condition
+_MEANS = {w: f"indicator:{i}" for w, i in (INDICATOR_WORDS | WORDS).items()}
+_MEANS |= {w: m for w, (m, _) in _ENDED.items()}
+
+# Around such a word in "proper hills nearby" and "nowhere too hilly"
+_CLOSE = frozenset("near nearby close by to around".split())
+_ROUND_IT = _CLOSE | frozenset(
+    "a an the in of some more very really proper quite fairly pretty reasonably good decent "
+    "somewhere area areas place places".split()
+)
+_NOT = frozenset("no not nowhere never without too less low little few fewer".split())
+
 # How much of a name that is no measure's is said back
 MAX_NAME = 80
 # How like an unknown name a measure's name has to be, 0 to 100, to be offered in its place
@@ -329,24 +394,56 @@ def default_limit(measure: str) -> DefaultLimit | None:
     return d and DefaultLimit(at_most=d.at_most, at_least=d.at_least, by_nation=dict(d.by_nation))
 
 
+def _kind_and_name(asked: str) -> tuple[str, str]:
+    kind, _, ident = asked.partition(":")
+    kind = kind.strip().lower()
+    return (kind, ident.strip()) if kind in ("theme", "indicator") else ("", asked.strip())
+
+
 def match_measure(store: Store, asked: str) -> str | None:
     """ "indicator:<id>", "theme:<id>" or "overall" for what a caller calls it: as ``sort_by`` is
     matched, but for a word that is a theme's and one measure's as well. "Flooding" has a figure
     and a limit in it, and the environment's score says nothing of either."""
-    kind, _, ident = asked.partition(":")
-    kind, ident = kind.strip().lower(), ident.strip()
-    if kind not in ("theme", "indicator"):
-        kind, ident = "", asked.strip()
-    if _plain(ident) in ("overall", "score", "overall score"):
+    kind, ident = _kind_and_name(asked)
+    plain = _plain(ident)
+    if plain in ("overall", "score", "overall score"):
         return "overall"
+    if plain in ("urban share", "residents in urban areas") or _MEANS.get(plain) == URBAN:
+        return URBAN
     labels = {t: spec.label for t, spec in store.themes.items()}
     theme = match_theme(store, ident)
     if theme and (kind == "theme" or (not kind and _match(ident, store.themes, {}, labels))):
         return f"theme:{theme}"
     labels = {i: spec.label for i, spec in store.indicators.items()}
-    if found := _match(ident, store.indicators, INDICATOR_WORDS | WORDS, labels):
+    words = {w: m.partition(":")[2] for w, m in _MEANS.items()}
+    if found := _match(ident, store.indicators, words, labels):
         return f"indicator:{found}"
     return theme and f"theme:{theme}"
+
+
+def meant(store: Store, asked: str) -> tuple[str | None, bool]:
+    """The measure of a condition, and whether the other end of it is meant than the one with
+    the usual limit: "hills" and "flat" are both about the slope. The words come from people,
+    so "proper hills nearby" and "nowhere too hilly" are read too."""
+    name = _plain(_kind_and_name(asked)[1])
+    if found := match_measure(store, asked):
+        return found, _ENDED.get(name, (None, False)) == (found, True)
+    said = name.split()
+    word = " ".join(w for w in said if w not in _ROUND_IT | _NOT)
+    found = match_measure(store, word)
+    measure, other = _ENDED.get(word, (None, False))
+    # "Near a city" is another wish than one for the city
+    if not found or (found == URBAN and not _CLOSE.isdisjoint(said)):
+        return None, False
+    if _NOT.isdisjoint(said):
+        return found, other
+    if measure:
+        return found, not other
+    # "No flooding" and "less noise" ask for what the usual limit gives; "no station" does not
+    d = DEFAULTS.get(found)
+    distance = found.startswith("indicator:") and _facts(store, found)["unit"] in ("metres", "km")
+    avoided = word == "crime" or (d and d.at_most is not None and not distance)
+    return (found, False) if avoided else (None, False)
 
 
 def column_of(measure: str) -> str:
@@ -404,11 +501,14 @@ def _like(store: Store, asked: str, nations: set[str]) -> Measured | None:
         return _exists(store, measure) and bool(_nations_with(store, measure) & nations)
 
     asked = _plain(asked)
-    words = {w: f"theme:{t}" for w, t in THEME_WORDS.items()}
-    words |= {w: f"indicator:{i}" for w, i in (INDICATOR_WORDS | WORDS).items()}
+    # Not one that means the other end: the measure alone would be taken for its usual one
+    words = {w: f"theme:{t}" for w, t in THEME_WORDS.items()} | _MEANS
+    words = {w: m for w, m in words.items() if not _ENDED.get(w, (m, False))[1]}
     said = [w for w, m in words.items() if f" {w} " in f" {asked} " and usable(m)]
     if said:
-        return Measured(**_facts(store, words[max(said, key=len)]))
+        # "Cheap rent" is about the rent
+        word = max(said, key=lambda w: (w not in _ENDED, len(w)))
+        return Measured(**_facts(store, words[word]))
     names = (
         (fuzz.ratio(asked, _plain(name)), measure)
         for measure in DEFAULTS
@@ -428,6 +528,8 @@ class Asked:
     limited: bool
     at_most: float | None = None
     at_least: float | None = None
+    # Without a limit: the one for the measure's other end is meant ("hills", not "flat")
+    other_end: bool = False
 
 
 def read(
@@ -454,7 +556,8 @@ def read(
         out.append(Asked("urban", URBAN, True, **half))
     for given in conditions or ():
         c = Condition.model_validate(given)
-        out.append(Asked(c.measure, match_measure(store, c.measure), True, c.at_most, c.at_least))
+        measure, other_end = meant(store, c.measure)
+        out.append(Asked(c.measure, measure, True, c.at_most, c.at_least, other_end))
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
 
@@ -473,7 +576,7 @@ def _why_not(
 ) -> NotCheckedReason | None:
     if a.measure is None:
         return "unknown_measure"
-    if a.limited and a.measure != URBAN and a.measure not in DEFAULTS:
+    if a.limited and a.measure not in DEFAULTS:
         # A measure of a newer pack, which this release knows no limit for
         return NOT_CONDITIONS.get(a.measure, "unknown_measure")
     if df.height and df[column_of(a.measure)].null_count() == df.height:
@@ -514,18 +617,19 @@ def _add(store: Store, filters: dict[str, RankFilter], a: Asked, nations: set[st
     somebody gave takes the place of the default."""
     given = a.at_most is not None or a.at_least is not None
     f = filters.get(a.measure)
-    if f and not given:
+    if f and not given and not f.by_default:
         return
-    if not f or f.by_default:
-        limits = {"at_most": a.at_most, "at_least": a.at_least}
-        if not given:
-            limits = _limits_in(DEFAULTS[a.measure], nations & _nations_with(store, a.measure))
+    limits = {"at_most": a.at_most, "at_least": a.at_least}
+    if not given:
+        default = ENDS[a.measure].limit if a.other_end else DEFAULTS[a.measure]
+        limits = _limits_in(default, nations & _nations_with(store, a.measure))
+    if not f or (f.by_default and given):
         filters[a.measure] = RankFilter(
             **_facts(store, a.measure), **limits, by_default=not given, missing=0
         )
         return
     for side, tighter in (("at_most", min), ("at_least", max)):
-        both = [v for v in (getattr(f, side), getattr(a, side)) if v is not None]
+        both = [v for v in (getattr(f, side), limits.get(side)) if v is not None]
         setattr(f, side, tighter(both) if both else None)
 
 

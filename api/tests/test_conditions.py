@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from lix_api.models import MAX_ALSO_SHOW, MAX_CONDITIONS, Condition
-from lix_api.services import catalogue, ranking
+from lix_api.services import catalogue, ranking, scoring
 from lix_api.services import conditions as conds
 from lix_api.services.scoring import INDICATOR_WORDS, THEME_WORDS, figure, figure_of
 from lix_api.store import Store
@@ -52,11 +52,13 @@ class TestTheTableOfLimits:
         config = load_indicators()
         measures = {f"indicator:{i.id}" for i in config.indicators}
         measures |= {f"theme:{t}" for t in config.themes}
-        assert set(conds.DEFAULTS) | set(conds.NOT_CONDITIONS) == measures | {"overall"}
+        measures |= {"overall", conds.URBAN}
+        assert set(conds.DEFAULTS) | set(conds.NOT_CONDITIONS) == measures
         assert not set(conds.DEFAULTS) & set(conds.NOT_CONDITIONS)
 
     def test_each_limit_is_one_figure_with_a_reason(self):
-        for measure, d in conds.DEFAULTS.items():
+        limits = [*conds.DEFAULTS.items(), *((m, e.limit) for m, e in conds.ENDS.items())]
+        for measure, d in limits:
             assert (d.at_most is None) != (d.at_least is None), measure
             assert len(d.why) > 5 and set(d.by_nation) <= set(NATIONS), measure
 
@@ -107,6 +109,10 @@ class TestTheTableOfLimits:
         assert limit("crime_violence", within="Dublin") == 3
         assert limit("crime_violence", within="Leeds") == limit("crime_violence") == 20
         assert limit("council_tax", within="Edinburgh") == 1_650
+        # Scotland's and Wales's schools have no ratings, and their figure is another
+        assert limit("secondary_school_quality", within="Leeds") == 0.62
+        for city in ("Edinburgh", "Cardiff"):
+            assert limit("secondary_school_quality", within=city) == 0.6
         # Of several nations only those with the measure count: Scotland alone has none of it
         assert limit("pm25", within="Leeds") == 6 and limit("pm25") == 5
 
@@ -274,6 +280,9 @@ class TestWhatCannotBeChecked:
             ("flood zone", "Belfast", None),
             ("ethnicity", "Leeds", None),
             ("golf", "Leeds", None),
+            ("cheap rent to pay", "Leeds", "indicator:private_rent"),
+            # Asked for by its id it would give flat places
+            ("hills for walking at weekends", "Leeds", None),
         ],
     )
     def test_the_closest_measure_there_is_named(self, cities, asked, within, instead):
@@ -322,7 +331,8 @@ class TestAWordMeansAMeasure:
             ("broadband", "indicator:gigabit_broadband"), ("parks", "indicator:green_space_access"),
             ("Station", "indicator:station_distance"), ("trains", "indicator:station_distance"),
             ("buses", "indicator:bus_frequency"), ("the sea", "indicator:coast_distance"),
-            ("rent", "indicator:private_rent"), ("hills", "indicator:hilliness"),
+            ("rent", "indicator:private_rent"), ("rain", "indicator:rainfall"),
+            ("urban_share", "urban_share"), ("Residents in urban areas", "urban_share"),
             ("shops", "indicator:shops"), ("students", "indicator:students_share"),
             ("safety", "theme:safety"), ("Schools & childcare", "theme:education"),
             ("crime", "theme:safety"), ("schools", "theme:education"),
@@ -335,8 +345,97 @@ class TestAWordMeansAMeasure:
         assert conds.match_measure(cities, word) == measure
 
     def test_no_everyday_word_is_lost(self, cities):
-        for word in (*INDICATOR_WORDS, *THEME_WORDS, *conds.WORDS):
+        for word in (*INDICATOR_WORDS, *THEME_WORDS, *conds.WORDS, *conds._ENDED):
             assert conds.match_measure(cities, word), word
+
+
+class TestAWordMeansAnEnd:
+    """ "Hills" gave the same areas as "flat", at most 5%, and nothing said that it was turned
+    round. So did "windy", "noisy", "rainy" and "expensive" (at most £250,000)."""
+
+    # Every word of both ends, and what it means
+    WORDS = {
+        "urban_share": ("urban city cities", "rural countryside"),
+        "indicator:hilliness": ("flat", "hilly hills steep"),
+        "indicator:noise_exposure": ("quiet peaceful", "noisy loud"),
+        "indicator:rainfall": ("dry drier", "wet wetter rainy"),
+        "indicator:wind_speed": ("sheltered calm", "windy windswept"),
+        "indicator:snow_days": ("", "snowy"),
+        "indicator:house_price": ("cheap cheaper affordable budget", "expensive pricey"),
+    }
+
+    def test_every_word_of_the_table_is_tried_here(self):
+        for measure, (usual, other) in self.WORDS.items():
+            ends = conds.ENDS[measure]
+            assert {*usual.split(), *other.split()} == {
+                w for w in (*ends.usual, *ends.other) if " " not in w
+            }
+        assert set(self.WORDS) == set(conds.ENDS)
+
+    @pytest.mark.parametrize("measure", WORDS)
+    def test_the_two_ends_take_opposite_limits(self, cities, measure):
+        def found(word):
+            r = rank(cities, word, limit=5_000)
+            [f] = r.filters
+            assert (f.measure, f.by_default, r.not_checked) == (measure, True, []), word
+            assert all(inside(f, a.measures[measure].value) for a in r.results), word
+            return f, {a.code for a in r.results}
+
+        usual, other = (words.split() for words in self.WORDS[measure])
+        default = conds.default_limit(measure)
+        for word in usual:
+            f, _ = found(word)
+            assert (f.at_most, f.at_least) == (default.at_most, default.at_least), word
+        _, one_end = found(measure)
+        for word in other:
+            f, codes = found(word)
+            assert (f.at_most is None) != (default.at_most is None), word
+            assert codes and one_end and not codes & one_end, word
+
+    @pytest.mark.parametrize(
+        ("asked", "same_as"),
+        [
+            ("proper hills close by", "hills"), ("near hills", "hills"), ("not flat", "hilly"),
+            ("indicator:hilly", "hills"), ("Hills", "hills"),
+            ("nowhere too hilly", "flat"), ("not hilly", "flat"), ("less hilly", "flat"),
+            ("fairly flat", "flat"), ("not too noisy", "quiet"), ("a quiet area", "quiet"),
+            ("no noise", "quiet"), ("not rural", "urban"), ("in the countryside", "rural"),
+            ("near the sea", "coast_distance"), ("a doctor nearby", "gp_distance"),
+            ("no flooding", "flooding"), ("less rain", "dry"), ("low crime", "theme:safety"),
+        ],
+    )  # fmt: skip
+    def test_what_people_say_round_a_word(self, cities, asked, same_as):
+        [said], [plain] = rank(cities, asked).filters, rank(cities, same_as).filters
+        assert said == plain
+
+    @pytest.mark.parametrize(
+        "asked", ["no station", "no trees", "near a city", "nowhere near the sea", "no", "the"]
+    )
+    def test_what_would_be_turned_round_is_no_measure(self, cities, asked):
+        [left] = rank(cities, asked, within="Leeds").not_checked
+        assert left.reason == "unknown_measure"
+
+    def test_both_ends_at_once_are_met_by_none(self, cities):
+        """The second was passed over, as if it said the same."""
+        r = rank(cities, "flat", "hilly", within="Leeds")
+        [f] = r.filters
+        assert (f.at_least, f.at_most, f.by_default, r.candidates) == (8, 5, True, 0)
+
+    def test_a_limit_that_is_given_holds_for_either(self, cities):
+        [f] = rank(cities, {"measure": "hills", "at_most": 3}, within="Leeds").filters
+        assert (f.at_most, f.at_least, f.by_default) == (3, None, False)
+        [f] = rank(cities, {"measure": "rural", "at_most": 0}, within="Leeds").filters
+        assert (f.measure, f.at_most) == ("urban_share", 0)
+
+    def test_urban_and_rural_are_what_the_older_choice_gives(self, cities):
+        for word, urban in (("urban", True), ("rural", False)):
+            new, old = rank(cities, word, limit=500), rank(cities, urban=urban, limit=500)
+            assert [a.code for a in new.results] == [a.code for a in old.results] and new.results
+
+    def test_a_weighting_keeps_its_own_meaning(self, cities):
+        assert scoring.match_indicator(cities, "rainy") == "wet_days"
+        assert scoring.match_indicator(cities, "noisy") == "noise_exposure"
+        assert scoring.match_indicator(cities, "hills") is None
 
 
 class TestWhenFewOrNoneMeetThem:

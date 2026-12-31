@@ -69,8 +69,9 @@ PRICE_CAP_DOC = (
 )
 CONDITIONS_DOC = (
     "What every listed area has to meet, on any measure: a limit in the measure's own unit, or "
-    "none for the measure's default (a station within 1,200 metres). One that cannot be "
-    "applied is left out and named in `not_checked`"
+    "none for the measure's default (a station within 1,200 metres). A word is taken at the end "
+    "it means: flat or hilly, quiet or noisy, urban or rural. One that cannot be applied is left "
+    "out and named in `not_checked`"
 )
 ALSO_SHOW_DOC = "Further measures whose figure to give beside each area, named as in `conditions`"
 
