@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId } from "react";
+import { useId } from "react";
 
 import { useLiveability } from "@/components/AppData";
 import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
@@ -15,7 +15,7 @@ import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 import { useMeasureWords } from "@/lib/measures";
-import { noteRanking } from "@/lib/rankings";
+import { useNumbers } from "@/lib/rankings";
 import type { Bbox } from "@/lib/state";
 
 // Below this share of plausible weightings keeping it in the list, a result is a close call
@@ -100,7 +100,7 @@ export function RankedList({ result }: { result: RankResult }) {
     : t("subtitle", { matched, preset: presetName(result.preset) });
 
   // The whole list stays outlined when one of its rows is shown, with the numbers of the rows
-  useEffect(() => noteRanking(result.results), [result]);
+  const renumber = useNumbers(result.results);
   const onMap = (r: RankedArea) => ({
     highlighted: result.results.map(({ code }) => code),
     bbox: [r.centre.lon - 0.025, r.centre.lat - 0.015, r.centre.lon + 0.025, r.centre.lat + 0.015] as Bbox,
@@ -141,12 +141,13 @@ export function RankedList({ result }: { result: RankResult }) {
             <button
               className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-left after:absolute after:inset-0"
               aria-describedby={figures.length ? `${id}-${i} ${id}-${i}-figures` : `${id}-${i}`}
-              onClick={() =>
+              onClick={() => {
+                renumber();
                 update((s) => ({
                   ...s,
                   map: { ...s.map, ...onMap(r), selected: r.level === "lsoa" ? r.code : s.map.selected },
-                }))
-              }
+                }));
+              }}
             >
               <span className="text-xs tabular-nums text-[var(--text-muted)]">
                 {r.rank}
@@ -236,7 +237,10 @@ export function RankedList({ result }: { result: RankResult }) {
                   name={r.name}
                   saveAs={withCouncil(r.name, r.local_authority)}
                   centre={r.centre}
-                  onOpen={() => openArea(r.code, onMap(r))}
+                  onOpen={() => {
+                    renumber();
+                    openArea(r.code, onMap(r));
+                  }}
                 />
               </span>
             </div>

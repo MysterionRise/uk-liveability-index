@@ -12,6 +12,7 @@ import { withCouncil } from "@/lib/cards";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
 import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
+import { dropNumbers } from "@/lib/rankings";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
 const KINDS = ["postcode", "postcode_district", "postcode_sector", "place", "county", "region", "nation"] as const;
@@ -157,6 +158,8 @@ export function SearchBox() {
           ] as [number, number, number, number])
         : null;
     const card = cardOf(place);
+    // It is outlined for itself now, and not as the one row of a ranking (#602)
+    if (place.code) dropNumbers([place.code]);
     update((s) => ({
       ...s,
       map: {
