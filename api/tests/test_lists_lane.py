@@ -51,6 +51,8 @@ class TestWhatARankingWasFilteredBy:
                 "unit": "£",
                 "better": "lower",
                 "at_most": 350_000,
+                "by_default": False,
+                "met": 3,
                 "missing": 0,
             },
             # The id, whatever word was asked with
@@ -60,6 +62,8 @@ class TestWhatARankingWasFilteredBy:
                 "unit": "score",
                 "better": "higher",
                 "at_least": 1,
+                "by_default": False,
+                "met": 4,
                 "missing": 0,
             },
             {
@@ -67,6 +71,8 @@ class TestWhatARankingWasFilteredBy:
                 "label": "Residents in urban areas",
                 "unit": "%",
                 "at_least": 50,
+                "by_default": False,
+                "met": 3,
                 "missing": 0,
             },
         ]
@@ -88,22 +94,25 @@ class TestWhatARankingWasFilteredBy:
         assert limits_of(rural)[0]["at_most"] == 50 and "at_least" not in limits_of(rural)[0]
 
     @pytest.mark.parametrize("level", ["lsoa", "msoa", "lad"])
-    def test_a_cap_where_nothing_has_a_price_is_refused_with_the_reason(self, store, level):
-        with pytest.raises(
-            ValueError,
-            match="not available in Ireland, so a limit on it leaves nothing: rank without max",
-        ):
-            ranking.rank_areas(store, within="Dublin", level=level, max_median_price=300_000)
+    def test_a_cap_where_nothing_has_a_price_is_left_out_with_the_reason(self, store, level):
+        """It was refused, and with it whatever else was asked (#489)."""
+        r = ranking.rank_areas(store, within="Dublin", level=level, max_median_price=300_000)
+        assert (r.filters, r.candidates) == ([], r.total) and r.total == len(r.results) > 1
+        [cap] = r.not_checked
+        assert (cap.measure, cap.reason, cap.nations, cap.instead) == (
+            "indicator:house_price", "not_in_nation", ["I"], None,
+        )  # fmt: skip
+        assert "Typical house price: no open data for it in Ireland" in r.note
 
-    def test_the_refusal_reaches_the_api_and_the_assistant(self, store):
+    def test_the_reason_reaches_the_api_and_the_assistant(self, store):
         from lix_api.main import app
 
         asked_for = {"within": "Dublin", "max_median_price": 300_000}
         with TestClient(app) as client:
             r = client.post("/api/v1/rank", json=asked_for)
-        assert r.status_code == 400 and "not available in Ireland" in r.json()["detail"]
-        with pytest.raises(ModelRetry, match="not available in Ireland"):
-            assistant.rank_areas(asked(), **asked_for)
+        assert r.status_code == 200 and "no open data for it in Ireland" in r.json()["note"]
+        told = assistant.rank_areas(asked(), **asked_for).return_value
+        assert "no open data for it in Ireland" in told.note
 
     @pytest.mark.parametrize("cap", [400_000, 10_000_000])
     def test_a_cap_counts_the_areas_that_have_no_price(self, store, cap):
@@ -155,14 +164,6 @@ class TestWhatARankingWasFilteredBy:
         assert "(nearly all in Ireland)" in line(I=18_919, S=9)
         assert "(in Scotland)" in line(S=9)
         assert "(in Ireland, Scotland)" in line(I=90, S=10)
-
-    def test_only_a_price_cap_is_told_to_drop_the_price_cap(self, store):
-        schema = {"nation": pl.String, "urban_share": pl.Float64}
-        nothing = pl.DataFrame({"nation": ["I"], "urban_share": [None]}, schema)
-        [urban] = ranking._filters(store, None, {}, True)
-        with pytest.raises(ValueError, match="not available in Ireland") as refused:
-            ranking._apply(store, nothing, [urban])
-        assert "max_median_price" not in str(refused.value)
 
     def test_a_cap_nothing_meets_is_an_empty_list_that_names_it(self, store):
         r = ranking.rank_areas(store, within="Leeds", level="msoa", max_median_price=1_000)
@@ -1038,16 +1039,22 @@ class TestAThemeWithEveryMeasureAtZero:
         leeds = areas.area_profile(cities, "Leeds", indicator_weights=off)
         assert "theme_off" not in leeds.flag_codes
 
-    @pytest.mark.parametrize(
-        "by", [{"sort_by": "theme:health"}, {"min_theme_scores": {"health": 50}}]
-    )
-    def test_a_list_by_it_is_refused_for_the_weights_and_not_for_the_data(self, cities, by):
+    def test_a_list_by_it_is_refused_for_the_weights_and_not_for_the_data(self, cities):
         with pytest.raises(ValueError, match="every scored measure of it is at 0") as refused:
             ranking.rank_areas(
-                cities, within="Leeds", level="msoa",
-                indicator_weights=self.off(cities, "health"), **by,
+                cities, within="Leeds", level="msoa", sort_by="theme:health",
+                indicator_weights=self.off(cities, "health"),
             )  # fmt: skip
         assert "not scored in" not in str(refused.value)
+
+    def test_a_minimum_on_it_is_left_out_for_the_weights_and_not_for_the_data(self, cities):
+        r = ranking.rank_areas(
+            cities, within="Leeds", level="msoa", min_theme_scores={"health": 50, "safety": 10},
+            indicator_weights=self.off(cities, "health"),
+        )  # fmt: skip
+        assert [f.measure for f in r.filters] == ["theme:safety"] and r.candidates
+        assert [(n.measure, n.reason) for n in r.not_checked] == [("theme:health", "no_figure")]
+        assert "No data is missing" in r.note and "no open data" not in r.note
 
     def test_the_model_reads_why_there_is_no_score(self, cities):
         from lix_api.agent.brief import as_read

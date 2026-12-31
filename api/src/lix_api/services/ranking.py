@@ -1,6 +1,7 @@
 """Rank areas for a weighting, within a place or radius, with optional filters."""
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -8,17 +9,18 @@ import numpy as np
 import polars as pl
 
 from lix_api.models import (
+    AreaFigure,
+    Condition,
     CouncilPart,
     CoveredCouncil,
     Level,
     Point,
     RankedArea,
-    RankFilter,
     RankResult,
 )
+from lix_api.services import conditions as conds
 from lix_api.services import scopes
 from lix_api.services.areas import left_out_of_each
-from lix_api.services.measures import measured
 from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
     ThemeWeights,
@@ -65,7 +67,12 @@ PRICE_CAP_DOC = (
     "nations have open prices). An amount in another currency is not converted: apply no cap "
     "and say why, or ask"
 )
-
+CONDITIONS_DOC = (
+    "What every listed area has to meet, on any measure: a limit in the measure's own unit, or "
+    "none for the measure's default (a station within 1,200 metres). One that cannot be "
+    "applied is left out and named in `not_checked`"
+)
+ALSO_SHOW_DOC = "Further measures whose figure to give beside each area, named as in `conditions`"
 
 # A list of the councils of two nations is no help to a reader
 MAX_COVERED = 100
@@ -318,47 +325,6 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
     )
 
 
-def _theme_minimums(store: Store, minimums: dict[str, float] | None) -> dict[str, float]:
-    """``min_theme_scores`` keyed by theme id; an unknown theme is an error the caller
-    can relay, not a 500."""
-    out = {}
-    for key, value in (minimums or {}).items():
-        theme = match_theme(store, key)
-        if theme is None:
-            raise ValueError(
-                f"Unknown theme {key!r} in min_theme_scores; themes: {', '.join(store.themes)}"
-            )
-        out[theme] = float(value)
-    return out
-
-
-def _filters(
-    store: Store, max_price: float | None, minimums: dict[str, float], urban: bool | None
-) -> list[tuple[str, RankFilter]]:
-    """What the caller limits a ranking by, each with the column it reads. One list, whatever
-    is limited: a ranking that takes any measure as a condition (#489) adds to it here."""
-    labels = {t: spec.label for t, spec in store.themes.items()}
-
-    def on(measure: str, **limit: float) -> RankFilter:
-        return RankFilter(**measured(measure, store.indicators, labels), **limit, missing=0)
-
-    out = []
-    if max_price is not None:
-        out.append(("raw__house_price", on("indicator:house_price", at_most=max_price)))
-    for theme, minimum in minimums.items():
-        out.append((f"theme__{theme}", on(f"theme:{theme}", at_least=minimum)))
-    if urban is not None:
-        # An area is urban as a whole when half its people live in urban small areas; a
-        # small area is all of it one or the other
-        half = {"at_least": 50} if urban else {"at_most": 50}
-        out.append((
-            "urban_share",
-            RankFilter(measure="urban_share", label="Residents in urban areas", unit="%",
-                       missing=0, **half),
-        ))  # fmt: skip
-    return out
-
-
 def _nations_in(store: Store, df: pl.DataFrame) -> str:
     return ", ".join(store.nation_names.get(n, n) for n in sorted(df["nation"].unique().to_list()))
 
@@ -375,47 +341,14 @@ def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str)
 
 
 def _refuse_switched_off(measure: str, label: str, off: list[str]) -> None:
-    """A list by a theme that these weights switch off, or limited by it, is refused for that
-    and not as one the nation lacks (#505)."""
+    """A list by a theme that these weights switch off is refused for that and not as one the
+    nation lacks (#505)."""
     if measure.removeprefix("theme:") in off:
         raise ValueError(
             f"{label} has no score under these weights: every scored measure of it is at 0. "
             "No data is missing. Rank by one of its measures (indicator:<id>), or give one a "
             "weight above 0"
         )
-
-
-def _apply(
-    store: Store, df: pl.DataFrame, filters: list[tuple[str, RankFilter]]
-) -> tuple[pl.DataFrame, list[str]]:
-    """The areas of ``df`` that meet every filter, and a line for each filter some of them
-    have no figure for: a cap of ten million took 34 Irish neighbourhoods out of a circle
-    around Newry in silence (#409). Each filter is held against the whole scope, so what it
-    says does not depend on the others. One that no area has a figure for is refused."""
-    keep, said = pl.lit(True), []
-    for column, f in filters:
-        without = df.filter(pl.col(column).is_null())
-        f.missing = without.height
-        if df.height and f.missing == df.height:
-            here = _nations_in(store, df)
-            if f.measure.startswith("theme:"):
-                raise ValueError(
-                    f"{f.label} is not scored in {here}, so a minimum on it leaves nothing"
-                )
-            # Only the price has an argument to leave out: the model read this of any measure
-            # it had asked for, and dropped a price cap that did no harm (#489)
-            price = f.measure == "indicator:house_price"
-            hint = ": rank without max_median_price" if price else ""
-            raise ValueError(
-                f"{f.label} is not available in {here}, so a limit on it leaves nothing{hint}"
-            )
-        if f.missing:
-            said.append(_left_out(store, df, without, f.label))
-        if f.at_most is not None:
-            keep &= pl.col(column) <= f.at_most
-        if f.at_least is not None:
-            keep &= pl.col(column) >= f.at_least
-    return df.filter(keep), said
 
 
 def _stand_in(store: Store, indicator_id: str, nations: set[str]) -> str | None:
@@ -475,6 +408,8 @@ def rank_areas(
     sort_by: str = "overall",
     direction: Direction = "best",
     locale: str | None = None,
+    conditions: Sequence[Condition | dict] | None = None,
+    also_show: Sequence[str] | None = None,
 ) -> RankResult:
     """Best areas first (or worst, with ``direction="worst"``). Above the small areas
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
@@ -483,6 +418,9 @@ def rank_areas(
     theme's score, ``indicator:<id>`` by an indicator's 0–100 score (so "lower is better"
     indicators rank their lowest values first); the weights still give the overall shown
     beside it. Areas without the measure are left out rather than sorted first.
+
+    Every listed area meets all of ``conditions``, and has its figure for each of them and of
+    ``also_show`` beside it (``services.conditions``).
     """
     if level not in RANK_LEVELS:
         raise ValueError(
@@ -491,7 +429,8 @@ def rank_areas(
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     measure = sort_measure(store, sort_by)
-    minimums = _theme_minimums(store, min_theme_scores)
+    asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
     # Every scope column _within() may filter on (ctry_cd for a nation), the names in
@@ -517,6 +456,8 @@ def rank_areas(
                 "urban",
                 "raw__house_price",
                 *measure.feature_columns,
+                *(conds.column_of(m) for m in named),
+                *(f"q__{m.partition(':')[2]}" for m in named),
                 *(
                     f"{c}_{lang}"
                     for c in ("lsoa21nm", "msoa_name", "lad_nm")
@@ -541,11 +482,18 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    small_areas = df = df.with_columns(
+        (100 * pl.col("urban").cast(pl.Float64)).alias("urban_share")
+    )
+    checked = conds.check(store, asked, df)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
-        dict.fromkeys(["overall", *theme_cols, "raw__house_price", *measure.feature_columns])
-    )
+        dict.fromkeys(
+            ["overall", *theme_cols, "raw__house_price", "urban_share", *measure.feature_columns,
+             *(conds.column_of(m.measure) for m in checked.shown)]
+        )
+    )  # fmt: skip
 
     def in_locale(column: str) -> pl.Expr:
         """The column in the locale asked for where the row has that form."""
@@ -565,9 +513,11 @@ def rank_areas(
             pl.col("lad_nm").first().alias("lad_nm_en"),
             pl.col("nation").first(),
             w.sum().alias("population"),
+            # Among them the share of its people in urban small areas: urban or rural as a whole
             *[weighted_mean_of(c).alias(c) for c in numeric],
-            # The share of its people in urban small areas: urban or rural as a whole
-            (100 * weighted_mean_of("urban")).alias("urban_share"),
+            *conds.of_the_parts(checked),
+            # Northern Ireland's neighbourhoods are its small areas, by the one code
+            (pl.col("lsoa21cd") == pl.col(code_col)).any().alias("small"),
             ((pl.col("pwc_lat") * w).sum() / w.sum()).alias("pwc_lat"),
             ((pl.col("pwc_lon") * w).sum() / w.sum()).alias("pwc_lon"),
         ).rename({code_col: "code"})  # fmt: skip
@@ -594,25 +544,35 @@ def rank_areas(
             .alias("name_en"),
             in_locale("lad_nm").alias("lad_nm"),
             pl.col("lad_nm").alias("lad_nm_en"),
-            (100 * pl.col("urban").cast(pl.Float64)).alias("urban_share"),
+            pl.lit(True).alias("small"),
         )
 
     total = df.height
-    filters = _filters(store, max_median_price, minimums, urban)
     off = switched_off(store, multipliers, df["nation"].to_list())
     _refuse_switched_off(measure.sort_by, measure.label, off)
-    for _, f in filters:
-        _refuse_switched_off(f.measure, f.label, off)
+    _check_available(store, measure, df)
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = df.filter(pl.col(measure.score_column).is_null())
-    if any(f.measure == measure.sort_by for _, f in filters):
+    if any(f.measure == measure.sort_by for f in checked.filters):
         unranked = unranked.clear()
     unfiltered = df
-    df, left_out = _apply(store, df, filters)
-    _check_available(store, measure, df)
+    df = conds.apply(checked, df)
+    # A cap of ten million took 34 Irish neighbourhoods out of a circle around Newry in
+    # silence (#409)
+    left_out = [
+        _left_out(store, unfiltered, unfiltered.filter(pl.col(column).is_null()), f.label)
+        for f in checked.filters
+        if f.missing and (column := conds.column_of(f.measure))
+    ]
     if unranked.height:
         label_of = measure.label or "overall score"
         left_out.append(_left_out(store, unfiltered, unranked, label_of))
+    near = []
+    if checked.filters and df.height < conds.FEW:
+        near = conds.near_misses(
+            store, checked, unfiltered, lambda r: _ranked_name(store, level, r)
+        )
+    hardest = None if df.height else conds.hardest(checked)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -623,13 +583,20 @@ def rank_areas(
     # breaks its ties.
     best = direction == "best"
     raw_desc = best if measure.raw_higher_better else not best
-    if measure.raw_column and candidates > 1 and _one_value(df[measure.raw_column]):
+    if (
+        measure.raw_column
+        and candidates > 1
+        # Of the scope and not of what the filters leave: every quiet area with no noise at
+        # all is a tie, and none of them a council's figure
+        and _one_value(unfiltered[measure.raw_column])
+    ):
         # A figure published for a whole council is the same in every neighbourhood of
         # it: 107 Leeds neighbourhoods at £1,148 a month came back in an order that
         # changed from call to call, eight of them highlighted
         same = measure.value(store, df.row(0, named=True))
+        count = unfiltered[measure.raw_column].count()
         raise ValueError(
-            f"Every one of the {candidates} areas in {label or 'this scope'} has the same "
+            f"Every one of the {count} areas in {label or 'this scope'} has the same "
             f"{measure.label} ({same} {measure.unit}): it is "
             "published for the area they share (a council), so it cannot rank the areas "
             'inside it. Rank councils instead (level="lad") over a county, a region or a '
@@ -639,7 +606,8 @@ def rank_areas(
     # the list follows the figure it shows (Leeds's neighbourhoods by their student
     # share put 57% seventh, behind 42% and 34%, and the model disowned the list)
     one_nation = df["nation"].n_unique() <= 1 if "nation" in df.columns else False
-    if measure.raw_column and (measure.raw_comparable or one_nation):
+    by_figure = bool(measure.raw_column) and (measure.raw_comparable or one_nation)
+    if by_figure:
         by, descending = [measure.raw_column, measure.score_column], [raw_desc, best]
     else:
         by, descending = [measure.score_column], [best]
@@ -698,6 +666,14 @@ def rank_areas(
             else round(r[measure.score_column], 1),
             stability=None if np.isnan(r["stability"]) else round(float(r["stability"]), 2),
             left_out=without.get(r["code"], {}),
+            measures={
+                m.measure: AreaFigure(
+                    value=conds.value_in(store, m.measure, r),
+                    parts=r.get(f"parts__{m.measure}", 1),
+                    parts_met=r.get(f"parts_met__{m.measure}"),
+                )
+                for m in checked.shown
+            },
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
@@ -707,7 +683,9 @@ def rank_areas(
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, COVERS_NOTE if covers else None, *left_out, excludes_note(store, excludes),
+        unanswered, COVERS_NOTE if covers else None,
+        conds.not_checked_note(store, checked.not_checked), *left_out,
+        conds.council_note(store, checked, small_areas, level), excludes_note(store, excludes),
         switched_off_note(store, off), tie.pop("note", None),
     ]  # fmt: skip
     return RankResult(
@@ -715,11 +693,39 @@ def rank_areas(
         sort_by=measure.sort_by, sort_label=measure.label, sort_unit=measure.unit,
         sort_missing=unranked.height,
         direction=direction, place=place_name, radius_km=radius,
-        filters=[f for _, f in filters], total=total,
-        candidates=candidates, results=results, overall_excludes=excludes, **tie,
+        filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
+        total=total, candidates=candidates, near_misses=near, hardest=hardest,
+        order=_order(measure, direction, by_figure, checked.shown),
+        results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,
         bbox=bbox, covers=covers,
     )  # fmt: skip
+
+
+# How the first of a list is said, by the unit of its figures: the lowest and the highest
+_FIRST = {"£": ("cheapest", "dearest"), "metres": ("nearest", "furthest"),
+          "km": ("nearest", "furthest")}  # fmt: skip
+
+
+def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list) -> str:
+    """What the list is sorted by and which end is first. A place on a list sorted by the
+    overall score was called "the closest to a station" and "the lowest" (#489)."""
+    label = "the overall score under these weights" if not measure.label else measure.label
+    best = direction == "best"
+    if not measure.raw_column:
+        what = label if measure.sort_by == "overall" else f"the {label} score"
+        said = f"Sorted by {what}, {'highest' if best else 'lowest'} first"
+    else:
+        low, high = _FIRST.get(measure.unit[:1], _FIRST.get(measure.unit, ("lowest", "highest")))
+        first = high if best == measure.raw_higher_better else low
+        said = f"Sorted by {label}, {first} first"
+        if not by_figure:
+            said += " within each nation (by its 0–100 score there, not across nations)"
+    if any(m.measure != measure.sort_by for m in shown):
+        said += (
+            ", and not by the other measures shown: do not call the first area the best in those"
+        )
+    return said
 
 
 def _without(

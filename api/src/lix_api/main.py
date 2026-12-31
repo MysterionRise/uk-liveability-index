@@ -41,13 +41,18 @@ from lix_api.agent.runlog import log_run, log_unfinished, per_question, usage_li
 from lix_api.agent.state import LiveabilityState
 from lix_api.mcp_server import mcp
 from lix_api.models import (
+    MAX_ALSO_SHOW,
+    MAX_CONDITIONS,
+    MAX_THEME_WEIGHTS,
     AreaProfile,
     Comparison,
+    Condition,
     Explanation,
     IndicatorInfo,
     IndicatorWeightMap,
     Level,
     Locale,
+    MeasureName,
     Place,
     PoiResult,
     RankResult,
@@ -321,8 +326,16 @@ class RankRequest(BaseModel):
     max_median_price: float | None = Field(
         None, ge=0, allow_inf_nan=False, description=ranking.PRICE_CAP_DOC
     )
-    min_theme_scores: dict[str, ThemeScore] | None = None
+    min_theme_scores: Annotated[
+        dict[str, ThemeScore], Field(max_length=MAX_THEME_WEIGHTS)
+    ] | None = None  # fmt: skip
     urban: bool | None = None
+    conditions: list[Condition] | None = Field(
+        None, max_length=MAX_CONDITIONS, description=ranking.CONDITIONS_DOC
+    )
+    also_show: list[MeasureName] | None = Field(
+        None, max_length=MAX_ALSO_SHOW, description=ranking.ALSO_SHOW_DOC
+    )
     limit: int = Field(10, ge=1, le=50)
     # or "theme:<id>" / "indicator:<id>": rank by one measure
     sort_by: str = Field("overall", max_length=MAX_REF)

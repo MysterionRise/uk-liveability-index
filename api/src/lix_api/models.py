@@ -19,6 +19,12 @@ MAX_INDICATOR_WEIGHTS = 512
 ThemeWeightMap = Annotated[dict[str, Weight], Field(max_length=MAX_THEME_WEIGHTS)]
 IndicatorWeightMap = Annotated[dict[str, Weight], Field(max_length=MAX_INDICATOR_WEIGHTS)]
 Multiplier = Annotated[float, Field(ge=0.25, le=3, allow_inf_nan=False)]
+# What a ranking can be asked: that many conditions, that many measures more to show, and a
+# name no longer than the longest label
+MAX_CONDITIONS = 8
+MAX_ALSO_SHOW = 8
+MeasureName = Annotated[str, Field(min_length=1, max_length=80)]
+Limit = Annotated[float, Field(allow_inf_nan=False)]
 ProfileEngine = Literal["model", "rules"]
 EngineReason = Literal["free_model", "no_key", "budget", "model_error"]
 PlaceKind = Literal[
@@ -250,6 +256,22 @@ class AreaProfile(BaseModel):
     bbox: tuple[float, float, float, float]
 
 
+class AreaFigure(BaseModel):
+    """An area's figure for a measure that a ranking was asked about."""
+
+    value: float | None = Field(
+        None, description="In the measure's unit, as a profile and a comparison give it"
+    )
+    parts_met: int | None = Field(
+        None,
+        description="How many of the `parts` meet the limit on their own; null where the measure "
+        "has no limit and for a small area",
+    )
+    parts: int = Field(
+        1, description="The small areas with a figure that the value is the average of"
+    )
+
+
 class RankedArea(BaseModel):
     rank: int
     level: Level
@@ -285,6 +307,10 @@ class RankedArea(BaseModel):
         default_factory=dict,
         description="Ranked by the overall or by a theme: the scored measures that this score is "
         "without, as in ComparedArea. A small area has 1 for each",
+    )
+    measures: dict[str, AreaFigure] = Field(
+        default_factory=dict,
+        description="Its figure for every measure in the result's `shown`, by the measure",
     )
 
 
@@ -331,6 +357,32 @@ OVERALL_EXCLUDES = (
 )
 
 
+class Condition(BaseModel):
+    """Something every area of a ranking has to meet. With neither limit given, the limit is
+    the one that ``IndicatorInfo.condition`` gives for the measure."""
+
+    measure: MeasureName = Field(
+        description='"indicator:<id>" or "theme:<id>"; an id, a label or an everyday word is '
+        "matched too"
+    )
+    at_most: Limit | None = Field(None, description="In the measure's own unit")
+    at_least: Limit | None = Field(None, description="In the measure's own unit")
+
+
+class DefaultLimit(BaseModel):
+    """The limit of a condition for which nobody gave one: what "near" or "quiet" means.
+    One of the two is set."""
+
+    at_most: float | None = None
+    at_least: float | None = None
+    by_nation: dict[str, float] = Field(
+        default_factory=dict,
+        description="Nation code → the figure that takes its place where a ranking's areas are "
+        "all in that nation: Ireland counts violent crime another way, and Scotland's council "
+        "tax is lower",
+    )
+
+
 class RankFilter(Measured):
     """One condition a ranking was limited by, as it was applied: a measure and the figure
     it had to stay under or reach. ``measure`` can also be "urban_share", for the choice of
@@ -338,11 +390,61 @@ class RankFilter(Measured):
 
     at_most: float | None = Field(None, description="Areas above this are left out")
     at_least: float | None = Field(None, description="Areas below this are left out")
+    by_default: bool = Field(
+        False, description="Nobody gave the limit: it is the measure's own default"
+    )
+    met: int | None = Field(
+        None, description="How many of the `total` areas meet this one, whatever the others do"
+    )
     missing: int = Field(
         description="Of the `total` areas, how many have no figure for the measure: they are "
         "left out too, whatever their figure would have been. Each filter counts them over "
         "the whole scope, so the same area can be missing from two",
     )
+
+
+NotCheckedReason = Literal[
+    "not_in_nation", "unknown_measure", "about_people", "no_shared_scale", "no_figure"
+]
+
+
+class NotChecked(BaseModel):
+    """A condition, or a measure to show, that a ranking could not apply: the areas listed may
+    or may not meet it."""
+
+    asked: str = Field(description="What was asked for, in the caller's words")
+    measure: str | None = Field(None, description="The measure it means; null where none is")
+    label: str = Field(description="The measure's label (English), or the caller's words")
+    reason: NotCheckedReason = Field(
+        description="not_in_nation: the nations in `nations` have no open data for it · "
+        "unknown_measure: the index has no measure of that name · about_people: it describes "
+        "who lives there, which is no condition for a place · no_shared_scale: each nation "
+        "makes this score its own way, so no limit holds in two · no_figure: the measure "
+        "exists, but no area here has a figure for it"
+    )
+    nations: list[str] = Field(
+        default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
+    )
+    instead: Measured | None = Field(
+        None, description="The closest measure that can be a condition here, if there is one"
+    )
+
+
+class Miss(BaseModel):
+    measure: str = Field(description="As in `filters`, which has its limit")
+    value: float = Field(description="The area's figure")
+
+
+class NearMiss(BaseModel):
+    """An area that comes closest to meeting every condition of a ranking."""
+
+    code: str
+    name: str = Field(description="In the locale asked for")
+    name_en: str | None = Field(
+        None, description="The English name when `name` is another language's"
+    )
+    local_authority: str
+    misses: list[Miss] = Field(description="The conditions it does not meet")
 
 
 class RankResult(BaseModel):
@@ -386,16 +488,39 @@ class RankResult(BaseModel):
         description="What the list was limited by, beside its scope: empty when by nothing. "
         "Every listed area meets all of them",
     )
+    not_checked: list[NotChecked] = Field(
+        default_factory=list,
+        description="What was asked for and could not be applied. The list was made without it",
+    )
+    shown: list[Measured] = Field(
+        default_factory=list,
+        description="The measures whose figures stand beside each area (its `measures`): the "
+        "filters', then the others asked for",
+    )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(
-        description="How many of the `total` passed the filters and have the measure ranked by"
+        description="How many of the `total` passed the filters and have the measure ranked by; "
+        "`results` has only the first of them"
     )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict,
         description=f"{OVERALL_EXCLUDES}. Ranked by the overall, it is of all the candidates: "
         "a list of one nation's areas was still ranked against the others'",
     )
+    order: str | None = Field(
+        None, description="What the list is sorted by and which end is first (English)"
+    )
     results: list[RankedArea]
+    near_misses: list[NearMiss] = Field(
+        default_factory=list,
+        description="Where fewer than three areas pass the filters: up to three that miss by the "
+        "least, the closest first. By how many filters they miss, then by how far on each "
+        "measure's 0–100 score",
+    )
+    hardest: str | None = Field(
+        None,
+        description="Where no area passes: the measure of the filter that the fewest meet",
+    )
     tied_with_last: int | None = Field(
         None,
         description="Ranked by one measure: how many of the candidates have exactly the last "
@@ -404,8 +529,9 @@ class RankResult(BaseModel):
     tied_listed: int | None = Field(None, description="How many of those are listed")
     note: str | None = Field(
         None,
-        description="How to speak of the councils in `covers`, of the areas a filter found no "
-        "figure for, of overalls that rest on different themes, of themes the weights switch "
+        description="How to speak of the councils in `covers`, of what is in `not_checked`, of the "
+        "areas a filter found no figure for, of a council's one figure in all of its areas, of "
+        "overalls that rest on different themes, of themes the weights switch "
         "off and of a list that leaves tied areas off (English)",
     )
     bbox: tuple[float, float, float, float] | None = None
@@ -596,6 +722,11 @@ class IndicatorInfo(BaseModel):
     benchmark: Literal["uk", "nation"] = "uk"
     coverage: list[str] = Field(default_factory=list, description="Nation codes it is built for")
     caveats: str | None = None
+    condition: DefaultLimit | None = Field(
+        None,
+        description="The limit of a ranking's condition on this measure when none is given; "
+        "null where it cannot be a condition",
+    )
     sources: list[str]
 
 

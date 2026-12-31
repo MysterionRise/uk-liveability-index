@@ -6,6 +6,18 @@
  */
 
 /**
+ * The small areas with a figure that the value is the average of
+ */
+export type Parts = number;
+/**
+ * How many of the `parts` meet the limit on their own; null where the measure has no limit and for a small area
+ */
+export type PartsMet = number | null;
+/**
+ * In the measure's unit, as a profile and a comparison give it
+ */
+export type Value = number | null;
+/**
  * 1 (bottom fifth of the headline's base, see percentile_within) … 5 (top)
  */
 export type Band = number | null;
@@ -58,7 +70,7 @@ export type UnitCode = string;
 /**
  * Raw value in `unit`
  */
-export type Value = number | null;
+export type Value1 = number | null;
 export type KeyFacts = IndicatorValue[];
 /**
  * In the locale asked for
@@ -225,6 +237,18 @@ export type Preset1 = string;
  */
 export type Rows = ComparedRow[];
 /**
+ * In the measure's own unit
+ */
+export type AtLeast = number | null;
+/**
+ * In the measure's own unit
+ */
+export type AtMost = number | null;
+/**
+ * "indicator:<id>" or "theme:<id>"; an id, a label or an everyday word is matched too
+ */
+export type Measure1 = string;
+/**
  * weight_share × score
  */
 export type Contribution1 = number | null;
@@ -252,6 +276,8 @@ export type Outside = string[];
  * The council's name in the locale asked for, as a row's `local_authority`
  */
 export type Name2 = string;
+export type AtLeast1 = number | null;
+export type AtMost1 = number | null;
 export type Caveats1 = string[];
 export type Contributions = Contribution[];
 export type Lsoa21Cd1 = string;
@@ -368,6 +394,64 @@ export type Name6 = string;
 export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
+ * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
+ */
+export type Better1 = ("higher" | "lower") | null;
+/**
+ * The measure's label (English)
+ */
+export type Label6 = string;
+/**
+ * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
+ */
+export type Measure2 = string;
+/**
+ * The unit of its figures; "score" for a 0–100 score
+ */
+export type Unit3 = string;
+/**
+ * As in `filters`, which has its limit
+ */
+export type Measure3 = string;
+/**
+ * The area's figure
+ */
+export type Value2 = number;
+export type Code3 = string;
+export type LocalAuthority1 = string;
+/**
+ * The conditions it does not meet
+ */
+export type Misses = Miss[];
+/**
+ * In the locale asked for
+ */
+export type Name7 = string;
+/**
+ * The English name when `name` is another language's
+ */
+export type NameEn = string | null;
+/**
+ * What was asked for, in the caller's words
+ */
+export type Asked = string;
+/**
+ * The measure's label (English), or the caller's words
+ */
+export type Label7 = string;
+/**
+ * The measure it means; null where none is
+ */
+export type Measure4 = string | null;
+/**
+ * The nations (E, W, S, N, I) here that lack it
+ */
+export type Nations = string[];
+/**
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area here has a figure for it
+ */
+export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
+/**
  * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
  */
 export type Around = string | null;
@@ -375,7 +459,7 @@ export type Around = string | null;
  * west, south, east, north
  */
 export type Bbox2 = [unknown, unknown, unknown, unknown] | null;
-export type Code3 = string | null;
+export type Code4 = string | null;
 /**
  * Disambiguation, e.g. the local authority
  */
@@ -395,11 +479,11 @@ export type Lsoa21Cd2 = string | null;
 /**
  * The form that matched (Welsh or Gaelic when the query was)
  */
-export type Name7 = string;
+export type Name8 = string;
 /**
  * The English name when `name` is another language's
  */
-export type NameEn = string | null;
+export type NameEn1 = string | null;
 /**
  * A place whose own point lies beside the neighbourhood of its name: `lsoa21cd` and `centre` are in that neighbourhood, and not where the point is
  */
@@ -430,23 +514,31 @@ export type Within = number;
 /**
  * Areas below this are left out
  */
-export type AtLeast = number | null;
+export type AtLeast2 = number | null;
 /**
  * Areas above this are left out
  */
-export type AtMost = number | null;
+export type AtMost2 = number | null;
 /**
  * Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like
  */
-export type Better1 = ("higher" | "lower") | null;
+export type Better2 = ("higher" | "lower") | null;
+/**
+ * Nobody gave the limit: it is the measure's own default
+ */
+export type ByDefault = boolean;
 /**
  * The measure's label (English)
  */
-export type Label6 = string;
+export type Label8 = string;
 /**
  * "overall", "theme:<id>" or "indicator:<id>", as in `sort_by`
  */
-export type Measure1 = string;
+export type Measure5 = string;
+/**
+ * How many of the `total` areas meet this one, whatever the others do
+ */
+export type Met = number | null;
 /**
  * Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two
  */
@@ -454,10 +546,10 @@ export type Missing = number;
 /**
  * The unit of its figures; "score" for a 0–100 score
  */
-export type Unit3 = string;
+export type Unit4 = string;
 export type Bbox3 = [unknown, unknown, unknown, unknown] | null;
 /**
- * How many of the `total` passed the filters and have the measure ranked by
+ * How many of the `total` passed the filters and have the measure ranked by; `results` has only the first of them
  */
 export type Candidates = number;
 /**
@@ -472,11 +564,27 @@ export type Direction1 = "best" | "worst";
  * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them
  */
 export type Filters = RankFilter[];
+/**
+ * Where no area passes: the measure of the filter that the fewest meet
+ */
+export type Hardest = string | null;
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
- * How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)
+ * Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0–100 score
+ */
+export type NearMisses = NearMiss[];
+/**
+ * What was asked for and could not be applied. The list was made without it
+ */
+export type NotChecked1 = NotChecked[];
+/**
+ * How to speak of the councils in `covers`, of what is in `not_checked`, of the areas a filter found no figure for, of a council's one figure in all of its areas, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)
  */
 export type Note4 = string | null;
+/**
+ * What the list is sorted by and which end is first (English)
+ */
+export type Order = string | null;
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -486,9 +594,9 @@ export type Preset4 = string;
  * Set when the scope is a radius around `place` rather than an area
  */
 export type RadiusKm = number | null;
-export type Code4 = string;
+export type Code5 = string;
 export type Level2 = "lsoa" | "msoa" | "lad" | "region" | "nation";
-export type LocalAuthority1 = string;
+export type LocalAuthority2 = string;
 /**
  * Typical house price: a small area's is the median of its sales, a larger area's their geometric mean by residents, as a comparison gives it
  */
@@ -496,11 +604,11 @@ export type MedianPrice1 = number | null;
 /**
  * In the locale asked for
  */
-export type Name8 = string;
+export type Name9 = string;
 /**
  * The English name when `name` is another language's
  */
-export type NameEn1 = string | null;
+export type NameEn2 = string | null;
 export type Overall4 = number | null;
 export type OverallPercentile3 = number | null;
 /**
@@ -522,6 +630,10 @@ export type SortValue = number | null;
  */
 export type Stability = number | null;
 export type Results = RankedArea[];
+/**
+ * The measures whose figures stand beside each area (its `measures`): the filters', then the others asked for
+ */
+export type Shown = Measured[];
 /**
  * "overall", "theme:<id>" or "indicator:<id>": what the list is ranked by
  */
@@ -563,7 +675,7 @@ export type Engine = "model" | "rules";
  */
 export type EngineReason = ("free_model" | "no_key" | "budget" | "model_error") | null;
 export type Locale1 = "en" | "cy" | "gd" | "ga";
-export type Name9 = string;
+export type Name10 = string;
 /**
  * Base preset id
  */
@@ -572,6 +684,17 @@ export type Rationale1 = string;
 
 export interface Schemas {
   [k: string]: unknown;
+}
+/**
+ * An area's figure for a measure that a ranking was asked about.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "AreaFigure".
+ */
+export interface AreaFigure {
+  parts?: Parts;
+  parts_met?: PartsMet;
+  value?: Value;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -639,7 +762,7 @@ export interface IndicatorValue {
   theme: Theme;
   unit: Unit;
   unit_code?: UnitCode;
-  value?: Value;
+  value?: Value1;
 }
 /**
  * The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a
@@ -774,6 +897,18 @@ export interface ThemeLabels {
   [k: string]: string;
 }
 /**
+ * Something every area of a ranking has to meet. With neither limit given, the limit is
+ * the one that ``IndicatorInfo.condition`` gives for the measure.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "Condition".
+ */
+export interface Condition {
+  at_least?: AtLeast;
+  at_most?: AtMost;
+  measure: Measure1;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Contribution".
  */
@@ -808,6 +943,24 @@ export interface CoveredCouncil {
    * Set when only a part of the council is inside the scope (Stockton-on-Tees lies in County Durham and in North Yorkshire): a list of small areas has that part alone; null when all of the council is inside
    */
   part?: CouncilPart | null;
+}
+/**
+ * The limit of a condition for which nobody gave one: what "near" or "quiet" means.
+ * One of the two is set.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "DefaultLimit".
+ */
+export interface DefaultLimit {
+  at_least?: AtLeast1;
+  at_most?: AtMost1;
+  by_nation?: ByNation;
+}
+/**
+ * Nation code → the figure that takes its place where a ranking's areas are all in that nation: Ireland counts violent crime another way, and Scotland's council tax is lower
+ */
+export interface ByNation {
+  [k: string]: number;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -866,6 +1019,10 @@ export interface SourcePeriod {
 export interface IndicatorInfo {
   benchmark?: Benchmark1;
   caveats?: Caveats2;
+  /**
+   * The limit of a ranking's condition on this measure when none is given; null where it cannot be a condition
+   */
+  condition?: DefaultLimit | null;
   coverage?: Coverage1;
   description: Description;
   direction: Direction;
@@ -959,6 +1116,58 @@ export interface ThemeWeights {
   [k: string]: number;
 }
 /**
+ * A measure wherever a result lists one: a row of a comparison, a condition of a
+ * ranking (``services.measures``).
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "Measured".
+ */
+export interface Measured {
+  better?: Better1;
+  label: Label6;
+  measure: Measure2;
+  unit: Unit3;
+}
+/**
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "Miss".
+ */
+export interface Miss {
+  measure: Measure3;
+  value: Value2;
+}
+/**
+ * An area that comes closest to meeting every condition of a ranking.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "NearMiss".
+ */
+export interface NearMiss {
+  code: Code3;
+  local_authority: LocalAuthority1;
+  misses: Misses;
+  name: Name7;
+  name_en?: NameEn;
+}
+/**
+ * A condition, or a measure to show, that a ranking could not apply: the areas listed may
+ * or may not meet it.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "NotChecked".
+ */
+export interface NotChecked {
+  asked: Asked;
+  /**
+   * The closest measure that can be a condition here, if there is one
+   */
+  instead?: Measured | null;
+  label: Label7;
+  measure?: Measure4;
+  nations?: Nations;
+  reason: Reason;
+}
+/**
  * A search result: something a user might mean by a name, postcode or code.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -968,12 +1177,12 @@ export interface Place {
   around?: Around;
   bbox?: Bbox2;
   centre?: Point | null;
-  code?: Code3;
+  code?: Code4;
   detail?: Detail1;
   kind: Kind2;
   lsoa21cd?: Lsoa21Cd2;
-  name: Name7;
-  name_en?: NameEn;
+  name: Name8;
+  name_en?: NameEn1;
   next_door?: NextDoor;
   place_type?: PlaceType;
 }
@@ -1000,13 +1209,15 @@ export interface PoiResult {
  * via the `definition` "RankFilter".
  */
 export interface RankFilter {
-  at_least?: AtLeast;
-  at_most?: AtMost;
-  better?: Better1;
-  label: Label6;
-  measure: Measure1;
+  at_least?: AtLeast2;
+  at_most?: AtMost2;
+  better?: Better2;
+  by_default?: ByDefault;
+  label: Label8;
+  measure: Measure5;
+  met?: Met;
   missing: Missing;
-  unit: Unit3;
+  unit: Unit4;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -1018,13 +1229,18 @@ export interface RankResult {
   covers?: Covers;
   direction?: Direction1;
   filters?: Filters;
+  hardest?: Hardest;
   level: Level1;
+  near_misses?: NearMisses;
+  not_checked?: NotChecked1;
   note?: Note4;
+  order?: Order;
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
   radius_km?: RadiusKm;
   results: Results;
+  shown?: Shown;
   sort_by?: SortBy;
   sort_label?: SortLabel;
   sort_missing?: SortMissing;
@@ -1047,13 +1263,14 @@ export interface OverallExcludes1 {
  */
 export interface RankedArea {
   centre: Point;
-  code: Code4;
+  code: Code5;
   left_out?: LeftOut3;
   level: Level2;
-  local_authority: LocalAuthority1;
+  local_authority: LocalAuthority2;
+  measures?: Measures;
   median_price?: MedianPrice1;
-  name: Name8;
-  name_en?: NameEn1;
+  name: Name9;
+  name_en?: NameEn2;
   overall: Overall4;
   overall_percentile: OverallPercentile3;
   percentile_within?: PercentileWithin3;
@@ -1069,6 +1286,12 @@ export interface RankedArea {
  */
 export interface LeftOut3 {
   [k: string]: number;
+}
+/**
+ * Its figure for every measure in the result's `shown`, by the measure
+ */
+export interface Measures {
+  [k: string]: AreaFigure;
 }
 export interface Themes3 {
   [k: string]: number | null;
@@ -1088,7 +1311,7 @@ export interface WeightProfile {
   engine_reason?: EngineReason;
   indicator_weights?: IndicatorWeights1;
   locale?: Locale1;
-  name: Name9;
+  name: Name10;
   preset: Preset5;
   rationale: Rationale1;
   theme_weights?: ThemeWeights2;

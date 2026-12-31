@@ -1,5 +1,44 @@
 {
   "$defs": {
+    "AreaFigure": {
+      "description": "An area's figure for a measure that a ranking was asked about.",
+      "properties": {
+        "parts": {
+          "default": 1,
+          "description": "The small areas with a figure that the value is the average of",
+          "title": "Parts",
+          "type": "integer"
+        },
+        "parts_met": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many of the `parts` meet the limit on their own; null where the measure has no limit and for a small area",
+          "title": "Parts Met"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "In the measure's unit, as a profile and a comparison give it",
+          "title": "Value"
+        }
+      },
+      "title": "AreaFigure",
+      "type": "object"
+    },
     "AreaProfile": {
       "properties": {
         "band": {
@@ -581,6 +620,49 @@
       "title": "Comparison",
       "type": "object"
     },
+    "Condition": {
+      "description": "Something every area of a ranking has to meet. With neither limit given, the limit is\nthe one that ``IndicatorInfo.condition`` gives for the measure.",
+      "properties": {
+        "at_least": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "In the measure's own unit",
+          "title": "At Least"
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "In the measure's own unit",
+          "title": "At Most"
+        },
+        "measure": {
+          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or an everyday word is matched too",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Measure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "measure"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
     "Contribution": {
       "properties": {
         "contribution": {
@@ -698,6 +780,45 @@
         "name"
       ],
       "title": "CoveredCouncil",
+      "type": "object"
+    },
+    "DefaultLimit": {
+      "description": "The limit of a condition for which nobody gave one: what \"near\" or \"quiet\" means.\nOne of the two is set.",
+      "properties": {
+        "at_least": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Least"
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Most"
+        },
+        "by_nation": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Nation code \u2192 the figure that takes its place where a ranking's areas are all in that nation: Ireland counts violent crime another way, and Scotland's council tax is lower",
+          "title": "By Nation",
+          "type": "object"
+        }
+      },
+      "title": "DefaultLimit",
       "type": "object"
     },
     "Explanation": {
@@ -835,6 +956,18 @@
           ],
           "default": null,
           "title": "Caveats"
+        },
+        "condition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DefaultLimit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The limit of a ranking's condition on this measure when none is given; null where it cannot be a condition"
         },
         "coverage": {
           "description": "Nation codes it is built for",
@@ -1181,6 +1314,184 @@
         }
       },
       "title": "MapView",
+      "type": "object"
+    },
+    "Measured": {
+      "description": "A measure wherever a result lists one: a row of a comparison, a condition of a\nranking (``services.measures``).",
+      "properties": {
+        "better": {
+          "anyOf": [
+            {
+              "enum": [
+                "higher",
+                "lower"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like",
+          "title": "Better"
+        },
+        "label": {
+          "description": "The measure's label (English)",
+          "title": "Label",
+          "type": "string"
+        },
+        "measure": {
+          "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\", as in `sort_by`",
+          "title": "Measure",
+          "type": "string"
+        },
+        "unit": {
+          "description": "The unit of its figures; \"score\" for a 0\u2013100 score",
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "measure",
+        "label",
+        "unit"
+      ],
+      "title": "Measured",
+      "type": "object"
+    },
+    "Miss": {
+      "properties": {
+        "measure": {
+          "description": "As in `filters`, which has its limit",
+          "title": "Measure",
+          "type": "string"
+        },
+        "value": {
+          "description": "The area's figure",
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "measure",
+        "value"
+      ],
+      "title": "Miss",
+      "type": "object"
+    },
+    "NearMiss": {
+      "description": "An area that comes closest to meeting every condition of a ranking.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "local_authority": {
+          "title": "Local Authority",
+          "type": "string"
+        },
+        "misses": {
+          "description": "The conditions it does not meet",
+          "items": {
+            "$ref": "#/$defs/Miss"
+          },
+          "title": "Misses",
+          "type": "array"
+        },
+        "name": {
+          "description": "In the locale asked for",
+          "title": "Name",
+          "type": "string"
+        },
+        "name_en": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The English name when `name` is another language's",
+          "title": "Name En"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "local_authority",
+        "misses"
+      ],
+      "title": "NearMiss",
+      "type": "object"
+    },
+    "NotChecked": {
+      "description": "A condition, or a measure to show, that a ranking could not apply: the areas listed may\nor may not meet it.",
+      "properties": {
+        "asked": {
+          "description": "What was asked for, in the caller's words",
+          "title": "Asked",
+          "type": "string"
+        },
+        "instead": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Measured"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The closest measure that can be a condition here, if there is one"
+        },
+        "label": {
+          "description": "The measure's label (English), or the caller's words",
+          "title": "Label",
+          "type": "string"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The measure it means; null where none is",
+          "title": "Measure"
+        },
+        "nations": {
+          "description": "The nations (E, W, S, N, I) here that lack it",
+          "items": {
+            "type": "string"
+          },
+          "title": "Nations",
+          "type": "array"
+        },
+        "reason": {
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area here has a figure for it",
+          "enum": [
+            "not_in_nation",
+            "unknown_measure",
+            "about_people",
+            "no_shared_scale",
+            "no_figure"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "asked",
+        "label",
+        "reason"
+      ],
+      "title": "NotChecked",
       "type": "object"
     },
     "Place": {
@@ -1541,6 +1852,12 @@
           "description": "Which way is better; null where nobody judges it (the residents' ages) or the areas' figures are not like for like",
           "title": "Better"
         },
+        "by_default": {
+          "default": false,
+          "description": "Nobody gave the limit: it is the measure's own default",
+          "title": "By Default",
+          "type": "boolean"
+        },
         "label": {
           "description": "The measure's label (English)",
           "title": "Label",
@@ -1550,6 +1867,19 @@
           "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\", as in `sort_by`",
           "title": "Measure",
           "type": "string"
+        },
+        "met": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many of the `total` areas meet this one, whatever the others do",
+          "title": "Met"
         },
         "missing": {
           "description": "Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two",
@@ -1602,7 +1932,7 @@
           "title": "Bbox"
         },
         "candidates": {
-          "description": "How many of the `total` passed the filters and have the measure ranked by",
+          "description": "How many of the `total` passed the filters and have the measure ranked by; `results` has only the first of them",
           "title": "Candidates",
           "type": "integer"
         },
@@ -1640,6 +1970,19 @@
           "title": "Filters",
           "type": "array"
         },
+        "hardest": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where no area passes: the measure of the filter that the fewest meet",
+          "title": "Hardest"
+        },
         "level": {
           "enum": [
             "lsoa",
@@ -1651,6 +1994,22 @@
           "title": "Level",
           "type": "string"
         },
+        "near_misses": {
+          "description": "Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0\u2013100 score",
+          "items": {
+            "$ref": "#/$defs/NearMiss"
+          },
+          "title": "Near Misses",
+          "type": "array"
+        },
+        "not_checked": {
+          "description": "What was asked for and could not be applied. The list was made without it",
+          "items": {
+            "$ref": "#/$defs/NotChecked"
+          },
+          "title": "Not Checked",
+          "type": "array"
+        },
         "note": {
           "anyOf": [
             {
@@ -1661,8 +2020,21 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the councils in `covers`, of the areas a filter found no figure for, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)",
+          "description": "How to speak of the councils in `covers`, of what is in `not_checked`, of the areas a filter found no figure for, of a council's one figure in all of its areas, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)",
           "title": "Note"
+        },
+        "order": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the list is sorted by and which end is first (English)",
+          "title": "Order"
         },
         "overall_excludes": {
           "additionalProperties": {
@@ -1710,6 +2082,14 @@
             "$ref": "#/$defs/RankedArea"
           },
           "title": "Results",
+          "type": "array"
+        },
+        "shown": {
+          "description": "The measures whose figures stand beside each area (its `measures`): the filters', then the others asked for",
+          "items": {
+            "$ref": "#/$defs/Measured"
+          },
+          "title": "Shown",
           "type": "array"
         },
         "sort_by": {
@@ -1844,6 +2224,14 @@
         "local_authority": {
           "title": "Local Authority",
           "type": "string"
+        },
+        "measures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AreaFigure"
+          },
+          "description": "Its figure for every measure in the result's `shown`, by the measure",
+          "title": "Measures",
+          "type": "object"
         },
         "median_price": {
           "anyOf": [
