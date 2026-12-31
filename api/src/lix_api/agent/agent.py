@@ -54,6 +54,7 @@ from lix_api.models import (
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
+from lix_api.services.text import fold
 from lix_api.store import get_store
 from lix_core.config import NATION_NAMES
 
@@ -498,6 +499,20 @@ def _title(store, code: str, locale: str) -> str:
     return f"{name}, {council_name(store, row['lad_nm'], locale)}"
 
 
+def _is_named(store, code: str, ref: str, locale: str) -> bool:
+    """Whether ``ref`` is the code of a neighbourhood or a council, or its own name, as
+    ``_open_whole`` tells it: with its council or without."""
+    if code not in store.wider_areas:
+        return False
+    level, i = store.wider_areas[code]
+    row = store.features.row(i, named=True)
+    names = {row["lad_nm"], council_name(store, row["lad_nm"], locale)}
+    if level == "msoa":
+        own = {row["msoa_name"], localised(row, "msoa_name", locale)} - {None}
+        names = own | {f"{name}, {council}" for name in own for council in names}
+    return ref.strip().upper() == code or fold(ref) in {fold(name) for name in names}
+
+
 def _saved_area(store, item: ShortlistItem, locale: str) -> str | None:
     """An area of the shortlist under the name the page lists it by: the postcode it was
     saved for, or what the pack calls it. None when the pack has no such area."""
@@ -902,10 +917,10 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     """Save an area to the user's shortlist."""
     store, s = get_store(), ctx.deps.state
     card = _card(ctx, area, lists=True)
-    whole = card and card.larger != card.small_area and card.larger == s.map.selected
-    if whole and area.strip().upper() != card.small_area:
+    if card and card.larger == s.map.selected and _is_named(store, card.larger, area, s.locale):
         # The user has opened the neighbourhood or the council itself, and the star on its card
-        # saves that (#405)
+        # saves that (#405). A card asked for by another name, Heptonstall with Hebden Bridge
+        # open, is of a small area
         area, card = card.larger, None
     place = search.one_area(store, card.asked if card else area)
     if place is None:

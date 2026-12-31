@@ -3,13 +3,16 @@
 assistant has to know what "this one" is then."""
 
 import json
+import shutil
 
+import polars as pl
 import pytest
 from fastapi.testclient import TestClient
 
 from lix_api.agent.agent import _state_lines
 from lix_api.agent.state import LiveabilityState, MapView
 from lix_api.main import app
+from lix_api.store import Store, set_store
 
 
 @pytest.fixture
@@ -126,3 +129,28 @@ def test_the_small_area_of_an_open_neighbourhood_is_saved_by_its_own_code(client
     assert [code for code, _ in saved_after(client, whole, whole, part)] == [part]
     # And by the neighbourhood's, where the conversation's card has opened the small area
     assert [code for code, _ in saved_after(client, elsewhere, whole, whole)] == [part]
+
+
+def test_another_place_in_the_open_neighbourhood_is_not_that_neighbourhood(
+    client, store, serve_dir, tmp_path
+):
+    """Heptonstall is in the neighbourhood of Hebden Bridge: with that one open and a card of
+    each, "save it" for Heptonstall saved Hebden Bridge."""
+    pack = tmp_path / "serve"
+    shutil.copytree(serve_dir, pack)
+    places = pl.read_parquet(pack / "places.parquet")
+    village = places.head(1).with_columns(
+        place_id=pl.lit("p99"), name=pl.lit("Heptonstall"), lsoa21cd=pl.lit("E01000002")
+    )
+    pl.concat([places, village]).write_parquet(pack / "places.parquet")
+    set_store(Store(serve_dir=pack))
+    try:
+        # The place itself, as with nothing open
+        assert saved_after(client, "E02000001", "Heptonstall", "Heptonstall") == [
+            ("E01000002", "Heptonstall")
+        ]
+        assert saved_after(client, "E02000001", "Heptonstall", "E02000001") == [
+            ("E02000001", "Headingley")
+        ]
+    finally:
+        set_store(store)
