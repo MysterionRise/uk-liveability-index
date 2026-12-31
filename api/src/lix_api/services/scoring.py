@@ -158,9 +158,7 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
     for spec in store.scored:
         if (value := row.get(f"n__{spec.id}")) is None:
             continue
-        # The digits that count in the pack's ranks: areas with the same wet days but for the
-        # last digits of a sum got 70 here where the map says 85 (#608)
-        scores = pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS)
+        scores = pl.col(f"n__{spec.id}")
         value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
         if own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
@@ -170,7 +168,7 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
         ranks[spec.id] = pl.when(scores.count() > 1).then(
             (below + (same - 1) / 2) / (scores.count() - 1) * 100
         ).otherwise(50.0)  # fmt: skip
-    return store.features.select(**ranks).row(0, named=True) if ranks else {}
+    return store.ranked.select(**ranks).row(0, named=True) if ranks else {}
 
 
 def figure(v: float | None) -> float | None:

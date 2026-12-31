@@ -242,7 +242,7 @@ def _indicators(args: argparse.Namespace) -> int:
     from lix_pipeline.fetch.lock import read_lock
     from lix_pipeline.indicators import build_all
     from lix_pipeline.refresh import plan as planning
-    from lix_pipeline.serve.scores import built_from
+    from lix_pipeline.serve.scores import built_from, built_on
     from lix_pipeline.stage import graph
 
     only = args.only.split(",") if args.only else None
@@ -254,11 +254,11 @@ def _indicators(args: argparse.Namespace) -> int:
     specs = [s for s in load_indicators().indicators if not only or s.id in only]
     fps = planning.indicator_fingerprints(read_lock(), specs, load_registry(), nations)
     meta = graph.read_sidecar(planning.indicators_sidecar())
-    if only and meta:
+    if only:
         fps = {**(meta.get("indicators") or {}), **fps}
         nations = meta.get("nations") or nations
         # The rest of the table is still what the earlier commit built
-        code = meta.get("built_from")
+        code = built_on(meta.get("built_from"), code)
     graph.write_sidecar(
         planning.indicators_sidecar(), "indicators", "", {}, indicators=fps, nations=nations,
         built_from=code,

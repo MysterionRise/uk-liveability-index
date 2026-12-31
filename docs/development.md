@@ -239,10 +239,14 @@ the constants the code names and the parameters `config/indicators.yaml` gives i
 The tiles' fingerprint covers the code that cuts them. A pack names the commit that was
 checked out when its build started: the refresh, or `lix indicators` when it is built by
 hand. If another commit is there by then, `lix score` says so, and the release guard refuses
-the pack where the files that build it differ.
+the pack where the files that build it differ. `lix indicators --only <ids>` keeps the
+commit of the rest of the table and adds the files that differ from it, and the guard
+refuses such a pack too. `lix refresh --skip-fetch` leads out of each of these: it writes
+the scores again (about a minute) where nothing but the commit is old, and builds the whole
+indicator table again (about six) where its files are in no commit or it names none.
 `lix_core` is in the fingerprint of the serve step only: after a change there that moves a
 staged table or an indicator, rebuild it by hand (`lix stage --slug <table>
---with-dependents`, `lix indicators --only <ids>`) or run `lix refresh --force`. After a
+--with-dependents`, `lix indicators`, `lix score`) or run `lix refresh --force`. After a
 change to the fingerprint scheme itself, `lix stage --rehash` rewrites the staged tables'
 sidecars without re-staging, where the scheme gained a part or combines its parts in
 another way. It leaves a table alone where a recorded checksum or code digest differs from
