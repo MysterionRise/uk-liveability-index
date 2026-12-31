@@ -81,6 +81,17 @@ def test_a_station_without_passengers_is_left_out_unless_it_is_new(stations):
     assert stations(*new, *closed, bus)[3:] == ["9100CAMBSTH", "0500CAMBSTH0", "2800S27013A"]
 
 
+def test_a_station_dated_in_the_future_does_not_age_the_new_ones(stations, tmp_path):
+    """The file has a bus stop of the year 2106. On a station it made every other one old."""
+    (tmp_path / "raw" / "naptan" / ".meta.json").write_text(
+        '{"downloaded_at": "2026-12-24T11:19:05+00:00"}'
+    )
+    south = ("9100CAMBSTH", "Cambridge South Rail Station", "RLY", 546200, 254900, "2026-03-23")
+    typo = ("9100TAUNTN2", "Taunton Rail Station", "RLY", 322750, 125400, "2106-02-07")
+    halt = ("9100STNLWAT", "Stanlow & Thornton Rail Station", "RLY", 344000, 376000, "2106-02-07")
+    assert stations(south, typo, halt)[3:] == ["9100CAMBSTH", "9100TAUNTN2"]
+
+
 def test_a_line_that_nobody_has_judged_counts_and_is_named(stations, caplog):
     tram = ("9400ZZCOPOO", "Pool Meadow (Coventry Very Light Rail)", "MET", 433600, 279200, OLD)
     assert "9400ZZCOPOO" in stations(tram)

@@ -6,6 +6,7 @@ travel times; DfT advises comparing places of the same urban/rural type.
 """
 
 import functools
+import json
 import re
 import statistics
 from datetime import date, datetime, timedelta
@@ -148,7 +149,7 @@ def stage_naptan() -> pl.LazyFrame:
         .collect()
     )
     orr = pl.read_parquet(data_dir("staged") / "orr_stations.parquet")
-    df = _daily_stations(df, orr).drop("since")
+    df = _daily_stations(df, orr, _downloaded("naptan")).drop("since")
     from lix_core.codes import active_nations
 
     if "N" in active_nations():
@@ -159,12 +160,22 @@ def stage_naptan() -> pl.LazyFrame:
     return df.lazy()
 
 
-def _daily_stations(stops: pl.DataFrame, orr: pl.DataFrame) -> pl.DataFrame:
+def _downloaded(slug: str) -> date:
+    """The day a raw source was downloaded; without a note of it, that of its newest file."""
+    folder = data_dir("raw") / slug
+    if (meta := folder / ".meta.json").exists():
+        if day := json.loads(meta.read_text()).get("downloaded_at"):
+            return date.fromisoformat(day[:10])
+    return date.fromtimestamp(max(f.stat().st_mtime for f in folder.iterdir()))
+
+
+def _daily_stations(stops: pl.DataFrame, orr: pl.DataFrame, today: date) -> pl.DataFrame:
     """``stops`` without the stations nobody can take a daily train from: those of tourist
     lines, and railway stations that the ORR counts no passengers at (closed halts, a
     hoverport). A station that has been in NaPTAN for less than two years stays: ORR's
     figures come later than the first train. Entrances go with their station, because a
-    council that exports its list again gives them a new date."""
+    council that exports its list again gives them a new date. A date after ``today``, the
+    day of the file, is a mistake and says nothing (a bus stop is of 2106)."""
     line = pl.when(pl.col("atco_code").str.slice(4, 2) == "ZZ").then(
         pl.col("atco_code").str.slice(6, 2)
     )
@@ -180,9 +191,9 @@ def _daily_stations(stops: pl.DataFrame, orr: pl.DataFrame) -> pl.DataFrame:
     rail = stations.filter(
         (pl.col("mode") == "rail") & ~pl.col("line").is_in(TOURIST_LINES).fill_null(False)
     )
-    new = rail.filter(
-        (pl.col("stop_type") == "RLY")
-        & ((pl.col("since").max() - pl.col("since")).dt.total_days() <= NEW_STATION_DAYS)
+    dated = rail.filter((pl.col("stop_type") == "RLY") & (pl.col("since") <= today))
+    new = dated.filter(
+        (pl.col("since").max() - pl.col("since")).dt.total_days() <= NEW_STATION_DAYS
     )
     new = new.filter(~_within(new, tourist, SAME_STATION_M))
     uncounted = rail.filter(

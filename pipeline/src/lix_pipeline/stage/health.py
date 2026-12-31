@@ -60,6 +60,8 @@ GP_BY_NAME = (
     "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
     "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",
     "Inchicore Primary Care and Mental Health Centre",
+    # In Dooradoyle: a registered practice with appointments, whatever its name
+    "Walk-in Medical Centre",
 )  # fmt: skip
 # Doctors on the map who are no GP practice, and whose name or speciality no rule here sees:
 # by their own site, or, from Castle Orthodontics on, by a public listing (#517). The HSE's list

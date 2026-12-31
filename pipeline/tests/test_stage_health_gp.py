@@ -155,7 +155,10 @@ def test_a_walk_in_service_and_a_consultant_are_not_practices():
         ("Honan & Associates", None),
     ):
         assert not reads_as_gp(name, "doctors", speciality), name
-    for name in ("Walkinstown Medical Centre", "Doctor Brennan", "Roc Doc", "Dr. Bernie Lynch"):
+    for name in (
+        "Walkinstown Medical Centre", "Doctor Brennan", "Roc Doc", "Dr. Bernie Lynch",
+        "Walk-in Medical Centre",
+    ):  # fmt: skip
         assert reads_as_gp(name, "doctors"), name
 
 
