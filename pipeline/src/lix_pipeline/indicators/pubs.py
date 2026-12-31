@@ -8,6 +8,10 @@ A pub counts as well run when:
   Scotland, where the Food Hygiene Information Scheme grades Pass or Improvement
   Required rather than 0–5 and inspects less often, a Pass in the last five years).
 
+A pub whose last result is older than that, or that waits for its first, is unknown rather
+than badly run. Where no pub nearby counts but such pubs could change that, the measure is
+left blank (#570).
+
 Matching uses the OSM ``fhrs:id`` tag where mappers added one (about 63% of pubs),
 whatever the FSA business type (food-led pubs often register as restaurants and inns
 as hotels); otherwise the nearest pub, restaurant or hotel within 75m whose name is
@@ -41,8 +45,15 @@ RATING_MAX_AGE_DAYS = 3 * 365
 # Scotland's Food Hygiene Information Scheme outcomes that count as well run. FHIS
 # inspects on a longer risk-based cycle than FHRS (42% of Scottish passes were older
 # than three years in 2026 against 15% of English 4–5 ratings), so a Pass counts for five
-FHIS_PASS = ["Pass", "Pass and Eat Safe"]
+# An Exempt business "met the pass criteria" when it was inspected, and gets no certificate
+# because it is a low risk: Shetland's boating clubs and small bars. The other nations'
+# scheme has an Exempt too, of businesses that aren't rated; it comes without a date
+FHIS_PASS = ["Pass", "Pass and Eat Safe", "Exempt"]
+FHIS_RESULTS = [*FHIS_PASS, "Improvement Required"]
 FHIS_MAX_AGE_DAYS = 5 * 365
+# How much pubs without a recent result must be able to add to a 0 before it is a doubt:
+# 10 points of 100, one pub about 850 m from every home
+DOUBT = 0.1
 OVERTURE_MIN_CONFIDENCE = 0.8
 DUPLICATE_RADIUS_M = 60
 DUPLICATE_ANY_NAME_M = 20  # this close, a different name is still the same pub
@@ -236,11 +247,12 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
 
     pubs = one_pub_per_record(keyed.join(matched, on="_key", how="left")).drop("_key")
     max_age = (
-        pl.when(pl.col("rating_status").is_in(FHIS_PASS))
+        pl.when(pl.col("rating_status").is_in(FHIS_RESULTS))
         .then(FHIS_MAX_AGE_DAYS)
         .otherwise(RATING_MAX_AGE_DAYS)
     )
     recent = (pl.lit(as_of) - pl.col("rating_date")).dt.total_days() <= max_age
+    result = pl.col("rating").is_not_null() | pl.col("rating_status").is_in(FHIS_RESULTS)
     character = pl.sum_horizontal(
         pl.col(t).is_in(["yes", "only", "real_ale"]).fill_null(False).cast(pl.Int8)
         for t in CHARACTER_TAGS
@@ -249,8 +261,8 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     good = (pl.col("rating") >= 4) | pl.col("rating_status").is_in(FHIS_PASS)
     rated = pl.col("rating").is_not_null() | pl.col("rating_status").is_not_null()
     pubs = pubs.with_columns(
-        # A pub without a hygiene rating (no scheme covers it) is unknown, not badly run
-        pl.when(rated).then((good & recent).fill_null(False)).otherwise(None).alias("well_run"),
+        # Without a recent result (or a scheme that covers it) a pub is unknown, not badly run
+        pl.when(result & recent).then(good.fill_null(False)).otherwise(None).alias("well_run"),
         (1 + (character * CHARACTER_BONUS).clip(0, MAX_BONUS)).alias("weight"),
         pl.when(rated)
         .then(pl.col("source").replace_strict({k: v[0] for k, v in SOURCES.items()}))
@@ -264,11 +276,23 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
 
 
 def well_run_pub_access(ctx, radius_m: float, cap: float) -> pl.DataFrame:
-    """Distance-decayed access to well-run pubs; also saves the pub list for the API."""
+    """Distance-decayed access to well-run pubs; also saves the pub list for the API.
+
+    Null where that is 0 and the pubs with a hygiene record but no recent result would add
+    ``DOUBT`` if they were well run: Stranraer's passes are of 2016 to 2018. A pub without
+    any record raises no such doubt, because every open one should have one."""
     pubs = build_pubs(ctx)
     out = data_dir("indicators") / "pubs.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     pubs.write_parquet(out)
-    well_run = pubs.filter(pl.col("well_run"))
-    access = ctx.access(well_run, radius_m=radius_m, cap=cap, weight="weight")
-    return access.select("lsoa21cd", pl.col("score").alias("value"))
+
+    def access(which: pl.Expr, name: str) -> pl.DataFrame:
+        found = ctx.access(pubs.filter(which), radius_m=radius_m, cap=cap, weight="weight")
+        return found.select("lsoa21cd", pl.col("score").alias(name))
+
+    unknown = pl.col("well_run").is_null() & pl.col("fsa_id").is_not_null()
+    out = access(pl.col("well_run"), "value").join(access(unknown, "unknown"), on="lsoa21cd")
+    doubtful = (pl.col("value") == 0) & (pl.col("unknown") >= DOUBT)
+    return out.select(
+        "lsoa21cd", pl.when(doubtful).then(None).otherwise(pl.col("value")).alias("value")
+    )

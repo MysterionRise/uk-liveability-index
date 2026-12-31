@@ -401,7 +401,14 @@ count up to 30% more. Hygiene ratings say how well a pub is run, not how good th
 is, hence the name. Scotland's Food Hygiene Information Scheme grades Pass or
 Improvement Required rather than 0–5 and inspects on a longer risk-based cycle (in the
 2026 data 42% of Scottish passes were older than three years, against 15% of English
-4–5 ratings), so there a pub counts when it passed within the last five years.
+4–5 ratings), so there a pub counts when it passed within the last five years. "Exempt"
+counts as a pass there: the inspector found that the business met the criteria, and it gets
+no certificate because it is a low risk.
+
+A pub whose last result is older than that, or that waits for its first, is unknown, not
+badly run. Where no pub nearby counts, and such pubs would add 0.1 (of 1) or more if they
+were well run, the measure is left blank: Stranraer's passes are of 2016 to 2018. The rule
+errs towards a blank, because some of those pubs are badly run.
 
 ## 6. Nations
 

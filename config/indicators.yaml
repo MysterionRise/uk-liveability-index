@@ -960,7 +960,7 @@ indicators:
     builder: pubs:well_run_pub_access
     params: {radius_m: 1200, cap: 3}
     normalise: scale
-    caveats: Hygiene ratings measure how well a pub is run, not the beer or the atmosphere. Scotland's hygiene scheme grades Pass or Improvement Required rather than 0–5 and inspects on a longer cycle, so there a pub counts as well run when it passed within the last five years.
+    caveats: Hygiene ratings measure how well a pub is run, not the beer or the atmosphere. Scotland's hygiene scheme grades Pass or Improvement Required rather than 0–5 and inspects on a longer cycle, so there a pub counts as well run when it passed within the last five years, or was exempt as a low risk. Where no pub nearby counts but the last result of some is older than that, or still to come, no figure is given.
 
   - id: food_and_drink
     theme: amenities
