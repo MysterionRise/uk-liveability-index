@@ -384,7 +384,10 @@ class TestOnlyAWholeEntryIsRead:
         read = conds.read(cities, [{"measure": p} for p in sorted(phrases)], None)
         assert {a.asked: a.measure for a in read if a.measure} == {}
 
-    @pytest.mark.parametrize("asked", ["quiet too", "low budget", "a few hills", "no students"])
+    # "Slope" said neither flat nor hilly, and was taken for flat beside "hills" for hilly
+    @pytest.mark.parametrize(
+        "asked", ["quiet too", "low budget", "a few hills", "no students", "slope", "slopes"]
+    )
     def test_it_is_said_with_what_to_do(self, cities, asked):
         r = rank(cities, asked, within="Leeds")
         [left] = r.not_checked

@@ -34,8 +34,8 @@ export function NotChecked({ entries }: { entries: Entry[] | undefined }) {
     return shape ? nations(`in_${shape}` as "in_uk") : join(codes.map((c) => nations(`in_${c}` as "in_E")));
   };
 
-  return entries?.map((n) => (
-    <p key={n.measure ?? n.asked} className="mb-1 text-xs text-[var(--text-secondary)]" data-testid="not-checked">
+  return entries?.map((n, i) => (
+    <p key={i} className="mb-1 text-xs text-[var(--text-secondary)] [overflow-wrap:anywhere]" data-testid="not-checked">
       {t(n.reason, {
         label: n.measure ? name(n.measure, n.label) : asked(n.asked),
         where: where(n.nations ?? []),

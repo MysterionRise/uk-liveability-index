@@ -293,7 +293,6 @@ WORDS = {
                     "bus_frequency"),
     **dict.fromkeys(("sea", "seaside", "coast"), "coast_distance"),
     **dict.fromkeys(("beach", "beaches"), "bathing_water_distance"),
-    **dict.fromkeys(("slope", "slopes"), "hilliness"),
     "wind": "wind_speed",
     "rain": "rainfall",
     "a and e": "hospital_ae_distance",

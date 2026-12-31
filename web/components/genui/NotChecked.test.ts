@@ -83,6 +83,11 @@ describe("what a ranking could not check (#489)", () => {
     expect(html.lastIndexOf('data-testid="not-checked"')).toBeLessThan(html.indexOf("<ol"));
   });
 
+  it("breaks a name without spaces, which ran out of the card at 80 letters", () => {
+    const long = card([{ ...BY_REASON.unknown_measure, asked: "x".repeat(80) }]);
+    expect(long).toMatch(/<p class="[^"]*\[overflow-wrap:anywhere\][^"]*" data-testid="not-checked">/);
+  });
+
   it("is not on a card where all was checked, nor on one kept from before", () => {
     expect(card([])).not.toContain("not-checked");
     expect(card(undefined)).not.toContain("not-checked");
