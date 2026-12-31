@@ -7,7 +7,7 @@ import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
 import { Chevron } from "@/components/ui";
 import { withCouncil } from "@/lib/cards";
 import type { Measured, NearMiss, RankFilter, RankedArea } from "@/lib/contracts.gen";
-import { heldTo, useMeasureWords } from "@/lib/measures";
+import { heldTo, isOurs, useMeasureWords } from "@/lib/measures";
 
 /** Whether a list takes more than a third of the height of the panel that it is in, which on a
  * small phone leaves no room for the first row after it. It is measured where it lies, also
@@ -41,7 +41,7 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
   const { list, tall } = useTooTall();
   const [opened, setOpened] = useState(false);
   const folded = tall && !opened;
-  const ours = filters.filter((f) => f.by_default).length;
+  const ours = filters.filter(isOurs).length;
   const count = `${t("conditions", { count: filters.length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
   return (
     <div className="mb-2 text-xs text-[var(--text-secondary)]" data-testid="conditions">
@@ -68,7 +68,13 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
             <li key={f.measure} className="flex items-baseline justify-between gap-3 pt-1">
               <span className="min-w-0 wrap-anywhere">
                 {words.condition(f)}
-                {f.by_default && <span className="text-[var(--text-muted)]"> · {t("ourChoice")}</span>}
+                {/* Of a range with one end that was asked for, the other one: "8% – 15% · our choice: 8%" */}
+                {isOurs(f) && (
+                  <span className="text-[var(--text-muted)]">
+                    {" · "}
+                    {[t("ourChoice"), words.ourEnd(f)].filter(Boolean).join(": ")}
+                  </span>
+                )}
               </span>
               {f.met != null && (
                 <span className="shrink-0 font-medium tabular-nums text-[var(--text-primary)]">

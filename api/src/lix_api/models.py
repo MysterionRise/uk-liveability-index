@@ -437,7 +437,13 @@ class RankFilter(Measured):
     )
     by_default: bool = Field(
         False,
-        description="Nobody gave the limit, or one of the two: it is the measure's own default",
+        description="Nobody gave the limit: it is the measure's own default, at both ends if it "
+        "has two",
+    )
+    default_end: Literal["at_most", "at_least"] | None = Field(
+        None,
+        description="Of a range with one end that somebody gave, the other one, which is the "
+        'measure\'s own default: `at_least` for "hills, but at most 15%"',
     )
     from_profile: bool = Field(
         False, description="The limit is the budget of the user's profile, not of the question"

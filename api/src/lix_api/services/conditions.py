@@ -782,13 +782,13 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
         else:
             default = ENDS[measure].limit if a.other_end else DEFAULTS[measure]
             usual.append(_limits_in(default, nations & _nations_with(store, measure)))
-    limits, by_default = {}, False
+    limits, ours = {}, []
     for side, tighter in (("at_most", min), ("at_least", max)):
         values = [v for limit in given if (v := limit[side]) is not None]
-        if not values:
-            values = [limit[side] for limit in usual if side in limit]
-            by_default |= bool(values)
+        if not values and (values := [limit[side] for limit in usual if side in limit]):
+            ours.append(side)
         limits[side] = tighter(values, default=None)
+    both = len(ours) == sum(v is not None for v in limits.values())
     if measure in COUNTED_APART and (sides := _across_the_border(store, measure, nations)):
         limits["at_most_by_nation"] = own = {"I": DEFAULTS[measure].by_nation["I"]}
         if sides == ["I", "N"]:
@@ -799,7 +799,8 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
             own["N"] = DEFAULTS[measure].beside_ireland
             limits["at_most"] = max(own.values())  # nobody is held to the general one
     return RankFilter(
-        **_facts(store, measure), **limits, by_default=by_default, missing=0,
+        **_facts(store, measure), **limits, missing=0,
+        by_default=bool(ours) and both, default_end=ours[0] if ours and not both else None,
         from_profile=any(a.from_profile for a in asked),
     )  # fmt: skip
 
@@ -988,15 +989,32 @@ def _and(names: Sequence[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
 
 
-def limit_in_words(f: RankFilter) -> str:
-    """ "at least 250,000 and at most 350,000", each with the measure's unit."""
-    sides = (("at least", f.at_least), ("at most", f.at_most))
-    said = " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
-    return said + "".join(
+def limit_in_words(f: RankFilter, whose: bool = False) -> str:
+    """ "at least 250,000 and at most 350,000", each with the measure's unit. ``whose``: with who
+    set it, where that is not the question. Of a range each end has its own: "at least 8% (your
+    own choice) and at most 15%"."""
+    said = []
+    for end in ("at_least", "at_most"):
+        if (v := getattr(f, end)) is not None:
+            words = f"{end.replace('_', ' ')} {in_unit(v, f.unit)}"
+            if whose and f.default_end:
+                own = " (the user's budget)" * f.from_profile
+                words += " (your own choice)" if end == f.default_end else own
+            said.append(words)
+    in_all = " and ".join(said) + "".join(
         f", in {'Ireland' if nation == 'I' else 'Northern Ireland'} {own:g}"
         for nation, own in f.at_most_by_nation.items()
         if own != f.at_most
     )
+    if whose and not f.default_end:
+        in_all += ", your own choice" * f.by_default or ", the user's budget" * f.from_profile
+    return in_all
+
+
+def _our_end(f: RankFilter) -> RankFilter:
+    """A filter with the limits alone that nobody gave."""
+    given = {"at_most", "at_least"} - {f.default_end} if f.default_end else ()
+    return f.model_copy(update=dict.fromkeys(given))
 
 
 def limits_in_words(store: Store, limits: Iterable[Condition]) -> list[str]:
@@ -1137,17 +1155,22 @@ def limits_note(checked: Checked) -> str | None:
     filters = [f for f in checked.filters if f.measure != URBAN]  # a yes or no
     if not filters:
         return None
-    ours = [f for f in filters if f.by_default]
+    ours = [f for f in filters if f.by_default or f.default_end]
     if not ours:
         return "Say each limit used; one that the user gave no number for is your own choice"
-    whose = _and([f.label for f in ours])
+    whose = _and(
+        [
+            f"{f.label} ({limit_in_words(_our_end(f))})" * bool(f.default_end) or f.label
+            for f in ours
+        ]
+    )
     others = ", and so is any other that the user gave no number for"
     # "At least 0.4 (index 0–1)" is no example to follow
     plain = next((f for f in ours if not on_a_scale(f.unit)), ours[0])
     return (
         f"Say each limit used. Nobody gave one for {whose}: it is your own choice"
         f"{others * (len(ours) < len(filters))}. Say it that way, for example "
-        f'"I took it to mean {limit_in_words(plain)}", so that the user can change it'
+        f'"I took it to mean {limit_in_words(_our_end(plain))}", so that the user can change it'
     )
 
 

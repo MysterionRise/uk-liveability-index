@@ -472,7 +472,7 @@ class TestAWordMeansAnEnd:
         for conditions in (asked, asked[::-1]):
             r = rank(cities, *conditions, within="Leeds")
             [f] = r.filters
-            assert (f.at_most, f.at_least, f.by_default) == (*limits, True)
+            assert (f.at_most, f.at_least, f.by_default) == (*limits, False)
             assert (r.candidates, r.results) == (0, []) and r.near_misses
 
     def test_rural_among_the_urban_areas_is_nowhere(self, cities):

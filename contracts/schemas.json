@@ -1980,9 +1980,26 @@
         },
         "by_default": {
           "default": false,
-          "description": "Nobody gave the limit, or one of the two: it is the measure's own default",
+          "description": "Nobody gave the limit: it is the measure's own default, at both ends if it has two",
           "title": "By Default",
           "type": "boolean"
+        },
+        "default_end": {
+          "anyOf": [
+            {
+              "enum": [
+                "at_most",
+                "at_least"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of a range with one end that somebody gave, the other one, which is the measure's own default: `at_least` for \"hills, but at most 15%\"",
+          "title": "Default End"
         },
         "from_profile": {
           "default": false,

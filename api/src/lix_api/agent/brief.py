@@ -301,8 +301,7 @@ def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None")
     out = {}
     for m in shown:
         if f := limits.get(m.measure):
-            whose = ", your own choice" * f.by_default or ", the user's budget" * f.from_profile
-            words = f"{m.label}: {limit_in_words(f)}{whose}"
+            words = f"{m.label}: {limit_in_words(f, whose=True)}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:

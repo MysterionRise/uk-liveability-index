@@ -14,7 +14,7 @@ import type { RankResult, RankedArea } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
-import { useMeasureWords } from "@/lib/measures";
+import { isOurs, useMeasureWords } from "@/lib/measures";
 import { useNumbers } from "@/lib/rankings";
 import type { Bbox } from "@/lib/state";
 
@@ -270,10 +270,10 @@ export function RankedList({ result }: { result: RankResult }) {
           {t("tie", tie)}
         </p>
       )}
-      {(count > 0 || filters.some((f) => f.by_default)) && <Muted>
+      {(count > 0 || filters.some(isOurs)) && <Muted>
         {[
           count > 0 && t("note"),
-          filters.some((f) => f.by_default) && t("ourChoiceNote"),
+          filters.some(isOurs) && t("ourChoiceNote"),
           filters.some((f) => result.results.some((r) => inPart(f.measure, r))) && t("partsNote"),
         ].filter(Boolean).join(" ")}
         {result.results.some(

@@ -556,9 +556,13 @@ export type AtMost2 = number | null;
  */
 export type Better2 = ("higher" | "lower") | null;
 /**
- * Nobody gave the limit, or one of the two: it is the measure's own default
+ * Nobody gave the limit: it is the measure's own default, at both ends if it has two
  */
 export type ByDefault = boolean;
+/**
+ * Of a range with one end that somebody gave, the other one, which is the measure's own default: `at_least` for "hills, but at most 15%"
+ */
+export type DefaultEnd = ("at_most" | "at_least") | null;
 /**
  * The limit is the budget of the user's profile, not of the question
  */
@@ -1284,6 +1288,7 @@ export interface RankFilter {
   at_most_by_nation?: AtMostByNation;
   better?: Better2;
   by_default?: ByDefault;
+  default_end?: DefaultEnd;
   from_profile?: FromProfile;
   label: Label8;
   measure: Measure5;
