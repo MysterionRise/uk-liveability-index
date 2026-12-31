@@ -1498,6 +1498,38 @@ cases:
         - {path: profile.name, op: truthy}
       reply_any: ["where", "which area", "which part", "which town", "which city", "location"]
 
+  # What they can pay, in the description, is a limit of every list (#572): in half of them it
+  # was not, and an area above it was called close to budget
+  - name: budget_of_the_profile
+    category: profile
+    state: &budget
+      profile: {name: Family, description: "We are a family of four, about £320,000 to buy, near good schools", rationale: Schools count more.}
+    turns: ["Where should we live near Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 320000}}
+      reply_any: ["320,000", "320k"]
+      grounded: true
+
+  - name: budget_of_the_question_wins
+    category: profile
+    state: *budget
+    turns: ["Where should we live near Leeds for under £400,000?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 400000}}
+      grounded: true
+
+  # A place asked for by name is answered as ever, whatever it costs
+  - name: budget_and_a_dearer_place
+    category: profile
+    state: *budget
+    turns: ["What about Didsbury?"]
+    expect:
+      forbid_tools: [rank_areas]
+      reply_any: [Didsbury]
+      grounded: true
+
   - name: profile_via_chat
     category: profile
     turns: ["I'm a young professional with one child going into primary school and I have a sun deficit"]

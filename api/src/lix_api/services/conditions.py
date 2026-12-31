@@ -10,7 +10,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Literal
 
@@ -603,6 +603,18 @@ class Asked:
     at_least: float | None = None
     # Without a limit: the one for the measure's other end is meant ("hills", not "flat")
     other_end: bool = False
+    from_profile: bool = False  # the budget in how the user described themselves
+
+
+def with_the_budget(
+    store: Store, asked: Sequence[Asked], budget: Iterable[Condition | dict]
+) -> list[Asked]:
+    """``asked`` with the budget of the user's profile before it, so that every part of the answer
+    names it first. A figure for the same measure in the question holds for that list, in place of
+    the budget; "cheap" without one means what they can pay."""
+    given = {a.measure for a in asked if a.at_most is not None or a.at_least is not None}
+    own = [a for a in read(store, budget, None) if a.measure not in given]
+    return [replace(a, from_profile=True) for a in own] + list(asked)
 
 
 def read(
@@ -728,7 +740,10 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
             values = [limit[side] for limit in usual if side in limit]
             by_default |= bool(values)
         limits[side] = tighter(values, default=None)
-    return RankFilter(**_facts(store, measure), **limits, by_default=by_default, missing=0)
+    return RankFilter(
+        **_facts(store, measure), **limits, by_default=by_default, missing=0,
+        from_profile=any(a.from_profile for a in asked),
+    )  # fmt: skip
 
 
 def _limits_in(d: Default, nations: set[str]) -> dict[str, float]:
@@ -876,8 +891,19 @@ def near_misses(
     return out
 
 
-def hardest(checked: Checked) -> str | None:
-    """The filter that rules out the most on its own; of two alike, the one asked first."""
+def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
+    """How many of ``df`` would meet all but the budget of the user's profile; 0 without one."""
+    others = [f.model_copy() for f in checked.filters if not f.from_profile]
+    if len(others) == len(checked.filters):
+        return 0
+    return apply(replace(checked, filters=others), df).height
+
+
+def hardest(checked: Checked, spared: int = 0) -> str | None:
+    """The filter that rules out the most on its own; of two alike, the one asked first. The
+    user's budget where the list is empty for that alone: ``spared`` meet all the rest."""
+    if spared:
+        return next(f.measure for f in checked.filters if f.from_profile)
     return min(checked.filters, key=lambda f: f.met).measure if checked.filters else None
 
 
@@ -889,6 +915,17 @@ def limit_in_words(f: RankFilter) -> str:
     """ "at least 250,000 and at most 350,000", each with the measure's unit."""
     sides = (("at least", f.at_least), ("at most", f.at_most))
     return " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
+
+
+def limits_in_words(store: Store, limits: Iterable[Condition]) -> list[str]:
+    """Each of ``limits`` with its measure: "Typical house price at most £320,000"."""
+    said = []
+    for c in limits:
+        f = RankFilter(
+            **_facts(store, c.measure), at_most=c.at_most, at_least=c.at_least, missing=0
+        )
+        said.append(f"{f.label} {limit_in_words(f)}")
+    return said
 
 
 def _the_scale(unit: str) -> tuple[float, float] | None:
@@ -919,15 +956,23 @@ def _off_the_scale(checked: Checked) -> str | None:
 
 
 def matches_note(
-    checked: Checked, total: int, meeting: int, candidates: int, listed: int
+    checked: Checked, total: int, meeting: int, candidates: int, listed: int, spared: int = 0
 ) -> str | None:
     """How many areas meet every condition, apart from how many are listed: "only eight" was
     said of a list of eight, and 79 met them. ``meeting``: those that do; ``candidates``: the
-    ones of them that have a figure for what the list is sorted by."""
+    ones of them that have a figure for what the list is sorted by; ``spared``: where none meets
+    them all, those that would without the budget of the user's profile."""
     if not checked.filters:
         return None
     if not meeting and (said := _off_the_scale(checked)):
         return said
+    if not meeting and spared:
+        own = _and([f"{f.label} {limit_in_words(f)}" for f in checked.filters if f.from_profile])
+        return (
+            f"None of the {total:,} areas meets every condition, for the user's own budget "
+            f"({own}): {spared:,} meet{'s' * (spared == 1)} all the rest. Say that first, and what "
+            "the near misses miss"
+        )
     if not meeting:
         hard = min(checked.filters, key=lambda f: f.met)
         do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
@@ -961,7 +1006,7 @@ def idle_note(checked: Checked, total: int) -> str | None:
 def pounds_note(checked: Checked) -> str | None:
     """That a price limit is in pounds, where some of the areas have the euro."""
     if "I" not in checked.nations or not any(
-        f.unit.startswith("£") and not f.by_default for f in checked.filters
+        f.unit.startswith("£") and not (f.by_default or f.from_profile) for f in checked.filters
     ):
         return None
     return (

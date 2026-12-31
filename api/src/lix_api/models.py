@@ -412,6 +412,9 @@ class RankFilter(Measured):
         False,
         description="Nobody gave the limit, or one of the two: it is the measure's own default",
     )
+    from_profile: bool = Field(
+        False, description="The limit is the budget of the user's profile, not of the question"
+    )
     met: int | None = Field(
         None, description="How many of the `total` areas meet this one, whatever the others do"
     )
@@ -805,6 +808,11 @@ class WeightProfile(BaseModel):
     )
     indicator_weights: dict[str, Multiplier] = Field(
         default_factory=dict, description="Multipliers on scored indicators"
+    )
+    conditions: list[Condition] = Field(
+        default_factory=list,
+        description="The budget that the description gives, as limits that the assistant holds "
+        "every ranking to: a home's price, a month's rent",
     )
     name: str = Field(max_length=40)
     rationale: str = Field(max_length=200)

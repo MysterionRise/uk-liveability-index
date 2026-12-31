@@ -286,7 +286,8 @@ def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None")
     out = {}
     for m in shown:
         if f := limits.get(m.measure):
-            words = f"{m.label}: {limit_in_words(f)}{', your own choice' * f.by_default}"
+            whose = ", your own choice" * f.by_default or ", the user's budget" * f.from_profile
+            words = f"{m.label}: {limit_in_words(f)}{whose}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
@@ -1086,6 +1087,10 @@ def _other_form(
 ) -> dict | list | None:
     if tool == "rank_areas":
         return brief_ranking(content, store, around=around)
+    if tool == "set_profile" and earlier:
+        # The page's state says what is held to now: the budget can have been taken off since
+        said = as_object(content) or {}
+        return {k: v for k, v in said.items() if k != "budget"} if "budget" in said else None
     if tool == "list_indicators":
         return with_people_marked(content)
     if tool == "compare_areas":

@@ -456,6 +456,7 @@ def rank_areas(
     locale: str | None = None,
     conditions: Sequence[Condition | dict] | None = None,
     also_show: Sequence[str] | None = None,
+    budget: Sequence[Condition] = (),
 ) -> RankResult:
     """Best areas first (or worst, with ``direction="worst"``). Above the small areas
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
@@ -466,7 +467,8 @@ def rank_areas(
     beside it. Areas without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
-    ``also_show`` beside it (``services.conditions``).
+    ``also_show`` beside it (``services.conditions``). ``budget``: what the user's profile says
+    that they can pay, a condition of every list that has no figure of its own for it.
     """
     if level not in RANK_LEVELS:
         raise ValueError(
@@ -476,6 +478,7 @@ def rank_areas(
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     measure = sort_measure(store, sort_by)
     asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    asked = conds.with_the_budget(store, asked, budget)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
@@ -629,7 +632,8 @@ def rank_areas(
         near = conds.near_misses(
             store, scores, checked, unfiltered, lambda r: _ranked_name(store, level, r)
         )
-    hardest = None if df.height else conds.hardest(checked)
+    spared = 0 if df.height else conds.without_the_budget(checked, unfiltered)
+    hardest = None if df.height else conds.hardest(checked, spared)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -744,7 +748,7 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None,
-        conds.matches_note(checked, total, meeting, candidates, len(results)),
+        conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.idle_note(checked, total), *left_out,
         conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),

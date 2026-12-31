@@ -33,6 +33,7 @@ from lix_api.agent.messages import LANGUAGE_NAMES, MESSAGES, message
 from lix_api.agent.runlog import log_run, log_unfinished
 from lix_api.models import EngineReason, ProfileDraft, ProfileEngine, WeightProfile
 from lix_api.services.areas import nation_name_in
+from lix_api.services.budget import budget_in
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     PRESET_WORDS,
@@ -1235,6 +1236,7 @@ def profile_by_rules(
         preset=preset,
         theme_weights=overrides,
         indicator_weights=_in_every_nation(store, multipliers),
+        conditions=budget_in(description),
         name=_name(labels, preset, matches.hits),
         rationale=_rationale(
             store,
@@ -1523,6 +1525,7 @@ def _from_draft(
         preset=preset,
         theme_weights=overrides,
         indicator_weights=_in_every_nation(store, multipliers),
+        conditions=budget_in(description),
         name=name,
         rationale=rationale,
         locale=locale if locale in LANGUAGE_NAMES else "en",

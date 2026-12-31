@@ -194,6 +194,7 @@
     "backToProfile": "Air ais gu mo phròifil ({name})",
     "profileByRules": "Air a thogail le bhith a' maidseadh fhaclan (cha deach modail cànain a chleachdadh).",
     "clearProfile": "Falamhaich a' phròifil",
+    "budget": "Cumaidh gach liosta ris a' bhuidseat agad: {limit}",
     "profileBusy": "Tha togalaiche nam pròifilean trang an-dràsta; feuch a-rithist ann am mionaid.",
     "profileError": "Cha b' urrainn pròifil a thogail: {detail}",
     "contextIndicators": "Tomhasan co-theacsa"

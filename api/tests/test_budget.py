@@ -1,0 +1,374 @@
+"""A budget in "tell us who you are" is a limit of every ranking, the same one each time (#572).
+"About £320,000 to buy" was used in two rankings of four, for it was up to the model to think of
+it, and nothing on the page said so."""
+
+import asyncio
+import json
+import random
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.models.test import TestModel
+from pydantic_ai.ui import StateDeps
+
+from lix_api.agent import agent as assistant
+from lix_api.agent.brief import as_read
+from lix_api.agent.models import scripted_model
+from lix_api.agent.state import LiveabilityState, ProfileRef
+from lix_api.services import profiles, ranking
+from lix_api.services.budget import budget_in
+from lix_api.store import Store, set_store
+from lix_core.paths import get_project_root
+
+sys.path.insert(0, str(get_project_root() / "api"))  # for evals
+
+PRICE, RENT = "indicator:house_price", "indicator:private_rent"
+FAMILY = "We are a family of four, about £320,000 to buy, near good schools"
+
+
+@pytest.fixture(scope="module")
+def cities():
+    """The committed six-city pack: every nation, with its real prices."""
+    return Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve")
+
+
+@pytest.fixture
+def on_the_page(cities):
+    """The assistant's own tools, with the state of a page that has this profile on it."""
+    set_store(cities)
+
+    def page(description=FAMILY, **profile):
+        given = {"name": "Family", "description": description, "rationale": "Schools count more."}
+        state = LiveabilityState.model_validate({"profile": given | profile})
+        return SimpleNamespace(deps=StateDeps(state))
+
+    yield page
+    set_store(None)
+
+
+def limits(result) -> dict:
+    return {f.measure: (f.at_most, f.from_profile, f.by_default) for f in result.filters}
+
+
+def ranked(ctx, **asked):
+    return assistant.rank_areas(ctx, **{"within": "Leeds", **asked}).return_value
+
+
+def said_of(ctx) -> str:
+    return assistant._state_lines(ctx.deps.state)
+
+
+class TestWhatIsABudget:
+    @pytest.mark.parametrize(
+        ("words", "amount"),
+        [
+            (FAMILY, 320_000),
+            ("We have two young kids and a budget of £350k.", 350_000),
+            ("Two kids, £320,000, near Leeds", 320_000),
+            ("budget 250k", 250_000),
+            ("I don't want to pay more than 200k for a house.", 200_000),
+            ("a budget of 300 thousand pounds", 300_000),
+            ("£1.2m to spend on a house", 1_200_000),
+            ("between £250,000 and £300,000 for a house", 300_000),
+            ("£280-320k", 320_000),
+            ("budget £300k, could stretch to £330k", 330_000),
+            ("nothing over £300,000", 300_000),
+            ("Our budget was £350,000, it is now £300,000", 300_000),
+            ("Budget £350,000. Actually our budget is £300,000", 300_000),
+            ("I'm looking for something at £260,000 or less", 260_000),
+            ("£230K MAX!!!", 230_000),
+            ("retired, have 375k cash, love walking", 375_000),
+            # Beside amounts that are none
+            ("We pay £1,250 a month now and would like to buy for about £270k", 270_000),
+            ("selling for £600k and buying for £350k", 350_000),
+            ("£60k salary, £300k budget", 300_000),
+            ("We earn £60k and can spend £300k on a house", 300_000),
+            ("a deposit of £50,000 and a budget of £300,000", 300_000),
+            ("I walk 10,000 steps a day, budget £200k", 200_000),
+            ("€400k or £340k budget", 340_000),
+            # In the page's other languages
+            ("Cyllideb o £250,000, dau o blant", 250_000),
+            ("prynu tŷ hyd at £200,000", 200_000),
+            ("buidseat £250,000 airson taigh", 250_000),
+            ("buiséad £300,000 le haghaidh tí", 300_000),
+        ],
+    )
+    def test_a_price_to_buy(self, words, amount):
+        assert [(c.measure, c.at_most, c.at_least) for c in budget_in(words)] == [
+            (PRICE, amount, None)
+        ]
+
+    @pytest.mark.parametrize(
+        ("words", "amount"),
+        [
+            ("looking to rent up to £900 a month, on £45k a year", 900),
+            ("max rent £850 a month, bills £150 a month", 850),
+            ("£1,200 pcm", 1_200),
+            ("Student nurse, £600pcm max, no car", 600),
+            ("rhent hyd at £800 y mis", 800),
+            ("màl suas gu £700 sa mhìos", 700),
+            ("cíos suas le £900 sa mhí", 900),
+        ],
+    )
+    def test_a_rent(self, words, amount):
+        assert [(c.measure, c.at_most) for c in budget_in(words)] == [(RENT, amount)]
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            "I earn £45,000 a year", "cyflog o £40,000 y flwyddyn", "tuarastal £35,000",
+            "We have £50,000 saved for a deposit", "we can get a mortgage of £280,000",
+            "our flat is worth £400,000", "we sold our house for £400,000",
+            "We pay £900 a month for childcare", "Rent £250 a week",
+            "a house worth at least £500,000", "we can't afford £300,000",
+            "we bought our house for £210,000", "our house cost £180,000 in 2009",
+            "somewhere cheaper than London where flats are £700,000",
+            "I owe £120,000 on my house", "I manage a £2m budget at work",
+            "we need £250,000 of life insurance", "our rent is £1,100 a month",
+            "my budget for food is £400 a month", "we spend £300 a month on trains",
+            "I rent out a flat for £900 a month", "we rent, within 5k of the station",
+            "budget of €400,000", "400,000 euros for a house", "$500,000 budget",
+            "a town of 50,000 people with cheap houses", "born 1959, LS6 3HN, 07700900123",
+            "young professional, one child starting primary school, I need sunshine",
+            "£99,999,999 house", "£1", "£", "",
+        ],
+    )  # fmt: skip
+    def test_what_is_none(self, words):
+        """A wrong limit hides the places that would do."""
+        assert budget_in(words) == []
+
+    def test_who_can_buy_or_rent_is_not_held_to_both(self):
+        """Every neighbourhood of Leeds has the council's rent, and none was left."""
+        for words in ("£320,000 to buy or £1,000 a month to rent",
+                      "we rent for £900 a month and want to buy up to £320,000"):  # fmt: skip
+            assert [(c.measure, c.at_most) for c in budget_in(words)] == [(PRICE, 320_000)]
+
+    def test_no_text_is_too_much(self):
+        bits = ["£", "1,000", " ", "k", "budget", "rent", "a month", ",", "-", "to", "9" * 30,
+                "\u0301", "İ", "ß", ".", " more than ", "\n", "(", "€", "\ud800"]  # fmt: skip
+        pick = random.Random(572)
+        texts = ["".join(pick.choices(bits, k=pick.randint(1, 400))) for _ in range(300)]
+        texts += [w * (100_000 // len(w)) for w in ("1 ", "£1,000 to ", " ", "9", "more than ")]
+        started = time.process_time()
+        assert all(len(budget_in(t)) <= 1 for t in texts)
+        assert time.process_time() - started < 20
+
+
+class TestTheStateFromThePage:
+    @pytest.mark.parametrize(
+        ("sent", "kept"),
+        [
+            ([{"measure": PRICE, "at_most": 300_000}], [300_000]),
+            ([{"measure": PRICE, "at_most": 300_000, "at_least": 5, "x": 1}], [300_000]),
+            ([{"measure": PRICE, "at_most": 1}, {"measure": RENT, "at_most": 900}], [900]),
+            ([{"measure": PRICE, "at_most": 300_000}, {"measure": PRICE, "at_most": 1e5}],
+             [300_000]),
+            ([{"measure": PRICE, "at_most": 300_000}, {"measure": RENT, "at_most": 900},
+              {"measure": "indicator:gp_distance", "at_most": 900}], [300_000, 900]),
+            ([], []),  # taken off
+        ],
+    )  # fmt: skip
+    def test_known_measures_and_figures_are_kept(self, on_the_page, sent, kept):
+        profile = on_the_page(conditions=sent).deps.state.profile
+        assert [c.at_most for c in profile.conditions] == kept
+        assert all(c.at_least is None for c in profile.conditions)
+
+    @pytest.mark.parametrize(
+        "sent",
+        [
+            None, "x", 7, {"measure": PRICE, "at_most": 1}, [None], [[]], ["house_price"],
+            [{"measure": PRICE}], [{"at_most": 300_000}],
+            *([{"measure": m, "at_most": 300_000}] for m in ("house_price", ["x"], "theme:safety")),
+            *([{"measure": PRICE, "at_most": v}]
+              for v in ("300000", True, None, 0, -5, 29_999, 1e8, 10**400)),
+            *([{"measure": PRICE, "at_most": float(v)}] for v in ("nan", "inf")),
+            [{"measure": PRICE, "at_most": 5}] * 100_000,
+        ],
+    )  # fmt: skip
+    def test_anything_else_is_dropped_and_the_words_are_read(self, on_the_page, sent):
+        """A profile that was saved before budgets were kept has none of its own either."""
+        ctx = on_the_page(conditions=sent)
+        assert [c.at_most for c in ctx.deps.state.profile.conditions] == [320_000]
+        assert limits(ranked(ctx)) == {PRICE: (320_000, True, False)}
+        assert on_the_page("Two kids", conditions=sent).deps.state.profile.conditions is None
+
+    def test_a_measure_that_the_pack_lacks_is_none(self, cities, on_the_page, monkeypatch):
+        without = {k: v for k, v in cities.indicators.items() if k != "house_price"}
+        monkeypatch.setitem(cities.__dict__, "indicators", without)
+        sent = [{"measure": PRICE, "at_most": 3e5}, {"measure": RENT, "at_most": 900}]
+        assert [c.measure for c in on_the_page(conditions=sent).deps.state.profile.conditions] == [
+            RENT
+        ]
+
+    def test_a_shared_profile_carries_none(self, on_the_page):
+        """A shared link does not carry a budget."""
+        sent = [{"measure": PRICE, "at_most": 300_000}]
+        ctx = on_the_page("", rationale="", conditions=sent)
+        assert ranked(ctx).filters == []
+        assert "budget" not in said_of(ctx) and "300,000" not in said_of(ctx)
+
+
+class TestARanking:
+    def test_the_same_words_limit_it_every_time(self, on_the_page):
+        for _ in range(5):
+            r = ranked(on_the_page())
+            assert limits(r) == {PRICE: (320_000, True, False)}
+            assert r.results and all(a.measures[PRICE].value <= 320_000 for a in r.results)
+
+    def test_it_is_said_to_be_theirs(self, cities, on_the_page):
+        ctx = on_the_page()
+        r = ranked(ctx, conditions=[{"measure": "station_distance"}])
+        assert [f.measure for f in r.filters] == [PRICE, "indicator:station_distance"]
+        read = as_read("rank_areas", r, cities)["measures"]
+        assert "at most £320,000, the user's budget; " in read["house_price"]
+        assert ", your own choice; " in read["station_distance"]
+        assert "their budget: Typical house price at most £320,000. " in said_of(ctx)
+
+    @pytest.mark.parametrize("measure", ["house_price", PRICE])
+    @pytest.mark.parametrize("limit", [{"at_most": 400_000}, {"at_least": 200_000}])
+    def test_a_figure_in_the_question_wins(self, on_the_page, measure, limit):
+        r = ranked(on_the_page(), conditions=[{"measure": measure} | limit])
+        [f] = r.filters
+        assert (f.at_most, f.at_least) == (limit.get("at_most"), limit.get("at_least"))
+        assert not f.from_profile and not f.by_default
+
+    def test_cheap_without_a_figure_is_what_they_can_pay(self, on_the_page):
+        r = ranked(on_the_page(), conditions=[{"measure": "house_price"}])
+        assert limits(r) == {PRICE: (320_000, True, False)}
+
+    def test_a_question_may_leave_it_out(self, on_the_page):
+        assert ranked(on_the_page(), any_price=True).filters == []
+
+    def test_taken_off_the_page_it_holds_no_list(self, on_the_page):
+        """The words stay in the description, and the model went by them half of the time."""
+        ctx = on_the_page(conditions=[])
+        assert ranked(ctx).filters == []
+        assert "took this limit off the page: Typical house price at most £320,000" in said_of(ctx)
+        assert "their budget" not in said_of(ctx)
+        assert "limit" not in said_of(on_the_page("Two kids", conditions=[]))
+
+    def test_an_empty_list_names_it_first(self, cities, on_the_page):
+        ctx = on_the_page("Two kids, about £90,000 to buy")
+        r = ranked(ctx, conditions=[{"measure": "station_distance"}])
+        assert not r.results and r.hardest == r.filters[0].measure == PRICE and r.near_misses
+        note = as_read("rank_areas", r, cities)["note"]
+        others = next(f.met for f in r.filters if not f.from_profile)
+        assert note.startswith(
+            f"None of the {r.total} areas meets every condition, for the user's own budget "
+            f"(Typical house price at most £90,000): {others} meet all the rest"
+        )
+
+    def test_a_list_empty_for_another_reason_names_that(self, on_the_page):
+        far = {"measure": "coast_distance", "at_most": 1}
+        r = ranked(on_the_page(), conditions=[far])
+        assert not r.results and r.hardest == "indicator:coast_distance"
+        assert "budget" not in r.note
+
+    def test_where_the_price_is_not_measured_it_is_said(self, on_the_page):
+        r = ranked(on_the_page(), within="Dublin")
+        assert r.filters == [] and r.results
+        assert [(n.measure, n.reason, n.nations) for n in r.not_checked] == [
+            (PRICE, "not_in_nation", ["I"])
+        ]
+
+    def test_pounds_are_not_doubted(self, cities, on_the_page):
+        """A limit of the question may have been in euros; an amount in euros is no budget."""
+        everywhere = {"within": None, "limit": 20}
+        assert "read as pounds" not in ranked(on_the_page(), **everywhere).note
+        asked = [{"measure": PRICE, "at_most": 320_000}]
+        assert "read as pounds" in ranked(on_the_page(), conditions=asked, **everywhere).note
+
+    def test_the_service_and_the_api_have_none_of_it(self, cities):
+        assert ranking.rank_areas(cities, "Leeds", level="msoa").filters == []
+
+    def test_many_ask_at_once(self, on_the_page):
+        alone = ranked(on_the_page()).model_dump()
+        with ThreadPoolExecutor(24) as pool:
+            got = list(pool.map(lambda _: ranked(on_the_page()).model_dump(), range(24)))
+        assert got == [alone] * 24
+
+
+class TestWhatItDoesNotCut:
+    """Asked by name, a place is answered whatever it costs."""
+
+    def test_a_place_a_comparison_and_an_explanation(self, cities, on_the_page):
+        dear = max(
+            ranked(on_the_page("Two kids"), sort_by=PRICE, direction="worst", limit=1).results,
+            key=lambda a: a.sort_value,
+        )
+        assert dear.sort_value > 320_000
+        for ctx in (on_the_page(), on_the_page("Two kids")):
+            card = assistant.get_area_profile(ctx, dear.code).return_value
+            assert card.lsoa21cd
+            pair = assistant.compare_areas(ctx, [dear.code, "Headingley"]).return_value
+            assert [a.code for a in pair.areas][0] == dear.code
+            assert assistant.explain_score(ctx, dear.code).return_value.contributions
+        assert "a place asked for by name is answered whatever it costs" in said_of(on_the_page())
+
+
+class TestBuildingAProfile:
+    def test_with_a_model_and_without_the_limit_is_the_same(self, cities):
+        """Asked five times: the model writes the weights, and never the amount."""
+        rules = asyncio.run(profiles.profile_from_description(cities, FAMILY))
+        assert [(c.measure, c.at_most) for c in rules.conditions] == [(PRICE, 320_000)]
+        draft = {"preset": "family", "theme_weights": {"education": 2}, "indicator_weights": {},
+                 "name": "Family", "rationale": "Schools count more."}  # fmt: skip
+        for _ in range(5):
+            made, _run = asyncio.run(
+                profiles.profile_run(cities, FAMILY, model=TestModel(custom_output_args=draft))
+            )
+            assert made.conditions == rules.conditions
+
+    def test_the_page_gets_it_from_the_api(self, cities, monkeypatch):
+        from lix_api import main
+        from lix_api.agent.limits import Limits
+
+        monkeypatch.setattr(main, "limits", Limits.from_env())
+        set_store(cities)
+        try:
+            with TestClient(main.app) as client:
+                got = client.post("/api/v1/profile", json={"description": FAMILY}).json()
+        finally:
+            set_store(None)
+        assert [(c["measure"], c["at_most"]) for c in got["conditions"]] == [(PRICE, 320_000)]
+
+    def test_the_assistants_own_call_sets_it_and_says_so(self, cities, on_the_page):
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        made = asyncio.run(assistant.set_profile(ctx, FAMILY)).return_value
+        assert "conditions" not in made
+        assert "every ranking is held to it from now on" in made["budget"]
+        assert limits(ranked(ctx)) == {PRICE: (320_000, True, False)}
+        # From the next turn on the page's state says it: it may have been taken off since
+        assert as_read("set_profile", made, cities, earlier=False) == made
+        for content in (made, json.dumps(made)):
+            assert "budget" not in as_read("set_profile", content, cities)
+        plain = asyncio.run(assistant.set_profile(ctx, "Two kids")).return_value
+        assert "budget" not in plain and ranked(ctx).filters == []
+
+    def test_whatever_is_told_of_it_comes_from_one_place(self, on_the_page, monkeypatch):
+        ctx = on_the_page()
+        monkeypatch.setattr(assistant, "_told_profile", lambda s: None)
+        assert ranked(ctx).filters == [] and "budget" not in said_of(ctx)
+
+    def test_the_state_reads_its_own_copy(self, on_the_page):
+        """The page sends back what a tool made, to the letter."""
+        state = on_the_page().deps.state
+        again = LiveabilityState.model_validate(json.loads(state.model_dump_json()))
+        assert again == state
+        state.profile = ProfileRef(name="Other", description="", conditions=[])
+        assert state.profile.conditions == []
+
+    def test_a_question_through_the_keyless_demo(self, on_the_page):
+        run = asyncio.run(
+            assistant.agent.run(
+                "Find the best areas in Leeds", deps=on_the_page().deps, model=scripted_model()
+            )
+        )
+        got = [p.content for m in run.new_messages() for p in m.parts
+               if isinstance(p, ToolReturnPart) and p.tool_name == "rank_areas"]  # fmt: skip
+        assert got and "the user's budget" in got[0]["measures"]["house_price"]

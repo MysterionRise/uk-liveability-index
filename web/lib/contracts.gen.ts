@@ -426,6 +426,10 @@ export type Selected = string | null;
 export type Mode = "consumer" | "analyst";
 export type Preset3 = string;
 /**
+ * The user's budget, which every ranking is held to: at most a home's price and a month's rent. An empty list: they took it off. None: they gave none
+ */
+export type Conditions = Condition[] | null;
+/**
  * What the user typed; kept on the page, never stored
  */
 export type Description1 = string;
@@ -537,6 +541,10 @@ export type Better2 = ("higher" | "lower") | null;
  * Nobody gave the limit, or one of the two: it is the measure's own default
  */
 export type ByDefault = boolean;
+/**
+ * The limit is the budget of the user's profile, not of the question
+ */
+export type FromProfile = boolean;
 /**
  * The measure's label (English)
  */
@@ -680,6 +688,10 @@ export type Total = number;
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
 export type Within1 = string | null;
+/**
+ * The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent
+ */
+export type Conditions1 = Condition[];
 /**
  * model: the configured model · rules: word matching
  */
@@ -1143,6 +1155,7 @@ export interface Detail {
  * via the `definition` "ProfileRef".
  */
 export interface ProfileRef {
+  conditions?: Conditions;
   description?: Description1;
   name: Name5;
   rationale?: Rationale;
@@ -1231,6 +1244,7 @@ export interface RankFilter {
   at_most?: AtMost2;
   better?: Better2;
   by_default?: ByDefault;
+  from_profile?: FromProfile;
   label: Label8;
   measure: Measure5;
   met?: Met;
@@ -1326,6 +1340,7 @@ export interface ThemeWeights1 {
  * via the `definition` "WeightProfile".
  */
 export interface WeightProfile {
+  conditions?: Conditions1;
   engine: Engine;
   engine_reason?: EngineReason;
   indicator_weights?: IndicatorWeights1;

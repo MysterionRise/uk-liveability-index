@@ -71,6 +71,51 @@ describe("the saved profile", () => {
   });
 });
 
+describe("the budget of a profile", () => {
+  const PRICE = { measure: "indicator:house_price", at_most: 320_000 };
+  const RENT = { measure: "indicator:private_rent", at_most: 900 };
+  const mine = savedFromProfile({ ...generated, conditions: [{ ...PRICE, at_least: null }] }, "two kids, about £320,000 to buy");
+  const on = (saved: SavedProfile): LiveabilityState => ({ ...DEFAULT_STATE, ...profileState(saved) });
+
+  it("is kept and told to the assistant", () => {
+    expect(mine.conditions).toEqual([PRICE]);
+    expect(cleanProfile(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
+    expect(on(mine).profile?.conditions).toEqual([PRICE]);
+    // A rent beside it comes back from the assistant, and nothing else of a profile changes
+    expect(savedFromState({ ...on(mine), profile: { ...on(mine).profile!, conditions: [PRICE, RENT] } }, mine)).toEqual({ ...mine, conditions: [PRICE, RENT] });
+  });
+
+  it("stays off once it is taken off, tweaked or not", () => {
+    const off = { ...on(mine), profile: { ...on(mine).profile!, conditions: [] } };
+    for (const state of [off, { ...off, theme_weights: { education: 3 } }]) {
+      const saved = savedFromState(state, mine)!;
+      expect(saved.conditions).toEqual([]);
+      expect(on(cleanProfile(JSON.parse(JSON.stringify(saved)))!).profile?.conditions).toEqual([]);
+    }
+  });
+
+  it("is not in the address, and is back on the reader's own reload", () => {
+    const hash = encodeHash(on(mine));
+    expect(decodeURIComponent(hash)).not.toMatch(/320|conditions|house_price/);
+    const { state, link } = open(on(mine), mine);
+    expect(link).toBeNull();
+    expect(state.profile?.conditions).toEqual([PRICE]);
+    // To anybody else the link names a profile without one
+    const theirs = open(on(mine), null);
+    expect(theirs.state.profile).not.toHaveProperty("conditions");
+    expect(theirs.link).not.toHaveProperty("conditions");
+    expect(savedFromState(theirs.state, theirs.link)).not.toHaveProperty("conditions");
+  });
+
+  it("is not there in a profile saved before, until the assistant has read it", () => {
+    const old = savedFromProfile(generated, "two kids, about £320,000 to buy");
+    expect(old).not.toHaveProperty("conditions");
+    expect(on(old).profile).not.toHaveProperty("conditions");
+    const answered = normaliseState({ ...on(old), profile: { ...on(old).profile!, conditions: [{ ...PRICE, at_least: null }] } });
+    expect(savedFromState(answered, old)).toEqual({ ...old, conditions: [PRICE] });
+  });
+});
+
 /** The page opened on an address: what the hash of `s` gives a browser that keeps `saved`. */
 const open = (s: LiveabilityState, saved: SavedProfile | null) =>
   fromLink(normaliseState({ ...DEFAULT_STATE, ...decodeHash(encodeHash(s)) }), saved);

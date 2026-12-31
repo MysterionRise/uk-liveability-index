@@ -49,6 +49,25 @@ describe("the page's state", () => {
     expect(Object.keys(decodeHash(link({ w: many })).theme_weights!)).toHaveLength(100);
   });
 
+  it("keeps of a budget what the assistant would", () => {
+    const price = (at_most: unknown, more = {}) => ({ measure: "indicator:house_price", at_most, ...more });
+    const kept = (conditions: unknown) =>
+      normaliseState(given({ ...DEFAULT_STATE, profile: { name: "Ann", description: "", rationale: "", conditions } }), manifest).profile?.conditions ?? undefined;
+    const rent = { measure: "indicator:private_rent", at_most: 900 };
+    expect(kept([price(3e5)])).toEqual([price(3e5)]);
+    expect(kept([price(3e5, { at_least: 5, x: 1 }), price(1e5), rent])).toEqual([price(3e5), rent]);
+    expect(kept([])).toEqual([]);
+    const measures = ["house_price", "indicator:gp_distance", "constructor", "__proto__", 5, null];
+    const junk: unknown[] = [null, "x", 7, {}, price(3e5), [null], [[]], [{}], ...measures.map((measure) => [{ measure, at_most: 3e5 }])];
+    junk.push(...["300000", true, null, 0, -5, 29_999, 1e8, NaN, Infinity].map((v) => [price(v)]));
+    for (const conditions of junk) expect(kept(conditions), JSON.stringify(conditions)).toBeUndefined();
+    // What is clean stays the same object, as the assistant writes it out
+    const sent = { ...DEFAULT_STATE, profile: { name: "Ann", description: "", rationale: "", conditions: [price(3e5, { at_least: null })] } };
+    expect(normaliseState(given(sent), manifest)).toBe(sent);
+    const none = { ...DEFAULT_STATE, profile: { name: "Ann", description: "", rationale: "", conditions: null } };
+    expect(normaliseState(none, manifest)).toBe(none);
+  });
+
   it("keeps every link the page itself makes", () => {
     const areas = ["E01011350", "W01001939", "S01008417", "N20002014", "I01018469"];
     const layers = ["overall", ...Object.keys(manifest.themes).map((t) => `theme:${t}`), ...manifest.indicators.map((i) => `indicator:${i.id}`)];

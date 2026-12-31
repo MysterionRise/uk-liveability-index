@@ -1,18 +1,20 @@
 /**
  * The generated profile this browser keeps (localStorage "lix.profile"): the weights
  * as generated, the sliders since (so a reload keeps the tweaks and Reset undoes them),
- * and the description and rationale the page shows. The assistant only ever sees the
- * name, description and rationale, through the shared state.
+ * the description and rationale the page shows, and the budget in the description. The
+ * assistant only ever sees the name, description, rationale and budget, through the shared
+ * state.
  */
 import { useSyncExternalStore } from "react";
 
-import type { ProfileRef, WeightProfile } from "./contracts.gen";
+import type { Condition, ProfileRef, WeightProfile } from "./contracts.gen";
 import type { Manifest } from "./data";
 import {
   MAX_DESCRIPTION,
   MAX_PROFILE_NAME,
   MAX_RATIONALE,
   type LiveabilityState,
+  cleanBudget,
   cleanPreset,
   cleanWeights,
   knownMeasures,
@@ -36,6 +38,9 @@ export interface SavedProfile {
   indicator_weights: Record<string, number>;
   /** The sliders since, when they differ from the generated ones */
   tweaks?: { theme_weights: Record<string, number>; indicator_weights: Record<string, number> };
+  /** The budget that every list is held to; none left when the reader took it off, and not
+   * there in a profile that was saved before v0.8.0 */
+  conditions?: Condition[];
 }
 
 const listeners = new Set<() => void>();
@@ -62,8 +67,15 @@ export function cleanProfile(p: unknown, manifest?: Manifest | null): SavedProfi
     engine: from.engine === "model" || from.engine === "rules" ? from.engine : undefined,
     preset: cleanPreset(from.preset, manifest),
     ...weights(from),
+    ...budgetOf(from, manifest),
   };
   return from.tweaks && typeof from.tweaks === "object" ? { ...kept, tweaks: weights(from.tweaks) } : kept;
+}
+
+/** The budget to keep with a profile, where it has one or has had one taken off. */
+function budgetOf(p: { conditions?: unknown }, manifest?: Manifest | null): Pick<SavedProfile, "conditions"> {
+  const conditions = cleanBudget(p.conditions, manifest);
+  return conditions ? { conditions: conditions.map(({ measure, at_most }) => ({ measure, at_most })) } : {};
 }
 
 function parse(raw: string | null): SavedProfile | null {
@@ -128,6 +140,7 @@ export function savedFromProfile(p: WeightProfile, description: string): SavedPr
     preset: p.preset,
     theme_weights: { ...(p.theme_weights ?? {}) },
     indicator_weights: { ...(p.indicator_weights ?? {}) },
+    ...budgetOf(p),
   };
 }
 
@@ -139,7 +152,7 @@ export function profileState(saved: SavedProfile): Pick<LiveabilityState, "prese
     preset: saved.preset,
     theme_weights: { ...current.theme_weights },
     indicator_weights: { ...current.indicator_weights },
-    profile: { name: saved.name, description: saved.description, rationale: saved.rationale },
+    profile: { name: saved.name, description: saved.description, rationale: saved.rationale, ...budgetOf(saved) },
   };
 }
 
@@ -204,8 +217,9 @@ export function savedFromState(s: LiveabilityState, prev: SavedProfile | null, l
   if (!s.profile || isLinked(s, link)) return prev;
   if (prev && isSaved(s.profile, prev)) {
     const tweaked = isTweaked(prev, s);
-    const { tweaks: _old, ...rest } = prev;
+    const { tweaks: _old, ...kept } = prev;
     void _old;
+    const rest = { ...kept, ...budgetOf(s.profile) };
     return tweaked ? { ...rest, tweaks: { theme_weights: { ...s.theme_weights }, indicator_weights: { ...s.indicator_weights } } } : rest;
   }
   return {
@@ -215,5 +229,6 @@ export function savedFromState(s: LiveabilityState, prev: SavedProfile | null, l
     preset: s.preset,
     theme_weights: { ...s.theme_weights },
     indicator_weights: { ...s.indicator_weights },
+    ...budgetOf(s.profile),
   };
 }

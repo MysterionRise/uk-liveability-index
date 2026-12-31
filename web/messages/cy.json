@@ -194,6 +194,7 @@
     "backToProfile": "Yn ôl i'm proffil ({name})",
     "profileByRules": "Wedi'i adeiladu drwy baru geiriau (ni ddefnyddiwyd model iaith).",
     "clearProfile": "Clirio'r proffil",
+    "budget": "Mae pob rhestr yn cadw at eich cyllideb: {limit}",
     "profileBusy": "Mae'r adeiladwr proffiliau yn brysur ar hyn o bryd; rhowch gynnig arall arni mewn munud.",
     "profileError": "Methwyd adeiladu proffil: {detail}",
     "contextIndicators": "Mesurau cyd-destun"
