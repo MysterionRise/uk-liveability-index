@@ -683,7 +683,8 @@ def rank_areas(
             ("Devon", "Kent", "Yorkshire") covers every council in it, a city that has a
             council to itself ("Glasgow") is that council, "Leeds and Bradford" is both, and
             the result's `within` names what was used; with any other place, areas within
-            radius_km of it (default 10 km)
+            radius_km of it (default 10 km). Many names are shared: with one, give what the
+            conversation says of where it is ("Newport, Shropshire")
         radius_km: search radius around a place
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"

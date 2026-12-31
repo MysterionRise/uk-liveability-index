@@ -149,7 +149,11 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 "radius out to rank within all of it, or name a town or a postcode"
             )
     elif area:
-        return _whole(store, area, lang)
+        *whole, note = _whole(store, area, lang)
+        if not note and len(area.councils) == 1:  # "Newport", one of four
+            [code] = area.councils
+            note = scopes.shared_name(store, within, lookup_code(store, code))
+        return *whole, note
     if not itself and (city := scopes.postal_district(store, within)):
         *found, _ = _within(store, city, radius_km, lang)
         return *found, f"{asked} is not in the data: this is {found[1]}"
@@ -198,6 +202,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 if row.height and row[f"name_{lang}"][0]:
                     label = row[f"name_{lang}"][0]
         note = None if itself else scopes.note(store, asked, within, left, place, label)
+        note = note or scopes.shared_name(store, within, place)
         return pl.col(column) == place.code, label, place.bbox, label, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
@@ -210,6 +215,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     bbox = (centre.lon - dlon, centre.lat - dlat, centre.lon + dlon, centre.lat + dlat)
     label = f"within {km:g} km of {place.name}"
     note = None if itself else scopes.note(store, asked, within, left, place, label)
+    note = note or scopes.shared_name(store, within, place)
     return dist_km <= km, label, bbox, place.name, km, None, note
 
 
