@@ -92,6 +92,15 @@
       "explainTitle": "Mínigh scór",
       "explainMessage": "Cén fáth a bhfaigheann lár chathair Bhaile Átha Cliath scór íseal ar shábháilteacht?"
     },
+    "examples": "Mar shampla",
+    "aboutArea": {
+      "why": "Cén fáth an scór {score}?",
+      "near": "Cad atá in aice láimhe?",
+      "cheaper": "Áiteanna cosúil leis, níos saoire",
+      "askWhy": "Cén fáth a bhfaigheann {name} scór {score}?",
+      "askNear": "{name}: cá bhfuil an t-ollmhargadh, an dochtúir teaghlaigh, an stáisiún agus an pháirc is gaire?",
+      "askCheaper": "{name}: cé na comharsanachtaí in aice láimhe a bhfuil scór {score} nó níos mó agus praghas tí tipiciúil faoi bhun {price} acu?"
+    },
     "copyMessage": "Cóipeáil",
     "newConversation": "Comhrá nua",
     "showMap": "Taispeáin an léarscáil",

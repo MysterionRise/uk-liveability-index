@@ -39,7 +39,12 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   };
 
   return (
-    <Card testId="comparison" title={t("title")} subtitle={t("subtitle", { preset: presetName(comparison.preset) })}>
+    <Card
+      testId="comparison"
+      title={t("title")}
+      subtitle={t("subtitle", { preset: presetName(comparison.preset) })}
+      inLine={areas.map((a) => a.name).join(", ")}
+    >
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>

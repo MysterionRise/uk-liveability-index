@@ -49,16 +49,36 @@ describe("an area of any tier, by its code", () => {
   });
 });
 
-it("a saved area's price is that of the area itself, not of the small area on its card", () => {
+describe("what the page asks the API of an area by its code", () => {
   const profile = {
-    lsoa21cd: "E01000001", local_authority: "Trafford", key_facts: [{ id: "house_price", value: 300000 }],
+    lsoa21cd: "E01000001", lsoa_name: "Trafford 001A", neighbourhood: "Sale", local_authority: "Trafford", key_facts: [{ id: "house_price", value: 300000 }],
     resolved_from: { kind: "msoa", code: "E02000001", name: "Sale", median_price: 285000 },
   } as unknown as AreaProfile;
-  expect(factsOf("E02000001", profile)).toEqual({ council: "Trafford", price: 285000 });
-  expect(factsOf("E01000001", profile)).toEqual({ council: "Trafford", price: 300000 });
-  // Ireland has none
-  const irish = { ...profile, key_facts: [], resolved_from: { ...profile.resolved_from, median_price: null } } as AreaProfile;
-  expect([factsOf("E02000001", irish).price, factsOf("E01000001", irish).price]).toEqual([null, null]);
+
+  it("has the price of the area itself, not of the small area on its card", () => {
+    expect(factsOf("E02000001", profile)).toMatchObject({ council: "Trafford", price: 285000 });
+    expect(factsOf("E01000001", profile)).toMatchObject({ council: "Trafford", price: 300000 });
+    // Ireland has none
+    const irish = { ...profile, key_facts: [], resolved_from: { ...profile.resolved_from, median_price: null } } as AreaProfile;
+    expect([factsOf("E02000001", irish).price, factsOf("E01000001", irish).price]).toEqual([null, null]);
+  });
+
+  it("has the area's own name, and a small area's beside its neighbourhood's, which heads its card", () => {
+    const named = (code: string, of: object = {}) => {
+      const { name, title } = factsOf(code, { ...profile, ...of } as AreaProfile);
+      return [name, title];
+    };
+    expect(named("E02000001")).toEqual(["Sale, Trafford", "Sale, Trafford"]);
+    // The other way round, "Sale, Trafford (Trafford 001A)", the assistant's tools found none (#407)
+    expect(named("E01000001")).toEqual(["Trafford 001A (Sale)", "Sale, Trafford"]);
+    // Two councils have a Hillhead - 01
+    expect(named("S01017537", { lsoa21cd: "S01017537", lsoa_name: "Hillhead - 01", neighbourhood: "Hillhead", local_authority: "Glasgow City", resolved_from: null }))
+      .toEqual(["Hillhead - 01 (Hillhead), Glasgow City", "Hillhead, Glasgow City"]);
+    expect(named("E08000001", { resolved_from: { kind: "lad", code: "E08000001", name: "Trafford" } })).toEqual(["Trafford", "Trafford"]);
+    // Northern Ireland's small areas are their own neighbourhoods
+    expect(named("N21000001", { lsoa21cd: "N21000001", lsoa_name: "Botanic_A", neighbourhood: null, local_authority: "Belfast", resolved_from: null }))
+      .toEqual(["Botanic_A, Belfast", "Botanic_A, Belfast"]);
+  });
 });
 
 it("a name has its council beside it unless it says it already", () => {
