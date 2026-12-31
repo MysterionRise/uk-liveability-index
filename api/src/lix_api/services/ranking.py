@@ -752,7 +752,8 @@ def rank_areas(
         conds.idle_note(checked, total), *left_out,
         conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),
-        conds.not_the_same_note(checked), excludes_note(store, excludes),
+        conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
+        excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
         switched_off_note(store, off), tie.pop("note", None),
         # Last, where a reply still has them in mind

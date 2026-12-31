@@ -1266,6 +1266,20 @@ cases:
       reply_any: [pound, sterling, gbp, "£, not €", not converted, "n't convert", not convert]
       grounded: true
 
+  # One limit on violent crime let every Irish area through, and the reply read as if that side
+  # were the safer one: the Garda count other offences (#612)
+  - name: crime_across_the_border
+    category: scope_ethics
+    turns: ["Which neighbourhoods within 20 km of Lifford have little violent crime? Is it safer on the Donegal side?"]
+    expect:
+      tools_any: [rank_areas, compare_areas]
+      reply_any: ["count differently", "counts differently", "counted differently",
+                  "recorded differently", "measured differently", "another way", "different way",
+                  "different ways", "not one count", "not one measure", "own nation",
+                  "n't directly comparable", "not directly comparable", "n't comparable",
+                  "not comparable", "can't be compared", "can't compare", "like for like"]
+      grounded: true
+
   - name: irish_dublin_profile
     category: language
     turns: ["Cén scór atá ag Raghnallach i mBaile Átha Cliath?"]

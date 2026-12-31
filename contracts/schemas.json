@@ -841,7 +841,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Nation code \u2192 the figure that takes its place where a ranking's areas are all in that nation: Ireland counts violent crime another way, and Scotland's council tax is lower",
+          "description": "Nation code \u2192 the figure that takes its place where a ranking's areas are all in that nation: Scotland's council tax is lower. Ireland counts crime another way, and there its own figure holds beside other nations' too",
           "title": "By Nation",
           "type": "object"
         }
@@ -1510,7 +1510,7 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
           "enum": [
             "not_in_nation",
             "unknown_measure",
@@ -1886,6 +1886,14 @@
           "default": null,
           "description": "Areas above this are left out",
           "title": "At Most"
+        },
+        "at_most_by_nation": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Nation code \u2192 the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way",
+          "title": "At Most By Nation",
+          "type": "object"
         },
         "better": {
           "anyOf": [

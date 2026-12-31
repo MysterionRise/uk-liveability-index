@@ -383,7 +383,12 @@ def _figure(value: float, unit: str) -> str:
 def _missed(value: float, r: RankResult, measure: str) -> str:
     """The figure of a near miss, with the decimals that tell it from the limit."""
     unit = next((m.unit for m in r.shown if m.measure == measure), "")
-    limits = [v for f in r.filters if f.measure == measure for v in (f.at_most, f.at_least)]
+    limits = [
+        v
+        for f in r.filters
+        if f.measure == measure
+        for v in (f.at_most, f.at_least, *f.at_most_by_nation.values())
+    ]
     said = _figure(value, unit)
     level = said in [_figure(v, unit) for v in limits if v is not None]
     return in_unit(value, unit) if level else said

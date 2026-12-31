@@ -396,8 +396,8 @@ class DefaultLimit(BaseModel):
     by_nation: dict[str, float] = Field(
         default_factory=dict,
         description="Nation code → the figure that takes its place where a ranking's areas are "
-        "all in that nation: Ireland counts violent crime another way, and Scotland's council "
-        "tax is lower",
+        "all in that nation: Scotland's council tax is lower. Ireland counts crime another way, "
+        "and there its own figure holds beside other nations' too",
     )
 
 
@@ -408,6 +408,11 @@ class RankFilter(Measured):
 
     at_most: float | None = Field(None, description="Areas above this are left out")
     at_least: float | None = Field(None, description="Areas below this are left out")
+    at_most_by_nation: dict[str, float] = Field(
+        default_factory=dict,
+        description="Nation code → the figure that areas there are held to in place of `at_most`: "
+        "for crime in a scope with Ireland and other nations, which count it another way",
+    )
     by_default: bool = Field(
         False,
         description="Nobody gave the limit, or one of the two: it is the measure's own default",
@@ -441,7 +446,8 @@ class NotChecked(BaseModel):
         description="not_in_nation: the nations in `nations` have no open data for it · "
         "unknown_measure: the index has no measure of that name · about_people: it describes "
         "who lives there, which is no condition for a place · no_shared_scale: each nation "
-        "makes this score its own way, so no limit holds in two · no_figure: the measure "
+        "makes this score its own way, or Ireland counts this crime another way, so no limit "
+        "holds in two · no_figure: the measure "
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
         "stands here too, and the list is by the overall score)"
     )

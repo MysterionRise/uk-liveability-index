@@ -7,7 +7,7 @@ import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
 import { Chevron } from "@/components/ui";
 import { withCouncil } from "@/lib/cards";
 import type { Measured, NearMiss, RankFilter, RankedArea } from "@/lib/contracts.gen";
-import { useMeasureWords } from "@/lib/measures";
+import { heldTo, useMeasureWords } from "@/lib/measures";
 
 /** Whether a list takes more than a third of the height of the panel that it is in, which on a
  * small phone leaves no room for the first row after it. It is measured where it lies, also
@@ -112,7 +112,8 @@ export function Figures({ id, figures, filters, area }: {
     >
       {figures.map((m) => {
         const { value, parts, parts_met: met } = area.measures?.[m.measure] ?? {};
-        const limits = filters.find((f) => f.measure === m.measure);
+        const condition = filters.find((f) => f.measure === m.measure);
+        const limits = condition && heldTo(condition, area.code);
         // The unit of a condition is in its line above
         const unit = limits ? "" : words.unit(m);
         return (
@@ -147,7 +148,8 @@ export function NearMisses({ areas, filters }: { areas: NearMiss[]; filters: Ran
                 {withCouncil(a.name, a.local_authority) !== a.name && ` · ${a.local_authority}`}
               </p>
               {a.misses.map(({ measure, value }) => {
-                const f = filters.find((of) => of.measure === measure);
+                const condition = filters.find((of) => of.measure === measure);
+                const f = condition && heldTo(condition, a.code);
                 return (
                   f && (
                     <p key={measure}>
