@@ -76,13 +76,23 @@ class TestWhatIsABudget:
             ("£1.2m to spend on a house", 1_200_000),
             ("between £250,000 and £300,000 for a house", 300_000),
             ("£280-320k", 320_000),
-            ("budget £300k, could stretch to £330k", 330_000),
+            # What they would rather not pay is no limit of theirs
+            ("budget £300k, could stretch to £330k", 300_000),
+            ("Budget £300k (could be £320k at a push)", 300_000),
+            ("Ideally £230k, absolute max £260k", 260_000),
+            # A correction holds, whichever way it goes
+            ("Budget £250k... no, make it £300k", 300_000),
+            ("Budget £300,000. No wait, £280,000.", 280_000),
+            ("budget was 400k but rates went up so now 340k", 340_000),
+            ("Our house budget has gone from £300k to £350k", 350_000),
             ("nothing over £300,000", 300_000),
             ("Our budget was £350,000, it is now £300,000", 300_000),
             ("Budget £350,000. Actually our budget is £300,000", 300_000),
             ("I'm looking for something at £260,000 or less", 260_000),
             ("£230K MAX!!!", 230_000),
-            ("retired, have 375k cash, love walking", 375_000),
+            ("got 90k to buy somewhere cheap up north", 90_000),
+            ("First time buyer, max £140k, near a station", 140_000),
+            ("- budget: £300,000\n- job: teacher (£42,000)\n- kids: 2", 300_000),
             # Beside amounts that are none
             ("We pay £1,250 a month now and would like to buy for about £270k", 270_000),
             ("selling for £600k and buying for £350k", 350_000),
@@ -91,6 +101,11 @@ class TestWhatIsABudget:
             ("a deposit of £50,000 and a budget of £300,000", 300_000),
             ("I walk 10,000 steps a day, budget £200k", 200_000),
             ("€400k or £340k budget", 340_000),
+            ("£360k max, £40k deposit, salary £70k", 360_000),
+            ("House budget £340,000, car budget £12,000", 340_000),
+            ("Budget £300,000 including £20,000 for a new kitchen", 300_000),
+            ("Budget: £300,000. My parents live in a £500,000 house.", 300_000),
+            ("a flat in bristol for under £250,000, good schools", 250_000),
             # In the page's other languages
             ("Cyllideb o £250,000, dau o blant", 250_000),
             ("prynu tŷ hyd at £200,000", 200_000),
@@ -113,6 +128,9 @@ class TestWhatIsABudget:
             ("rhent hyd at £800 y mis", 800),
             ("màl suas gu £700 sa mhìos", 700),
             ("cíos suas le £900 sa mhí", 900),
+            ("Single mum renting. Max £800 a month. Need a primary school.", 800),
+            ("We'll be renting, max £1,150 per month including bills", 1_150),
+            ("I can afford £700 a month", 700),
         ],
     )
     def test_a_rent(self, words, amount):
@@ -140,6 +158,38 @@ class TestWhatIsABudget:
     )  # fmt: skip
     def test_what_is_none(self, words):
         """A wrong limit hides the places that would do."""
+        assert budget_in(words) == []
+
+    @pytest.mark.parametrize(
+        "words",
+        [
+            # Counted or measured
+            "a small town (under 50,000)", "no more than 30k from the sea", "towns under 60,000",
+            "a town of up to 60,000, want to buy there", "max 40k from Glasgow, buying a home",
+            "I run ultras, up to 100k, so need trails", "a house within 60k of the lakes",
+            "a car with under 60,000 on the clock", "limit: 150,000 residents",
+            # What else they pay for
+            "heating costs less than £150 a month", "nursery up to £1,500 a month",
+            "£50,000 budget for an extension", "wedding budget £30,000", "a boat for £160,000",
+            "need to buy a car too, £35,000", "I'd love to open a cafe, budget £90,000",
+            "rent a studio for my pottery, up to £400 a month", "budget £250 a month for heating",
+            "we want to do up a wreck, spending £120,000 on the works", "school fees up to £45,000",
+            # What they have, earn or own, and what others do
+            "Doctor, £110,000, two kids", "insurance job, £250k, London", "I'm on £160,000",
+            "I have £150k and my partner has £120k", "we inherited £200,000 from my gran",
+            "our current home is £450,000", "we have a £450,000 house in Reading",
+            "a flat near us is up for £300,000", "my friends have a budget of £500,000",
+            "My department's budget is £2m", "I run a charity with a £500,000 budget",
+            "prices around here are up to £800,000", "a flat in Bath costs up to £600,000",
+            "rent now £1,200 a month, sick of it", "my rent just went up to £1,200 a month",
+            # Not wanted, or no most
+            "we can't spend £400,000", "£400k+ houses only", "Budget from £400,000",
+            "House with £100,000 less than London prices", "₹300,000 budget", "CHF 900,000 to buy",
+        ],
+    )  # fmt: skip
+    def test_what_only_looks_like_one(self, words):
+        """72 of 451 descriptions got a limit that nobody had set: Leeds had no area for "a small
+        town (under 50,000)", which was a price of £50,000."""
         assert budget_in(words) == []
 
     def test_who_can_buy_or_rent_is_not_held_to_both(self):
