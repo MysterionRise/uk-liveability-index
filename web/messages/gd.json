@@ -423,7 +423,15 @@
     "partInside": "Chan eil ach pàirt de {council} am broinn na sgìre: tha an còrr dhith ann an {outside}. Tha comhairlean air an rangachadh slàn, a rèir nan sgìrean aca uile.",
     "tie": "Mus tèid a chruinneachadh, tha an dearbh fhigear aig {tied, number} sgìrean 's a tha aig an tè mu dheireadh an seo; tha {listed, number} dhiubh air an liosta.",
     "titleWorst": "{tier} {where}: na {count, number} as miosa",
-    "withinKm": "taobh a-staigh {km, number} km de {place}"
+    "withinKm": "taobh a-staigh {km, number} km de {place}",
+    "notChecked": {
+      "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",
+      "no_figure": "Cha deach a sgrùdadh: chan eil figear aig sgìre sam bith an seo airson “{label}”.",
+      "unknown_measure": "Cha deach a sgrùdadh: chan eil tomhas air a bheil “{label}” sa chlàr-amais.",
+      "about_people": "Cha tèid àiteachan a thaghadh a rèir cò tha a' fuireach annta, agus mar sin chaidh “{label}” fhàgail an dàrna taobh.",
+      "no_shared_scale": "Cha deach a sgrùdadh: tha gach nàisean a' toirt sgòr do “{label}” na dhòigh fhèin, agus mar sin chan eil aon chrìoch a fhreagras orra uile.",
+      "closest": "An tomhas as fhaisge an seo: “{label}”."
+    }
   },
   "Comparison": {
     "title": "Taobh ri taobh",

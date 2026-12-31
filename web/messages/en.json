@@ -423,7 +423,15 @@
     "partInside": "{council} is only partly inside: the rest of it is in {outside}. Councils are ranked whole, by all of their areas.",
     "tie": "Before rounding, {tied, number} areas have exactly the same figure as the last one here; {listed, number} of them {listed, plural, one {is} other {are}} listed.",
     "titleWorst": "Bottom {count, number} {tier} {where}",
-    "withinKm": "within {km, number} km of {place}"
+    "withinKm": "within {km, number} km of {place}",
+    "notChecked": {
+      "not_in_nation": "Not checked: “{label}” is not available {where}.",
+      "no_figure": "Not checked: no area here has a figure for “{label}”.",
+      "unknown_measure": "Not checked: the index has no measure called “{label}”.",
+      "about_people": "Places are not picked by who lives in them, so “{label}” was left aside.",
+      "no_shared_scale": "Not checked: each nation scores “{label}” in its own way, so no one limit fits them all.",
+      "closest": "The closest measure here: “{label}”."
+    }
   },
   "Comparison": {
     "title": "Side by side",
