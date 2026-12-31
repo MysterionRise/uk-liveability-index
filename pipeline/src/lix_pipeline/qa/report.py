@@ -83,6 +83,21 @@ def zero_crime_warnings(features: pl.DataFrame) -> list[str]:
     ]
 
 
+def trade_name_warnings(pois: pl.DataFrame) -> list[str]:
+    """Pubs with the name of another trade that no hygiene record confirms (#559)."""
+    from lix_pipeline.indicators.pubs import OTHER_TRADES
+
+    odd = pois.filter(
+        (pl.col("category") == "pub")
+        & ~pl.col("source").str.contains("Food Standards")
+        & pl.col("name").str.contains(OTHER_TRADES)
+    )["name"].sort()
+    if odd.is_empty():
+        return []
+    some = "; ".join(odd.head(5).to_list())
+    return [f"another trade's name on {odd.len()} of the pubs: {some}"]
+
+
 def timetable_holes() -> tuple[str, list[str]]:
     """Where the timetable files hold no buses that must be there, as (section, problems):
     whole councils (their bus count is left blank), places, and lines of a weekday (#540)."""
@@ -152,11 +167,18 @@ def timetable_holes() -> tuple[str, list[str]]:
     return "\n".join(out), problems
 
 
+# The age at which pupils take the tests of a results table
+TEST_AGE = {"ks2_results": 11, "ks4_results": 16}
+
+
 def results_of_schools(indicators) -> str:
     """How many open state schools carry their own result, how many the one of the school
-    they were before (#542), and how many none, for each measure of school results."""
+    they were before (#542), and how many none, for each measure of school results; and the
+    converted schools without a result whose earlier self nobody has found."""
+    from lix_pipeline.stage.schools import CONVERSIONS, predecessors
+
     out = ["## Results of England's state schools\n"]
-    rows = []
+    rows, unlinked = [], []
     for ind in indicators:
         if ind.builder != "education:school_results":
             continue
@@ -180,17 +202,36 @@ def results_of_schools(indicators) -> str:
             )
         )
         old = found["predecessor"].count()
+        none = found.filter(pl.col("period").is_null())
+        sits_tests = pl.col("high_age") >= TEST_AGE[slug]
+        if (data_dir("raw") / "gias" / "gias.csv").exists():
+            unlinked += (
+                none.filter(sits_tests & pl.col("opened_as").is_in(CONVERSIONS))
+                .join(predecessors(), on="urn", how="anti")
+                .select("urn", "name")
+                .rows()
+            )
         rows.append(
             {
                 "measure": ind.id,
                 "open schools": found.height,
                 "own result": found["period"].count() - old,
                 "predecessor's": old,
-                "none": found["period"].null_count(),
+                "none": none.height,
+                "of them: pupils leave before the tests": none.filter(~sits_tests).height,
             }
         )
     out.append(_table(pl.DataFrame(rows)) if rows else "None.")
-    out.append("\nInfant schools, new schools and very small ones have none.\n")
+    out.append(
+        "\nInfant and middle schools have none, because their pupils leave before the tests, "
+        "and new schools and very small ones may have none.\n"
+    )
+    if unlinked:
+        names = "; ".join(f"{name} ({urn})" for urn, name in sorted(set(unlinked)))
+        out.append(
+            "Converted schools without a result and without a known predecessor (look them up in "
+            f"the register and add them to `LINKS_BY_HAND`): {names}.\n"
+        )
     return "\n".join(out)
 
 
@@ -277,6 +318,8 @@ def build_report() -> tuple[str, list[str]]:
         problems += tail_warnings(features, rules)
     problems += constant_warnings(features, [i.id for i in catalogue.scored()])
     problems += zero_crime_warnings(features)
+    if (data_dir("serve") / "pois.parquet").exists():
+        problems += trade_name_warnings(pl.read_parquet(data_dir("serve") / "pois.parquet"))
 
     scored = catalogue.scored()
     ids = [i.id for i in scored]

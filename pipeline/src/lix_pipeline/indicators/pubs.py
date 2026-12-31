@@ -4,9 +4,13 @@ A pub counts as well run when:
 
 - it is mapped in OpenStreetMap as ``amenity=pub`` (so nightclubs and bars, which share
   the FSA's "Pub/bar/nightclub" type, are left out), and
-- it matches an FSA record rated 4 or 5 at an inspection in the last three years (in
-  Scotland, where the Food Hygiene Information Scheme grades Pass or Improvement
-  Required rather than 0–5 and inspects less often, a Pass in the last five years).
+- it matches an FSA record whose last rating is 4 or 5 (in Scotland, where the Food
+  Hygiene Information Scheme grades Pass or Improvement Required rather than 0–5, a Pass).
+
+The last result counts however old it is, in every area by the same rule: an authority that
+inspects seldom is no sign of bad pubs, and 98% of the results older than the window below
+are good ones. An area where more than half of the figure rests on such results is flagged as
+an estimate. A pub that waits for its first result doesn't count yet (#570).
 
 Matching uses the OSM ``fhrs:id`` tag where mappers added one (about 63% of pubs),
 whatever the FSA business type (food-led pubs often register as restaurants and inns
@@ -40,10 +44,26 @@ NAME_SIMILARITY = 80
 RATING_MAX_AGE_DAYS = 3 * 365
 # Scotland's Food Hygiene Information Scheme outcomes that count as well run. FHIS
 # inspects on a longer risk-based cycle than FHRS (42% of Scottish passes were older
-# than three years in 2026 against 15% of English 4–5 ratings), so a Pass counts for five
-FHIS_PASS = ["Pass", "Pass and Eat Safe"]
+# than three years in 2026 against 15% of English 4–5 ratings), so a Pass is recent for five.
+# An Exempt business "met the pass criteria" when it was inspected, and gets no certificate
+# because it is a low risk: Shetland's boating clubs and small bars. The other nations'
+# scheme has an Exempt too, of businesses that aren't rated; it comes without a date
+FHIS_PASS = ["Pass", "Pass and Eat Safe", "Exempt"]
+FHIS_RESULTS = [*FHIS_PASS, "Improvement Required"]
 FHIS_MAX_AGE_DAYS = 5 * 365
+# A figure is an estimate when recent results alone make up less than this share of it
+# (Scotland's crime rates have the same convention)
+MIN_RECENT_SHARE = 0.5
 OVERTURE_MIN_CONFIDENCE = 0.8
+# Words of other trades and shops that a name in Overture's pub categories may hold: "Gahan
+# Accountants", "Wylde Green Taxis" (#559). Its confidence says that a place exists, not what
+# it is (0.92 and 0.85 there, 0.99 for a photographer). Only words that no pub of
+# OpenStreetMap's bears, which "florist", "plumbers" and "old post office" are not
+OTHER_TRADES = (
+    r"(?i)\b(accountants?|accountancy|solicitors?|dental|dentists?|estate agents?|salon|"
+    r"physio\w*|insurance|mortgages?|recruitment|photography|furniture|solutions|taxis|travel|"
+    r"marketing|catering|cleaning|design|hire|circle k|londis|spar)\b|^post office-"
+)
 DUPLICATE_RADIUS_M = 60
 DUPLICATE_ANY_NAME_M = 20  # this close, a different name is still the same pub
 # Two pubs on one hygiene record this close are one pub mapped twice (a node and its
@@ -235,12 +255,20 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     )
 
     pubs = one_pub_per_record(keyed.join(matched, on="_key", how="left")).drop("_key")
+    trade = pl.col("name").str.contains(OTHER_TRADES).fill_null(False)
+    # A hygiene record of a pub outweighs an odd name
+    unconfirmed = (pl.col("source") == "overture") & pl.col("fsa_id").is_null()
+    pubs = pubs.filter(~(trade & unconfirmed))
     max_age = (
-        pl.when(pl.col("rating_status").is_in(FHIS_PASS))
+        pl.when(pl.col("rating_status").is_in(FHIS_RESULTS))
         .then(FHIS_MAX_AGE_DAYS)
         .otherwise(RATING_MAX_AGE_DAYS)
     )
     recent = (pl.lit(as_of) - pl.col("rating_date")).dt.total_days() <= max_age
+    # The Exempt of the other nations' scheme has no date: nobody rated it
+    result = pl.col("rating").is_not_null() | (
+        pl.col("rating_status").is_in(FHIS_RESULTS) & pl.col("rating_date").is_not_null()
+    )
     character = pl.sum_horizontal(
         pl.col(t).is_in(["yes", "only", "real_ale"]).fill_null(False).cast(pl.Int8)
         for t in CHARACTER_TAGS
@@ -249,8 +277,9 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     good = (pl.col("rating") >= 4) | pl.col("rating_status").is_in(FHIS_PASS)
     rated = pl.col("rating").is_not_null() | pl.col("rating_status").is_not_null()
     pubs = pubs.with_columns(
-        # A pub without a hygiene rating (no scheme covers it) is unknown, not badly run
-        pl.when(rated).then((good & recent).fill_null(False)).otherwise(None).alias("well_run"),
+        # Without a result (or a scheme that covers it) a pub is unknown, not badly run
+        pl.when(result).then(good.fill_null(False)).otherwise(None).alias("well_run"),
+        recent.fill_null(False).alias("recent"),
         (1 + (character * CHARACTER_BONUS).clip(0, MAX_BONUS)).alias("weight"),
         pl.when(rated)
         .then(pl.col("source").replace_strict({k: v[0] for k, v in SOURCES.items()}))
@@ -264,11 +293,26 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
 
 
 def well_run_pub_access(ctx, radius_m: float, cap: float) -> pl.DataFrame:
-    """Distance-decayed access to well-run pubs; also saves the pub list for the API."""
+    """Distance-decayed access to well-run pubs; also saves the pub list for the API.
+    ``imputed`` where the figure by recent results alone is less than ``MIN_RECENT_SHARE``
+    of it."""
     pubs = build_pubs(ctx)
     out = data_dir("indicators") / "pubs.parquet"
     out.parent.mkdir(parents=True, exist_ok=True)
     pubs.write_parquet(out)
-    well_run = pubs.filter(pl.col("well_run"))
-    access = ctx.access(well_run, radius_m=radius_m, cap=cap, weight="weight")
-    return access.select("lsoa21cd", pl.col("score").alias("value"))
+
+    def access(which: pl.Expr, name: str) -> pl.DataFrame:
+        found = ctx.access(pubs.filter(which), radius_m=radius_m, cap=cap, weight="weight")
+        return found.select("lsoa21cd", pl.col("score").alias(name))
+
+    lately = access(pl.col("well_run") & pl.col("recent"), "lately")
+    estimate = pl.col("lately") < MIN_RECENT_SHARE * pl.col("value")
+    return (
+        access(pl.col("well_run"), "value")
+        .join(lately, on="lsoa21cd")
+        .select(
+            "lsoa21cd",
+            "value",
+            pl.when(estimate).then(pl.lit("imputed")).otherwise(pl.lit("ok")).alias("quality"),
+        )
+    )

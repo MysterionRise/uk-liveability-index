@@ -98,6 +98,7 @@ def stage_gias() -> pl.LazyFrame:
         pl.col("OfficialSixthForm (name)").alias("sixth_form"),
         pl.col("SchoolCapacity").cast(pl.Int32, strict=False).alias("capacity"),
         pl.col("NumberOfPupils").cast(pl.Int32, strict=False).alias("pupils"),
+        pl.col("ReasonEstablishmentOpened (name)").alias("opened_as"),
         pl.col("Postcode").alias("postcode"),
         pl.col("Easting").cast(pl.Float64).alias("x"),
         pl.col("Northing").cast(pl.Float64).alias("y"),
@@ -449,7 +450,8 @@ def school_quality(df: pl.DataFrame, as_of: date) -> pl.DataFrame:
 
 
 def stage_ofsted_schools(as_of: date | None = None) -> pl.LazyFrame:
-    """Latest inspection per state-funded school with a blended quality score."""
+    """Latest inspection per state-funded school with a blended quality score. A converted
+    school that has not been inspected yet has its predecessor's."""
     raw = pl.read_csv(
         data_dir("raw") / "ofsted_schools" / "ofsted_schools.csv",
         infer_schema_length=0,
@@ -487,13 +489,23 @@ def stage_ofsted_schools(as_of: date | None = None) -> pl.LazyFrame:
     df = school_quality(df, as_of or date.today())
     summary = df.group_by("framework").agg(pl.len(), pl.col("quality").mean().round(3))
     logger.info(f"{df.height:,} inspected schools; by framework: {summary.rows()}")
-    return df.lazy()
+    return carry_results(df).lazy()
 
 
 # Why GIAS says a school closed when another goes on with its pupils the next day: it
 # became an academy, or a new trust took it on. A merger or a closure is none of these
 CONVERSIONS = ("Academy Converter", "For Academy", "Fresh Start")
 ACADEMY_GROUPS = ("Academies", "Free Schools")
+# Conversions, and one merger, that the rule below cannot see, because the number changed and
+# the address did too or is not in the file yet: school → the one before. Each is on the
+# school's own page of the register (get-information-schools.service.gov.uk/Establishments/
+# Establishment/Details/, then the number; read on 31 December 2026), which names the older
+# one its predecessor
+LINKS_BY_HAND = {
+    151125: 151042,  # Castle Newnham School, Bedford: its secondary half, merged into it
+    151532: 141658,  # Stourview CofE Primary Academy, Mistley: Mistley Norman CofE Primary
+    152870: 137196,  # Meridian Academy, Grimsby: Ormiston Maritime Academy
+}
 
 
 def predecessors() -> pl.DataFrame:
@@ -502,7 +514,8 @@ def predecessors() -> pl.DataFrame:
     The new school opens the day after the old one closed, under the same number of the same
     authority or, where the number changed, at the same postcode. A school with two such
     predecessors, or one that two came out of, is left out: that is a merger or a split, and
-    an infant and a junior school that convert on one site cannot be told apart."""
+    an infant and a junior school that convert on one site cannot be told apart.
+    ``LINKS_BY_HAND`` come before the rule."""
     day = lambda c: pl.col(c).str.to_date("%d-%m-%Y", strict=False)  # noqa: E731
     raw = pl.read_csv(
         data_dir("raw") / "gias" / "gias.csv", encoding="cp1252", infer_schema_length=0
@@ -527,7 +540,10 @@ def predecessors() -> pl.DataFrame:
         (pl.col("closed") + pl.duration(days=1)).alias("opened"),
     )
     new = raw.filter("academy").select("urn", "number", "postcode", "phase", "opened")
-    links = pl.DataFrame(schema={"urn": pl.Int64, "predecessor": pl.Int64})
+    links = pl.DataFrame(
+        {"urn": LINKS_BY_HAND.keys(), "predecessor": LINKS_BY_HAND.values()},
+        schema={"urn": pl.Int64, "predecessor": pl.Int64},
+    ).join(new, on="urn", how="semi")
     for key in ("number", "postcode"):
         found = (
             old.join(links, on="predecessor", how="anti")

@@ -29,7 +29,12 @@ from lix_pipeline.fetch.http import (
     sole_fetch,
 )
 from lix_pipeline.fetch.lock import read_lock, update_entry
-from lix_pipeline.fetch.outage import InMaintenance, outage, raise_if_maintenance
+from lix_pipeline.fetch.outage import (
+    IncompleteEdition,
+    InMaintenance,
+    outage,
+    raise_if_maintenance,
+)
 from lix_pipeline.fetch.session import make_session
 from lix_pipeline.fetch.timetables import timetable_check
 
@@ -217,12 +222,26 @@ def edition_on_disk(slug: str, before: dict | None) -> dict | None:
     if timetable_check(slug) is None:
         return before
     meta = _read_meta(data_dir("raw") / slug)
-    if not meta.get("sha256"):
+    if not meta.get("sha256") or (before and _names(before, meta)):
         return before
-    held = {"url": meta["url"], "version": meta.get("version") or meta.get("last_modified")}
-    if before and all(before.get(k) == v for k, v in held.items()):
-        return before
-    return held | {"resolved_at": meta["downloaded_at"]}
+    return _edition(meta) | {"resolved_at": meta["downloaded_at"]}
+
+
+def _edition(meta: dict) -> dict:
+    return {"url": meta["url"], "version": meta.get("version") or meta.get("last_modified")}
+
+
+def _names(resolved: dict, meta: dict) -> bool:
+    """A ``resolved`` section names the edition that these notes are of."""
+    return all(resolved.get(k) == v for k, v in _edition(meta).items())
+
+
+def _undo_force(slug: str, before: dict | None, forced: dict) -> None:
+    """Put back the ``resolved`` section that ``--force`` wrote over, unless the new edition
+    has come after all, by the process this one waited for."""
+    meta = _read_meta(data_dir("raw") / slug)
+    if before and not (meta.get("sha256") and _names(forced, meta)):
+        update_entry(slug, "resolved", before)
 
 
 def _fetch_manual(slug: str, spec: DatasetSpec) -> dict:
@@ -411,28 +430,38 @@ def fetch(
         urls = {t: spec.access.url.format(tile=t) for t in spec.access.tiles}
         meta = download_set(slug, urls, spec.format, resolved.get("version"), force, session)
     else:
-        with sole_fetch(slug) if check else contextlib.nullcontext():
-            try:
-                meta = download(
-                    slug,
-                    resolved["url"],
-                    spec.format,
-                    extract=spec.extract,
-                    force=force,
-                    version=resolved.get("version"),
-                    session=session,
-                    read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
-                    revalidate=revalidate,
-                    check=check,
-                )
-            except BaseException:
-                # Refused or cut short: the lock names the edition the folder holds
-                if check and (held := edition_on_disk(slug, entry.get("resolved"))):
-                    update_entry(slug, "resolved", held)
-                raise
-            if check and read_lock().get(slug, {}).get("resolved") != resolved:
-                # The process this one waited for has put the last edition's back
-                update_entry(slug, "resolved", resolved)
+        before, holding = entry.get("resolved"), False
+        try:
+            with sole_fetch(slug) if check else contextlib.nullcontext():
+                holding = True
+                try:
+                    meta = download(
+                        slug,
+                        resolved["url"],
+                        spec.format,
+                        extract=spec.extract,
+                        force=force,
+                        version=resolved.get("version"),
+                        session=session,
+                        read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
+                        revalidate=revalidate,
+                        check=check,
+                    )
+                except IncompleteEdition:
+                    if held := edition_on_disk(slug, before):
+                        update_entry(slug, "resolved", held)
+                    raise
+                except BaseException:
+                    if check and force:
+                        _undo_force(slug, before, resolved)
+                    raise
+                if check and read_lock().get(slug, {}).get("resolved") != resolved:
+                    # The process this one waited for has put the last edition's back
+                    update_entry(slug, "resolved", resolved)
+        except BaseException:
+            if check and force and not holding:  # stopped while it waited
+                _undo_force(slug, before, resolved)
+            raise
 
     previous = entry.get("fetched", {}).get("sha256")
     changed = not previous or (bool(meta.get("sha256")) and previous != meta["sha256"])

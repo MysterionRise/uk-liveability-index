@@ -2,6 +2,8 @@
 
 import contextlib
 import copy
+import errno
+import fcntl
 import hashlib
 import io
 import json
@@ -491,10 +493,113 @@ def test_a_download_that_drops_leaves_the_lock_as_it_was(translink, monkeypatch)
         with pytest.raises(requests.ConnectionError):
             translink.fetch(force=True)
     assert translink.lock[translink.slug]["resolved"]["url"] == translink.november
-    assert translink.edition()[0] == f"Ulsterbus {NOVEMBER}"  # and what came of the other
+    assert translink.edition() == [f"Ulsterbus {NOVEMBER}"]
     translink.fetch(force=True)
     assert translink.lock[translink.slug]["resolved"]["url"] == translink.january
     assert translink.edition() == [f"Ulsterbus {JANUARY}"]
+
+
+@pytest.mark.parametrize("why", ["stopped while it waits", "no locks here", "read only"])
+def test_a_forced_fetch_that_never_got_the_hold_leaves_the_lock_as_it_was(
+    translink, monkeypatch, why
+):
+    """The new edition was locked before the wait, and nothing put the last one's back."""
+    before = dict(translink.lock[translink.slug]["resolved"])
+
+    def flock(holder, how):
+        if why == "no locks here":
+            raise OSError(errno.ENOTSUP, "Operation not supported")
+        if how & fcntl.LOCK_NB:
+            raise BlockingIOError  # another process has it
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(http.fcntl, "flock", flock)
+    if why == "read only":  # the file that is held cannot be opened
+        holder = translink.folder.with_name(f".{translink.slug}.lock")
+        holder.unlink()
+        holder.mkdir()
+    with pytest.raises((OSError, KeyboardInterrupt)):
+        translink.fetch(force=True)
+    assert translink.lock[translink.slug]["resolved"] == before
+    assert translink.edition() == [f"Ulsterbus {NOVEMBER}"]
+
+
+@pytest.fixture
+def nta(tmp_path, httpserver, lock):
+    """Ireland's timetable: one address, and the day it was changed for a version. That of
+    November is on disk, and January's is at the publisher's."""
+    feed = Feed(httpserver, tmp_path, lock, "nta_gtfs")
+    feed.november, feed.january = (
+        "Thu, 12 Nov 2026 10:00:00 GMT", "Thu, 07 Jan 2027 10:00:00 GMT",
+    )  # fmt: skip
+    feed.editions = [edition([(t, c, 2) for t, c, _ in WHOLE]), edition(WHOLE)]
+    feed.publish(feed.editions[0], feed.november)
+    feed.fetch()
+    feed.publish(feed.editions[1], feed.january)
+    return feed
+
+
+def test_a_dropped_download_goes_on_under_the_version_it_was_resolved_to(nta, monkeypatch):
+    """`lix resolve`, a fetch whose connection goes, and a fetch again: the lock had gone
+    back to November in between, and January's file was taken under that name."""
+    fetch_mod.resolve_and_lock(nta.slug, nta.registry[nta.slug], requests.Session())
+    with monkeypatch.context() as network:
+        drop_archives(network)
+        with pytest.raises(requests.ConnectionError):
+            fetch(nta.slug, registry=nta.registry)
+    assert nta.lock[nta.slug]["resolved"]["version"] == nta.january
+    fetch(nta.slug, registry=nta.registry)
+    assert nta.holds(nta.editions[1])
+    assert _read_meta(nta.folder)["version"] == nta.january
+    entry = nta.lock[nta.slug]
+    assert entry["resolved"]["version"] == entry["fetched"]["version"] == nta.january
+
+
+def test_a_dropped_force_leaves_the_last_edition_as_it_was(nta, monkeypatch):
+    """A fetch without force then finished the download, under November's version."""
+    before, notes = dict(nta.lock[nta.slug]["resolved"]), _read_meta(nta.folder)
+    with monkeypatch.context() as network:
+        drop_archives(network)
+        with pytest.raises(requests.ConnectionError):
+            nta.fetch(force=True)
+    assert nta.lock[nta.slug]["resolved"] == before
+    fetch(nta.slug, registry=nta.registry)
+    assert nta.holds(nta.editions[0]) and _read_meta(nta.folder) == notes
+    assert nta.lock[nta.slug]["resolved"] == before
+    nta.fetch(force=True)
+    assert nta.holds(nta.editions[1])
+    assert nta.lock[nta.slug]["resolved"]["version"] == nta.january
+
+
+def test_a_dropped_force_puts_back_only_what_it_wrote(nta, monkeypatch):
+    """What `lix resolve` had written before stays, and the next fetch follows it."""
+    fetch_mod.resolve_and_lock(nta.slug, nta.registry[nta.slug], requests.Session())
+    before = dict(nta.lock[nta.slug]["resolved"])
+    with monkeypatch.context() as network:
+        drop_archives(network)
+        with pytest.raises(requests.ConnectionError):
+            nta.fetch(force=True)
+    assert nta.lock[nta.slug]["resolved"] == before
+    fetch(nta.slug, registry=nta.registry)
+    assert nta.holds(nta.editions[1])
+    assert _read_meta(nta.folder)["version"] == nta.january
+
+
+def test_a_forced_fetch_that_stops_leaves_the_edition_another_process_took(translink, monkeypatch):
+    """It waited for that process, which has locked the new edition with good reason."""
+
+    @contextlib.contextmanager
+    def stopped(slug):
+        monkeypatch.setattr(fetch_mod, "sole_fetch", http.sole_fetch)
+        translink.fetch(force=True)  # the other process, to its end
+        raise KeyboardInterrupt
+        yield
+
+    monkeypatch.setattr(fetch_mod, "sole_fetch", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        translink.fetch(force=True)
+    assert translink.edition() == [f"Ulsterbus {JANUARY}"]
+    assert translink.lock[translink.slug]["resolved"]["url"] == translink.january
 
 
 def test_a_refresh_that_stops_says_what_it_refused(translink, refresh, tmp_path):
@@ -583,14 +688,14 @@ class Swap:
         held = self.editions[self.sums.index(notes["sha256"])]
         return files == held and sorted(notes["extracted"]) == sorted(held)
 
-    def fetch(self, do) -> None:
+    def fetch(self, do, **options) -> None:
         def at_line():
             self.lines += self.lines > 0 or self.archive.exists()
             if self.lines:
                 do(self.lines)
 
         with before_every_line(at_line):
-            self.feed.fetch()
+            self.feed.fetch(**options)
 
 
 def test_the_notes_are_true_at_every_moment_of_a_swap(feed, monkeypatch):
@@ -636,6 +741,36 @@ def test_a_stop_at_any_moment_of_a_swap_loses_no_edition(tmp_path, httpserver, l
         assert _read_meta(feed.folder)["sha256"] == swap.sums[1]
         assert lock["bods_gtfs"]["fetched"]["sha256"] == swap.sums[1]
         assert all(swap.compared), f"line {line}"
+    assert line > 40
+
+
+def test_a_forced_fetch_that_stops_at_any_moment_leaves_one_edition(
+    tmp_path, httpserver, lock, monkeypatch
+):
+    """And nothing beside it: Translink's reader looks into archives too."""
+    import shutil
+
+    line, ended = 0, False
+    while not ended:
+        line += 1
+        shutil.rmtree(tmp_path / "raw", ignore_errors=True)
+        lock.clear()
+        feed = Feed(httpserver, tmp_path, lock)
+        swap = Swap(feed, monkeypatch)
+
+        def stop(now: int, at: int = line) -> None:
+            if now == at:
+                raise KeyboardInterrupt
+
+        try:
+            swap.fetch(stop, force=True)
+            ended = True
+        except KeyboardInterrupt:
+            pass
+        fetch("bods_gtfs", registry=feed.registry)
+        notes = _read_meta(feed.folder)
+        assert notes["completed"] and feed.holds(swap.editions[swap.sums.index(notes["sha256"])])
+        assert set(feed.files()) == set(FILES), f"line {line}"
     assert line > 40
 
 

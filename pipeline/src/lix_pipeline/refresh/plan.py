@@ -421,12 +421,16 @@ def tiles_step(lock: dict, nations: Iterable[str], force: bool = False) -> Step 
 
 
 def tiles_fingerprint(lock: dict, nations: Iterable[str]) -> tuple[str, dict]:
-    """The boundary files, the nations, and the names: the tiles carry each area's name
-    for the hover, read from the scored features, whose names come from the geo_lsoa
-    table (the #194 renames shipped in a pack whose tiles still said "Cong/Ross 001")."""
+    """The boundary files, the nations, the code that cuts the tiles, and the names: the
+    tiles carry each area's name for the hover, read from the scored features, whose names
+    come from the geo_lsoa table (the #194 renames shipped in a pack whose tiles still said
+    "Cong/Ross 001")."""
+    from lix_pipeline.serve import tiles
+
     digest, parts = graph.fingerprint(tile_inputs(), lock)
     parts = {
         **parts,
+        "code": graph.code_digest(tiles.build_tiles, (tiles.__name__,)),
         "nations": ",".join(nations),
         "staged:geo_lsoa": graph.read_sidecar(graph.sidecar_path("geo_lsoa")).get("fingerprint")
         or "missing",

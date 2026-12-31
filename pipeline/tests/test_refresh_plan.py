@@ -453,6 +453,18 @@ class TestCodeOfAnIndicator:
         assert p.indicator_code_hash(moved) != p.indicator_code_hash(spec)
 
 
+def test_a_change_to_how_the_tiles_are_cut_cuts_them_again(data, edited):
+    """The fix for County Cork's outline (#571) would have waited for a new boundary file."""
+    from lix_pipeline.serve import tiles
+
+    lock = {s: {"fetched": {"sha256": "b"}} for s in p.tile_inputs()}
+    digest, parts = p.tiles_fingerprint(lock, ["E"])
+    graph.write_sidecar(p.tiles_sidecar(), "tiles", digest, parts)
+    assert p.tiles_step(lock, ["E"]) is None
+    edited(tiles.write_layer)
+    assert p.tiles_step(lock, ["E"]).reason == "code changed"
+
+
 def test_an_edited_geo_helper_restages_the_tables_that_reach_it(registry, data, edited):
     """A corrected crosswalk (#347) left every table built with the old one "current"."""
     from lix_pipeline.geo import crosswalk

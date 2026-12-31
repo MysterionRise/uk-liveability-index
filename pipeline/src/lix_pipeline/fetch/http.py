@@ -299,6 +299,8 @@ def download(
     session = session or make_session()
     if check is not None:
         _settle(dest_dir)
+        # An archive is here only between its download and its check
+        (dest_dir / f"{slug}.{fmt}").unlink(missing_ok=True)
 
     # Check cache: a different URL or version means a new upstream release
     meta = _read_meta(dest_dir)
@@ -347,6 +349,9 @@ def download(
 
     resp.raise_for_status()
 
+    # A forced edition that does not arrive leaves no trace beside a whole one: the lock
+    # names the last again, and the next fetch would finish this one under that name
+    undone = force and check is not None and _whole(dest_dir, meta)
     sha256 = hashlib.sha256()
     if resume_from and resp.status_code == 206:
         logger.info(f"[{slug}] Resuming at {resume_from / 1e6:.1f} MB")
@@ -362,17 +367,18 @@ def download(
         # The files on disk until the new edition's replace them; where that waits for a
         # check they are the last edition's to the end, and so are their notes
         last = meta if check is not None else {"extracted": meta.get("extracted")}
-        _write_meta(
-            dest_dir,
-            {
-                "slug": slug,
-                "url": url,
-                **last,
-                "completed": False,
-                "partial_etag": resp.headers.get("ETag"),
-                "partial_last_modified": resp.headers.get("Last-Modified"),
-            },
-        )
+        if not undone:
+            _write_meta(
+                dest_dir,
+                {
+                    "slug": slug,
+                    "url": url,
+                    **last,
+                    "completed": False,
+                    "partial_etag": resp.headers.get("ETag"),
+                    "partial_last_modified": resp.headers.get("Last-Modified"),
+                },
+            )
 
     try:
         total_size = int(resp.headers.get("content-length", 0)) + resume_from
@@ -397,7 +403,10 @@ def download(
                 pbar.update(len(chunk))
     except BaseException:
         # Keep the .part file so the next run can resume; never leave a file at out_file
-        logger.error(f"[{slug}] Download interrupted — partial data kept in {part_file.name}")
+        if undone:
+            part_file.unlink(missing_ok=True)
+        kept = "the last edition stays" if undone else f"partial data kept in {part_file.name}"
+        logger.error(f"[{slug}] Download interrupted — {kept}")
         raise
 
     try:

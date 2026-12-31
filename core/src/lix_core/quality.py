@@ -7,7 +7,8 @@ levels in order, so no reader hard-codes them.
 
 QUALITY_LEVELS: tuple[str, ...] = (
     "ok",
-    "imputed",  # estimated from another source (Greater Manchester crime from the IoD)
+    "imputed",  # an estimate: from another source (Greater Manchester crime from the IoD), or
+    # resting mostly on old results (well-run pubs)
     "low_n",  # few observations behind the value
     "broadcast_msoa",  # copied down from the MSOA
     "broadcast_lad",  # copied down from the local authority

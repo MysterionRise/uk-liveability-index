@@ -41,7 +41,11 @@ NOT_GP_NAME = (
     r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing|"
     # A dialysis unit, a foot clinic and consultants' rooms were practices too (#543)
     r"dialysis|\brenal\b|\b(foot|feet)\b|urgent care|\binjur(y|ies)\b|orthosurg|"
-    r"occupational health|consultant)"
+    r"occupational health|consultant|"
+    # Walk-in and online services, where "you dont have to register with us to be seen"
+    # (dooctor.ie), and the universities' own, for their students only: none takes on the
+    # people who live near it. Walkinstown's practice does
+    r"walk[ -]?in\b|\bdoctors? ?365|\bdooctor|\bstudent\b)"
 )
 # A dentist's or a hospital's own rooms, unless the name says it is a medical or health
 # centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
@@ -56,6 +60,8 @@ GP_BY_NAME = (
     "The Medical Centre", "Salutem Clinic", "Summerhill Primary Care Centre",
     "Ballyfermot & Palmerstown Primary Care and Mental Health Centre",
     "Inchicore Primary Care and Mental Health Centre",
+    # In Dooradoyle: a registered practice with appointments, whatever its name
+    "Walk-in Medical Centre",
 )  # fmt: skip
 # Doctors on the map who are no GP practice, and whose name or speciality no rule here sees:
 # by their own site, or, from Castle Orthodontics on, by a public listing (#517). The HSE's list
@@ -71,6 +77,8 @@ NOT_GP_BY_NAME = (
     "Castle Orthodontics", "Community Mental Health Centre (CMHC)",
     "Elite Sports Injury Clinic", "First Aid Centre", "Professor Aongus J. Curran",
     "Sports Clinic West", "The Vision Clinic", "Women's Health West",
+    # A paediatrician, a vasectomy clinic, psychologists, and Trinity College's for students
+    "Dr. Niamh Lynch", "Dr John McCormack", "Honan & Associates", "College Health Centre",
     # Its site is gone, and it is on neither of the HSE's lists
     "GP Afterhours",
 )  # fmt: skip

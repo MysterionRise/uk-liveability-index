@@ -24,7 +24,9 @@ import subprocess
 import sys
 import urllib.request
 from datetime import date, datetime
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 REPO = "MysterionRise/uk-liveability-index"
 API = "https://api.github.com"
 TAG = re.compile(r"^data-(\d{4})-(\d{2})(?:\.(\d+))?$")
@@ -71,9 +73,21 @@ def next_tag(existing: list[str], today: date | None = None) -> str:
     return f"{base}.{n}"
 
 
-# What builds a pack. The lockfile is left out: the refresh that builds a pack writes it,
-# and it is committed after
-BUILD_PATHS = ("core/src", "pipeline/src", "config", ":(exclude)config/datasets.lock.json")
+# What builds a pack (as in lix_pipeline.serve.scores, which writes the commit into the
+# manifest). The sources' lockfile is left out: the refresh that builds a pack writes it, and
+# it is committed after. The packages' own is not: another polars can give other figures
+BUILD_PATHS = (
+    "core/src", "pipeline/src", "config", "uv.lock", ":(exclude)config/datasets.lock.json",
+)  # fmt: skip
+
+REBUILD = (
+    "rebuild it (make refresh, or `uv run lix indicators && uv run lix score` when only code "
+    "changed), validate, then release"
+)
+
+
+def _shown(files: list[str]) -> str:
+    return ", ".join(files[:5]) + (" …" if len(files) > 5 else "")
 
 
 def _when(stamp: str) -> datetime:
@@ -84,14 +98,13 @@ def _when(stamp: str) -> datetime:
 def provenance_problems(
     built_at: str | None, last_commit: tuple[str, str, str] | None, uncommitted: list[str]
 ) -> list[str]:
-    """Why a pack is not what the checked-out commit builds: code or configuration that
-    is not committed, or a commit to them made after the pack was built (a pack built
-    before a fix was committed went out once as if it held the fix). ``last_commit``:
-    hash, ISO date and subject of the newest commit under the build paths."""
+    """Why a pack that does not name its commit is not what the checked-out one builds: code
+    or configuration that is not committed, or a commit to them made after the pack was built
+    (a pack built before a fix was committed went out once as if it held the fix).
+    ``last_commit``: hash, ISO date and subject of the newest commit under the build paths."""
     problems = []
     if uncommitted:
-        shown = ", ".join(uncommitted[:5]) + (" …" if len(uncommitted) > 5 else "")
-        problems.append(f"uncommitted changes to what builds the pack: {shown}")
+        problems.append(f"uncommitted changes to what builds the pack: {_shown(uncommitted)}")
     if not built_at:
         problems.append("the manifest does not say when the pack was built (generated_at)")
     elif last_commit:
@@ -99,21 +112,64 @@ def provenance_problems(
         if _when(when) > _when(built_at):
             problems.append(
                 f"the pack was built {built_at}, before commit {sha[:7]} of {when} "
-                f"({subject[:70]}): rebuild it (make refresh, or `uv run lix indicators && "
-                "uv run lix score` when only code changed), validate, then release"
+                f"({subject[:70]}): {REBUILD}"
             )
     return problems
 
 
+def built_from_problems(
+    built_from: dict, changed: list[str] | None, uncommitted: list[str]
+) -> list[str]:
+    """The same for a pack that names the commit it was built from (#486). Dates let a change
+    through that was committed before the build and merged after it; the files do not.
+    ``changed``: the build's files that differ between that commit and the checked-out one,
+    None when the repository does not have the commit."""
+    sha = built_from["commit"][:7]
+    problems = []
+    if uncommitted:
+        problems.append(f"uncommitted changes to what builds the pack: {_shown(uncommitted)}")
+    if built_from.get("uncommitted"):
+        problems.append(
+            f"the pack was built from commit {sha} with changes that were not committed "
+            f"({_shown(built_from['uncommitted'])}): {REBUILD}"
+        )
+    if changed is None:
+        problems.append(
+            f"the pack was built from commit {sha}, which is not in this repository: git fetch, "
+            f"or {REBUILD}"
+        )
+    elif changed:
+        problems.append(
+            f"what builds the pack has changed since commit {sha}, which it was built from "
+            f"({_shown(changed)}): {REBUILD}"
+        )
+    return problems
+
+
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    """git in the repository's root, where the build paths start: from another folder they
+    match nothing, and every pack would pass."""
+    run = subprocess.run(
+        ["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True
+    )
+    return run.stdout
 
 
 def check_provenance(manifest_path: str) -> list[str]:
     with open(manifest_path, encoding="utf-8") as f:
-        built_at = json.load(f).get("generated_at")
+        manifest = json.load(f)
     status = _git("status", "--porcelain", "--", *BUILD_PATHS)
     uncommitted = [line[3:] for line in status.splitlines() if line.strip()]
+    built_from = manifest.get("built_from")
+    if built_from:
+        try:
+            changed = _git(
+                "diff", "--name-only", built_from["commit"], "HEAD", "--", *BUILD_PATHS
+            ).splitlines()
+        except subprocess.CalledProcessError:
+            changed = None
+        return built_from_problems(built_from, changed, uncommitted)
+    built_at = manifest.get("generated_at")
     log = _git("log", "-1", "--format=%H%x09%cI%x09%s", "--", *BUILD_PATHS).strip()
     return provenance_problems(built_at, tuple(log.split("\t", 2)) if log else None, uncommitted)
 
