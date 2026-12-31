@@ -525,8 +525,17 @@ def stage_ks2_results() -> pl.LazyFrame:
     return df.lazy()
 
 
+# Attainment 8 says nothing of a school that enters under this share of its pupils for GCSE
+# English and maths: it teaches another programme, and what it does not enter counts as 0.
+# In 2025/26 that is one mainstream school (Europa School UK: 2% entered, Attainment 8 of
+# 1.4) and five colleges that take pupils from 14. The next lowest, an ordinary school,
+# enters 74% (#541)
+MIN_ENTERED_PCT = 50
+
+
 def stage_ks4_results() -> pl.LazyFrame:
-    """Average Attainment 8 per state secondary school, all pupils, latest year."""
+    """Average Attainment 8 per state secondary school, all pupils, latest year. A school
+    that enters few of its pupils for GCSEs has none."""
     raw = pl.scan_csv(data_dir("raw") / "ks4_results" / "ks4_results.csv", infer_schema=False)
     latest = raw.select(pl.col("time_period").max()).collect().item()
     all_pupils = ("breakdown", "sex", "disadvantage_status", "first_language",
@@ -540,11 +549,20 @@ def stage_ks4_results() -> pl.LazyFrame:
             pl.col("attainment8_average").cast(pl.Float64, strict=False).alias("attainment8"),
             pl.col("pupil_count").cast(pl.Int32, strict=False).alias("pupils"),
             pl.lit(latest).alias("period"),
+            pl.col("school_name"),
+            pl.col("engmath_entering_percent").cast(pl.Float64, strict=False).alias("entered"),
         )
         .filter(pl.col("attainment8").is_not_null() & (pl.col("pupils") >= 10))
         .unique("urn")
         .collect()
     )
+    other = df.filter(pl.col("entered") < MIN_ENTERED_PCT).sort("urn")
+    if other.height:
+        logger.info(
+            f"KS4: {other.height} schools left out that enter under {MIN_ENTERED_PCT}% of their "
+            f"pupils for GCSE English and maths: {', '.join(other['school_name'])}"
+        )
+    df = df.join(other, on="urn", how="anti").drop("school_name", "entered")
     logger.info(
         f"KS4: {df.height:,} state secondaries ({latest}); "
         f"median Attainment 8 {df['attainment8'].median():.1f}"

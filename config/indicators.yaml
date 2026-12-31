@@ -721,7 +721,7 @@ indicators:
     builder: education:school_results
     params: {slug: ks4_results, column: attainment8, phases: [Secondary, All-through, Middle deemed secondary], radius_m: 5000}
     role: context
-    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26.
+    caveats: Results reflect pupils' backgrounds as well as teaching; Progress 8 isn't published for 2024/25 and 2025/26. Schools that enter under half of their pupils for GCSE English and maths are left out.
 
   - id: nursery_access
     theme: education

@@ -44,19 +44,47 @@ def test_ks2_prefers_the_three_year_average(data):
 def test_ks4_keeps_state_mainstream_all_pupils(data):
     cols = ["time_period", "school_urn", "establishment_type_group", "breakdown", "sex",
             "disadvantage_status", "first_language", "prior_attainment", "mobility",
-            "attainment8_average", "pupil_count"]  # fmt: skip
+            "attainment8_average", "pupil_count", "school_name",
+            "engmath_entering_percent"]  # fmt: skip
     rows = [
-        ["202425", "2001", "Academies", *["Total"] * 6, "48.2", "150"],
-        ["202425", "2002", "Independent schools", *["Total"] * 6, "60.0", "80"],
-        ["202425", "2003", "Academies", "Total", "Boys", *["Total"] * 4, "44.0", "75"],
-        ["202425", "2004", "Community school", *["Total"] * 6, "40.0", "5"],
-        ["202324", "2005", "Academies", *["Total"] * 6, "50.0", "120"],
+        ["202425", "2001", "Academies", *["Total"] * 6, "48.2", "150", "A", "97.3"],
+        ["202425", "2002", "Independent schools", *["Total"] * 6, "60.0", "80", "B", "60"],
+        ["202425", "2003", "Academies", "Total", "Boys", *["Total"] * 4, "44.0", "75", "C", "95"],
+        ["202425", "2004", "Community school", *["Total"] * 6, "40.0", "5", "D", "100"],
+        ["202324", "2005", "Academies", *["Total"] * 6, "50.0", "120", "E", "98"],
     ]
     _write(
         data / "raw" / "ks4_results" / "ks4_results.csv",
         ",".join(cols) + "\n" + "".join(",".join(r) + "\n" for r in rows),
     )
     assert stage_ks4_results().collect().select("urn", "attainment8").rows() == [(2001, 48.2)]
+
+
+def test_ks4_leaves_out_a_school_that_enters_few_pupils_for_gcses(data, caplog):
+    """The Europa School teaches its own programme: an Attainment 8 of 1.4, which the areas
+    around Berinsfield read as the worst secondary results in England."""
+    head = ("time_period,school_urn,establishment_type_group,breakdown,sex,disadvantage_status,"
+            "first_language,prior_attainment,mobility,attainment8_average,pupil_count,"
+            "school_name,engmath_entering_percent\n")  # fmt: skip
+    rows = [
+        (138269, "Free schools", 1.4, 60, "Europa School UK", "1.7"),
+        (2001, "Academies", 48.2, 150, "An ordinary school", "97.3"),
+        # A weak school with ordinary entries has its result
+        (2002, "Academies", 19.6, 34, "A weak school", "73.5"),
+        (2003, "Free schools", 40.0, 90, "Half its pupils", "50"),
+        (2004, "Academies", 41.0, 90, "No share published", "z"),
+    ]
+    _write(
+        data / "raw" / "ks4_results" / "ks4_results.csv",
+        head + "".join(
+            f"202526,{urn},{kind},Total,Total,Total,Total,Total,Total,{a8},{pupils},{name},{share}\n"
+            for urn, kind, a8, pupils, name, share in rows
+        ),
+    )  # fmt: skip
+    df = stage_ks4_results().collect()
+    assert sorted(df["urn"]) == [2001, 2002, 2003, 2004]
+    assert df.columns == ["urn", "attainment8", "pupils", "period"]
+    assert "Europa School UK" in caplog.text
 
 
 def test_life_expectancy_mean_of_men_and_women(data):
