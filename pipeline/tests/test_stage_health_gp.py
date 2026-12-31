@@ -113,6 +113,30 @@ def test_other_specialists_mapped_as_doctors_are_not_practices():
     assert reads_as_gp("Crescent Court Medical Practice", "doctors", "paediatrics;gynaecology")
 
 
+def test_a_dialysis_unit_and_a_foot_clinic_are_not_practices():
+    """The dialysis unit in Drogheda's retail park is on the map twice, and was the nearest
+    GP of 14 small areas (#543)."""
+    for name, speciality in (
+        ("Beacon Renal Dialysis", "nephrology"),
+        ("Excellent Urgent Care", None),
+        ("Foot Clinic", None),
+        ("Happy Feet", "paediatrics"),
+        ("Kieran O’Malley Consultant", None),
+        ("Nowrot Orthosurgery", None),
+        ("Occupational Health", None),
+        ("Sports Injury Surgery", "surgery"),
+        ("Women's Health West", None),
+        ("Womens Health Clinic", None),
+    ):
+        assert not reads_as_gp(name, "doctors", speciality), name
+    for name in (
+        "Leopardstown Women's Medical Clinic", "Newbridge Medical & Dental",
+        "Ballinamore Community Nursing Unit & Primary Care Centre", "Student Health Service",
+        "Ballyfermot & Palmerstown Primary Care and Mental Health Centre", "Footbridge Surgery",
+    ):  # fmt: skip
+        assert reads_as_gp(name, "doctors"), name
+
+
 def test_a_practice_that_has_closed_goes_by_its_id_on_the_map(monkeypatch):
     """Newmarket-on-Fergus's surgery has no name, and was 173 m from people whose GP is in
     another village now (#517)."""

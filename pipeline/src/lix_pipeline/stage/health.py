@@ -38,7 +38,10 @@ GP_NAME = (
 NOT_GP_NAME = (
     r"(?i)(chiropod|podiatr|physio|dermat|cosmetic|aesthetic|laser|optic|optom|"
     r"psych|counsel|osteopath|chiropract|acupunct|veterinar|\bvet\b|skin|\bhair|beauty|botox|"
-    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing)"
+    r"fertility|ivf|ultrasound|x-?ray|scan|audiolog|hearing|"
+    # A dialysis unit, a foot clinic and consultants' rooms were practices too (#543)
+    r"dialysis|\brenal\b|\b(foot|feet)\b|urgent care|\binjur(y|ies)\b|orthosurg|"
+    r"occupational health|consultant)"
 )
 # A dentist's or a hospital's own rooms, unless the name says it is a medical or health
 # centre too: Newbridge Medical & Dental, Ballinasloe Health Centre & Day Hospital (#517)
@@ -64,9 +67,10 @@ NOT_GP_BY_NAME = (
     "Roche Injury Clinic", "Scotia Clinic", "The Heart Clinic", "The Well Woman Centre",
     "Thérapie Clinic", "Tom Flynn Eye Clinic", "Travel Health Clinic",
     "Tropical Medical Bureau", "Wellington Eye Clinic", "Women's Health Group",
+    "Womens Health Clinic",
     "Castle Orthodontics", "Community Mental Health Centre (CMHC)",
     "Elite Sports Injury Clinic", "First Aid Centre", "Professor Aongus J. Curran",
-    "Sports Clinic West", "The Vision Clinic",
+    "Sports Clinic West", "The Vision Clinic", "Women's Health West",
     # Its site is gone, and it is on neither of the HSE's lists
     "GP Afterhours",
 )  # fmt: skip
