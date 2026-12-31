@@ -255,8 +255,9 @@ times, or when a place (a square of 20 km with at least 1,000 daytime departures
 than a quarter of its departures. The refresh then goes on from the last edition, and the log
 gives the feed, the councils and the companies under `refused`. Where the buses are really
 gone, `lix fetch --slug <feed> --force` takes the edition the publisher has now. Only one
-process at a time fetches a timetable: a second one says which it waits for. An edition that is
-taken can still have lost much: read `warnings` in the log before the data goes out.
+process at a time fetches a timetable: a second one says which it waits for. A data folder on a
+volume without file locks (some network drives) cannot fetch timetables. An edition that is taken
+can still have lost much: read `warnings` in the log before the data goes out.
 It names every feed whose departures or stops per trip fall by more than 10%, and every
 company with at least 10,000 departures that loses more than half of them. The check does
 not see places with fewer departures than that: Shetland, and those where nearly half of
