@@ -394,8 +394,12 @@ OpenStreetMap lacks are added from Overture Maps Places
 match an FSA record in the same way, so every pub counted rests on two sources.
 Matching uses the `fhrs:id` tag OpenStreetMap mappers added to 63% of pubs, and
 otherwise the nearest pub, restaurant or hotel within 75m whose name is similar enough.
-27,461 pubs count in Great Britain and Northern Ireland (December 2026): 24,593 of the
-42,831 in OpenStreetMap and 2,868 of the 12,091 that only Overture lists. For 4,598 of them
+Many records stand at the centre of their postcode, farther away than that. So a pub still
+without a record gets the one of the very same name within 500m, if no other pub and no
+other record of that name is as near: 2,801 pubs in December 2026. Of the pubs that mappers
+linked to a record by hand, the same rule finds the linked one for 99.7%.
+29,876 pubs count in Great Britain and Northern Ireland (December 2026): 26,503 of the
+42,831 in OpenStreetMap and 3,373 of the 12,091 that only Overture lists. For 4,886 of them
 that is by a result older than the windows below. A hygiene
 record counts one pub: when two map entries match the same record (a pub mapped as a point
 and as its building, or Overture's entry under a shorter name), the second is dropped
@@ -416,13 +420,13 @@ before:
 - A blank in such towns, tried next, was no better. The theme then rests on its other
   measures alone, and 758 of 1,182 areas came out above the best score they could have had
   if every pub in doubt were well run.
-- Of the 4,703 pubs whose last result is older than those windows, 98% had a good one. An old
+- Of the 5,003 pubs whose last result is older than those windows, 98% had a good one. An old
   result says more about the inspector's calendar than about the pub.
 
 The windows only decide what is an estimate: where recent results alone would give less than
-half of an area's figure, it carries the flag `imputed`. That is 4,094 of the UK's 43,914
-areas, most of all in Scotland (1,363 of 7,392). A pub that waits for its first result
-does not count yet, which errs against it: 187 areas have such pubs in reach and none that
+half of an area's figure, it carries the flag `imputed`. That is 3,946 of the UK's 43,914
+areas, most of all in Scotland (1,356 of 7,392). A pub that waits for its first result
+does not count yet, which errs against it: 172 areas have such pubs in reach and none that
 counts.
 
 ## 6. Nations
