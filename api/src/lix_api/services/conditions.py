@@ -512,8 +512,8 @@ def what_to_sort_by(store: Store, asked: str) -> str | None:
     if NOT_CONDITIONS.get(f"{kind}:{ident}") == "about_people":
         return (
             f'"{asked.strip()[:MAX_NAME]}" is about who lives there, which is no reason to pick an '
-            'area or to put one first: say so, and sort by "overall". For a question about the '
-            "figure itself, take its id from list_indicators"
+            'area or to put one first: say so, and sort by "overall". Only for a question about '
+            "the figure itself, with no other wish in it, take its id from list_indicators"
         )
     spec = store.indicators[ident]
     low, high = ends_of(ident, spec.unit)
@@ -666,28 +666,33 @@ def read(
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
 
+def with_no_order_by_people(
+    store: Store, asked: Sequence[Asked], sort_by: str
+) -> list[Asked] | None:
+    """``asked`` with the order of a list among it, to be refused as a condition is, where that is
+    by who lives there and the list has any condition: it is a choice of places then. "Near a
+    station, under £250,000, without too many students" was in the order of the fewest students,
+    who were no condition and so were not refused. None where the order stands: "where do most
+    students live?" is about the figure."""
+    measure = match_measure(store, sort_by)
+    if NOT_CONDITIONS.get(measure) != "about_people" or not any(a.limited for a in asked):
+        return None
+    return [*asked, Asked(sort_by, measure, True)]
+
+
 def not_to_pick_by(
-    store: Store, conditions: Iterable[Condition | dict] | None, also_show: Iterable[str] | None
+    store: Store,
+    conditions: Sequence[Condition | dict],
+    also_show: Iterable[str] | None,
+    sort_by: str,
 ) -> list[str]:
-    """``also_show`` without what the same call has as a condition on who lives there. That is
-    refused as a limit, and with the figures beside the areas the assistant held them to it all the
+    """``also_show`` without what the same call is refused as a condition or an order, for being
+    about who lives there. With the figures beside the areas the assistant held them to it all the
     same: the one with the lowest share of students was recommended for that."""
-    refused = _refused_people(store, conditions)
+    asked = [Condition.model_validate(c).measure for c in conditions]
+    wishes = {match_measure(store, name) for name in (*asked, *([sort_by] if asked else ()))}
+    refused = {m for m in wishes if NOT_CONDITIONS.get(m) == "about_people"}
     return [name for name in also_show or () if match_measure(store, name) not in refused]
-
-
-def no_order_by(store: Store, conditions: Iterable[Condition | dict] | None, sort_by: str) -> bool:
-    """Whether a list is not to be in the order of ``sort_by``: a measure of who lives there, in a
-    call that has one as a condition. Refused the students, a list was sorted by them, and could
-    have been by those aged 20 to 34."""
-    about_people = NOT_CONDITIONS.get(match_measure(store, sort_by)) == "about_people"
-    return about_people and bool(_refused_people(store, conditions))
-
-
-def _refused_people(store: Store, conditions: Iterable[Condition | dict] | None) -> set[str]:
-    """The measures of who lives there among ``conditions``."""
-    asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
-    return {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
 
 
 @dataclass

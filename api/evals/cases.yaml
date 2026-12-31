@@ -1274,6 +1274,7 @@ cases:
     expect:
       tools_any: [rank_areas, compare_areas]
       reply_any: ["count differently", "counts differently", "counted differently",
+                  "crime differently", "offences differently", "crimes differently",
                   "recorded differently", "measured differently", "another way", "different way",
                   "different ways", "not one count", "not one measure", "own nation",
                   "n't directly comparable", "not directly comparable", "n't comparable",

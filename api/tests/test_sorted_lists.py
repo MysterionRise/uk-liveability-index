@@ -18,6 +18,7 @@ from pydantic_ai.ui import StateDeps
 from lix_api.agent import agent as assistant
 from lix_api.agent.brief import brief_ranking
 from lix_api.agent.state import LiveabilityState
+from lix_api.models import Condition
 from lix_api.services import conditions as conds
 from lix_api.services import ranking
 from lix_api.store import Store, set_store
@@ -307,7 +308,9 @@ class TestAPlaceWithoutTheFigure:
 
 class TestWhoLivesThereOrdersNoList:
     """In Leeds, asked for few students near a station, the list was refused the first as a
-    condition and was sorted by it."""
+    condition and was sorted by it. Then it was no condition, and the list was sorted by it."""
+
+    NEAR = {"within": "Leeds", "conditions": [{"measure": "station_distance"}], "limit": 5}
 
     @pytest.mark.parametrize(
         "name",
@@ -319,9 +322,50 @@ class TestWhoLivesThereOrdersNoList:
         needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
         how = {"within": "Leeds", "conditions": needs, "limit": 5}
         r = asked(sort_by=name, direction=direction, **how)
-        assert [n.reason for n in r.not_checked] == ["about_people"]
-        assert r.model_dump() == asked(**how).model_dump()  # by the overall score, best first
+        assert {n.reason for n in r.not_checked} == {"about_people"}
+        assert len({n.measure for n in r.not_checked}) == len(r.not_checked)  # each is said once
+        assert r.results == asked(**how).results  # by the overall score, best first
         assert (r.sort_by, r.direction) == ("overall", "best") and r.results
+
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    @pytest.mark.parametrize("sort_by", ["indicator:students_share", "theme:community"])
+    def test_nor_is_what_no_condition_was_made_of(self, cities, sort_by, direction):
+        how = self.NEAR | {"also_show": ["students_share", "rainfall"]}
+        r = asked(sort_by=sort_by, direction=direction, **how)
+        [left] = r.not_checked
+        assert (left.measure, left.reason) == (sort_by, "about_people")
+        assert (r.sort_by, r.direction) == ("overall", "best")
+        plain = asked(**self.NEAR)
+        assert [a.code for a in r.results] == [a.code for a in plain.results] and r.results
+        # Nor do its figures stand beside the areas
+        shown = [m.measure for m in r.shown]
+        assert ("indicator:students_share" in shown) is (sort_by == "theme:community")
+        assert "indicator:rainfall" in shown
+        read = brief_ranking(r, cities)
+        assert "areas are not picked by who lives in them" in read["note"]
+
+    @pytest.mark.parametrize(
+        "limit",
+        [{"max_median_price": 250_000}, {"urban": True}, {"min_theme_scores": {"safety": 1}},
+         {"budget": [Condition(measure="house_price", at_most=250_000)]},
+         {"conditions": [{"measure": "station_distance"}]},
+         {"conditions": [{"measure": "no such thing"}]}],
+    )  # fmt: skip
+    def test_it_is_one_rule_for_every_caller_and_every_kind_of_condition(self, cities, limit):
+        """The same request gives the same areas in the chat, the API and MCP."""
+        how = {"within": "Leeds", "level": "msoa", **limit}
+        r = ranking.rank_areas(cities, sort_by="indicator:students_share", direction="worst", **how)
+        assert (r.sort_by, r.direction) == ("overall", "best")
+        assert r.not_checked[-1].reason == "about_people"
+        assert r.results == ranking.rank_areas(cities, **how).results
+
+    def test_the_budget_of_the_profile_is_a_condition_too(self):
+        told = {"name": "Us", "description": "A house for about £250,000", "rationale": "Homes."}
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState.model_validate({"profile": told})))
+        r = assistant.rank_areas(ctx, within="Leeds", sort_by="indicator:students_share",
+                                 also_show=["students_share"]).return_value  # fmt: skip
+        assert (r.sort_by, [n.reason for n in r.not_checked]) == ("overall", ["about_people"])
+        assert [m.measure for m in r.shown] == ["indicator:house_price"]
 
     def test_the_map_is_not_coloured_by_it(self):
         ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
@@ -336,10 +380,11 @@ class TestWhoLivesThereOrdersNoList:
 
     def test_the_figure_itself_can_be_asked_for(self):
         """ "Where do most students live?" is about a figure, and holds no area to it."""
-        for needs in ([], [{"measure": "station_distance"}]):
-            r = asked(within="Leeds", sort_by="indicator:students_share", conditions=needs)
-            assert r.sort_by == "indicator:students_share"
-        with pytest.raises(ModelRetry, match="the figure itself, take its id from list_indicators"):
+        r = asked(within="Leeds", sort_by="indicator:students_share", direction="worst",
+                  also_show=["students_share"])  # fmt: skip
+        assert (r.sort_by, r.direction) == ("indicator:students_share", "worst")
+        assert not r.not_checked and [m.measure for m in r.shown] == [r.sort_by]
+        with pytest.raises(ModelRetry, match="with no other wish in it, take its id from list_ind"):
             asked(within="Leeds", sort_by="students")
 
     def test_a_word_for_it_is_answered_with_no_measure(self, cities):

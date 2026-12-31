@@ -64,7 +64,7 @@ from lix_api.models import (
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
 from lix_api.services.budget import budget_in
-from lix_api.services.conditions import limits_in_words, no_order_by, not_to_pick_by
+from lix_api.services.conditions import limits_in_words, not_to_pick_by
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
 from lix_api.services.text import fold
@@ -745,13 +745,12 @@ def rank_areas(
     # neighbours are what is ranked around it
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
-    shown = not_to_pick_by(get_store(), conditions, also_show)
-    if no_order_by(get_store(), conditions, sort_by):
-        sort_by, direction = "overall", "best"
     told = None if any_price else _told_profile(ctx.deps.state)
+    budget = told.budget if told else ()
+    shown = not_to_pick_by(get_store(), [*(conditions or ()), *budget], also_show, sort_by)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, budget=told.budget if told else (),
+        conditions=conditions, budget=budget,
         limit=max(1, min(limit, MAX_LISTED)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:

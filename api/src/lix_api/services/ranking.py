@@ -476,9 +476,11 @@ def rank_areas(
         )
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    measure = sort_measure(store, sort_by)
     asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
     asked = conds.with_the_budget(store, asked, budget)
+    if refused := conds.with_no_order_by_people(store, asked, sort_by):
+        asked, sort_by, direction = refused, "overall", "best"
+    measure = sort_measure(store, sort_by)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
