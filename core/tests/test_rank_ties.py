@@ -33,6 +33,17 @@ def test_large_and_small_values_are_tied_by_their_digits():
     assert ranks([0.0, 1e-7, 2e-7], direction="higher_better") == [0, 50, 100]
 
 
+@pytest.mark.parametrize("log1p", [False, True])
+def test_values_that_differ_at_the_eighth_digit_stay_apart(log1p):
+    """Rounded to fewer digits than it needs, a ranking ties areas that do differ."""
+    assert ranks([12.345678, 12.345679, 20.0], direction="higher_better", log1p=log1p) == [
+        0,
+        50,
+        100,
+    ]
+    assert percentile_of(pl.Series([12.345678, 12.345679, 20.0])).to_list() == [0, 50, 100]
+
+
 def test_equal_scores_are_tied_too():
     """The theme and overall percentiles rank sums as well."""
     assert percentile_of(pl.Series([0.1 + 0.2, 0.3, 50.0])).to_list() == [25, 25, 100]
