@@ -71,7 +71,7 @@ const card = (result: RankResult, locale: keyof typeof LANGUAGES = "en") =>
   renderToStaticMarkup(
     createElement(NextIntlClientProvider, { locale, messages: LANGUAGES[locale], timeZone: "Europe/London" } as never, createElement(RankedList, { result })),
   );
-const text = (html = "") => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+const text = (html = "") => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const part = (html: string, testId: string, tag: string) =>
   [...html.matchAll(new RegExp(`<${tag}[^>]*data-testid="${testId}".*?</${tag}>`, "gs"))].map(([found]) => found);
 /** The lines of the conditions, each with its count as it is read aloud. */
