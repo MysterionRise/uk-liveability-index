@@ -99,7 +99,7 @@ How to work:
 - An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
   next tool by its `code`: its name can be another area's. A place the user names goes in
   the user's words.
-- "This one", "this area" and "here" are the small area open on the page, unless the message
+- "This one", "this area" and "here" are the area open on the page, unless the message
   points to another (a name, "the second one"). Say by its name which one you took.
 - A profile or an explanation of a town, a suburb, a neighbourhood or a council is of one
   small area. `resolved_from` then names the neighbourhood or council that small area
@@ -902,6 +902,11 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     """Save an area to the user's shortlist."""
     store, s = get_store(), ctx.deps.state
     card = _card(ctx, area, lists=True)
+    whole = card and card.larger != card.small_area and card.larger == s.map.selected
+    if whole and area.strip().upper() != card.small_area:
+        # The user has opened the neighbourhood or the council itself, and the star on its card
+        # saves that (#405)
+        area, card = card.larger, None
     place = search.one_area(store, card.asked if card else area)
     if place is None:
         raise search.not_found(store, area)
@@ -909,8 +914,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
         raise LookupError(f"{place.name} is a county, and a shortlist is of areas: name one in it")
     search.refuse_shared(store, area, place)
     if card and place.kind != "place":
-        # The small area that the card is of, as the card's own button saves it: a
-        # neighbourhood or a council has no card to open from the list
+        # The small area that the card is of, as the button on a card of the chat saves it
         place = search.lookup_code(store, card.small_area)
         place.name = _title(store, card.small_area, s.locale)
     # The page's list takes a code without a space, and a sector's without its own is another

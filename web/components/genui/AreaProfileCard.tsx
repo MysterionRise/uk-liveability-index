@@ -263,7 +263,10 @@ export function AreaProfileCard({
               const part = bboxOf(profile.bbox);
               if (!subject.wider) return show(profile.lsoa21cd, part);
               // The card has the small area's box alone, which will do where no other is found
-              void boxOf(subject.code).catch(() => null).then((box) => show(subject.code, box ?? part));
+              void boxOf(subject.code).catch(() => null).then((box) =>
+                // Another area may have been opened by then
+                update((s) => (s.map.selected === subject.code ? { ...s, map: { ...s.map, bbox: box ?? part } } : s)),
+              );
             }}
           >
             <Icon of="pin" />

@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
+import { gate } from "./replay";
 import { send } from "./send";
 import { largeText } from "./text";
 
@@ -97,6 +98,30 @@ test("an opened neighbourhood is still open after the assistant's next answer", 
   await page.getByTestId("tab-area").click();
   await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
   expect(await opened(page)).toBe(HEADINGLEY);
+});
+
+test("an area opened since does not make way for the one that was to be shown on the map", async ({ page }) => {
+  await open(page, { path: hash({ s: HEADINGLEY }) });
+  await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 15_000 }).toBeGreaterThan(10);
+  // Where it lies is asked for on the press, and the answer is slow
+  const late = gate();
+  let asked = 0;
+  await page.route(new RegExp(`q=${HEADINGLEY}`), async (route) => {
+    asked++;
+    await late.passed;
+    await route.continue();
+  });
+  await card(page).getByRole("button", { name: en.Profile.showOnMap }).click();
+  await expect.poll(() => asked).toBe(1);
+  await page.evaluate((h) => void (location.hash = h), hash({ s: LSOA }).slice(2));
+  await expect(card(page)).toContainText("Leeds 034A", { timeout: 15_000 });
+  const answer = page.waitForResponse((r) => r.url().includes(`q=${HEADINGLEY}`));
+  late.open();
+  await (await answer).finished();
+  await page.waitForTimeout(500);
+  expect(await opened(page)).toBe(LSOA);
+  await expect(card(page)).toContainText("Leeds 034A");
 });
 
 test("the outlines on the map have the numbers of the rows", async ({ page }) => {
@@ -225,6 +250,41 @@ test("a removed area can be put back where it was", async ({ page }) => {
   await button(page, en.Shortlist.undoNamed, "Second, Leeds").click();
   await expect.poll(() => names(page)).toEqual(THREE.map((i) => i.name));
   expect((await stored(page)).map((i: { name: string }) => i.name)).toEqual(THREE.map((i) => i.name));
+});
+
+test("a screen reader is told of what was removed, until it is back", async ({ page }) => {
+  await open(page, { saved: [...THREE.slice(0, 2), { code: HEADINGLEY, name: "Headingley, Leeds", centre: { lat: 53.82, lon: -1.58 } }] });
+  await page.getByTestId("tab-shortlist").click();
+  const list = page.getByTestId("shortlist").locator("li");
+  const remove = (name: string) => list.filter({ hasText: name }).getByRole("button", { name: en.Shortlist.remove }).click();
+  const told = page.locator("#panel-shortlist").getByRole("status");
+  await remove("First");
+  await remove("Second");
+  await expect(told).toHaveText("Removed: Second, Leeds");
+  // Not of the first one again, which is what it said
+  await button(page, en.Shortlist.undoNamed, "Second, Leeds").click();
+  await expect(saved(page)).toHaveCount(2);
+  await expect(told).toHaveText("");
+  // And saved again from the search list
+  await remove("Headingley");
+  await expect(told).toHaveText("Removed: Headingley, Leeds");
+  const search = page.getByTestId("search");
+  await search.locator("input").fill("Headingley");
+  await button(search, en.Actions.saveNamed, "Headingley").click({ timeout: 15_000 });
+  await expect(list.filter({ hasText: "Headingley" }).getByRole("button", { name: en.Shortlist.remove })).toHaveCount(1);
+  await expect(told).toHaveText("");
+});
+
+test("the line of a removed area keeps its place when an earlier line goes", async ({ page }) => {
+  await open(page, { saved: THREE });
+  await page.getByTestId("tab-shortlist").click();
+  const list = page.getByTestId("shortlist").locator("li");
+  const remove = (name: string) => list.filter({ hasText: name }).getByRole("button", { name: en.Shortlist.remove }).click();
+  await remove("First");
+  await page.waitForTimeout(4_000);
+  await remove("Second");
+  await expect(list).toHaveText([/^First, .*Undo$/, /^Second, .*Undo$/, /^Third/]);
+  await expect(list).toHaveText([/^Second, .*Undo$/, /^Third/], { timeout: 7_000 });
 });
 
 test("the line of a removed area goes after eight seconds, and gives its focus on", async ({ page }) => {

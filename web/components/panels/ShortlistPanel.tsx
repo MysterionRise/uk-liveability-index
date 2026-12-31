@@ -76,6 +76,8 @@ export function ShortlistPanel() {
   // What was taken out, and the place in the list that it had: it leaves a line there for a
   // while that puts it back
   const [removed, setRemoved] = useState<{ item: Item; at: number }[]>([]);
+  // The one that a screen reader is told of, until it is back in the list or its line is gone
+  const [told, setTold] = useState<Item | null>(null);
   const { shortlist, preset, theme_weights, indicator_weights } = state;
   const codes = shortlist.slice(0, MAX_COMPARE).map((i) => i.code);
   const key = `${codes.join(",")}|${state.preset}|${JSON.stringify(state.theme_weights)}|${JSON.stringify(state.indicator_weights)}`;
@@ -92,7 +94,6 @@ export function ShortlistPanel() {
   for (const { item, at } of removed.filter((r) => !saved.includes(r.item.code)).sort((a, b) => a.at - b.at)) {
     rows.splice(at, 0, { item, gone: true });
   }
-  const last = removed.at(-1);
   // An area that is put back takes the focus of the button that did it
   const list = useRef<HTMLUListElement>(null);
   const back = useRef<string | null>(null);
@@ -103,11 +104,13 @@ export function ShortlistPanel() {
   }, [shortlist]);
   // Its line is gone, and the lines after it are one place further up
   const over = useCallback(
-    (code: string) =>
+    (code: string) => {
+      setTold((item) => (item?.code === code ? null : item));
       setRemoved((was) => {
         const at = was.find((r) => r.item.code === code)?.at ?? 0;
         return was.filter((r) => r.item.code !== code).map((r) => (r.at > at ? { ...r, at: r.at - 1 } : r));
-      }),
+      });
+    },
     [],
   );
 
@@ -123,6 +126,7 @@ export function ShortlistPanel() {
     neighbour(row)?.focus();
     const at = rows.findIndex((r) => r.item.code === item.code);
     setRemoved((was) => [...was.filter((r) => r.item.code !== item.code), { item, at }]);
+    setTold(item);
     update((s) => ({ ...s, shortlist: s.shortlist.filter((i) => i.code !== item.code) }));
   };
   const putBack = (item: Item) => {
@@ -130,11 +134,12 @@ export function ShortlistPanel() {
     const at = rows.slice(0, rows.findIndex((r) => r.item.code === item.code)).filter((r) => !r.gone).length;
     back.current = item.code;
     setRemoved((was) => was.filter((r) => r.item.code !== item.code));
+    setTold(null);
     update((s) => ({ ...s, shortlist: [...s.shortlist.slice(0, at), item, ...s.shortlist.slice(at)] }));
   };
   return (
     <div className="p-2">
-      <p className="sr-only" role="status">{last ? t("removedNamed", { name: last.item.name }) : ""}</p>
+      <p className="sr-only" role="status">{told && !saved.includes(told.code) ? t("removedNamed", { name: told.name }) : ""}</p>
       {overalls && overalls.size > 0 && (
         <p className="pb-1 text-xs text-[var(--text-muted)]" data-testid="shortlist-weighting">
           {tc("subtitle", { preset: adjusted ? presetName(`${preset} (adjusted)`) : presetName(preset) })}

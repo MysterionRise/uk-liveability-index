@@ -53,29 +53,36 @@ def test_the_assistant_is_told_which_council_is_open(store):
     )
 
 
-def open_after(client, tool: str, **args) -> set[str]:
-    """What is open on the page after an answer that made this call, with Headingley open."""
+def states_after(client, selected: str, *calls: tuple[str, dict]) -> list[dict]:
+    """The page's state after each of these calls of one answer, with ``selected`` open."""
     from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
     from lix_api.agent.agent import agent
 
     async def stream(messages, info):
-        if len(messages) == 1:
-            yield {0: DeltaToolCall(name=tool, json_args=json.dumps(args), tool_call_id="c")}
+        done = len(messages) // 2
+        if done < len(calls):
+            tool, args = calls[done]
+            yield {0: DeltaToolCall(name=tool, json_args=json.dumps(args), tool_call_id=f"c{done}")}
         else:
             yield "Done."
 
     body = {
         "threadId": "t", "runId": "r", "tools": [], "context": [], "forwardedProps": {},
-        "state": {"preset": "balanced", "map": {"selected": "E02000001"}},
+        "state": {"preset": "balanced", "map": {"selected": selected}},
         "messages": [{"id": "1", "role": "user", "content": "And now?"}],
     }  # fmt: skip
     with agent.override(model=FunctionModel(stream_function=stream)):
         text = client.post("/agent", json=body).text
     events = [json.loads(line[6:]) for line in text.splitlines() if line.startswith("data: ")]
     states = [e["snapshot"] for e in events if e["type"] == "STATE_SNAPSHOT"]
-    assert states, text
-    return {s["map"]["selected"] for s in states}
+    assert len(states) >= len(calls), text
+    return states
+
+
+def open_after(client, tool: str, **args) -> set[str]:
+    """What is open on the page after an answer that made this call, with Headingley open."""
+    return {s["map"]["selected"] for s in states_after(client, "E02000001", (tool, args))}
 
 
 def test_an_answer_leaves_the_neighbourhood_open(client):
@@ -92,3 +99,30 @@ def test_a_card_about_the_open_neighbourhood_does_not_open_a_part_of_it(client, 
     assert other in store.lsoa_index and other.startswith("E0100000")
     [part] = open_after(client, tool, area="E01000002")
     assert part == "E01000002"
+
+
+def saved_after(client, selected: str, asked: str, ref: str) -> list[tuple[str, str]]:
+    """The Shortlist after a card of ``asked`` and "save this one", taken as ``ref``."""
+    calls = ("get_area_profile", {"area": asked}), ("add_to_shortlist", {"area": ref})
+    last = states_after(client, selected, *calls)[-1]
+    return [(item["code"], item["name"]) for item in last["shortlist"]]
+
+
+@pytest.mark.parametrize("code, name", [("E02000001", "Headingley"), ("E08000035", "Leeds")])
+def test_what_is_open_is_what_the_assistant_saves(client, code, name):
+    """With York open and a card of it, "save this one" saved York City Centre, a small area, and
+    the open card's star still offered to save York."""
+    assert saved_after(client, code, code, code) == [(code, name)]
+    # Also where the card was asked for by name, and the model takes that name for it
+    assert saved_after(client, code, name, code) == [(code, name)]
+    assert saved_after(client, code, name, name) == [(code, name)]
+
+
+def test_the_small_area_of_an_open_neighbourhood_is_saved_by_its_own_code(client, store):
+    whole, elsewhere = "E02000001", "E01000001"
+    card = states_after(client, elsewhere, ("get_area_profile", {"area": whole}))[-1]
+    part = card["map"]["selected"]
+    assert part in store.lsoa_index
+    assert [code for code, _ in saved_after(client, whole, whole, part)] == [part]
+    # And by the neighbourhood's, where the conversation's card has opened the small area
+    assert [code for code, _ in saved_after(client, elsewhere, whole, whole)] == [part]

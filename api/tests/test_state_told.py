@@ -212,7 +212,7 @@ class TestThisOne:
         assert "in the neighbourhood Headingley" in text and "The user opened it" not in text
 
     def test_the_instructions_say_what_it_means(self):
-        assert '"This one", "this area" and "here" are the small area open on the page' in (
+        assert '"This one", "this area" and "here" are the area open on the page' in (
             INSTRUCTIONS
         )
 
