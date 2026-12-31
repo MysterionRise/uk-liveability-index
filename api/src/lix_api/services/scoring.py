@@ -7,7 +7,12 @@ from functools import lru_cache
 import polars as pl
 
 from lix_api.store import Store
-from lix_core.scoring import headline_within, score_lsoas, shown_percentile_of
+from lix_core.scoring import (
+    RANKED_DIGITS,
+    headline_within,
+    score_lsoas,
+    shown_percentile_of,
+)
 
 ThemeWeights = dict[str, float]
 # Weightings kept: a conversation reuses a handful, and each is about 13 MB of float32
@@ -153,7 +158,10 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
     for spec in store.scored:
         if (value := row.get(f"n__{spec.id}")) is None:
             continue
-        scores = pl.col(f"n__{spec.id}")
+        # The digits that count in the pack's ranks: areas with the same wet days but for the
+        # last digits of a sum got 70 here where the map says 85 (#608)
+        scores = pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS)
+        value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
         if own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
         # `lix_core.scoring.percentile_rank` for one value, ties averaged: without sorting
