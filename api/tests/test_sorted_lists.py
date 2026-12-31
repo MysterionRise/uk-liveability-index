@@ -276,6 +276,50 @@ class TestAPlaceWithoutTheFigure:
         assert r.results[0].overall > r.results[-1].overall
 
 
+class TestWhoLivesThereOrdersNoList:
+    """In Leeds, asked for few students near a station, the list was refused the first as a
+    condition and was sorted by it."""
+
+    @pytest.mark.parametrize("name", ["indicator:students_share", "students_share", "students"])
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    def test_a_condition_that_is_refused_is_no_order_either(self, name, direction):
+        needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
+        how = {"within": "Leeds", "conditions": needs, "limit": 5}
+        r = asked(sort_by=name, direction=direction, **how)
+        assert [n.reason for n in r.not_checked] == ["about_people"]
+        assert r.model_dump() == asked(**how).model_dump()  # by the overall score, best first
+        assert (r.sort_by, r.direction) == ("overall", "best") and r.results
+
+    def test_the_map_is_not_coloured_by_it(self):
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        assistant.rank_areas(ctx, within="Leeds", sort_by="indicator:household_income",
+                             conditions=[{"measure": "household_income"}])  # fmt: skip
+        assert ctx.deps.state.map.layer == "overall"
+
+    def test_another_need_is_an_order_as_before(self):
+        needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
+        r = asked(within="Leeds", conditions=needs, sort_by="station_distance", direction="worst")
+        assert (r.sort_by, r.direction) == ("indicator:station_distance", "worst")
+
+    def test_a_word_for_it_is_answered_with_no_measure(self, cities):
+        words = {
+            word
+            for table in (conds._MEANS, conds._names(cities)[1])
+            for word, measure in table.items()
+            if conds.NOT_CONDITIONS.get(measure) == "about_people"
+            and measure.partition(":")[2] in cities.indicators
+        }
+        assert {"wealthy", "students"} <= words and len(words) > 19
+        ids = {m.partition(":")[2] for m in conds.NOT_CONDITIONS}
+        for word in words:
+            said = conds.what_to_sort_by(cities, word)
+            assert said.endswith('about who lives there, which is no reason to pick an area or to '
+                                 'put one first: say so, and sort by "overall"')  # fmt: skip
+            assert "direction" not in said and not any(i in said for i in ids if "_" in i != word)
+        with pytest.raises(ModelRetry, match="who lives there"):
+            asked(within="Leeds", sort_by="wealthy")
+
+
 class TestAWordThatIsNoName:
     @pytest.mark.parametrize(
         ("word", "measure", "worst", "best"),
@@ -286,7 +330,6 @@ class TestAWordThatIsNoName:
             ("snow", "snow_days", "highest (snowy)", "lowest"),
             ("rent", "private_rent", "dearest", "cheapest"),
             ("beach", "bathing_water_distance", "furthest", "nearest"),
-            ("students", "students_share", "lowest", "highest"),
         ],
     )
     @pytest.mark.parametrize("direction", ["best", "worst"])

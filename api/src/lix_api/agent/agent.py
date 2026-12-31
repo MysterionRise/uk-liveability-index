@@ -717,6 +717,8 @@ def rank_areas(
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
     shown = not_to_pick_by(get_store(), conditions, also_show)
+    if not not_to_pick_by(get_store(), conditions, [sort_by]):
+        sort_by, direction = "overall", "best"
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
         conditions=conditions, limit=max(1, min(limit, MAX_LISTED)),

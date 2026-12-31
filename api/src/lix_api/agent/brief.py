@@ -951,7 +951,8 @@ def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str
         for of, gone, some in without
         if isinstance(gone, list) and (labels := [specs[i].label for i in gone if i in specs])
     ]
-    ranked = [r["left_out"] for r in dicts(content.get("results")) if "left_out" in r]
+    # A row that is without nothing counts as a row too: read once, it has no `left_out`
+    ranked = [r.get("left_out") for r in dicts(content.get("results"))]
     ranked = [gone if isinstance(gone, dict) else {} for gone in ranked]
     for i in dict.fromkeys(i for gone in ranked for i in gone if i in specs):
         shares = [gone[i] for gone in ranked if i in gone]

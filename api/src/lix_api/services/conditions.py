@@ -492,10 +492,16 @@ def ends_of(measure: str, unit: str) -> tuple[str, str]:
 def what_to_sort_by(store: Store, asked: str) -> str | None:
     """What to sort by for a word that is a condition's and no measure's name, and what each
     direction lists first. "Hilly" itself is not taken: with "best" it came back as the flattest
-    places, and with "worst" as the steepest."""
+    places, and with "worst" as the steepest. Of who lives there no measure is named: "wealthy"
+    was answered with the one that lists the highest incomes first."""
     kind, _, ident = (match_measure(store, asked) or "").partition(":")
     if kind != "indicator":
         return None
+    if NOT_CONDITIONS.get(f"{kind}:{ident}") == "about_people":
+        return (
+            f'"{asked.strip()[:MAX_NAME]}" is about who lives there, which is no reason to pick an '
+            'area or to put one first: say so, and sort by "overall"'
+        )
     spec = store.indicators[ident]
     low, high = ends_of(ident, spec.unit)
     if (ends := ENDS.get(f"{kind}:{ident}")) and low == "lowest":
@@ -629,9 +635,10 @@ def read(
 def not_to_pick_by(
     store: Store, conditions: Iterable[Condition | dict] | None, also_show: Iterable[str] | None
 ) -> list[str]:
-    """``also_show`` without what the same call has as a condition on who lives there. That is
-    refused as a limit, and with the figures beside the areas the assistant held them to it all the
-    same: the one with the lowest share of students was recommended for that."""
+    """The measures of ``also_show``, or the one that a list is sorted by, without what the same
+    call has as a condition on who lives there. That is refused as a limit, and with the figures
+    beside the areas the assistant held them to it all the same: the one with the lowest share of
+    students was recommended for that."""
     asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
     refused = {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
     return [name for name in also_show or () if match_measure(store, name) not in refused]

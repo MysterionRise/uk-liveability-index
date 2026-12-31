@@ -185,6 +185,17 @@ def test_one_row_is_ranked_and_an_odd_one_hides_no_other(no_gp):
     assert said == f"Of the 3 areas listed, 1 is ranked without {GP}{SAY_SO}"
 
 
+def test_a_row_that_was_read_once_is_still_a_row(no_gp):
+    """The second call of a question reads the first one's list again, in the form it was read in:
+    "of the 20 areas listed, 7" became "of the 7 areas listed, 7"."""
+    result = rank_areas(no_gp, within="Ireland", sort_by="theme:health", also_show=["gp_distance"])
+    once = as_read("rank_areas", result, no_gp)
+    assert once["left_out"] == f"Of the 3 areas listed, 2 are ranked without {GP}{SAY_SO}"
+    assert sum("left_out" in row for row in once["results"]) == 2
+    assert as_read("rank_areas", once, no_gp) == once
+    assert json.loads(json.dumps(as_read("rank_areas", json.dumps(once), no_gp))) == once
+
+
 @pytest.mark.parametrize("earlier", [False, True])
 def test_the_model_reads_which_score_is_without_which_measure(no_gp, earlier):
     def read(tool, result):
