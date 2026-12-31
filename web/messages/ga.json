@@ -423,7 +423,15 @@
     "partInside": "Níl ach cuid de {council} laistigh: tá an chuid eile lasmuigh ({outside}). Rangaítear comhairlí ina n-iomláine, de réir a gceantar uile.",
     "tie": "Roimh shlánú, tá an figiúr céanna go díreach ag {tied, number} ceantar agus atá ag an gceann deireanach anseo; tá {listed, number} díobh ar an liosta.",
     "titleWorst": "{tier} {where}: na {count, number} is measa",
-    "withinKm": "laistigh de {km, number} km ó {place}"
+    "withinKm": "laistigh de {km, number} km ó {place}",
+    "notChecked": {
+      "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
+      "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",
+      "unknown_measure": "Níor seiceáladh é: níl tomhas darb ainm “{label}” san innéacs.",
+      "about_people": "Ní roghnaítear áiteanna de réir cé atá ina gcónaí iontu, mar sin fágadh “{label}” ar leataobh.",
+      "no_shared_scale": "Níor seiceáladh é: tugann gach náisiún scór do “{label}” ar a bhealach féin, mar sin níl aon teorainn amháin a oireann dóibh uile.",
+      "closest": "An tomhas is gaire anseo: “{label}”."
+    }
   },
   "Comparison": {
     "title": "Taobh le taobh",

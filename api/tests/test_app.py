@@ -58,7 +58,7 @@ def test_errors_map_to_status_codes(client):
     assert client.get("/api/v1/search", params={"q": "Leeds", "limit": -1}).status_code == 422
     # Bad input is a 400 (or a 422 from the models); 404 is for an area that does not exist
     assert client.post("/api/v1/rank", json={"level": "region"}).status_code == 400
-    assert client.post("/api/v1/rank", json={"min_theme_scores": {"vibes": 1}}).status_code == 400
+    assert client.post("/api/v1/rank", json={"min_theme_scores": {"vibes": 101}}).status_code == 422
     # A refusal that quotes an id is still a JSON body (the pass found f-string bodies)
     r = client.post(
         "/api/v1/rank", json={"within": "Cardiff", "sort_by": "indicator:primary_school_quality"}

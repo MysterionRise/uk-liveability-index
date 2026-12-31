@@ -423,7 +423,15 @@
     "partInside": "Dim ond rhan o {council} sydd y tu mewn: mae'r gweddill yn {outside}. Caiff cynghorau eu rhestru'n gyfan, yn ôl eu holl ardaloedd.",
     "tie": "Cyn talgrynnu, mae gan {tied, number} ardal yn union yr un ffigur â'r olaf yma; mae {listed, number} ohonynt ar y rhestr.",
     "titleWorst": "{tier} {where}: y {count, number} gwaethaf",
-    "withinKm": "o fewn {km, number} km i {place}"
+    "withinKm": "o fewn {km, number} km i {place}",
+    "notChecked": {
+      "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",
+      "no_figure": "Heb ei wirio: nid oes gan yr un ardal yma ffigur ar gyfer “{label}”.",
+      "unknown_measure": "Heb ei wirio: nid oes gan y mynegai fesur o'r enw “{label}”.",
+      "about_people": "Ni ddewisir lleoedd yn ôl pwy sy'n byw ynddynt, felly gadawyd “{label}” o'r neilltu.",
+      "no_shared_scale": "Heb ei wirio: mae pob cenedl yn sgorio “{label}” yn ei ffordd ei hun, felly nid oes un terfyn sy'n addas i bawb.",
+      "closest": "Y mesur agosaf yma: “{label}”."
+    }
   },
   "Comparison": {
     "title": "Ochr yn ochr",

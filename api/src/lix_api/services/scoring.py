@@ -181,6 +181,16 @@ def figure(v: float | None) -> float | None:
     return round(v, min(6, max(3, 5 - size))) + 0.0
 
 
+def figure_of(value: pl.Expr) -> pl.Expr:
+    """``figure`` for a whole column: what is held against a limit is the figure that the
+    reader sees. A mean of three ratings of 0.75 came out as 0.7499999, and was under 0.75."""
+    size, v = value.abs(), value.cast(pl.Float64)
+    return (
+        pl.when(size >= 100).then(v.round(3)).when(size >= 10).then(v.round(4))
+        .when(size >= 1).then(v.round(5)).otherwise(v.round(6))
+    )  # fmt: skip
+
+
 def area_score(store: Store, code: str, v: float | None) -> float | None:
     """A 0–100 score of the area ``code`` as every result gives it: one decimal for a small
     area, two for an average of several. Rounded here and nowhere before (#354)."""

@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
+import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut, withoutOnTheList } from "@/lib/cards";
@@ -128,6 +129,7 @@ export function RankedList({ result }: { result: RankResult }) {
           </div>
         ))}
       {count === 0 && filters.length > 0 && <p className="text-xs text-[var(--text-secondary)]">{t("none")}</p>}
+      <NotChecked entries={result.not_checked} />
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {result.results.map((r, i) => (
           <li key={r.code}>

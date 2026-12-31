@@ -14,12 +14,16 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from lix_api.agent.brief import BriefExplanation, brief_explanation, estimated_crime
 from lix_api.models import (
+    MAX_ALSO_SHOW,
+    MAX_CONDITIONS,
     AreaProfile,
     Comparison,
+    Condition,
     Explanation,
     IndicatorBrief,
     IndicatorInfo,
     Level,
+    MeasureName,
     Place,
     PoiResult,
     RankResult,
@@ -132,17 +136,28 @@ def rank_areas(
     limit: Annotated[int, Field(ge=1, le=25)] = 10,
     sort_by: Annotated[str, Field(max_length=80)] = "overall",
     direction: Literal["best", "worst"] = "best",
+    conditions: Annotated[
+        list[Condition] | None,
+        Field(max_length=MAX_CONDITIONS, description=ranking.CONDITIONS_DOC),
+    ] = None,
+    also_show: Annotated[
+        list[MeasureName] | None,
+        Field(max_length=MAX_ALSO_SHOW, description=ranking.ALSO_SHOW_DOC),
+    ] = None,
 ) -> RankResult:
     """Rank areas best first (or worst first), optionally within a place/area and under a
     house price; a county as ``within`` ("Devon", "Yorkshire") covers every council in it
     and the result's ``within`` names what was used. ``sort_by`` ("theme:<id>" or
     "indicator:<id>") ranks by one measure instead. ``level``: lsoa (neighbourhood), msoa
     (the default), lad (council), region or nation. ``theme_weights``: theme id → 0–3,
-    over the preset."""
+    over the preset. A question with several needs ("near the sea, no flooding, a doctor
+    without the car") is one call with ``conditions``; the result's ``not_checked`` names
+    what could not be applied, and ``candidates`` is how many areas meet all the others."""
     return ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level, preset=preset,
         theme_weights=theme_weights, max_median_price=max_median_price,
-        limit=limit, sort_by=sort_by, direction=direction,
+        limit=limit, sort_by=sort_by, direction=direction, conditions=conditions,
+        also_show=also_show,
     )  # fmt: skip
 
 
