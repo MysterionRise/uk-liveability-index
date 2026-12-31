@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import polars as pl
 import pyogrio
@@ -40,11 +41,16 @@ MIN_PAINTED = 0.9
 # An area this many of the grid's units wide loses a tenth of itself to the writer, not to the
 # rounding; a small block of a city, or the City of London at zoom 4, loses it to the rounding
 WIDE = 100
+# No repair may move a border by more than this many metres: the grid of zoom 8 moves one by
+# up to 17, that of zoom 7 by twice as much
+MAX_MOVE_M = 20
+
+EARTH_RADIUS_M = 6_378_137
 
 
 def grid_unit(zoom: int) -> float:
     """The step of a tile's grid at ``zoom``, in metres of the web's projection."""
-    return 2 * math.pi * 6_378_137 / (4096 * 2**zoom)
+    return 2 * math.pi * EARTH_RADIUS_M / (4096 * 2**zoom)
 
 
 def _tier(level: str, code: str) -> gpd.GeoDataFrame:
@@ -121,10 +127,26 @@ def on_the_grid(gdf: gpd.GeoDataFrame, zooms: dict[str, int]) -> gpd.GeoDataFram
     The writer rounds a shape to the grid, and where a narrow part closes on itself it can lose
     most of the area: Cleanrath in Cork, 28 km², was missing at zooms 9 and 10. A shape that
     lies on the grid already, and is valid there, comes out whole at this zoom and the finer
-    ones. Its border then moves by up to half a step, some 6 metres at zoom 9."""
+    ones. Its border then moves by up to half a step each way, some 6 metres at zoom 9. A
+    ValueError names the areas that would move by more than ``MAX_MOVE_M``."""
     mercator = gdf.to_crs(3857).geometry
+    at = gdf[gdf.columns[0]].map(zooms)
+    # A corner moves by half the diagonal of a step at most. The projection stretches the
+    # ground, least at the area's southern end
+    stretch = np.cosh(mercator.bounds["miny"] / EARTH_RADIUS_M)
+    moves = at.map(grid_unit, na_action="ignore") / math.sqrt(2) / stretch
+    far = [
+        f"{code} at zoom {zoom:.0f} by up to {metres:.0f} m"
+        for code, zoom, metres in zip(gdf[gdf.columns[0]], at, moves)
+        if metres > MAX_MOVE_M
+    ]
+    if far:
+        raise ValueError(
+            f"painted in part, and the repair would move a border by more than {MAX_MOVE_M} m: "
+            + ", ".join(far)
+        )
     for zoom in set(zooms.values()):
-        chosen = gdf[gdf.columns[0]].map(zooms) == zoom
+        chosen = at == zoom
         shapes = shapely.make_valid(mercator[chosen].values)
         mercator[chosen] = shapely.set_precision(shapes, grid_unit(zoom))
     return gdf.set_geometry(mercator)
@@ -158,8 +180,14 @@ def write_layer(gdf: gpd.GeoDataFrame, out: Path, layer: str) -> Path:
         }
         if repaired or not zooms:
             break
-        logger.info(f"{out.name}: {len(zooms)} areas painted in part, written again on the grid")
-        shapes = on_the_grid(shapes, zooms)
+        named = ", ".join(f"{code} at zoom {zoom}" for code, zoom in sorted(zooms.items()))
+        logger.info(
+            f"{out.name}: {len(zooms)} areas painted in part, written again on the grid: {named}"
+        )
+        try:
+            shapes = on_the_grid(shapes, zooms)
+        except ValueError as e:
+            raise ValueError(f"{out.name}: {e}") from e
     for zoom, areas in short.items():
         if areas.height:
             worst = ", ".join(f"{c} {s:.0%}" for c, s, _ in areas.head(5).iter_rows())

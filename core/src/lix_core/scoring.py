@@ -29,6 +29,10 @@ from collections.abc import Collection, Mapping, Sequence
 import polars as pl
 
 MIN_THEME_COVERAGE = 0.5
+# The digits of a value that count in a ranking. The last digits of a floating-point sum
+# depend on the order of its parts, and that ranked areas with the same crime rate one behind
+# the other
+RANKED_DIGITS = 9
 
 
 def percentile_rank(values: pl.Expr, group: pl.Expr | None = None) -> pl.Expr:
@@ -36,7 +40,9 @@ def percentile_rank(values: pl.Expr, group: pl.Expr | None = None) -> pl.Expr:
 
     The lowest value gets 0 and the highest 100 (for n > 1; a lone value gets 50).
     With ``group``, ranks are computed within each group (nation, urban/rural class).
+    Values that agree in their first ``RANKED_DIGITS`` digits are tied.
     """
+    values = values.round_sig_figs(RANKED_DIGITS)
     rank = values.rank(method="average")
     n = values.count()
     if group is not None:

@@ -15,7 +15,8 @@ an estimate. A pub that waits for its first result doesn't count yet (#570).
 Matching uses the OSM ``fhrs:id`` tag where mappers added one (about 63% of pubs),
 whatever the FSA business type (food-led pubs often register as restaurants and inns
 as hotels); otherwise the nearest pub, restaurant or hotel within 75m whose name is
-similar enough. Requiring both
+similar enough, and after that the one of the very same name within 500m, when no other
+such record and no other such pub is that near. Requiring both
 sources also drops pubs that have closed but linger in one of them. Pubs advertising
 real ale, food, outdoor seating or a microbrewery count a little more (never less).
 
@@ -41,6 +42,9 @@ PUB_BAR_NIGHTCLUB = 7843
 PUB_LIKE_TYPES = [PUB_BAR_NIGHTCLUB, 1, 7842]  # + Restaurant/Cafe/Canteen, Hotel/B&B
 MATCH_RADIUS_M = 75
 NAME_SIMILARITY = 80
+# Many records stand at the centre of their postcode, which on a large plot or in the country
+# is farther from the pub than MATCH_RADIUS_M (#596)
+FAR_RADIUS_M = 500
 RATING_MAX_AGE_DAYS = 3 * 365
 # Scotland's Food Hygiene Information Scheme outcomes that count as well run. FHIS
 # inspects on a longer risk-based cycle than FHRS (42% of Scottish passes were older
@@ -225,6 +229,42 @@ def one_pub_per_record(pubs: pl.DataFrame) -> pl.DataFrame:
     )
 
 
+def match_far_records(pubs: pl.DataFrame, records: pl.DataFrame) -> pl.DataFrame:
+    """A second look for the pubs without a record: the one of the very same name (after
+    ``normalise_name``) within FAR_RADIUS_M. Only where that name leaves no choice: no other
+    pub and no other record of it is as near, and no pub has the record already. A Red Lion
+    with two records around it stays without.
+
+    Of the pubs whose record mappers linked by hand, this rule finds the linked one for 99.7%
+    (2,869 of 2,877, December 2026).
+    """
+    name = normalise_name(pl.col("name").fill_null(""))
+    result = ["rating", "rating_status", "rating_date"]
+    near = (
+        pubs.select("_key", "x", "y", pl.col("fsa_id").alias("has"), name.alias("_name"))
+        .filter(pl.col("x").is_not_null() & (pl.col("_name") != ""))
+        .join(
+            records.filter(pl.col("x").is_not_null()).select(
+                "fhrs_id", pl.col("x").alias("rx"), pl.col("y").alias("ry"), name.alias("_name")
+            ),
+            on="_name",
+        )
+        .filter(
+            (pl.col("x") - pl.col("rx")) ** 2 + (pl.col("y") - pl.col("ry")) ** 2 <= FAR_RADIUS_M**2
+        )
+        .with_columns(
+            pl.len().over("fhrs_id").alias("pubs"), pl.len().over("_key").alias("records")
+        )
+    )
+    found = (
+        near.filter((pl.col("pubs") == 1) & (pl.col("records") == 1) & pl.col("has").is_null())
+        .join(pubs.select(pl.col("fsa_id").alias("fhrs_id")), on="fhrs_id", how="anti")
+        .join(records.select("fhrs_id", *result), on="fhrs_id")
+        .select("_key", pl.col("fhrs_id").alias("fsa_id"), *result, pl.lit("name").alias("match"))
+    )
+    return pubs.update(found, on="_key", how="left")
+
+
 def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     """Every pub in England (OSM, plus Overture's that OSM lacks) with its FSA match."""
     as_of = as_of or date.today()
@@ -246,15 +286,17 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     fsa = ctx.staged("fsa_fhrs").select(
         "fhrs_id", "name", "x", "y", "rating", "rating_status", "rating_date", "business_type_id"
     )
+    pub_like = fsa.filter(pl.col("business_type_id").is_in(PUB_LIKE_TYPES))
     matched = match_pubs(
         keyed.select(pl.col("_key").alias("osm_id"), "name", "x", "y", "fhrs_id"),
         fsa,
-        spatial_fsa=fsa.filter(pl.col("business_type_id").is_in(PUB_LIKE_TYPES)),
+        spatial_fsa=pub_like,
     ).select(
         pl.col("osm_id").alias("_key"), "fsa_id", "rating", "rating_status", "rating_date", "match"
     )
 
-    pubs = one_pub_per_record(keyed.join(matched, on="_key", how="left")).drop("_key")
+    pubs = one_pub_per_record(keyed.join(matched, on="_key", how="left"))
+    pubs = match_far_records(pubs, pub_like).drop("_key")
     trade = pl.col("name").str.contains(OTHER_TRADES).fill_null(False)
     # A hygiene record of a pub outweighs an odd name
     unconfirmed = (pl.col("source") == "overture") & pl.col("fsa_id").is_null()

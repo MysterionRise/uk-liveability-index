@@ -236,10 +236,18 @@ boundaries re-stages its readers too, a corrected crosswalk re-stages the tables
 it and no other, and a table re-staged by hand from the same inputs and code changes
 nothing downstream. An indicator's fingerprint covers its builder in the same way, with
 the constants the code names and the parameters `config/indicators.yaml` gives it.
-The tiles' fingerprint covers the code that cuts them.
-`lix_core` is in the fingerprint of the serve step only: after a change there that moves a
-staged table or an indicator, rebuild it by hand (`lix stage --slug <table>
---with-dependents`, `lix indicators --only <ids>`) or run `lix refresh --force`. After a
+The tiles' fingerprint covers the code that cuts them. A pack names the commit that was
+checked out when its build started: the refresh, or `lix indicators` when it is built by
+hand. If another commit is there by then, `lix score` says so, and the release guard refuses
+the pack where the files that build it differ. `lix indicators --only <ids>` keeps the
+commit of the rest of the table and adds the files that differ from it, and the guard
+refuses such a pack too. `lix refresh --skip-fetch` leads out of each of these: it writes
+the scores again (about a minute) where nothing but the commit is old, and builds the whole
+indicator table again (about six) where its files are in no commit, where it names none, or
+where `core/src` or `uv.lock` has changed since the commit that it names.
+No fingerprint of a staged table covers `lix_core`: after a change there that moves one,
+rebuild it by hand (`lix stage --slug <table> --with-dependents`, then `lix refresh
+--skip-fetch`) or run `lix refresh --force`. After a
 change to the fingerprint scheme itself, `lix stage --rehash` rewrites the staged tables'
 sidecars without re-staging, where the scheme gained a part or combines its parts in
 another way. It leaves a table alone where a recorded checksum or code digest differs from

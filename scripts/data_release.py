@@ -17,6 +17,7 @@ the public API (no token needed for public repositories; GH_TOKEN is sent when s
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -81,8 +82,8 @@ BUILD_PATHS = (
 )  # fmt: skip
 
 REBUILD = (
-    "rebuild it (make refresh, or `uv run lix indicators && uv run lix score` when only code "
-    "changed), validate, then release"
+    "rebuild it (make refresh, or `uv run lix refresh --skip-fetch` when only code changed), "
+    "then release"
 )
 
 
@@ -118,21 +119,25 @@ def provenance_problems(
 
 
 def built_from_problems(
-    built_from: dict, changed: list[str] | None, uncommitted: list[str]
+    built_from: dict | None, changed: list[str] | None, uncommitted: list[str]
 ) -> list[str]:
     """The same for a pack that names the commit it was built from (#486). Dates let a change
     through that was committed before the build and merged after it; the files do not.
     ``changed``: the build's files that differ between that commit and the checked-out one,
-    None when the repository does not have the commit."""
-    sha = built_from["commit"][:7]
+    None when the repository does not have the commit. A pack can also say that nobody knows
+    its commit: a part of it is older than these notes."""
     problems = []
     if uncommitted:
         problems.append(f"uncommitted changes to what builds the pack: {_shown(uncommitted)}")
+    if not built_from:
+        return [*problems, f"the pack does not know which commit built it: {REBUILD}"]
+    sha = built_from["commit"][:7]
     if built_from.get("uncommitted"):
         problems.append(
-            f"the pack was built from commit {sha} with changes that were not committed "
+            f"the pack was built from commit {sha} with files that differ from it "
             f"({_shown(built_from['uncommitted'])}): {REBUILD}"
         )
+        changed = changed and [f for f in changed if f not in built_from["uncommitted"]]
     if changed is None:
         problems.append(
             f"the pack was built from commit {sha}, which is not in this repository: git fetch, "
@@ -160,14 +165,13 @@ def check_provenance(manifest_path: str) -> list[str]:
         manifest = json.load(f)
     status = _git("status", "--porcelain", "--", *BUILD_PATHS)
     uncommitted = [line[3:] for line in status.splitlines() if line.strip()]
-    built_from = manifest.get("built_from")
-    if built_from:
-        try:
-            changed = _git(
-                "diff", "--name-only", built_from["commit"], "HEAD", "--", *BUILD_PATHS
-            ).splitlines()
-        except subprocess.CalledProcessError:
-            changed = None
+    if "built_from" in manifest:
+        built_from, changed = manifest["built_from"], None
+        if built_from:
+            with contextlib.suppress(subprocess.CalledProcessError):
+                changed = _git(
+                    "diff", "--name-only", built_from["commit"], "HEAD", "--", *BUILD_PATHS
+                ).splitlines()
         return built_from_problems(built_from, changed, uncommitted)
     built_at = manifest.get("generated_at")
     log = _git("log", "-1", "--format=%H%x09%cI%x09%s", "--", *BUILD_PATHS).strip()

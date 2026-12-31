@@ -102,6 +102,10 @@ class RefreshPlan:
         }
 
 
+def _few(files: list[str]) -> str:
+    return ", ".join(files[:4]) + (" …" if len(files) > 4 else "")
+
+
 def slugs_in_scope(registry: dict, nations: Iterable[str]) -> list[str]:
     active = set(nations)
     return [s for s, spec in registry.items() if active & set(spec.coverage)]
@@ -253,15 +257,50 @@ def indicator_fingerprint(
     return digest, parts
 
 
+def unnamed_code(what: str, noted: dict | None, root: Path | None = None) -> str | None:
+    """Why no commit has the code that built ``what`` (the table, the pack), by the note it
+    carries; None where there is no git repository to ask."""
+    from lix_pipeline.serve.scores import built_from
+
+    if not (now := built_from(root)):
+        return None
+    if not noted:
+        return f"the {what} names no commit"
+    if gone := sorted({*noted["uncommitted"]} - {*now["uncommitted"]}):
+        return f"the {what} was built with files unlike commit {noted['commit'][:7]}: {_few(gone)}"
+    return None
+
+
+# What every indicator is computed with and no fingerprint of one covers
+SHARED_CODE = ("core/src", "uv.lock")
+
+
+def older_shared_code(noted: dict | None, root: Path | None = None) -> str | None:
+    """Why the table is not the work of the code checked out, though no indicator is stale:
+    new scores alone would name today's commit for figures that `lix_core` or the packages
+    of an earlier one computed."""
+    from lix_pipeline.serve.scores import built_from, files_between
+
+    if not (noted and (now := built_from(root))):
+        return None
+    changed = files_between(noted["commit"], now["commit"], root, SHARED_CODE)
+    commit = f"the table names commit {noted['commit'][:7]}"
+    if changed is None:
+        return f"{commit}, which is not in this repository"
+    return f"{commit}, and what computes it has changed since: {_few(changed)}" if changed else None
+
+
 def indicator_steps(
     lock: dict,
     indicators: Iterable[IndicatorSpec],
     force: bool = False,
     nations: Iterable[str] | None = None,
     registry: dict | None = None,
+    not_todays: str | None = None,
 ) -> list[Step]:
     """Indicators whose sources' checksums, staged tables or code moved since they were
-    built, or every indicator when the table was built for another set of nations."""
+    built, or every indicator when the table was built for another set of nations, or with
+    code that is ``not_todays``: a fingerprint does not cover all of it (`lix_core`)."""
     meta = graph.read_sidecar(indicators_sidecar())
     built = meta.get("indicators") or {}
     stale_nations = nations_changed(meta, nations) if nations is not None else None
@@ -290,6 +329,8 @@ def indicator_steps(
             if "code" in changed:
                 reasons.append("code changed")
             out.append(Step(spec.id, "; ".join(reasons) or "fingerprint changed"))
+        elif not_todays:
+            out.append(Step(spec.id, not_todays))
     return out
 
 
@@ -404,9 +445,29 @@ def serve_fingerprint(root: Path | None = None) -> tuple[str, dict[str, str | No
     return digest, parts
 
 
+def older_commit(root: Path | None = None) -> str | None:
+    """Why the release guard refuses a pack in which nothing is stale: after `lix score`
+    alone, or a merged change of a validator, it names a commit whose files are not the ones
+    checked out. Only a pack that is written again names the new one."""
+    from lix_pipeline.serve.scores import built_from, files_between
+
+    path = data_dir("serve") / "manifest.json"
+    if not path.exists() or not (now := built_from(root)):
+        return None
+    noted = json.loads(path.read_text()).get("built_from")
+    if reason := unnamed_code("pack", noted, root):
+        return reason
+    changed = files_between(noted["commit"], now["commit"], root)
+    commit = f"the pack names commit {noted['commit'][:7]}"
+    if changed is None:
+        return f"{commit}, which is not in this repository"
+    return f"{commit}, and what builds it has changed since: {_few(changed)}" if changed else None
+
+
 def serve_step(force: bool = False, root: Path | None = None) -> Step | None:
     digest, parts = serve_fingerprint(root)
     reason = "forced" if force else graph.stale_reason(serve_sidecar(), digest, parts)
+    reason = reason or older_commit(root)
     return Step("score", reason) if reason else None
 
 
@@ -456,7 +517,9 @@ def make_plan(
     plan.resolve = slugs_in_scope(registry, nations)
     plan.fetch = fetch_steps(lock, registry, plan.resolve)
     plan.stage, plan.skipped = stage_steps(lock, registry, nations, stager_order, force)
-    plan.indicators = indicator_steps(lock, indicators, force, nations=nations, registry=registry)
+    noted = graph.read_sidecar(indicators_sidecar()).get("built_from")
+    not_todays = unnamed_code("table", noted, root) or older_shared_code(noted, root)
+    plan.indicators = indicator_steps(lock, indicators, force, nations, registry, not_todays)
     plan.indicators += restaged_indicator_steps(
         plan.stage, registry, nations, indicators, {s.name for s in plan.indicators}
     )

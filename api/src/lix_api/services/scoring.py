@@ -7,7 +7,12 @@ from functools import lru_cache
 import polars as pl
 
 from lix_api.store import Store
-from lix_core.scoring import headline_within, score_lsoas, shown_percentile_of
+from lix_core.scoring import (
+    RANKED_DIGITS,
+    headline_within,
+    score_lsoas,
+    shown_percentile_of,
+)
 
 ThemeWeights = dict[str, float]
 # Weightings kept: a conversation reuses a handful, and each is about 13 MB of float32
@@ -154,6 +159,7 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
         if (value := row.get(f"n__{spec.id}")) is None:
             continue
         scores = pl.col(f"n__{spec.id}")
+        value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
         if own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
         # `lix_core.scoring.percentile_rank` for one value, ties averaged: without sorting
@@ -162,7 +168,7 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
         ranks[spec.id] = pl.when(scores.count() > 1).then(
             (below + (same - 1) / 2) / (scores.count() - 1) * 100
         ).otherwise(50.0)  # fmt: skip
-    return store.features.select(**ranks).row(0, named=True) if ranks else {}
+    return store.ranked.select(**ranks).row(0, named=True) if ranks else {}
 
 
 def figure(v: float | None) -> float | None:

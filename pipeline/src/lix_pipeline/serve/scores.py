@@ -312,23 +312,65 @@ BUILD_PATHS = (
 )  # fmt: skip
 
 
+def _git(root: Path | None, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root or get_project_root()), *args],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+
+
 def built_from(root: Path | None = None) -> dict | None:
     """The checked-out commit, and the files of the build that differ from it; None where
     there is no git repository to ask. To be asked when a build starts: a commit that
     arrives while it runs is not in the pack."""
-    root = root or get_project_root()
-
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
-        ).stdout
-
     try:
-        commit = git("rev-parse", "HEAD").strip()
-        status = git("status", "--porcelain", "--", *BUILD_PATHS)
+        commit = _git(root, "rev-parse", "HEAD").strip()
+        status = _git(root, "status", "--porcelain", "--", *BUILD_PATHS)
     except (OSError, subprocess.CalledProcessError):
         return None
     return {"commit": commit, "uncommitted": [s[3:] for s in status.splitlines() if s.strip()]}
+
+
+def files_between(
+    then: str, now: str, root: Path | None = None, paths: tuple[str, ...] = BUILD_PATHS
+) -> list[str] | None:
+    """The files of the build (or of ``paths``) that differ between two commits; None where
+    the repository does not have both."""
+    try:
+        return _git(root, "diff", "--name-only", then, now, "--", *paths).splitlines()
+    except subprocess.CalledProcessError:
+        return None
+
+
+def built_on(noted: dict | None, now: dict | None) -> dict | None:
+    """What a step names that goes on from the work of an earlier one (``noted``): the commit
+    of the earlier, and each file that was not as in that commit at either step. None where
+    the earlier one left no note, since nobody knows which code that was."""
+    if not (noted and now):
+        return None
+    between = files_between(noted["commit"], now["commit"]) or []
+    uncommitted = {*noted["uncommitted"], *now["uncommitted"], *between}
+    return {**noted, "uncommitted": sorted(uncommitted)}
+
+
+def built_by_hand() -> dict | None:
+    """What ``lix score`` builds a pack from: the commit that ``lix indicators`` noted when it
+    started, since most of the pack is its work, and what differed from it at either step."""
+    from lix_pipeline.refresh.plan import indicators_sidecar
+    from lix_pipeline.stage.graph import read_sidecar
+
+    noted, now = read_sidecar(indicators_sidecar()).get("built_from"), built_from()
+    if not noted:
+        logger.warning(
+            "The indicators do not say which commit they were built from, so the pack names "
+            "none and cannot be released: lix refresh builds them again"
+        )
+    elif now and noted["commit"] != now["commit"]:
+        logger.warning(
+            f"The indicators were built from commit {noted['commit']}, and {now['commit']} is "
+            "checked out now: the pack names the first"
+        )
+    return built_on(noted, now)
 
 
 def manifest(
@@ -405,8 +447,9 @@ def manifest(
 
 
 def build_serve(code: dict | None = None) -> dict[str, Path]:
-    """``code``: what ``built_from`` said when the build started (default: now)."""
-    code = code or built_from()
+    """``code``: what ``built_from`` said when the build started (default: what
+    ``built_by_hand`` finds)."""
+    code = code or built_by_hand()
     out = data_dir("serve")
     out.mkdir(parents=True, exist_ok=True)
     features = build_features()

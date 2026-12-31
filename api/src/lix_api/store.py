@@ -18,6 +18,7 @@ from scipy.spatial import cKDTree
 from lix_core.config import SERVE_SCHEMA_VERSION, IndicatorSpec, Preset, ThemeSpec
 from lix_core.geo import lonlat_to_working
 from lix_core.paths import data_dir
+from lix_core.scoring import RANKED_DIGITS
 
 # A name's English form and the other languages' forms, as the pack's columns call them
 # The English name, its alternative ("Londonderry" for Derry) and the other languages
@@ -380,6 +381,14 @@ class Store:
         return settle_counties(features) if "county" in features.columns else features
 
     @cached_property
+    def ranked(self) -> pl.DataFrame:
+        """Each area's nation and its scores with the digits that count in the pack's ranks:
+        areas with the same wet days but for the last digits of a sum got 70 on their card
+        where the map says 85 (#608). Rounded once: a card compares an area in every measure."""
+        scores = (pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS) for spec in self.scored)
+        return self.features.select("nation", *scores)
+
+    @cached_property
     def base_features(self) -> pl.DataFrame:
         """Features without the default preset's scores, for re-scoring with any weights."""
         return self.features.select(
@@ -645,8 +654,8 @@ class Store:
     def warm(self) -> "Store":
         """Load everything up front so the first request isn't slow."""
         for attr in (
-            "manifest", "features", "lsoa_index", "wider_areas", "postcodes", "places", "areas",
-            "place_search_names", "area_search_names", "own_neighbourhoods",
+            "manifest", "features", "ranked", "lsoa_index", "wider_areas", "postcodes", "places",
+            "areas", "place_search_names", "area_search_names", "own_neighbourhoods",
         ):  # fmt: skip
             getattr(self, attr)
         self.poi_nations  # noqa: B018 (and the trees it reads)
