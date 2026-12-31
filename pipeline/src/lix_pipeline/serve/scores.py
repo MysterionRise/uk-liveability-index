@@ -331,11 +331,13 @@ def built_from(root: Path | None = None) -> dict | None:
     return {"commit": commit, "uncommitted": [s[3:] for s in status.splitlines() if s.strip()]}
 
 
-def files_between(then: str, now: str, root: Path | None = None) -> list[str] | None:
-    """The files of the build that differ between two commits; None where the repository
-    does not have both."""
+def files_between(
+    then: str, now: str, root: Path | None = None, paths: tuple[str, ...] = BUILD_PATHS
+) -> list[str] | None:
+    """The files of the build (or of ``paths``) that differ between two commits; None where
+    the repository does not have both."""
     try:
-        return _git(root, "diff", "--name-only", then, now, "--", *BUILD_PATHS).splitlines()
+        return _git(root, "diff", "--name-only", then, now, "--", *paths).splitlines()
     except subprocess.CalledProcessError:
         return None
 

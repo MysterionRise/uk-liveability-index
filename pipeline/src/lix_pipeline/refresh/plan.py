@@ -271,17 +271,36 @@ def unnamed_code(what: str, noted: dict | None, root: Path | None = None) -> str
     return None
 
 
+# What every indicator is computed with and no fingerprint of one covers
+SHARED_CODE = ("core/src", "uv.lock")
+
+
+def older_shared_code(noted: dict | None, root: Path | None = None) -> str | None:
+    """Why the table is not the work of the code checked out, though no indicator is stale:
+    new scores alone would name today's commit for figures that `lix_core` or the packages
+    of an earlier one computed."""
+    from lix_pipeline.serve.scores import built_from, files_between
+
+    if not (noted and (now := built_from(root))):
+        return None
+    changed = files_between(noted["commit"], now["commit"], root, SHARED_CODE)
+    commit = f"the table names commit {noted['commit'][:7]}"
+    if changed is None:
+        return f"{commit}, which is not in this repository"
+    return f"{commit}, and what computes it has changed since: {_few(changed)}" if changed else None
+
+
 def indicator_steps(
     lock: dict,
     indicators: Iterable[IndicatorSpec],
     force: bool = False,
     nations: Iterable[str] | None = None,
     registry: dict | None = None,
-    unnamed: str | None = None,
+    not_todays: str | None = None,
 ) -> list[Step]:
     """Indicators whose sources' checksums, staged tables or code moved since they were
     built, or every indicator when the table was built for another set of nations, or with
-    ``unnamed`` code: a fingerprint does not cover all of it (`lix_core`)."""
+    code that is ``not_todays``: a fingerprint does not cover all of it (`lix_core`)."""
     meta = graph.read_sidecar(indicators_sidecar())
     built = meta.get("indicators") or {}
     stale_nations = nations_changed(meta, nations) if nations is not None else None
@@ -310,8 +329,8 @@ def indicator_steps(
             if "code" in changed:
                 reasons.append("code changed")
             out.append(Step(spec.id, "; ".join(reasons) or "fingerprint changed"))
-        elif unnamed:
-            out.append(Step(spec.id, unnamed))
+        elif not_todays:
+            out.append(Step(spec.id, not_todays))
     return out
 
 
@@ -499,8 +518,8 @@ def make_plan(
     plan.fetch = fetch_steps(lock, registry, plan.resolve)
     plan.stage, plan.skipped = stage_steps(lock, registry, nations, stager_order, force)
     noted = graph.read_sidecar(indicators_sidecar()).get("built_from")
-    unnamed = unnamed_code("table", noted, root)
-    plan.indicators = indicator_steps(lock, indicators, force, nations, registry, unnamed)
+    not_todays = unnamed_code("table", noted, root) or older_shared_code(noted, root)
+    plan.indicators = indicator_steps(lock, indicators, force, nations, registry, not_todays)
     plan.indicators += restaged_indicator_steps(
         plan.stage, registry, nations, indicators, {s.name for s in plan.indicators}
     )

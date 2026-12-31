@@ -286,6 +286,36 @@ def test_the_refresh_that_the_guard_asks_for_leads_out(repo, build, capsys, scor
     assert repo.problems() == []
 
 
+@pytest.mark.parametrize("path", [CORE, "uv.lock"])
+def test_new_shared_code_builds_the_whole_table_again(repo, build, capsys, path):
+    """Only the scores were written again, and the pack named the new commit for figures that
+    the old one had computed."""
+    lix("refresh", "--skip-fetch")
+    repo.commit("11:00", path, "two")
+    assert path in repo.problems()[0]
+    build.ran.clear()
+    assert "nothing to rebuild" in lix_refresh(capsys)
+    assert build.ran == [("indicators", None), ("score", None)]
+    assert repo.problems() == []
+
+
+def test_a_commit_that_is_not_in_the_repository_is_as_good_as_none(repo, build, capsys):
+    """A table or a pack from another clone, or from a branch that is gone."""
+    lix("refresh", "--skip-fetch")
+    pack, elsewhere = repo.root / "data/serve/manifest.json", {"commit": "f" * 40}
+    pack.write_text(json.dumps({"built_from": {**build.pack(), **elsewhere}}))
+    build.ran.clear()
+    assert "nothing to rebuild" in lix_refresh(capsys)
+    assert build.ran == [("score", None)]
+    table = planning.indicators_sidecar()
+    note = graph.read_sidecar(table)
+    table.write_text(json.dumps({**note, "built_from": {**note["built_from"], **elsewhere}}))
+    build.ran.clear()
+    assert "nothing to rebuild" in lix_refresh(capsys)
+    assert build.ran[0] == ("indicators", None)
+    assert build.pack()["commit"] == repo.head and repo.problems() == []
+
+
 def test_a_commit_of_other_files_asks_for_no_new_scores(repo, build, capsys):
     """The refresh changes the lockfile and the docs, and they are committed after it."""
     lix("refresh", "--skip-fetch")
