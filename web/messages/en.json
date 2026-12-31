@@ -92,6 +92,15 @@
       "explainTitle": "Explain a score",
       "explainMessage": "Why does Leeds city centre score low on safety?"
     },
+    "examples": "For example",
+    "aboutArea": {
+      "why": "Why does it score {score}?",
+      "near": "What is near it?",
+      "cheaper": "Places like it, cheaper",
+      "askWhy": "Why does {name} score {score}?",
+      "askNear": "What is near {name}: a supermarket, a GP, a station, a park?",
+      "askCheaper": "Which neighbourhoods near {name} score {score} or more, with a typical house price below {price}?"
+    },
     "copyMessage": "Copy",
     "newConversation": "New conversation",
     "showMap": "Show the map",

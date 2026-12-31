@@ -1,6 +1,6 @@
 "use client";
 
-import { CopilotChat, useConfigureSuggestions } from "@copilotkit/react-core/v2";
+import { CopilotChat } from "@copilotkit/react-core/v2";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
@@ -10,14 +10,14 @@ import { useLocaleChoice } from "@/components/LocaleProvider";
 import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
+import { SuggestionList, useSuggestions } from "@/components/Suggestions";
+import { FoldedCards } from "@/components/genui/Foldable";
 import { AnalystPanel } from "@/components/panels/AnalystPanel";
 import { AreaPanel } from "@/components/panels/AreaPanel";
 import { ShortlistPanel } from "@/components/panels/ShortlistPanel";
 import { WeightPanel } from "@/components/panels/WeightPanel";
 import { assistantStatus } from "@/lib/api";
 import { useCoverageName } from "@/lib/copy";
-
-const SUGGESTION_KEYS = ["family", "pubs", "compare", "explain"] as const;
 
 // CopilotKit's "+" menu lists attachments and tools; the app registers neither, so the
 // button only ever rendered disabled (#231). A component slot that renders nothing drops it.
@@ -35,12 +35,6 @@ export function SidePanel() {
   useEffect(() => {
     update((s) => (s.locale === locale ? s : { ...s, locale }));
   }, [locale, update]);
-
-  const suggestions = SUGGESTION_KEYS.map((k) => ({
-    title: t(`suggestions.${k}Title`),
-    message: t(`suggestions.${k}Message`),
-  }));
-  useConfigureSuggestions({ suggestions, available: "before-first-message" }, [suggestions]);
 
   const selected = state.map.selected;
 
@@ -74,7 +68,7 @@ export function SidePanel() {
   }, []);
   // Without a working model key (or in the offline demo) the replies are recordings of
   // the suggested questions, and the panel says so (#239)
-  const [{ recorded, turns }, setStatus] = useState<Awaited<ReturnType<typeof assistantStatus>>>({ recorded: false, turns: null });
+  const [{ recorded, turns }, setStatus] = useState<{ recorded: boolean | null; turns: number | null }>({ recorded: null, turns: null });
   useEffect(() => {
     let live = true;
     assistantStatus().then((is) => live && setStatus(is));
@@ -85,6 +79,7 @@ export function SidePanel() {
 
   // Only a reload began a conversation again, and the API ends one at `turns` questions (#368)
   const conversation = useConversation(t("stopped"));
+  const suggested = useSuggestions(recorded === false && conversation.questions === 0);
   const full = turns !== null && conversation.questions >= turns && !conversation.running;
   const startAgain = () => {
     conversation.startAgain();
@@ -231,46 +226,49 @@ export function SidePanel() {
           )}
           <PartBoundary key={conversation.number} what="panel" neighbour="#tab-assistant">
             <Answering value={conversation.answering}>
-              <CopilotChat
-                className="min-h-0 flex-1"
-                // A reply opens at its start: the question is pinned to the top of the panel
-                // and the answer grows below it. Following the bottom, as the default does,
-                // left only the tail of a tall card on show, most of all on a phone (#231)
-                autoScroll="pin-to-send"
-                messageView={{ children: EveryMessage }}
-                onStop={conversation.running ? conversation.stop : undefined}
-                onError={(event) => {
-                  // A stopped run (a second Enter, leaving the page) is not a failure
-                  const error = "error" in event ? event.error : undefined;
-                  if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
-                    return;
+              <FoldedCards>
+                <CopilotChat
+                  className="min-h-0 flex-1"
+                  // A reply opens at its start: the question is pinned to the top of the panel
+                  // and the answer grows below it. Following the bottom, as the default does,
+                  // left only the tail of a tall card on show, most of all on a phone (#231)
+                  autoScroll="pin-to-send"
+                  messageView={{ children: EveryMessage }}
+                  suggestionView={{ container: SuggestionList, "aria-label": suggested }}
+                  onStop={conversation.running ? conversation.stop : undefined}
+                  onError={(event) => {
+                    // A stopped run (a second Enter, leaving the page) is not a failure
+                    const error = "error" in event ? event.error : undefined;
+                    if (!error?.message || error.name === "AbortError" || /aborted|unmounted/i.test(error.message)) {
+                      return;
+                    }
+                    setUnreachable(true);
+                  }}
+                  labels={{
+                    assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
+                    userMessageToolbarCopyMessageLabel: t("copyMessage"),
+                    chatInputPlaceholder: t("chatPlaceholder"),
+                    welcomeMessageText: t("chatWelcome"),
+                    chatDisclaimerText: t("chatDisclaimer"),
+                    // One button, two jobs: it sends, and while a reply is on its way it stops.
+                    // Named through the labels, CopilotKit switches the name with the job; an
+                    // aria-label on the slot said "Send" on the Stop button too (#236)
+                    chatInputToolbarSendButtonLabel: t("send"),
+                    chatInputToolbarStopButtonLabel: t("stop"),
+                  }}
+                  // The box stops at the longest message the assistant reads
+                  // (MAX_USER_MESSAGE_CHARS, #214)
+                  input={
+                    full
+                      ? NoBox
+                      : {
+                          autoFocus: refocus,
+                          textArea: { maxLength: 4000 },
+                          addMenuButton: NoAddMenu,
+                        }
                   }
-                  setUnreachable(true);
-                }}
-                labels={{
-                  assistantMessageToolbarCopyMessageLabel: t("copyMessage"),
-                  userMessageToolbarCopyMessageLabel: t("copyMessage"),
-                  chatInputPlaceholder: t("chatPlaceholder"),
-                  welcomeMessageText: t("chatWelcome"),
-                  chatDisclaimerText: t("chatDisclaimer"),
-                  // One button, two jobs: it sends, and while a reply is on its way it stops.
-                  // Named through the labels, CopilotKit switches the name with the job; an
-                  // aria-label on the slot said "Send" on the Stop button too (#236)
-                  chatInputToolbarSendButtonLabel: t("send"),
-                  chatInputToolbarStopButtonLabel: t("stop"),
-                }}
-                // The box stops at the longest message the assistant reads
-                // (MAX_USER_MESSAGE_CHARS, #214)
-                input={
-                  full
-                    ? NoBox
-                    : {
-                        autoFocus: refocus,
-                        textArea: { maxLength: 4000 },
-                        addMenuButton: NoAddMenu,
-                      }
-                }
-              />
+                />
+              </FoldedCards>
             </Answering>
           </PartBoundary>
           {full && (

@@ -15,6 +15,7 @@ import { z } from "zod";
 import { useIsOnItsWay } from "@/components/Conversation";
 import { AreaProfileCard } from "@/components/genui/AreaProfileCard";
 import { ComparisonTable } from "@/components/genui/ComparisonTable";
+import { Foldable } from "@/components/genui/Foldable";
 import { MethodExplainer } from "@/components/genui/MethodExplainer";
 import { PoiList } from "@/components/genui/PoiList";
 import { RankedList } from "@/components/genui/RankedList";
@@ -95,7 +96,9 @@ function useToolCard<T>(
         if (!fits(data)) return <OwnColours><NoResult name={name} result={result} /></OwnColours>;
         return (
           <OwnColours>
-            <CardBoundary name={name}>{render(data, (parameters ?? {}) as Record<string, unknown>)}</CardBoundary>
+            <Foldable call={toolCallId}>
+              <CardBoundary name={name}>{render(data, (parameters ?? {}) as Record<string, unknown>)}</CardBoundary>
+            </Foldable>
           </OwnColours>
         );
       },

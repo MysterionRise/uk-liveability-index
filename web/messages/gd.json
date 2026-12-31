@@ -92,6 +92,15 @@
       "explainTitle": "Mìnich sgòr",
       "explainMessage": "Carson a tha meadhan baile Dhùn Èideann a' faighinn sgòr ìosal air sàbhailteachd?"
     },
+    "examples": "Mar eisimpleir",
+    "aboutArea": {
+      "why": "Carson a tha an sgòr {score}?",
+      "near": "Dè tha faisg air làimh?",
+      "cheaper": "Àiteachan coltach ris, nas saoire",
+      "askWhy": "Carson a tha {name} a' faighinn sgòr {score}?",
+      "askNear": "Dè tha faisg air {name}: mòr-bhùth, dotair-teaghlaich, stèisean, pàirc?",
+      "askCheaper": "Dè na nàbachdan faisg air {name} aig a bheil sgòr {score} no barrachd agus prìs taighe àbhaisteach fo {price}?"
+    },
     "copyMessage": "Dèan lethbhreac",
     "newConversation": "Còmhradh ùr",
     "showMap": "Seall am mapa",

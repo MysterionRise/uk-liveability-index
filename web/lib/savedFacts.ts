@@ -1,7 +1,8 @@
 "use client";
 
-/** The council and the typical price of saved areas, for the Shortlist's rows (#405). The page
- * has neither: its scores file holds scores alone, and a saved area its name and code. */
+/** The name, the council and the typical price of areas by their code, for the Shortlist's rows
+ * (#405) and the chat's suggestions (#407). The page has none of them: its scores file holds
+ * scores alone. */
 import { useLocale } from "next-intl";
 import { useEffect, useState } from "react";
 
@@ -9,9 +10,15 @@ import { useData } from "@/components/AppData";
 
 import { fetchProfile } from "./api";
 import { tierOf } from "./areas";
+import { withCouncil } from "./cards";
 import type { AreaProfile } from "./contracts.gen";
 
 export interface Facts {
+  /** As it heads the area's card; a small area with its own name, for its card has its
+   * neighbourhood's: "Headingley, Leeds (Leeds 044A)" */
+  name: string;
+  /** What the card is headed by */
+  title: string;
   council: string;
   /** None is published for Ireland's areas */
   price: number | null;
@@ -25,9 +32,14 @@ const known = new Map<string, Facts>();
 export function factsOf(code: string, profile: AreaProfile): Facts {
   // Asked for by the code of a neighbourhood or a council, the card is one small area's: the
   // price is the one that a list gives the whole
-  const price =
-    code === profile.lsoa21cd ? profile.key_facts.find((f) => f.id === "house_price")?.value : profile.resolved_from?.median_price;
-  return { council: profile.local_authority, price: price ?? null };
+  const { lsoa21cd, lsoa_name, neighbourhood, local_authority: council, resolved_from: whole } = profile;
+  if (code !== lsoa21cd && whole) {
+    const title = whole.kind === "lad" ? whole.name : withCouncil(whole.name, council);
+    return { name: title, title, council, price: whole.median_price ?? null };
+  }
+  const title = `${neighbourhood ?? lsoa_name}, ${council}`;
+  const price = code === lsoa21cd ? profile.key_facts.find((f) => f.id === "house_price")?.value : null;
+  return { name: neighbourhood ? `${title} (${lsoa_name})` : title, title, council, price: price ?? null };
 }
 
 /** What is known of these areas so far. One that cannot be read is left out, and asked for

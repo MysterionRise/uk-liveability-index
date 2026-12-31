@@ -92,6 +92,15 @@
       "explainTitle": "Esbonio sgôr",
       "explainMessage": "Pam mae canol dinas Caerdydd yn sgorio'n isel ar ddiogelwch?"
     },
+    "examples": "Er enghraifft",
+    "aboutArea": {
+      "why": "Pam y sgôr o {score}?",
+      "near": "Beth sydd gerllaw?",
+      "cheaper": "Lleoedd tebyg, rhatach",
+      "askWhy": "Pam mae {name} yn sgorio {score}?",
+      "askNear": "Beth sydd ger {name}: archfarchnad, meddyg teulu, gorsaf, parc?",
+      "askCheaper": "Pa gymdogaethau ger {name} sy'n sgorio {score} neu fwy, gyda phris tŷ arferol o dan {price}?"
+    },
     "copyMessage": "Copïo",
     "newConversation": "Sgwrs newydd",
     "showMap": "Dangos y map",

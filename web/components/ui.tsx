@@ -1,6 +1,6 @@
 /** Small shared pieces: cards, score bars in their theme's colour, bands and number formatting. */
 import { useLocale, useTranslations } from "next-intl";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, createContext, useContext, useId } from "react";
 
 import { bandVar } from "@/lib/colors";
 import { useCoverageOf } from "@/lib/copy";
@@ -11,30 +11,64 @@ import { bandOf } from "@/lib/scoring";
 
 export { formatValue } from "@/lib/format";
 
-export function Card({ title, subtitle, actions, children, testId }: {
+/** How a card of the chat that can be folded to a line stands (Foldable). There is none around
+ * the page's other cards, nor around a reply's first. */
+export const FoldCtx = createContext<{ open: boolean; turn: () => void } | null>(null);
+
+export function Card({ title, subtitle, inLine = subtitle, actions, children, testId }: {
   title?: ReactNode;
   subtitle?: ReactNode;
+  /** What stands beside the title of a folded card, where that is not the subtitle */
+  inLine?: ReactNode;
   /** Buttons at the right end of the title's row */
   actions?: ReactNode;
   children: ReactNode;
   testId?: string;
 }) {
-  const heading = title && <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">{title}</h3>;
+  const fold = useContext(FoldCtx);
+  const content = useId();
+  const folded = fold?.open === false;
+  const heading = title && (
+    <h3 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug">
+      {fold ? (
+        <button
+          type="button"
+          aria-expanded={fold.open}
+          aria-controls={content}
+          onClick={fold.turn}
+          className={`flex w-full gap-2 text-left ${folded ? "min-h-11 items-center px-3" : "items-start"}`}
+        >
+          <span className={`min-w-0 flex-1 ${folded ? "truncate" : ""}`}>
+            {title}
+            {folded && inLine && <span className="text-xs font-normal text-[var(--text-secondary)]"> · {inLine}</span>}
+          </span>
+          <svg viewBox="0 0 16 16" aria-hidden className={`h-5 w-4 shrink-0 text-[var(--text-secondary)] ${folded ? "" : "rotate-90"}`}>
+            <path d="m6 3.5 4.5 4.5L6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      ) : (
+        title
+      )}
+    </h3>
+  );
   return (
     <section
       data-testid={testId}
-      className="my-2 rounded-xl border border-[var(--border)] bg-[var(--surface-1)] p-3 text-sm text-[var(--text-primary)]"
+      className={`rounded-xl border border-[var(--border)] bg-[var(--surface-1)] text-sm text-[var(--text-primary)] ${folded ? "my-1" : "my-2 p-3"}`}
     >
       {actions ? (
         <div className="flex items-start gap-2">
           {heading}
-          <div className="flex shrink-0 gap-1">{actions}</div>
+          {!folded && <div className="flex shrink-0 gap-1">{actions}</div>}
         </div>
       ) : (
         heading
       )}
-      {subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
-      <div className={title ? "mt-2" : ""}>{children}</div>
+      {!folded && subtitle && <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>}
+      {/* A folded card keeps what was opened in it, and a ranking its places on the map */}
+      <div id={content} hidden={folded} className={title ? "mt-2" : ""}>
+        {children}
+      </div>
     </section>
   );
 }

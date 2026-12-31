@@ -3,12 +3,15 @@ import type { Message } from "@ag-ui/client";
 
 /** Whether a message is the result of a tool. When a run ends in the middle of a call,
  * CopilotKit's runtime may close the call with a result of its own. */
-const isResult = (message: Message): boolean =>
+export const isResult = (message: Message): boolean =>
   message.role === "tool" &&
   !/"reason":\s*"(stop_requested|missing_terminal_event)"/.test(typeof message.content === "string" ? message.content : "");
 
-const hasText = (message: Message): boolean =>
+export const hasText = (message: Message): boolean =>
   message.role === "assistant" && typeof message.content === "string" && message.content.trim() !== "";
+
+/** Whether these are the words that `closeTurn` puts at the end of a turn. */
+export const isClosing = ({ id }: Message): boolean => id.endsWith("-closed");
 
 /** Whether the newest question has neither words nor a result after it. */
 export function isUnanswered(messages: Message[]): boolean {
