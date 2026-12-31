@@ -515,8 +515,15 @@ def stage_cqc_locations() -> pl.LazyFrame:
         pl.col("Location Latitude").cast(pl.Float64, strict=False).alias("lat"),
         pl.col("Location Longitude").cast(pl.Float64, strict=False).alias("lon"),
     )
+    # A few rows of CQC's file have no coordinates (13 of 56,105 on 24 December 2026, two of
+    # them care homes). Converted, they stand at infinity, which a search for the nearest
+    # refuses: such a row is placed by its postcode, and has no place if that is unknown too
     x, y = lonlat_to_bng(df["lon"], df["lat"])
-    df = df.with_columns(x=x, y=y)
+    df = geocode_postcodes(df).with_columns(
+        x=pl.when(x.is_finite()).then(x).otherwise(pl.col("x")),
+        y=pl.when(y.is_finite()).then(y).otherwise(pl.col("y")),
+    )
+    df = df.drop("lsoa21cd")
     gps = df.filter(pl.col("category") == "GP Practices")
     logger.info(
         f"{df.height:,} active CQC locations; {gps.height:,} GP practices, "

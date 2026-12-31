@@ -136,6 +136,7 @@ STAGE_INPUTS: dict[str, list[str]] = {
         "garda_station_aliases",
     ],  # fmt: skip
     "nhsbsa_pharmacies": ["nhsbsa_pharmacies", "nspl"],
+    "cqc_locations": ["cqc_locations", "nspl"],
     "ofsted_childcare": ["ofsted_childcare", "nspl"],
     "care_inspectorate": ["care_inspectorate", "nspl"],
     "sg_schools": ["sg_school_roll", *LOW_BOUNDARIES],
@@ -250,6 +251,7 @@ STAGE_READS: dict[str, list[str]] = {
     "chargers": ["osm_pois"],
     "radon": ["homes"],
     "nhsbsa_pharmacies": ["nspl"],
+    "cqc_locations": ["nspl"],
     "ofsted_childcare": ["nspl"],
     "fsa_fhrs": ["nspl"],
     "ea_flood_postcodes": ["nspl"],
