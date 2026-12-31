@@ -86,6 +86,14 @@ it("a name has its council beside it unless it says it already", () => {
   expect(withCouncil("Leeds 044A (Headingley)", "Leeds")).toBe("Leeds 044A (Headingley)");
   expect(withCouncil("Leeds", "Leeds")).toBe("Leeds");
   expect(withCouncil("Headingley", null)).toBe("Headingley");
+  // By whole words: "Arun" is a part of one in "Arundel" (#603)
+  expect(withCouncil("Arundel", "Arun")).toBe("Arundel, Arun");
+  expect(withCouncil("Sutton St Mary's & Ashfields", "Ashfield")).toBe("Sutton St Mary's & Ashfields, Ashfield");
+  expect(withCouncil("Port Laoise (Tuath)", "Laois")).toBe("Port Laoise (Tuath), Laois");
+  expect(withCouncil("Welwyn & Hatfield Garden Village", "Welwyn Hatfield")).toBe("Welwyn & Hatfield Garden Village, Welwyn Hatfield");
+  expect(withCouncil("York City Centre", "York")).toBe("York City Centre");
+  expect(withCouncil("Leeds 034A (Chapel Allerton North)", "Leeds")).toBe("Leeds 034A (Chapel Allerton North)");
+  expect(withCouncil("Hull, City of: Old Town", "Hull, City of")).toBe("Hull, City of: Old Town");
 });
 
 it("the box of an area is that of the place with its code, or one around its centre", async () => {
