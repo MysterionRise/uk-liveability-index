@@ -3,12 +3,14 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useData } from "@/components/AppData";
+import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
 import type { Comparison } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
+import { useMeasureWords } from "@/lib/measures";
 import { themeVar } from "@/lib/palette";
 
 const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
@@ -23,6 +25,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   const labels = useLabels();
   const presetName = usePresetLabel();
   const level = useLevelWords();
+  const words = useMeasureWords();
   const units = new Map(manifest?.indicators.map((i) => [i.id, i.unit]));
   // Donegal is a council and an electoral division in it: such a name has its level behind it, as
   // on the area's card (#619). Neighbourhoods of two councils come with the council's name
@@ -31,7 +34,6 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
       ? { ...a, name: `${a.name} (${level(nationOf(a.code), a.level)})` }
       : a,
   );
-  const themeRows = Object.entries(comparison.theme_labels);
   // The rows the areas' nations measure from different sources: marked, and said why below
   const across = acrossNations(comparison);
   const why = new Map(across.map((r) => [r.id, r.note]));
@@ -46,6 +48,69 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
     return leads.includes(shown[i]) && new Set(shown.filter((v) => v !== "–")).size > 1 ? "font-semibold" : "";
   };
 
+  const asked = comparison.measures ?? [];
+  const usual = [
+    "overall",
+    ...Object.keys(comparison.theme_labels).map((id) => `theme:${id}`),
+    ...Object.keys(comparison.indicator_labels).map((id) => `indicator:${id}`),
+  ];
+  const row = (measure: string) => {
+    const [kind, id] = measure.split(":", 2);
+    if (kind === "theme") {
+      const values = areas.map((a) => (a.themes as Record<string, number | null>)[id] ?? null);
+      return (
+        <tr key={measure} className="border-t border-[var(--border)]">
+          <td className="py-1 pr-2 text-[var(--text-secondary)]">{labels.theme(id)}</td>
+          {values.map((v, i) => (
+            <td key={areas[i].code} className="py-1 pr-2">
+              <span className="flex items-center gap-1.5">
+                <span className={`w-6 ${bold(measure, values.map(score), i)}`}>{score(v)}{leftOut.some((l) => l.code === areas[i].code && l.theme === id) && "*"}</span>
+                <span className="h-1.5 w-12 rounded-r-[4px] bg-[var(--track)]">
+                  <span className="block h-1.5 rounded-r-[4px]" style={{ width: `${v ?? 0}%`, background: themeVar(id) }} />
+                </span>
+              </span>
+            </td>
+          ))}
+        </tr>
+      );
+    }
+    if (kind === "indicator") {
+      const unit = units.get(id) ?? "";
+      return (
+        <tr key={measure} className="border-t border-[var(--border)]">
+          <td className="py-1 pr-2 text-[var(--text-secondary)]">
+            {labels.indicator(id)}
+            {why.has(id) && <span title={why.get(id)} data-testid="across-nations-mark"> †</span>}
+            {comparison.stand_ins?.[id] && (
+              <span className="block text-[10px] text-[var(--text-muted)]">
+                {tq("standsInFor", { label: labels.indicator(comparison.stand_ins[id]) })}
+              </span>
+            )}
+          </td>
+          {areas.map((a, i) => (
+            <td key={a.code} className={`py-1 pr-2 ${bold(measure, areas.map((b) => formatValue(figure(b, id), unit, locale)), i)}`}>
+              <ValueWithUnit value={figure(a, id)} id={id} unit={unit} />
+            </td>
+          ))}
+        </tr>
+      );
+    }
+    // Only a question brings the residents in urban areas
+    const urban = measure === "urban_share";
+    return (
+      <tr key={measure} className="border-t border-[var(--border)]">
+        <td className={`py-1 pr-2 ${urban ? "text-[var(--text-secondary)]" : "font-medium"}`}>{urban ? words.name(measure, measure) : t("overall")}</td>
+        {areas.map((a, i) =>
+          urban ? (
+            <td key={a.code} className="py-1 pr-2">{formatValue(a.urban_share, "%", locale)}</td>
+          ) : (
+            <td key={a.code} className={`py-1 pr-2 text-sm ${bold(measure, areas.map((b) => score(b.overall)), i)}`}>{score(a.overall)}</td>
+          ),
+        )}
+      </tr>
+    );
+  };
+
   return (
     <Card
       testId="comparison"
@@ -53,6 +118,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
       subtitle={t("subtitle", { preset: presetName(comparison.preset) })}
       inLine={areas.map((a) => a.name).join(", ")}
     >
+      <NotChecked entries={comparison.not_checked} />
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
@@ -63,51 +129,9 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
               ))}
             </tr>
           </thead>
-          <tbody className="tabular-nums">
-            <tr className="border-t border-[var(--border)]">
-              <td className="py-1 pr-2 font-medium">{t("overall")}</td>
-              {areas.map((a, i) => (
-                <td key={a.code} className={`py-1 pr-2 text-sm ${bold("overall", areas.map((b) => score(b.overall)), i)}`}>{score(a.overall)}</td>
-              ))}
-            </tr>
-            {themeRows.map(([theme]) => {
-              const label = labels.theme(theme);
-              const values = areas.map((a) => (a.themes as Record<string, number | null>)[theme] ?? null);
-              return (
-                <tr key={theme} className="border-t border-[var(--border)]">
-                  <td className="py-1 pr-2 text-[var(--text-secondary)]">{label}</td>
-                  {values.map((v, i) => (
-                    <td key={areas[i].code} className="py-1 pr-2">
-                      <span className="flex items-center gap-1.5">
-                        <span className={`w-6 ${bold(`theme:${theme}`, values.map(score), i)}`}>{score(v)}{leftOut.some((l) => l.code === areas[i].code && l.theme === theme) && "*"}</span>
-                        <span className="h-1.5 w-12 rounded-r-[4px] bg-[var(--track)]">
-                          <span className="block h-1.5 rounded-r-[4px]" style={{ width: `${v ?? 0}%`, background: themeVar(theme) }} />
-                        </span>
-                      </span>
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-            {Object.keys(comparison.indicator_labels).map((id) => (
-              <tr key={id} className="border-t border-[var(--border)]">
-                <td className="py-1 pr-2 text-[var(--text-secondary)]">
-                  {labels.indicator(id)}
-                  {why.has(id) && <span title={why.get(id)} data-testid="across-nations-mark"> †</span>}
-                  {comparison.stand_ins?.[id] && (
-                    <span className="block text-[10px] text-[var(--text-muted)]">
-                      {tq("standsInFor", { label: labels.indicator(comparison.stand_ins[id]) })}
-                    </span>
-                  )}
-                </td>
-                {areas.map((a, i) => (
-                  <td key={a.code} className={`py-1 pr-2 ${bold(`indicator:${id}`, areas.map((b) => formatValue(figure(b, id), units.get(id) ?? "", locale)), i)}`}>
-                    <ValueWithUnit value={figure(a, id)} id={id} unit={units.get(id) ?? ""} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
+          {/* What the question was about, apart from the usual table under it */}
+          {asked.length > 0 && <tbody className="border-b-2 border-[var(--border)] tabular-nums">{asked.map(row)}</tbody>}
+          <tbody className="tabular-nums">{usual.filter((m) => !asked.includes(m)).map(row)}</tbody>
         </table>
       </div>
       <OverallExcludes excludes={comparison.overall_excludes} />
