@@ -441,6 +441,7 @@
     "withinKm": "within {km, number} km of {place}",
     "conditions": "{count, plural, one {# condition} other {# conditions}}",
     "ourChoice": "our choice",
+    "yourBudget": "your budget",
     "meetsOf": "areas of {total, number} that meet it",
     "listed": "{count, number} listed",
     "parts": "{met, number} of {parts, number} parts",
