@@ -358,17 +358,17 @@ OVERALL_EXCLUDES = (
 
 
 class Condition(BaseModel):
-    """Something every area of a ranking has to meet. With neither limit given, the limit is
-    the one that ``IndicatorInfo.condition`` gives for the measure."""
+    """What every area of a ranking has to meet, in the measure's own unit. With neither limit
+    given, the measure's usual one is taken (its `condition` in the catalogue)."""
 
     model_config = ConfigDict(extra="forbid")
 
     measure: MeasureName = Field(
-        description='"indicator:<id>" or "theme:<id>"; an id, a label or one everyday word '
-        '("flat", "hills") is matched too, and a phrase ("not too hilly") is not'
+        description='"indicator:<id>" or "theme:<id>"; an id, a label or one word ("flat", '
+        '"hills") is matched too, a phrase ("not too hilly") is not'
     )
-    at_most: Limit | None = Field(None, description="In the measure's own unit")
-    at_least: Limit | None = Field(None, description="In the measure's own unit")
+    at_most: Limit | None = None
+    at_least: Limit | None = None
 
     @model_validator(mode="before")
     @classmethod

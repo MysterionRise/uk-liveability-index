@@ -160,7 +160,7 @@ def test_a_ranking_by_what_the_measure_is_no_part_of_does_not_name_it(no_gp):
         result = rank_areas(no_gp, within="Ireland", **asked)
         assert len(result.results) == 3
         assert not any(listed(result).values()), asked
-        assert as_read("rank_areas", result, no_gp) is result, asked
+        assert "left_out" not in as_read("rank_areas", result, no_gp), asked
 
 
 @pytest.mark.parametrize("earlier", [False, True])

@@ -622,7 +622,7 @@
     },
     "Condition": {
       "additionalProperties": false,
-      "description": "Something every area of a ranking has to meet. With neither limit given, the limit is\nthe one that ``IndicatorInfo.condition`` gives for the measure.",
+      "description": "What every area of a ranking has to meet, in the measure's own unit. With neither limit\ngiven, the measure's usual one is taken (its `condition` in the catalogue).",
       "properties": {
         "at_least": {
           "anyOf": [
@@ -634,7 +634,6 @@
             }
           ],
           "default": null,
-          "description": "In the measure's own unit",
           "title": "At Least"
         },
         "at_most": {
@@ -647,11 +646,10 @@
             }
           ],
           "default": null,
-          "description": "In the measure's own unit",
           "title": "At Most"
         },
         "measure": {
-          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or one everyday word (\"flat\", \"hills\") is matched too, and a phrase (\"not too hilly\") is not",
+          "description": "\"indicator:<id>\" or \"theme:<id>\"; an id, a label or one word (\"flat\", \"hills\") is matched too, a phrase (\"not too hilly\") is not",
           "maxLength": 80,
           "minLength": 1,
           "title": "Measure",

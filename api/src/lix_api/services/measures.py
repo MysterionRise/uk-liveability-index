@@ -35,6 +35,22 @@ def measured(
     }
 
 
+def on_a_scale(unit: str) -> bool:
+    """Whether a figure in ``unit`` is a mark on a scale of the index's own or a register's."""
+    return unit.startswith((SCORE, "index", "quality", "rating", "class"))
+
+
+def in_unit(value: float, unit: str) -> str:
+    """A limit with its unit, as a sentence has it: "1,200 metres", "£1,000 a month", "5% of
+    homes", "0.5 (index 0–1)"."""
+    number = f"{value:,.6f}".rstrip("0").rstrip(".")
+    if unit[:1] in ("£", "%"):
+        return f"£{number}{unit[1:]}" if unit[0] == "£" else f"{number}{unit}"
+    if unit == SCORE:
+        return f"{number} of 100"
+    return f"{number} ({unit})" if on_a_scale(unit) else f"{number} {unit}"
+
+
 def compared_rows(c: Comparison, specs: Mapping[str, IndicatorSpec]) -> list[ComparedRow]:
     """Every row of a comparison in its card's order, each with the areas it favours: none
     where nobody judges the measure, where fewer than two areas have it or all are level, and

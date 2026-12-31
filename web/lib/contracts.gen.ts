@@ -236,16 +236,10 @@ export type Preset1 = string;
  * The table row by row: the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better
  */
 export type Rows = ComparedRow[];
-/**
- * In the measure's own unit
- */
 export type AtLeast = number | null;
-/**
- * In the measure's own unit
- */
 export type AtMost = number | null;
 /**
- * "indicator:<id>" or "theme:<id>"; an id, a label or one everyday word ("flat", "hills") is matched too, and a phrase ("not too hilly") is not
+ * "indicator:<id>" or "theme:<id>"; an id, a label or one word ("flat", "hills") is matched too, a phrase ("not too hilly") is not
  */
 export type Measure1 = string;
 /**
@@ -897,8 +891,8 @@ export interface ThemeLabels {
   [k: string]: string;
 }
 /**
- * Something every area of a ranking has to meet. With neither limit given, the limit is
- * the one that ``IndicatorInfo.condition`` gives for the measure.
+ * What every area of a ranking has to meet, in the measure's own unit. With neither limit
+ * given, the measure's usual one is taken (its `condition` in the catalogue).
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "Condition".

@@ -470,9 +470,11 @@ class TestCountyScope:
             [message] = as_the_model_reads_it(context, [ModelRequest(parts=[part])])
             read = json.loads(message.parts[0].model_response_str())
             assert read["covers"] == [{"name": "Leeds"}, whole["covers"][1]]
-            assert {k: v for k, v in read.items() if k != "covers"} == {
-                k: v for k, v in whole.items() if k != "covers"
-            }
+            rows = zip(read["results"], whole["results"], strict=True)
+            assert all(row.items() <= area.items() for row, area in rows)
+            same = read.keys() - {"covers", "results"}
+            assert same >= {"within", "total", "candidates", "note"}
+            assert {k: read[k] for k in same} == {k: whole[k] for k in same}
             assert part.content is content
         assert result.model_dump(mode="json") == whole and whole["covers"][0]["part"] is None
 

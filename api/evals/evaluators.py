@@ -10,6 +10,7 @@ from typing import Any, Literal
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
+from evals.needs import Ranking, checks_of_needs
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 from lix_api.services.profiles import WIDER
@@ -450,6 +451,10 @@ def figures_by_row(returns: list[str]) -> dict[str, set[float]]:
             walk(json.loads(raw))
         except (TypeError, ValueError):
             continue
+        # The figures beside a ranking's areas are words to the model: "742 m"
+        for figures in ranked.figures.values() if (ranked := Ranking.read(raw)) else ():
+            for measure, value in figures.items():
+                add(measure.removeprefix("indicator:"), value)
     return out
 
 
@@ -820,7 +825,9 @@ def _rank_in_its_nation(returns: list[str], profile: dict) -> int | None:
             continue
         if not isinstance(ranking, dict) or ranking.get("within") != profile["nation_name"]:
             continue
-        if ranking.get("sort_by") != "overall" or ranking.get("filters"):
+        # As the page is given it, and as the model is
+        limited = (r := Ranking.read(raw)) and r.limits
+        if ranking.get("sort_by") != "overall" or ranking.get("filters") or limited:
             continue
         if ranking.get("direction") == "best":
             for row in ranking.get("results") or []:
@@ -1012,4 +1019,4 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(CheapestNamed())
     if expect.get("ranked_within"):
         out.append(RankedWithin(area=expect["ranked_within"]))
-    return out
+    return out + checks_of_needs(expect)

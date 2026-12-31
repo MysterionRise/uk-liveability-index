@@ -22,10 +22,13 @@ from lix_api.models import (
     Comparison,
     Explanation,
     IndicatorValue,
+    Measured,
+    RankedArea,
     RankResult,
     ResolvedFrom,
 )
-from lix_api.services.measures import compared_rows
+from lix_api.services.conditions import limit_in_words
+from lix_api.services.measures import compared_rows, in_unit
 from lix_api.services.scoring import resolve_weights
 from lix_core.config import IndicatorSpec
 
@@ -134,21 +137,100 @@ def brief_explanation(
     return _brief(content, sources)
 
 
+# What a reader of a ranking's words has no use for: a box and points for the map, and what the
+# words say (`_shown_in_words`, and the note for the rest)
+_FOR_THE_PAGE = {"bbox", "filters", "not_checked", "shown", "near_misses", "hardest"}
+
+
 def brief_ranking(content: object) -> dict | None:
-    """A ranking, given in any of those forms, without the ``"part": null`` of each council
-    that is wholly inside the county: a third of the Midlands' 65 (#413). None when there is
-    none to leave out."""
+    """A ranking, given in any of those forms, as a list to answer from: without what is empty
+    (the ``"part": null`` of each council wholly inside a county was a third of the Midlands'
+    65, #413) or for the map, and with the conditions said once, in words, under the names that
+    each row's figures have. The note, which says how many areas meet them and what could not
+    be checked, comes last. None for anything else, and for one that has this form already: a
+    list that nothing meets has no row that tells them apart, and its words would go."""
     try:
         if isinstance(content, str):
-            content = RankResult.model_validate_json(content)
-        elif not isinstance(content, RankResult):
+            content = json.loads(content)
+        if isinstance(content, Mapping) and "measures" in content:
+            return None
+        if not isinstance(content, RankResult):
             content = RankResult.model_validate(content)
-    except ValidationError:
+    except (ValueError, RecursionError):  # neither JSON nor a ranking
         return None
-    if not content.covers or all(c.part for c in content.covers):
-        return None
-    covers = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
-    return content.model_dump(mode="json") | {"covers": covers}
+    said = content.model_dump(mode="json", exclude=_FOR_THE_PAGE)
+    note, order = said.pop("note"), said.pop("order")
+    rows = [_ranked_row(a, content.shown) for a in content.results]
+    if content.covers:
+        said["covers"] = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
+    said = {k: v for k, v in said.items() if v not in (None, [], {}) and k != "results"}
+    if not content.sort_missing:
+        said.pop("sort_missing", None)
+    if content.shown:
+        said["measures"] = _shown_in_words(content)
+    said["results"] = rows
+    if content.near_misses:
+        labels = {m.measure: m for m in content.shown}
+        said["near_misses"] = [
+            f"{n.name} ({n.code}), {n.local_authority}: misses "
+            + " and ".join(
+                f"{labels[m.measure].label if m.measure in labels else m.measure} with "
+                f"{_missed(m.value, content, m.measure)}"
+                for m in n.misses
+            )
+            for n in content.near_misses
+        ]
+    return said | {k: v for k, v in (("order", order), ("note", note)) if v}
+
+
+def _short_id(measure: str) -> str:
+    return measure.removeprefix("indicator:")
+
+
+def _shown_in_words(r: RankResult) -> dict[str, str]:
+    """Each measure whose figure stands beside the areas: its name, and its limit where it has
+    one or its unit."""
+    limits = {f.measure: f for f in r.filters}
+    out = {}
+    for m in r.shown:
+        if f := limits.get(m.measure):
+            words = f"{m.label}: {limit_in_words(f)}{', your own choice' * f.by_default}"
+            if f.met is not None:
+                words += f"; {f.met:,} of {r.total:,} areas meet it"
+        else:
+            words = f"{m.label}, {m.unit}"
+        out[_short_id(m.measure)] = words
+    return out
+
+
+def _ranked_row(a: RankedArea, shown: list[Measured]) -> dict:
+    """An area of a ranking. A theme without a score and an area without a price keep their
+    null: that is a gap in the data. Where not every small area of it meets a limit, the figure
+    says how many do."""
+    row = a.model_dump(mode="json", exclude={"centre", "measures"})
+    row = {k: v for k, v in row.items() if v not in (None, {}) or k == "median_price"}
+    units = {m.measure: m.unit for m in shown}
+    figures = {}
+    for measure, f in a.measures.items():
+        words = "no figure" if f.value is None else _figure(f.value, units.get(measure, ""))
+        if f.parts_met is not None and f.parts_met < f.parts:
+            words += f"; {f.parts_met} of {f.parts} parts meet it"
+        figures[_short_id(measure)] = words
+    return row | ({"measures": figures} if figures else {})
+
+
+def _figure(value: float, unit: str) -> str:
+    """As `_said` prints it. "3.37 km" beside "271 m" has its unit too."""
+    return f"{_said(value, unit)}{' km' * (unit == 'km')}"
+
+
+def _missed(value: float, r: RankResult, measure: str) -> str:
+    """The figure of a near miss, with the decimals that tell it from the limit."""
+    unit = next((m.unit for m in r.shown if m.measure == measure), "")
+    limits = [v for f in r.filters if f.measure == measure for v in (f.at_most, f.at_least)]
+    said = _figure(value, unit)
+    level = said in [_figure(v, unit) for v in limits if v is not None]
+    return in_unit(value, unit) if level else said
 
 
 # How a row is said of the lower and of the higher area. The unit tells: a price is cheaper and

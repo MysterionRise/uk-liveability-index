@@ -554,6 +554,7 @@ def rank_areas(
     _check_available(store, measure, df)
     unfiltered = df
     df = conds.apply(checked, df)
+    meeting = df.height
     if df.height and df[measure.score_column].null_count() == df.height:
         # 1,007 areas of Ireland met a limit on the rain, and an empty list of them was given:
         # it was to be by price, which Ireland has none of
@@ -690,9 +691,12 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None,
-        conds.not_checked_note(store, checked.not_checked), *left_out,
-        conds.council_note(store, checked, small_areas, level), excludes_note(store, excludes),
+        conds.matches_note(checked, total, meeting, candidates, len(results)), *left_out,
+        conds.council_note(store, checked, small_areas, level),
+        conds.not_the_same_note(checked), excludes_note(store, excludes),
         switched_off_note(store, off), tie.pop("note", None),
+        # Last, where a reply still has them in mind
+        conds.not_checked_note(store, checked.not_checked), conds.limits_note(checked),
     ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,

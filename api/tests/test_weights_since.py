@@ -190,7 +190,10 @@ class TestARankingMadeWithOthers:
         )
         assert got["since_then"] == RANKED_THEN and "theme_weights" not in got
         whole = self.ranked(store, preset="retiree")
-        assert got["results"] == whole["results"] and got["preset"] == whole["preset"]
+        assert got["preset"] == whole["preset"]
+        # Its rows go without what is for the map
+        for row, area in zip(got["results"], whole["results"], strict=True):
+            assert row.items() <= area.items() and "overall" in row
 
     def test_every_earlier_one_does_and_none_made_with_the_present_weights(self, store):
         state = LiveabilityState(preset="retiree", theme_weights={"safety": 0.5})

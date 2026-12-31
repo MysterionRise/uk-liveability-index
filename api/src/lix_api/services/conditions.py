@@ -25,7 +25,7 @@ from lix_api.models import (
     NotCheckedReason,
     RankFilter,
 )
-from lix_api.services.measures import measured
+from lix_api.services.measures import in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     THEME_WORDS,
@@ -288,7 +288,8 @@ INSTEAD: dict[str, tuple[str, ...]] = {
 # whole entry counts, see `match_measure`
 WORDS = {
     **dict.fromkeys(("train", "trains", "rail", "railway", "station", "train station",
-                     "railway station", "tram", "metro"), "station_distance"),
+                     "railway station", "tram", "metro", "subway", "tube", "underground"),
+                    "station_distance"),
     **dict.fromkeys(("bus", "buses", "bus service", "bus stop", "public transport"),
                     "bus_frequency"),
     **dict.fromkeys(("sea", "seaside", "coast"), "coast_distance"),
@@ -296,7 +297,7 @@ WORDS = {
     "wind": "wind_speed",
     "rain": "rainfall",
     "a and e": "hospital_ae_distance",
-    **dict.fromkeys(("rent", "rents", "renting"), "private_rent"),
+    **dict.fromkeys(("rent", "rents", "renting", "cheap rent"), "private_rent"),
     **dict.fromkeys(("price", "prices"), "house_price"),
     **dict.fromkeys(("cycling", "cycle lanes", "cycle paths", "bike lanes"),
                     "cycle_infrastructure"),
@@ -306,9 +307,16 @@ WORDS = {
     **dict.fromkeys(("library", "libraries"), "library_distance"),
     "post office": "post_office_distance",
     "swimming pool": "swimming_pool_distance",
+    **dict.fromkeys(("gp surgery", "health centre", "medical centre"), "gp_distance"),
+    **dict.fromkeys(("shop", "food shop"), "supermarket_distance"),
+    **dict.fromkeys(("bars", "coffee shops"), "food_and_drink"),
+    **dict.fromkeys(("busy roads", "traffic", "traffic noise"), "noise_exposure"),
+    "pollution": "pm25",
+    **dict.fromkeys(("takeaway", "takeaways"), "fast_food"),
+    "betting shops": "gambling",
     **dict.fromkeys(("planes", "aircraft", "flight path"), "aircraft_noise"),
     "snow": "snow_days",
-    **dict.fromkeys(("dark skies", "stars"), "light_pollution"),
+    **dict.fromkeys(("dark skies", "dark sky", "stars", "stargazing"), "light_pollution"),
     "radon": "radon_potential",
 }  # fmt: skip
 # Asked for, and no condition: the reply is that, and not that there is no such measure
@@ -341,7 +349,7 @@ ENDS: dict[str, Ends] = {
         Default("in the country or a village: half its people or more", at_most=50),
     ),
     "indicator:hilliness": Ends(
-        ("flat",), ("hilly", "hill", "hills", "steep"),
+        ("flat",), ("hilly", "hill", "hills", "steep", "mountains"),
         Default("proper hills: a slope of 1 in 12, which one neighbourhood in ten has, and "
                 "nearly half of them in Wales", at_least=8),
     ),
@@ -350,7 +358,7 @@ ENDS: dict[str, Ends] = {
         Default("one home in five on a loud road or line", at_least=20),
     ),
     "indicator:rainfall": Ends(
-        ("dry", "drier"), ("wet", "wetter", "rainy"),
+        ("dry", "drier", "dry weather"), ("wet", "wetter", "rainy"),
         Default("a fifth of Scotland and half of Wales have it; a sixth of England has 900",
                 at_least=1_200, by_nation={"E": 900}),
     ),
@@ -784,30 +792,109 @@ def hardest(checked: Checked) -> str | None:
     return min(checked.filters, key=lambda f: f.met).measure if checked.filters else None
 
 
-def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
-    """What could not be applied, for the reader of a result's note."""
-    if not left:
+def _and(names: Sequence[str]) -> str:
+    return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
+def limit_in_words(f: RankFilter) -> str:
+    """ "at least 250,000 and at most 350,000", each with the measure's unit."""
+    sides = (("at least", f.at_least), ("at most", f.at_most))
+    return " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
+
+
+def matches_note(
+    checked: Checked, total: int, meeting: int, candidates: int, listed: int
+) -> str | None:
+    """How many areas meet every condition, apart from how many are listed: "only eight" was
+    said of a list of eight, and 79 met them. ``meeting``: those that do; ``candidates``: the
+    ones of them that have a figure for what the list is sorted by."""
+    if not checked.filters:
         return None
-    why = {
-        "unknown_measure": "no measure has that name; give one by its id, with at_most or at_least",
-        "about_people": "it describes who lives there, which is no condition for a place; a list "
-        "can be sorted by it, or show it",
-        "no_shared_scale": "each nation makes this score its own way, so no limit holds; a list "
-        "can be sorted by it, or show it",
-        "no_figure": "none of the areas listed has a figure for it",
-    }
-    said = []
-    for n in left:
-        where = ", ".join(store.nation_names.get(c, c) for c in n.nations)
-        because = why.get(n.reason) or f"no open data for it in {where}"
-        close = (
-            f"; the closest here is {n.instead.label} ({n.instead.measure})" if n.instead else ""
+    if not meeting:
+        hard = min(checked.filters, key=lambda f: f.met)
+        do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
+        return (
+            f"None of the {total:,} areas meets every condition. The hardest to meet is "
+            f"{hard.label}, {limit_in_words(hard)}: {do}. Say so, and what the near misses miss"
         )
-        said.append(f"{n.label}: {because}{close}")
+    said = f"{meeting:,} of the {total:,} areas meet{'s' * (meeting == 1)} every condition"
+    if candidates < meeting:
+        said += f", and {candidates:,} of those have a figure for what the list is sorted by"
+    if listed < candidates:
+        return f"{said}. Only the first {listed} of the {candidates:,} are listed"
+    if candidates < meeting:
+        return said
+    return f"{said}, and {'it is' if meeting == 1 else 'all are'} listed"
+
+
+def limits_note(checked: Checked) -> str | None:
+    """That a reply gives its limits, and whose they are: "near" is one figure to the reader
+    and another to the table."""
+    filters = [f for f in checked.filters if f.measure != URBAN]  # a yes or no
+    if not filters:
+        return None
+    ours = [f for f in filters if f.by_default]
+    if not ours:
+        return "Say each limit used; one that the user gave no number for is your own choice"
+    whose = _and([f.label for f in ours])
+    others = ", and so is any other that the user gave no number for"
+    # "At least 0.4 (index 0–1)" is no example to follow
+    plain = next((f for f in ours if not on_a_scale(f.unit)), ours[0])
     return (
-        f"Asked for and not checked, so the areas listed may or may not have it: say so. "
-        f"{'. '.join(said)}"
+        f"Say each limit used. Nobody gave one for {whose}: it is your own choice"
+        f"{others * (len(ours) < len(filters))}. Say it that way, for example "
+        f'"I took it to mean {limit_in_words(plain)}", so that the user can change it'
     )
+
+
+def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
+    """What could not be applied, for the reader of a result's note. Two things that are not to
+    be mixed up: the data has no figure, or it has one and nobody is to be judged by it."""
+    people = [n for n in left if n.reason == "about_people"]
+    said, lacking = [], []
+    for n in left:
+        if n in people:
+            continue
+        where = _and([store.nation_names.get(c, c) for c in n.nations])
+        why = {
+            "not_in_nation": f"{n.label} is not measured in {where}",
+            "no_figure": f"{n.label} has no figure in any of the areas listed",
+            "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
+            "limit holds (a list can be sorted by it, or show it)",
+            "unknown_measure": f'no measure is called "{n.label}": give one by its id, with '
+            "at_most or at_least (look in list_indicators before you say that there is none)",
+        }[n.reason]
+        if n.instead:
+            why += f"; the closest here is {n.instead.label}: ask for {n.instead.measure}"
+        lacking.append(why)
+    if lacking:
+        said.append(
+            f"Not checked, so say that, and don't say that the areas listed meet it: "
+            f"{'. '.join(lacking)}"
+        )
+    if people:
+        said.append(
+            f"{_and([n.label for n in people])}: measured, but areas are not picked by who lives "
+            "in them. Say that in one friendly sentence, without a lecture, and not that it is "
+            "not measured"
+        )
+        if instead := dict.fromkeys(n.instead.measure for n in people if n.instead):
+            said[-1] += f". {_and(list(instead))} can have a limit"
+    return ". ".join(said) or None
+
+
+# What a measure is easily taken for, and is not
+NOT_THE_SAME = {
+    "indicator:coast_distance": "The coast here runs up tidal rivers and estuaries: Twickenham "
+    "and Norwich are near it. Don't call such a place seaside",
+    "indicator:nursery_access": "Nurseries are counted by distance and rating, not by free places",
+    "indicator:hilliness": "Hilliness is the slope around homes, not how near the hills are",
+}
+
+
+def not_the_same_note(checked: Checked) -> str | None:
+    said = [NOT_THE_SAME[m.measure] for m in checked.shown if m.measure in NOT_THE_SAME]
+    return ". ".join(said) or None
 
 
 def council_note(store: Store, checked: Checked, df: pl.DataFrame, level: str) -> str | None:

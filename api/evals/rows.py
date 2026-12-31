@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
+from evals.needs import Ranking
 from lix_api.agent.brief import BETTER, UNJUDGED, WORSE
 from lix_core.config import load_indicators
 
@@ -158,9 +159,8 @@ def compared(returns: list[str]) -> tuple[dict[str, dict[str, float]], float | N
             continue
         if not isinstance(data, dict):
             continue
-        for f in data.get("filters") or []:
-            if f.get("measure") == "indicator:house_price" and f.get("at_most"):
-                limit = float(f["at_most"])
+        if ranked := Ranking.read(raw):
+            limit = ranked.limits.get("indicator:house_price", {}).get("at_most", limit)
         if not isinstance(data.get("areas"), list) or "preset" not in data:
             continue
         areas = {

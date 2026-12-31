@@ -12,10 +12,11 @@ import inspect
 import logging
 import math
 from collections import Counter
-from typing import Literal
+from typing import Annotated, Literal
 
 import polars as pl
 from ag_ui.core import EventType, StateSnapshotEvent
+from pydantic import Field
 from pydantic_ai import Agent, ModelRetry, RunContext, ToolReturn
 from pydantic_ai.capabilities import ProcessHistory
 from pydantic_ai.messages import (
@@ -40,12 +41,16 @@ from lix_api.agent.state import (
     ShortlistItem,
 )
 from lix_api.models import (
+    MAX_ALSO_SHOW,
+    MAX_CONDITIONS,
     AreaProfile,
     Comparison,
+    Condition,
     Explanation,
     IndicatorBrief,
     IndicatorInfo,
     Level,
+    MeasureName,
     Place,
     PoiResult,
     RankResult,
@@ -92,7 +97,8 @@ How to work:
 - The page renders each tool result as a card, table or map, so don't repeat the
   numbers in prose. Keep replies short: at most three sentences (about 60 words) that
   interpret the result (what stands out, the trade-offs, a sensible next step), with
-  no headings or bullet lists. Go longer only when the user asks for detail.
+  no headings or bullet lists. Go longer only when the user asks for detail. The limits of
+  a ranking's conditions are always said.
 - Names can be ambiguous ("Clapham" is in London and in North Yorkshire). If a tool
   picks a place the user probably didn't mean, say which one you used.
 - An area that a tool has returned (a row of a ranking, a column of a comparison) goes to the
@@ -133,10 +139,14 @@ How to work:
   ("indicator:<id>" or "theme:<id>"; list_indicators gives the ids) rather than
   changing the weights; the list and the map then show that measure. For the worst
   areas (the furthest from a hospital, the most polluted) pass direction="worst".
+- Several needs in one question ("near the sea, no flooding, a doctor without the car") are
+  the `conditions` of one rank_areas call, and the answer deals with each by its own measure:
+  a theme's score says nothing about buses or air. What should be nearer, cheaper or quieter
+  than now is what to sort_by.
 - "Near a station", "close to the train" and "a commute by train" are about the distance to the
-  nearest station: rank by it (sort_by="indicator:station_distance") with the place and the
-  filters the user has given, and leave the weights alone. `rail_service` counts how many
-  people use the stations around, not how near they are.
+  nearest station: as the one wish, rank by it (sort_by="indicator:station_distance") and leave
+  the weights alone. `rail_service` counts how many people use the stations around, not how near
+  they are.
 - Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
   (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
   is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
@@ -148,8 +158,9 @@ How to work:
   hills and height, cycle lanes and street connectivity, the coast and bathing water,
   sewage overflows, protected nature, built-up land, crime types and more. They are on
   the area cards and can be ranked or mapped with sort_by, but they count toward no
-  score: never name one as a reason a score is high or low. Before saying the index
-  lacks a measure, check list_indicators.
+  score: never name one as a reason a score is high or low. Say that something is not
+  measured only after a tool's result has said so: ask rank_areas for it, or look in
+  list_indicators.
 - An overall score can rest on fewer themes in one nation than in another: where a result
   has `overall_excludes` or `leaves_out`, name the themes a nation's overall leaves out
   before you call one area better overall than another.
@@ -595,15 +606,15 @@ def rank_areas(
     within: str | None = None,
     radius_km: float | None = None,
     level: Level = "msoa",
-    max_median_price: float | None = None,
-    min_theme_scores: dict[str, float] | None = None,
-    urban: bool | None = None,
+    conditions: Annotated[list[Condition] | None, Field(max_length=MAX_CONDITIONS)] = None,
+    also_show: Annotated[list[MeasureName] | None, Field(max_length=MAX_ALSO_SHOW)] = None,
     limit: int = 8,
     sort_by: str = "overall",
     direction: Literal["best", "worst"] = "best",
 ) -> ToolReturn:
     """Rank areas best first (or worst first) and highlight them on the map: by the
-    current weighting, or by one measure when the question is about one thing.
+    current weighting, or by one measure when the question is about one thing. A question
+    with several needs is one call, with every need in `conditions`.
 
     Args:
         within: a local authority, county, region, neighbourhood or place. A county
@@ -615,11 +626,21 @@ def rank_areas(
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"
             (whole councils, as population-weighted averages)
-        max_median_price: only areas whose typical house price is at most this, in pounds
-            sterling (only the UK's nations have open prices). An amount in another
-            currency is not converted: apply no cap and say why, or ask
-        min_theme_scores: e.g. {"safety": 60} to require a minimum theme score
-        urban: True for towns and cities only, False for rural areas only
+        conditions: what every listed area meets: every need of the question, also one that
+            may not be measured there or is about who lives there (it comes back named, with
+            what to say). Each is one measure's id, never a phrase: reading it is yours. Give
+            at_most or at_least for a number that the user gave, or for another end than the
+            usual one (near, quiet, safe, cheap, flat): "nowhere too hilly" is hilliness
+            at_most 5, "proper hills" hilliness at_least 8. Without them the usual limit is
+            taken. In metres: station_distance, gp_distance, pharmacy_distance,
+            supermarket_distance, hospital_ae_distance; km: coast_distance; % of homes:
+            flood_risk, noise_exposure, gigabit_broadband; a year per 1,000 residents:
+            crime_violence, crime_burglary; bus_frequency (an hour), house_price (£),
+            private_rent (£ a month), no2, rainfall, sunshine, light_pollution, nursery_access,
+            primary_school_quality, "theme:safety"; "urban" or "rural"; list_indicators has
+            the rest
+        also_show: more measures to give beside each area. Prices are in pounds and no
+            amount is converted: for a limit in euros give house_price here, and say so
         limit: how many to return (max 20)
         sort_by: "overall" (the weighted score) or one measure: "theme:<id>" (e.g.
             "theme:safety") or "indicator:<id>" (e.g. "indicator:noise_exposure" for the
@@ -627,7 +648,7 @@ def rank_areas(
             "indicator:house_price" for the cheapest); the map is then
             coloured by that measure and the weights are left alone
         direction: "best" (highest scores first) or "worst" (lowest first: the most
-            polluted, the furthest from a hospital)
+            polluted, the furthest from a hospital, the hilliest)
     """
     # "Which part of it is the quietest?" is about the neighbourhood of the card itself; its
     # neighbours are what is ranked around it
@@ -635,7 +656,7 @@ def rank_areas(
         within = _as_asked(ctx, within)
     result: RankResult = ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level,
-        max_median_price=max_median_price, min_theme_scores=min_theme_scores, urban=urban,
+        conditions=conditions, also_show=also_show,
         limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
         **_weights(ctx), **_locale(ctx),
     )  # fmt: skip

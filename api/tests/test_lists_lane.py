@@ -102,17 +102,22 @@ class TestWhatARankingWasFilteredBy:
         assert (cap.measure, cap.reason, cap.nations, cap.instead) == (
             "indicator:house_price", "not_in_nation", ["I"], None,
         )  # fmt: skip
-        assert "Typical house price: no open data for it in Ireland" in r.note
+        assert "Typical house price is not measured in Ireland" in r.note
 
     def test_the_reason_reaches_the_api_and_the_assistant(self, store):
         from lix_api.main import app
 
-        asked_for = {"within": "Dublin", "max_median_price": 300_000}
+        asked_for = {
+            "within": "Dublin",
+            "conditions": [{"measure": "house_price", "at_most": 300_000}],
+        }
         with TestClient(app) as client:
             r = client.post("/api/v1/rank", json=asked_for)
-        assert r.status_code == 200 and "no open data for it in Ireland" in r.json()["note"]
+        reason = "Typical house price is not measured in Ireland"
+        assert r.status_code == 200 and reason in r.json()["note"]
+        # Through the tool's own schema, which makes the conditions of what a model passes
         told = assistant.rank_areas(asked(), **asked_for).return_value
-        assert "no open data for it in Ireland" in told.note
+        assert reason in told.note
 
     @pytest.mark.parametrize("cap", [400_000, 10_000_000])
     def test_a_cap_counts_the_areas_that_have_no_price(self, store, cap):
@@ -176,7 +181,7 @@ class TestWhatARankingWasFilteredBy:
 
         r = ranking.rank_areas(store, within="West Yorkshire", max_median_price=350_000)
         read = brief_ranking(r.model_dump_json())
-        assert read["filters"][0]["at_most"] == 350_000 and read["total"] == 4
+        assert "at most £350,000" in read["measures"]["house_price"] and read["total"] == 4
 
     def test_every_door_says_what_money_a_cap_is_in(self):
         """ "In the local currency" had one cap of €300,000 applied as £255,000, as £300,000
@@ -188,9 +193,6 @@ class TestWhatARankingWasFilteredBy:
 
         tools = {t.name: t for t in asyncio.run(mcp.list_tools())}
         said = {
-            "assistant": assistant.agent._function_toolset.tools[
-                "rank_areas"
-            ].function_schema.json_schema["properties"]["max_median_price"]["description"],
             "api": RankRequest.model_fields["max_median_price"].description,
             "mcp": tools["rank_areas"].parameters["properties"]["max_median_price"]["description"],
         }
@@ -199,6 +201,10 @@ class TestWhatARankingWasFilteredBy:
             assert "in pounds sterling" in words, door
             assert "another currency is not converted" in words, door
             assert "local currency" not in words, door
+        # The assistant's price limit is one of its conditions (#489)
+        tool = assistant.agent._function_toolset.tools["rank_areas"].function_schema
+        words = " ".join(json.dumps(tool.json_schema).replace("\\n", " ").split())
+        assert "Prices are in pounds and no amount is converted" in words
 
 
 class TestOneAreaOnePrice:
@@ -490,7 +496,7 @@ class TestTheMapShowsWhatTheToolShowed:
 
     def test_a_list_of_nothing_from_everywhere_leaves_the_map_where_it_is(self, store):
         ctx = self.before()
-        assistant.rank_areas(ctx, max_median_price=1)
+        assistant.rank_areas(ctx, conditions=[{"measure": "house_price", "at_most": 1}])
         assert ctx.deps.state.map.bbox == self.EDINBURGH
         assert ctx.deps.state.map.highlighted == []
 
