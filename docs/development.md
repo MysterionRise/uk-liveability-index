@@ -236,6 +236,7 @@ boundaries re-stages its readers too, a corrected crosswalk re-stages the tables
 it and no other, and a table re-staged by hand from the same inputs and code changes
 nothing downstream. An indicator's fingerprint covers its builder in the same way, with
 the constants the code names and the parameters `config/indicators.yaml` gives it.
+The tiles' fingerprint covers the code that cuts them.
 `lix_core` is in the fingerprint of the serve step only: after a change there that moves a
 staged table or an indicator, rebuild it by hand (`lix stage --slug <table>
 --with-dependents`, `lix indicators --only <ids>`) or run `lix refresh --force`. After a
