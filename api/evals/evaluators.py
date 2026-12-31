@@ -549,6 +549,13 @@ def grounded_numbers(
     return unsupported
 
 
+# "I can loosen the pharmacy limit to 800 m" is of a list to come
+_OFFER = re.compile(
+    r"\bI(?: can| could|'ll| will) (?:also )?(?:loosen|relax|widen|raise|lower|tighten|extend)\b"
+    r"[^.;!?]*"
+)
+
+
 @dataclass
 class Grounded(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
@@ -558,7 +565,8 @@ class Grounded(Evaluator):
         # LSOA), and those of the run, the coverage and the page's state among them
         sources = trace.returns + [trace.prompt, trace.instructions or INSTRUCTIONS]
         sources += [json.dumps(c.args) for c in trace.calls]
-        bad = grounded_numbers(trace.reply, sources, figures_by_row(trace.returns))
+        reply = _OFFER.sub("", trace.reply.replace("’", "'"))
+        bad = grounded_numbers(reply, sources, figures_by_row(trace.returns))
         return _ok(not bad, f"unsupported numbers {bad}" if bad else "")
 
 

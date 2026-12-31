@@ -25,7 +25,7 @@ from lix_api.models import (
     NotCheckedReason,
     RankFilter,
 )
-from lix_api.services.measures import URBAN, in_unit, measured, on_a_scale
+from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     THEME_WORDS,
@@ -588,6 +588,17 @@ def read(
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
 
+def not_to_pick_by(
+    store: Store, conditions: Iterable[Condition | dict] | None, also_show: Iterable[str] | None
+) -> list[str]:
+    """``also_show`` without what the same call has as a condition on who lives there. That is
+    refused as a limit, and with the figures beside the areas the assistant held them to it all the
+    same: the one with the lowest share of students was recommended for that."""
+    asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
+    refused = {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
+    return [name for name in also_show or () if match_measure(store, name) not in refused]
+
+
 @dataclass
 class Checked:
     """What a ranking holds its areas against: the filters that can be applied, the measures to
@@ -596,6 +607,7 @@ class Checked:
     filters: list[RankFilter]
     shown: list[Measured]
     not_checked: list[NotChecked]
+    nations: set[str]  # of the areas in the scope
 
 
 def _why_not(
@@ -637,7 +649,7 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     filters = [_filter(store, m, conditions, nations) for m, conditions in limited.items()]
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
-    return Checked(filters, list((first | shown).values()), list(left.values()))
+    return Checked(filters, list((first | shown).values()), list(left.values()), nations)
 
 
 def cannot_sort_by(store: Store, checked: Checked, asked: str, measure: str) -> None:
@@ -802,6 +814,33 @@ def limit_in_words(f: RankFilter) -> str:
     return " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
 
 
+def _the_scale(unit: str) -> tuple[float, float] | None:
+    """The ends of a scale that has them: "index 0–1", "class 1–4 (4 = excellent)", a score, a
+    share of something."""
+    if unit == SCORE or unit.startswith("% of"):
+        return 0, 100
+    ends = re.search(r"(\d+)–(\d+)", unit)
+    return (float(ends[1]), float(ends[2])) if ends else None
+
+
+def _off_the_scale(checked: Checked) -> str | None:
+    """What to say of a limit that no area anywhere can meet, "nurseries of at least 50" on an
+    index that ends at 1: it was called the hardest to meet."""
+    said = []
+    for f in checked.filters:
+        if not (scale := _the_scale(f.unit)):
+            continue
+        low, high = scale
+        if (f.at_least or low) > high or (high if f.at_most is None else f.at_most) < low:
+            [(side, usual)] = _limits_in(DEFAULTS[f.measure], checked.nations).items()
+            said.append(
+                f"{f.label} runs from {low:g} to {high:g}, so no area can have "
+                f"{limit_in_words(f)}. Rank again without that number: the usual limit is then "
+                f"taken, {side.replace('_', ' ')} {usual:g}"
+            )
+    return ". ".join(said) or None
+
+
 def matches_note(
     checked: Checked, total: int, meeting: int, candidates: int, listed: int
 ) -> str | None:
@@ -810,6 +849,8 @@ def matches_note(
     ones of them that have a figure for what the list is sorted by."""
     if not checked.filters:
         return None
+    if not meeting and (said := _off_the_scale(checked)):
+        return said
     if not meeting:
         hard = min(checked.filters, key=lambda f: f.met)
         do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
@@ -818,6 +859,9 @@ def matches_note(
             f"{hard.label}, {limit_in_words(hard)}: {do}. Say so, and what the near misses miss"
         )
     said = f"{meeting:,} of the {total:,} areas meet{'s' * (meeting == 1)} every condition"
+    if any(n.reason != "about_people" for n in checked.not_checked):
+        # "Meets all three of your needs", and the rent had not been checked
+        said += " that could be checked, which is not all that was asked"
     if candidates < meeting:
         said += f", and {candidates:,} of those have a figure for what the list is sorted by"
     if listed < candidates:
@@ -825,6 +869,57 @@ def matches_note(
     if candidates < meeting:
         return said
     return f"{said}, and {'it is' if meeting == 1 else 'all are'} listed"
+
+
+def idle_note(checked: Checked, total: int) -> str | None:
+    """The conditions that every area of the scope meets: "within 15 km of a hospital" was given
+    as a reason for the ones listed, and all 39 neighbourhoods of the town are."""
+    idle = [f for f in checked.filters if f.met == total > 1]
+    if not idle:
+        return None
+    which = _and([f"{f.label} ({limit_in_words(f)})" for f in idle])
+    return f"All {total:,} areas of the scope meet {which}: no reason to prefer the ones listed"
+
+
+def pounds_note(checked: Checked) -> str | None:
+    """That a price limit is in pounds, where some of the areas have the euro."""
+    if "I" not in checked.nations or not any(
+        f.unit.startswith("£") and not f.by_default for f in checked.filters
+    ):
+        return None
+    return (
+        "The price limit was read as pounds. If the user gave it in euros, the list is wrong: rank "
+        "again without it, with the price in also_show, and say that amounts are not converted"
+    )
+
+
+def people_note(checked: Checked, sort_by: str) -> str | None:
+    """That a figure about the residents is no reason for an area. Sorted by it, the list was
+    asked for that figure."""
+    people = [
+        m.label for m in checked.shown
+        if NOT_CONDITIONS.get(m.measure) == "about_people" and m.measure != sort_by
+    ]  # fmt: skip
+    if not people:
+        return None
+    return (
+        f"{_and(people)}: only for a question about that figure. If the user wishes for more or "
+        "fewer of such residents, say in one friendly sentence that areas are not picked by who "
+        "lives in them, give no such figure, and pick, praise or leave out no area for it"
+    )
+
+
+def nothing_else_note(checked: Checked, sorted_by: str | None) -> str | None:
+    """What was looked at, for a need that the question has and the call had not: the rain, the
+    train and the evenings out were passed over, and the reply did not say so."""
+    if not checked.filters:
+        return None
+    looked = dict.fromkeys([*(m.label for m in checked.shown), *filter(None, [sorted_by])])
+    return (
+        f"Checked here: {_and(list(looked))}, and nothing else. A need of the question that was "
+        "not in this call: rank again with it among the conditions, or say that you did not check "
+        "it"
+    )
 
 
 def limits_note(checked: Checked) -> str | None:

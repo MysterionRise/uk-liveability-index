@@ -52,6 +52,13 @@ NAMESAKE_M = 1850
 _AND_IN_A_NAME = re.compile(r"\s*(?:&|,|\band\b)\s*")
 
 
+def names_in(name: str) -> set[str]:
+    """The places that a neighbourhood is called after, folded: "Walgrave & Moulton" is two."""
+    from lix_api.services.text import fold
+
+    return set(map(fold, _AND_IN_A_NAME.split(name)))
+
+
 def settle_counties(features: pl.DataFrame) -> pl.DataFrame:
     """The ``county`` column as every scope reads it: a sliver of a council takes the
     county most of the council lives in (one small area of North Somerset made it the
@@ -518,7 +525,7 @@ class Store:
             areas = called.get((council_of[i], name), {}) if i is not None else {}
             if len(areas) != 1 or area_of[i] in areas:
                 continue
-            if name in map(fold, _AND_IN_A_NAME.split(name_of[i] or "")):
+            if name in names_in(name_of[i] or ""):
                 continue
             [(area, members)] = areas.items()
             if np.hypot(*(centres[members] - to_bng(lon, lat)).T).min() <= NAMESAKE_M:

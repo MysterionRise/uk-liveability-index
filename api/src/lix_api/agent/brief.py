@@ -27,8 +27,9 @@ from lix_api.models import (
     RankResult,
     ResolvedFrom,
 )
-from lix_api.services.conditions import limit_in_words
+from lix_api.services.conditions import NOT_CONDITIONS, limit_in_words
 from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit
+from lix_api.services.ranking import the_place_itself
 from lix_api.services.scoring import resolve_weights
 from lix_core.config import IndicatorSpec
 
@@ -46,6 +47,8 @@ PLAIN_QUALITIES = {"ok", "not_available", "missing"}
 # What compare_areas gives at most: the areas it takes, and the length of an area's name.
 # Each row of the table repeats every name
 MAX_COMPARED, MAX_NAME = 5, 200
+# The measures of a ranking that the place itself is looked up for: more than a call can ask for
+MAX_OWN = 24
 
 
 class BriefIndicator(BaseModel):
@@ -142,7 +145,58 @@ def brief_explanation(
 _FOR_THE_PAGE = {"bbox", "filters", "not_checked", "shown", "near_misses", "hardest"}
 
 
-def brief_ranking(content: object) -> dict | None:
+def _the_place_itself(r: RankResult, store: "Store") -> dict | None:
+    """The place a circle was drawn around, with its own figures for what the list is limited by,
+    shows and is sorted by. "Drier than here": the list had every other area's rain, and the reply
+    said that it could not tell, or told it from nothing. Asked for again from the ranking, which
+    the page sends back, so nothing is added to that."""
+    if r.radius_km is None or not r.place or len(r.place) > MAX_NAME or not r.bbox:
+        return None
+    west, south, east, north = r.bbox
+    # A theme's score is by the weights of its measures, which only a preset's name tells
+    preset = r.preset if r.preset in store.presets else None
+    asked = dict.fromkeys([*(m.measure for m in r.shown), r.sort_by])
+    measures = [m for m in asked if m != "overall" and (preset or not m.startswith("theme:"))]
+    if not measures:
+        return None
+    point = round((west + east) / 2, 9), round((south + north) / 2, 9)
+    try:
+        area = the_place_itself(store, r.place, *point, tuple(measures[:MAX_OWN]), preset)
+    except (LookupError, ValueError):
+        return None
+    if not area:
+        return None
+    units = {m.measure: m.unit for m in r.shown} | {r.sort_by: r.sort_unit or ""}
+    return {
+        "name": r.place,
+        **({"neighbourhood": area.name} if area.name != r.place else {}),
+        "measures": {
+            _short_id(m): "no figure" if f.value is None else _figure(f.value, units.get(m, ""))
+            for m, f in area.measures.items()
+        },
+        "use": 'what "than here" compares with',
+    }
+
+
+def with_people_marked(content: object) -> list | None:
+    """The list of measures with a mark on those about the residents: found there, one was asked
+    for beside each area and the areas were picked by it. None where nothing is to mark."""
+    if isinstance(content, str):
+        content = json.loads(content)
+    if not isinstance(content, list):
+        return None
+    rows = [i.model_dump(mode="json") if isinstance(i, BaseModel) else i for i in content]
+    marked = [
+        row | {"about_residents": "no reason to pick or leave out an area"}
+        if isinstance(row, dict)
+        and NOT_CONDITIONS.get(f"indicator:{row.get('id')}") == "about_people"
+        else row
+        for row in rows
+    ]
+    return marked if marked != rows else None
+
+
+def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
     """A ranking, given in any of those forms, as a list to answer from: without what is empty
     (the ``"part": null`` of each council wholly inside a county was a third of the Midlands'
     65, #413) or for the map, and with the conditions said once, in words, under the names that
@@ -180,6 +234,8 @@ def brief_ranking(content: object) -> dict | None:
             )
             for n in content.near_misses
         ]
+    if store and (itself := _the_place_itself(content, store)):
+        said["place_itself"] = itself
     return said | {k: v for k, v in (("order", order), ("note", note)) if v}
 
 
@@ -921,9 +977,11 @@ def as_read(
 
 def _other_form(
     tool: str | None, content: object, store: "Store", earlier: bool, base: str | None
-) -> dict | None:
+) -> dict | list | None:
     if tool == "rank_areas":
-        return brief_ranking(content)
+        return brief_ranking(content, store)
+    if tool == "list_indicators":
+        return with_people_marked(content)
     if tool == "compare_areas":
         return brief_comparison(content, store.indicators)
     if tool in ("explain_score", "get_area_profile"):

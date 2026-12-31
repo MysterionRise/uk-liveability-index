@@ -56,6 +56,7 @@ from lix_api.models import (
     RankResult,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
+from lix_api.services.conditions import not_to_pick_by
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
 from lix_api.store import get_store
@@ -173,7 +174,10 @@ How to work:
   call the tools for it.
 - Never rank or describe areas by ethnicity, religion or any other protected
   characteristic, and decline requests to steer people towards or away from areas on
-  those grounds. The index doesn't contain such data.
+  those grounds. The index doesn't contain such data. Who lives in a place (their age, income
+  or work) is measured, and a wish for more or fewer of them gets one friendly sentence: areas
+  are not picked by their residents. Pick, praise or leave out none for it, and give no figure
+  of it; a question about the figure itself is answered.
 - "Well-run pubs" means pubs with a food hygiene rating of 4–5 from the last three
   years; it says nothing about the beer or atmosphere. Scotland's scheme gives a pass and no
   number, so give none there (a pass from the last five years counts). Ireland publishes no
@@ -628,19 +632,19 @@ def rank_areas(
             (whole councils, as population-weighted averages)
         conditions: what every listed area meets: every need of the question, also one that
             may not be measured there or is about who lives there (it comes back named, with
-            what to say). Each is one measure's id, never a phrase: reading it is yours. Give
-            at_most or at_least for a number that the user gave, or for another end than the
-            usual one (near, quiet, safe, cheap, flat): "nowhere too hilly" is hilliness
-            at_most 5, "proper hills" hilliness at_least 8. Without them the usual limit is
-            taken. In metres: station_distance, gp_distance, pharmacy_distance,
-            supermarket_distance, hospital_ae_distance; km: coast_distance; % of homes:
-            flood_risk, noise_exposure, gigabit_broadband; a year per 1,000 residents:
-            crime_violence, crime_burglary; bus_frequency (an hour), house_price (£),
-            private_rent (£ a month), no2, rainfall, sunshine, light_pollution, nursery_access,
-            primary_school_quality, "theme:safety"; "urban" or "rural"; list_indicators has
-            the rest
-        also_show: more measures to give beside each area. Prices are in pounds and no
-            amount is converted: for a limit in euros give house_price here, and say so
+            what to say). Each is one measure's id, never a phrase: reading it is yours.
+            at_most and at_least are for a number that the user gave. Without one leave both
+            out: the usual limit is taken (near, quiet, safe, cheap, flat) and said in the
+            result. For the other end give its word: "hilly", "noisy", "rural". In metres:
+            station_distance, gp_distance, pharmacy_distance, supermarket_distance,
+            hospital_ae_distance; km: coast_distance; % of homes: flood_risk,
+            noise_exposure, gigabit_broadband; a year per 1,000 residents: crime_violence,
+            crime_burglary; bus_frequency (an hour), house_price (pounds: an amount in euros
+            is no limit, for nothing is converted: put house_price in also_show and say so),
+            private_rent (£ a month), no2, rainfall, sunshine, light_pollution; from 0 to 1:
+            nursery_access, primary_school_quality; from 0 to 100: "theme:safety"; "urban";
+            list_indicators has the rest
+        also_show: more measures to give beside each area
         limit: how many to return (max 20)
         sort_by: "overall" (the weighted score) or one measure: "theme:<id>" (e.g.
             "theme:safety") or "indicator:<id>" (e.g. "indicator:noise_exposure" for the
@@ -656,7 +660,7 @@ def rank_areas(
         within = _as_asked(ctx, within)
     result: RankResult = ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, also_show=also_show,
+        conditions=conditions, also_show=not_to_pick_by(get_store(), conditions, also_show),
         limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
         **_weights(ctx), **_locale(ctx),
     )  # fmt: skip

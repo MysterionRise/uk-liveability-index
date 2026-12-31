@@ -204,7 +204,7 @@ class TestWhatARankingWasFilteredBy:
         # The assistant's price limit is one of its conditions (#489)
         tool = assistant.agent._function_toolset.tools["rank_areas"].function_schema
         words = " ".join(json.dumps(tool.json_schema).replace("\\n", " ").split())
-        assert "Prices are in pounds and no amount is converted" in words
+        assert "pounds: an amount in euros is no limit, for nothing is converted" in words
 
 
 class TestOneAreaOnePrice:

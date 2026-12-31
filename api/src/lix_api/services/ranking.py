@@ -3,6 +3,7 @@
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 import numpy as np
@@ -42,12 +43,13 @@ from lix_api.services.search import (
     council_of_city,
     county_scope,
     lookup_code,
+    named_area,
     refuse_shared,
     search_place,
     unlabelled,
 )
 from lix_api.services.text import fold
-from lix_api.store import Store
+from lix_api.store import Store, names_in
 from lix_core.uncertainty import top_share
 
 DEFAULT_RADIUS_KM = 10.0
@@ -209,6 +211,31 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     label = f"within {km:g} km of {place.name}"
     note = None if itself else scopes.note(store, asked, within, left, place, label)
     return dist_km <= km, label, bbox, place.name, km, None, note
+
+
+@lru_cache(maxsize=256)
+def the_place_itself(
+    store: Store, name: str, lon: float, lat: float, measures: tuple[str, ...], preset: str | None
+) -> RankedArea | None:
+    """The neighbourhood that a circle was drawn around, with its own figures for ``measures``:
+    "drier than here" was answered without what it is here. ``name`` and the point are the
+    place's, as the ranking has them. None for a town or a city of several neighbourhoods, and
+    for one that no neighbourhood is called after: no single one is the place."""
+    for place in search_place(store, name, limit=20):
+        centre = place.centre
+        if not centre or math.hypot(centre.lon - lon, centre.lat - lat) > 1e-6:
+            continue
+        level, code = named_area(store, place) or ("msoa", None)
+        if level != "msoa" or code in store.town_parts:
+            return None
+        if not code and place.lsoa21cd in store.lsoa_index:  # a postcode
+            code = store.features["msoa21cd"][store.lsoa_index[place.lsoa21cd]]
+        [area] = rank_areas(
+            store, within=code, level="msoa", preset=preset, limit=1, also_show=measures
+        ).results
+        town = place.place_type in ("City", "Town")
+        return None if town and fold(name) not in names_in(area.name) else area
+    return None
 
 
 @dataclass(frozen=True)
@@ -689,12 +716,16 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None,
-        conds.matches_note(checked, total, meeting, candidates, len(results)), *left_out,
+        conds.matches_note(checked, total, meeting, candidates, len(results)),
+        conds.idle_note(checked, total), *left_out,
+        conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),
         conds.not_the_same_note(checked), excludes_note(store, excludes),
         switched_off_note(store, off), tie.pop("note", None),
         # Last, where a reply still has them in mind
-        conds.not_checked_note(store, checked.not_checked), conds.limits_note(checked),
+        conds.not_checked_note(store, checked.not_checked),
+        conds.people_note(checked, measure.sort_by), conds.limits_note(checked),
+        conds.nothing_else_note(checked, measure.label),
     ]  # fmt: skip
     return RankResult(
         level=level, within=label, preset=name, theme_weights=themes,

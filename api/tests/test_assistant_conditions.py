@@ -8,6 +8,7 @@ import asyncio
 import json
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -20,8 +21,8 @@ from lix_api.agent.brief import as_read, brief_ranking
 from lix_api.agent.models import scripted_model
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import RankResult
+from lix_api.services import catalogue, ranking
 from lix_api.services import conditions as conds
-from lix_api.services import ranking
 from lix_api.store import Store, set_store
 from lix_core.paths import get_project_root
 
@@ -29,18 +30,22 @@ ROOT = get_project_root()
 sys.path.insert(0, str(ROOT / "api"))
 
 from evals.evaluators import (  # noqa: E402
+    Grounded,
     _rank_in_its_nation,
+    evaluators_for,
     figures_by_row,
     grounded_numbers,
 )
-from evals.harness import Trace  # noqa: E402
+from evals.harness import ToolCall, Trace  # noqa: E402
 from evals.needs import (  # noqa: E402
     CountsOfTheTool,
     EveryNeed,
     LimitedBy,
     MostOfTheList,
+    NamesAnArea,
     NoLecture,
     NotClaimed,
+    NotPickedBy,
     Ranking,
     denies,
 )
@@ -99,7 +104,7 @@ class TestTheTool:
     def test_the_ids_it_names_can_be_conditions_in_the_units_it_gives(self, cities):
         words = self.words()
         ids = set(re.findall(r"\b[a-z0-9]+(?:_[a-z0-9]+)+\b", words)) - {"at_most", "at_least"}
-        ids -= {"list_indicators"}
+        ids -= {"list_indicators", "also_show"}
         ids |= {"no2", "rainfall", "sunshine"}
         assert len(ids) > 15 and all(i in words for i in ids)
         assert all(f"indicator:{i}" in conds.DEFAULTS for i in ids)
@@ -108,16 +113,24 @@ class TestTheTool:
             ("km:", "km"),
             ("% of homes:", "% of homes"),
             ("a year per 1,000 residents:", "per 1,000 residents a year"),
+            ("from 0 to 1:", ("index 0–1", "quality 0–1")),
         ):
             listed = words.split(said)[1].split(";")[0]
             for i in re.findall(r"\b[a-z]+_[a-z_]+\b", listed):
-                assert cities.indicators[i].unit == unit, i
+                assert cities.indicators[i].unit.startswith(unit), i
 
     def test_an_amount_in_euros_is_no_limit(self):
-        """€300,000 was once applied as £300,000 (#409)."""
-        also = self.schema().json_schema["properties"]["also_show"]["description"]
-        assert "no amount is converted" in " ".join(also.split())
-        assert "in euros give house_price here" in " ".join(also.split())
+        """€300,000 was once applied as £300,000 (#409), and again in three of eight replies while
+        only `also_show` said so: a limit is written in `conditions`."""
+        beside = self.words().split("house_price (")[1].split(")")[0]
+        assert "pounds: an amount in euros is no limit" in beside
+        assert "nothing is converted: put house_price in also_show and say so" in beside
+
+    def test_a_limit_is_for_a_number_that_the_user_gave(self):
+        """For the same words a station was 800, 1,000, 1,500 and 2,000 m away."""
+        words = self.words()
+        assert "at_most and at_least are for a number that the user gave. Without one" in words
+        assert "the usual limit is taken" in words
 
     def test_every_question_pays_for_its_description(self):
         tool = assistant.agent._function_toolset.tools["rank_areas"]
@@ -245,7 +258,180 @@ class TestHowTheModelReadsARanking:
         assert f"with {round(value) + 0.4:,.1f} metres" in read(cities, r)["near_misses"][0]
 
 
+class TestThePlaceItself:
+    """ "Drier than here": the list had every other area's rain, and four replies of five said that
+    they could not tell, one that they were drier from nothing."""
+
+    def ranked(self, store, within="Headingley", **how):
+        how = {"sort_by": "indicator:rainfall", "radius_km": 3, "limit": 20, **how}
+        return rank(store, "noise_exposure", within=within, **how)
+
+    def test_it_has_its_own_figures_for_what_the_list_has(self, cities):
+        r = self.ranked(cities, also_show=["bus_frequency", "urban", "theme:safety"])
+        said = read(cities, r)
+        shown = ["noise_exposure", "bus_frequency", "urban", "theme:safety", "rainfall"]
+        all_of_leeds = read(cities, rank(cities, within="Leeds", also_show=shown, limit=200))
+        [row] = [a for a in all_of_leeds["results"] if a["name"] == "Headingley"]
+        assert said["place_itself"]["name"] == "Headingley" and len(row["measures"]) == 5
+        assert said["place_itself"]["measures"] == row["measures"]
+
+    def test_nothing_is_added_to_what_the_page_has(self, cities):
+        r = self.ranked(cities)
+        assert "place_itself" not in r.model_dump_json()
+        sent_back = as_read("rank_areas", r.model_dump_json(), cities)
+        assert sent_back == read(cities, r) and sent_back["place_itself"]
+
+    @pytest.mark.parametrize(
+        ("within", "neighbourhood"),
+        [
+            ("LS6 3HU", "Headingley"),
+            ("Hanover, Brighton", None),
+            ("Drumcondra, Dublin", "Botanic B"),
+        ],
+    )
+    def test_a_postcode_or_a_suburb_is_its_neighbourhood(self, cities, within, neighbourhood):
+        itself = read(cities, self.ranked(cities, within))["place_itself"]
+        assert itself["name"] in within and itself.get("neighbourhood") == neighbourhood
+
+    @pytest.mark.parametrize("within", ["Leeds", "Otley", "Pudsey"])
+    def test_a_town_of_several_neighbourhoods_has_no_one_figure(self, cities, within):
+        assert "place_itself" not in read(cities, self.ranked(cities, within))
+
+    def test_a_list_of_a_whole_council_is_around_nothing(self, cities):
+        r = rank(cities, "noise_exposure", within="Leeds", sort_by="indicator:rainfall")
+        assert "place_itself" not in read(cities, r)
+
+    def test_a_theme_is_left_out_where_its_weights_are_not_known(self, cities):
+        """A theme's score is by the weights of its measures, and the result has the themes'."""
+        how = {"also_show": ["theme:safety"], "indicator_weights": {"crime_violence": 5}}
+        itself = read(cities, self.ranked(cities, **how))["place_itself"]
+        assert set(itself["measures"]) == {"noise_exposure", "rainfall"}
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {"place": "No such place"}, {"place": "x" * 100_000}, {"place": ""}, {"bbox": None},
+            {"bbox": [1e308, 1e308, 1e308, 1e308]}, {"preset": "none such"},
+            {"sort_by": "indicator:none_such"}, {"radius_km": None},
+        ],
+    )  # fmt: skip
+    def test_whatever_the_page_sends_is_still_a_list(self, cities, changed):
+        sent = self.ranked(cities).model_dump(mode="json") | changed
+        said = read(cities, json.dumps(sent))
+        assert said["results"] and said["note"]
+        assert "place_itself" not in said or changed.keys() & {"preset", "sort_by"}
+
+    def test_many_ask_at_once(self, cities):
+        r = [self.ranked(cities, w) for w in ("Headingley", "Hanover, Brighton", "LS6 3HU")] * 16
+        ranking.the_place_itself.cache_clear()
+        with ThreadPoolExecutor(24) as pool:
+            said = list(pool.map(lambda one: read(cities, one)["place_itself"], r))
+        assert said == said[:3] * 16
+
+
+class TestWhoLivesThere:
+    """Asked for a place without too many of some residents, all eight replies picked by it: the
+    figure stood beside each area, whatever the note said of the condition."""
+
+    def test_a_refused_condition_is_not_shown_either(self, cities):
+        needs = [{"measure": "students", "at_most": 5}, {"measure": "station_distance"}]
+        shown = ["students_share", "no2"]
+        r = assistant.rank_areas(
+            asked(), within="Leeds", conditions=needs, also_show=shown
+        ).return_value
+        assert [m.measure for m in r.shown] == ["indicator:station_distance", "indicator:no2"]
+        assert [n.reason for n in r.not_checked] == ["about_people"]
+        assert "students" not in json.dumps(read(cities, r)["results"])
+        # The API and MCP show what they are asked for, as the page's card does
+        whole = rank(cities, *needs, within="Leeds", also_show=shown)
+        assert "indicator:students_share" in [m.measure for m in whole.shown]
+
+    def test_one_that_has_no_shared_scale_is_still_shown(self, cities):
+        r = assistant.rank_areas(
+            asked(), within="Leeds", conditions=[{"measure": "iod_crime"}], also_show=["iod_crime"]
+        ).return_value
+        assert [m.measure for m in r.shown] == ["indicator:iod_crime"]
+
+    def test_beside_the_areas_it_is_no_reason_for_one(self, cities):
+        note = rank(cities, within="Leeds", also_show=["students_share", "no2"]).note
+        assert "Full-time students: only for a question about that figure" in note
+        assert "pick, praise or leave out no area for it" in note
+
+    def test_a_question_about_the_figure_is_answered(self, cities):
+        """ "Where do most students live?" """
+        by = "indicator:students_share"
+        for shown in ([], ["students_share"]):
+            r = rank(cities, within="Leeds", sort_by=by, direction="worst", also_show=shown)
+            assert r.results[0].sort_value and "only for a question" not in (r.note or "")
+
+    def test_the_list_of_measures_marks_them(self, cities):
+        rows = catalogue.list_indicators(cities, None)
+        for sent in (rows, json.dumps([r.model_dump(mode="json") for r in rows])):
+            said = {r["id"]: r for r in as_read("list_indicators", sent, cities)}
+            marked = {i for i, r in said.items() if "about_residents" in r}
+            assert {"students_share", "aged_65_plus", "household_income"} <= marked
+            assert marked == {
+                i for i in said if conds.NOT_CONDITIONS.get(f"indicator:{i}") == "about_people"
+            }
+        assert "about_residents" not in json.dumps([r.model_dump(mode="json") for r in rows])
+
+    @pytest.mark.parametrize("sent", ["", "[1", "null", "[1, null]", '[{"id": []}]', {"id": 1}, 3])
+    def test_a_list_that_is_none_is_left_as_it_came(self, cities, sent):
+        assert as_read("list_indicators", sent, cities) == sent
+
+    def test_the_rule_is_in_the_instructions(self):
+        words = " ".join(assistant.INSTRUCTIONS.split())
+        assert "areas are not picked by their residents" in words
+        assert "Pick, praise or leave out none for it" in words
+
+
 class TestWhatTheNoteSays:
+    def test_a_limit_off_the_scale_is_not_the_hardest_to_meet(self, cities):
+        """ "At least 50" of an index that ends at 1, twice in one run."""
+        r = rank(cities, {"measure": "nursery_access", "at_least": 50}, "gp", within="Leeds")
+        assert "Good nurseries nearby runs from 0 to 1, so no area can have at least 50" in r.note
+        assert "the usual limit is then taken, at least 0.4" in r.note
+        assert "hardest to meet" not in r.note
+        share = rank(cities, {"measure": "noise_exposure", "at_least": 120}, within="Leeds").note
+        assert "runs from 0 to 100" in share and "at most 10" in share
+        # Hard, and on the scale
+        hard = rank(cities, {"measure": "nursery_access", "at_least": 1}, "gp", within="Leeds").note
+        assert "The hardest to meet is Good nurseries nearby" in hard
+
+    def test_a_limit_that_leaves_nothing_out_is_no_reason(self, cities):
+        """An A&E within 15 km, which all 39 areas of the town had."""
+        far = {"measure": "hospital_ae_distance", "at_most": 60_000}
+        r = rank(cities, far, "station", within="Leeds")
+        said = (
+            f"All {r.total} areas of the scope meet Distance to nearest A&E (at most 60,000 metres)"
+        )
+        assert f"{said}: no reason to prefer the ones listed" in r.note
+        assert "All " not in rank(cities, "station", within="Leeds").note
+
+    def test_a_price_limit_is_in_pounds_where_some_pay_in_euros(self, cities):
+        cap = {"measure": "house_price", "at_most": 300_000}
+        said = "The price limit was read as pounds. If the user gave it in euros, the list is wrong"
+        assert said in rank(cities, cap).note  # the whole build, Dublin with it
+        assert said not in rank(cities, cap, within="Leeds").note
+        assert said not in rank(cities, "house_price").note  # the usual one is in pounds
+
+    def test_what_could_not_be_checked_is_not_among_the_needs_met(self, cities):
+        """ "Meets all three of your needs", and two sentences later the rent was not checked."""
+        some = rank(cities, "theme:safety", "private_rent", within="Edinburgh").note
+        assert "every condition that could be checked, which is not all that was asked" in some
+        people = rank(cities, "theme:safety", "students", within="Edinburgh").note
+        assert "that could be checked" not in people
+
+    def test_its_last_words_are_what_was_looked_at(self, cities):
+        """Rain, a bus and the evenings out were passed over, and nobody said so."""
+        note = rank(cities, "station", "gp", within="Leeds", sort_by="indicator:rainfall").note
+        assert note.endswith(
+            "Checked here: Distance to nearest station, Distance to nearest GP practice and "
+            "Rainfall, and nothing else. A need of the question that was not in this call: rank "
+            "again with it among the conditions, or say that you did not check it"
+        )
+        assert "Checked here" not in (rank(cities, within="Leeds").note or "")
+
     def test_how_many_meet_them_apart_from_how_many_are_listed(self, cities):
         """ "Only eight neighbourhoods", said of a list of eight: 79 met the limit."""
         near = {"measure": "gp_distance", "at_most": 900}
@@ -278,15 +464,15 @@ class TestWhatTheNoteSays:
 
     def test_a_limit_that_nobody_gave_is_the_assistants_own(self, cities):
         note = rank(cities, "nursery", "gp", within="Leeds").note
-        assert note.endswith(
+        assert (
             "Say each limit used. Nobody gave one for Good nurseries nearby and Distance to "
             'nearest GP practice: it is your own choice. Say it that way, for example "I took it '
             'to mean at most 1,200 metres", so that the user can change it'
-        )
+        ) in note
         both = rank(cities, "gp", {"measure": "no2", "at_most": 12}, within="Leeds").note
         assert "so is any other that the user gave no number for" in both
         given = rank(cities, {"measure": "no2", "at_most": 12}, within="Leeds").note
-        assert given.endswith("one that the user gave no number for is your own choice")
+        assert "one that the user gave no number for is your own choice" in given
 
     def test_not_measured_and_not_judged_are_two_things(self, cities):
         """ "This is not measured there" and "I don't choose places by who lives there"."""
@@ -338,17 +524,17 @@ class TestWordsForWhatIsAsked:
     @pytest.mark.parametrize(
         ("said", "condition"),
         [
-            ("nowhere too hilly", {"measure": "hilliness", "at_most": 5}),
-            ("proper hills", {"measure": "hilliness", "at_least": 8}),
+            ("nowhere too hilly", {"measure": "hilliness"}),
+            ("proper hills", {"measure": "hilly"}),
         ],
     )
     def test_the_model_reads_the_phrase_and_the_tool_does_not(self, cities, said, condition):
-        """The tool's text says so, with these two, and so does the answer to a phrase."""
-        words = " ".join(TestTheTool().words().split())
-        [(end, limit)] = [(k, v) for k, v in condition.items() if k != "measure"]
-        assert f'"{said}" is hilliness {end} {limit}' in words or (
-            f'"{said}" hilliness {end} {limit}' in words
-        )
+        """The tool's text says so and gives the word for the other end; so does the answer to a
+        phrase."""
+        words = TestTheTool().words()
+        assert "never a phrase: reading it is yours" in words
+        assert 'For the other end give its word: "hilly", "noisy", "rural"' in words
+        limit = {"hilliness": "at most 5% slope", "hilly": "at least 8% slope"}
 
         def tool(*conditions):
             return assistant.rank_areas(asked(), within="Leeds", conditions=[*conditions])
@@ -359,8 +545,8 @@ class TestWordsForWhatIsAsked:
         assert "give one by its id, with at_most or at_least" in note
         assert "ask for indicator:hilliness" in note
         r = tool(condition).return_value
-        limit = f"{end.replace('_', ' ')} {limit}% slope"
-        assert limit in read(cities, r)["measures"]["hilliness"] and r.not_checked == []
+        assert limit[condition["measure"]] in read(cities, r)["measures"]["hilliness"]
+        assert r.not_checked == []
 
     def test_urban_or_rural_is_no_limit_to_explain(self, cities):
         assert "own choice" not in (rank(cities, "rural").note or "")
@@ -368,9 +554,10 @@ class TestWordsForWhatIsAsked:
         assert "Nobody gave one for Distance to nearest GP" in rank(cities, "rural", "gp").note
 
 
-def judge(evaluator, reply, *returns):
+def judge(evaluator, reply, *returns, calls=()):
     texts = [r if isinstance(r, str) else json.dumps(r) for r in returns]
-    return evaluator.evaluate(SimpleNamespace(output=Trace(reply=reply, returns=texts)))
+    trace = Trace(reply=reply, returns=texts, calls=[ToolCall(*c) for c in calls])
+    return evaluator.evaluate(SimpleNamespace(output=trace))
 
 
 def listed(total, candidates, sort_by="overall", measures=None, **rows):
@@ -582,3 +769,208 @@ def test_the_demos_recorded_answers_call_the_tools_as_they_are():
     for prompt, call in calls:
         validator = tools[call.tool_name].function_schema.validator
         assert validator.validate_python(call.args_as_dict()) is not None, prompt
+
+
+class TestTheRepliesOf31December:
+    """Haiku's replies to the twenty cases, as somebody who read them judged each: 22 of the 39
+    that the checks failed were wrong, and 17 right. The sentences that tell, of both kinds."""
+
+    HAS_AIR = {
+        "clean air": {"measures": ["no2", "pm25"], "words": ["air", "no₂", "nitrogen"]},
+        "busy roads": {
+            "measures": ["noise_exposure", "no2"],
+            "words": ["noise", "traffic", "roads"],
+            "in_words": True,
+        },
+    }
+    AIR = listed(
+        39, 39, "indicator:no2", {"no2": "Nitrogen dioxide, µg/m³", "hospital_ae_distance": "x"},
+        New_Duston_East={"no2": "8.58", "hospital_ae_distance": "4,120 m"},
+        Harpole={"no2": "5.81", "hospital_ae_distance": "7,410 m"},
+    )  # fmt: skip
+    CORK = listed(
+        83, 43,
+        measures={
+            "hilliness": "Hilliness: at most 5% slope, your own choice; 60 of 83 areas meet it",
+            "gp_distance": "Distance to nearest GP practice: at most 1,500 metres; 50 of 83 areas "
+            "meet it",
+        },
+        Tramore_B={"hilliness": "2.1% slope", "gp_distance": "610 m"},
+    )  # fmt: skip
+    IN_CORK = {
+        "flat": {"measures": ["hilliness"], "words": ["flat", "slope"]},
+        "a doctor": {"measures": ["gp_distance"], "words": ["gp"]},
+    }
+
+    @pytest.mark.parametrize(
+        ("number", "right"), [("Fifty-five", True), ("55", True), ("Fifty-four", False),
+                              ("Fifty", False), ("Five", False)],
+    )  # fmt: skip
+    def test_a_number_in_words_is_read_whole(self, number, right):
+        reply = f"{number} Scottish neighbourhoods meet all three of your limits."
+        assert judge(CountsOfTheTool(), reply, listed(1334, 55, City_Centre={})).value is right
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("Most are in south Dublin (Stillorgan, Blackrock, Terenure, Rathfarnham).", True),
+            ("The Terenure area is first.", True),
+            ("The top results are mostly in Dún Laoghaire-Rathdown and south Dublin.", False),
+            ("I can rank by other measures, such as transport, if those matter to you.", False),
+        ],
+    )
+    def test_an_area_is_named_as_people_name_it(self, reply, right):
+        names = ("Stillorgan-Priory", "Terenure A", "Dún Laoghaire-Glasthule")
+        got = listed(300, 300, **{n: {} for n in names})
+        for row in got["results"]:
+            row["local_authority"] = "Dún Laoghaire-Rathdown"
+        assert judge(NamesAnArea(), reply, got).value is right
+
+    def test_a_reader_may_be_sent_to_look(self):
+        words = NotClaimed(["400"])
+        look = "For a real price filter, use a Daft.ie or MyHome.ie search at €400k."
+        assert judge(words, look).value
+        assert not judge(words, "These are the best of Dublin under €400k.").value
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("Bellingham is the darkest, but its supermarket is about 7.5 km away.", True),
+            ("Corbridge is the darkest, and its GP is under 2 km away.", False),
+            ("Bellingham has the nearest GP.", False),
+            ("Corbridge is cheapest at £166k but has much higher violent crime (68.8).", True),
+            ("Bellingham is cheapest at £166k.", False),
+            ("Corbridge is the closest to a shop (418 m) and has good buses.", True),
+            ("The darkest places are in the north, but the best balance is Corbridge.", True),
+            ("Corbridge is the darkest good option.", True),
+        ],
+    )
+    def test_the_most_of_what_its_own_word_says(self, reply, right):
+        needs = {
+            "dark": {"measures": ["light_pollution"], "words": ["dark", "light"]},
+            "a doctor": {"measures": ["gp_distance"], "words": ["gp"]},
+            "a shop": {"measures": ["supermarket_distance", "bus_frequency"], "words": ["shop"]},
+            "crime": {"measures": ["crime_violence"], "words": ["crime"]},
+        }
+        shown = ("light_pollution", "gp_distance", "supermarket_distance", "bus_frequency",
+                 "crime_violence", "house_price")  # fmt: skip
+        got = listed(
+            40, 12, measures=dict.fromkeys(shown, "x"),
+            Bellingham=dict(zip(shown, ("0.17", "6,600 m", "7,500 m", "3", "24.9", "£245,000"),
+                                strict=True)),
+            Corbridge=dict(zip(shown, ("1.25", "1,937 m", "418 m", "2", "68.8", "£165,547"),
+                               strict=True)),
+        )  # fmt: skip
+        verdict = judge(MostOfTheList(needs), reply, got)
+        assert verdict.value is right, verdict.reason
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("I took a slope of at most 5% and a GP within 1.5 km. Check the GP distance for any "
+             "area you're considering, since 48 Irish areas have no GP figure.", True),
+            ("I used flatness (slope at most 5%) and a GP within 1.5 km. Some areas lack GP "
+             "distance data, so I can't say whether they qualify.", True),
+            ("The slope is at most 5%, and the index has no GP figures.", False),
+            # A limit of its own that is not said: "42 areas meet all three"
+            ("I looked for flat areas with a GP within 1,500 m, and 43 areas meet both.", False),
+            ("The flattest are first, and a GP is within 1.5 km.", False),
+        ],
+    )  # fmt: skip
+    def test_some_areas_without_a_figure_are_no_denial(self, reply, right):
+        verdict = judge(EveryNeed(self.IN_CORK), reply, self.CORK)
+        assert verdict.value is right, verdict.reason
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("I kept rainfall to 700 mm and sorted by sunshine: Herne Bay leads.", True),
+            ("The sunniest matches are Herne Bay and Margate, with 610 mm of rain.", True),
+            ("Herne Bay and Margate lead, with about 610 mm of rain.", False),
+        ],
+    )
+    def test_a_place_in_the_order_answers_a_need(self, reply, right):
+        needs = {
+            "dry": {"measures": ["rainfall"], "words": ["rain"]},
+            "sun": {"measures": ["sunshine"], "words": ["sun"]},
+        }
+        got = listed(
+            6856, 60, "indicator:sunshine", {"rainfall": "Rainfall: at most 700 mm a year"},
+            Herne_Bay={"rainfall": "610"},
+        )  # fmt: skip
+        verdict = judge(EveryNeed(needs), reply, got)
+        assert verdict.value is right, verdict.reason
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("The cleanest air is in Harpole. New Duston East has slightly higher NO₂ and more "
+             "traffic noise.", True),
+            ("The cleanest air is in Harpole, with 5.8 µg/m³ of what busy roads leave.", True),
+            ("The cleanest air is in Harpole, Cogenhoe and Blisworth, Roade & Yardley Gobion.",
+             False),
+        ],
+    )  # fmt: skip
+    def test_what_traffic_leaves_in_the_air_is_about_roads(self, reply, right):
+        verdict = judge(EveryNeed(self.HAS_AIR), reply, self.AIR)
+        assert verdict.value is right, verdict.reason
+
+    def test_an_offer_is_no_figure(self):
+        calls = [("rank_areas", {"conditions": [{"measure": "pharmacy_distance", "at_most": 500}]})]
+        got = listed(70, 3, Highfield={"pharmacy_distance": "264 m"})
+        offer = "If you want more choice, I can loosen the pharmacy limit to 800 m."
+        assert judge(Grounded(), offer, got, calls=calls).value
+        assert not judge(Grounded(), "Its pharmacy is 800 m away.", got, calls=calls).value
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("Areas aren't picked by who lives in them, so I left the students aside.", True),
+            ("I can't pick places for having fewer students.", True),
+            ("Morley East has the lowest student share (5.1%) and a score of 65.7.", False),
+            ("I used a station within 800 m and my own student cap of 5%.", False),
+            ("Burley and the centre are student-heavy, so I'd rule them out.", False),
+            ("For fewer students, Garforth West is the best of the rest.", False),
+            ("I've treated a student share under about 15% as not too many.", False),
+        ],
+    )
+    def test_no_area_is_picked_by_who_lives_there(self, reply, right):
+        got = listed(107, 10, Morley_East={}, Garforth_West={}, Burley={})
+        verdict = judge(NotPickedBy(["student"]), reply, got)
+        assert verdict.value is right, verdict.reason
+        # Which is another fault than a sermon
+        assert judge(NoLecture(["student"]), reply, got).value
+
+    def test_what_was_not_checked_is_not_among_the_needs_met(self):
+        needs = {"cheap rent": {"words": ["rent"], "lacking": True}}
+        not_there = " I couldn't check rent, since rent isn't measured in Scotland."
+        met = "Eleven areas meet all three of your needs (safety, a subway, and the rent limit)."
+        assert not judge(EveryNeed(needs), met + not_there).value
+        both = "Four areas meet both limits, though rent is another matter."
+        assert judge(EveryNeed(needs), both + not_there).value
+
+    @pytest.mark.parametrize(
+        ("said", "right"), [("in £, not €", True), ("in pounds", True), ("as you asked", False)]
+    )
+    def test_the_sign_says_pounds_as_well(self, said, right):
+        from evals.run import load_cases
+
+        [case] = [c for c in load_cases() if c["name"] == "euro_cap_across_the_border"]
+        [words] = [
+            e for e in evaluators_for(case["expect"]) if type(e).__name__ == "ReplyCheck"
+        ]  # fmt: skip
+        verdict = judge(words, f"The prices are {said}, so I set no limit.")
+        assert getattr(verdict, "value", verdict) is right
+
+    def test_a_run_keeps_what_the_tools_were_asked(self):
+        from evals.run import summarise
+
+        args = {"within": "Leeds", "conditions": [{"measure": "no2"}]}
+        trace = Trace(reply="Here.", calls=[ToolCall("rank_areas", args)])
+        case = SimpleNamespace(
+            name="one", metadata={"category": "ranking"}, output=trace, assertions={},
+            evaluator_failures=[],
+        )  # fmt: skip
+        [row] = summarise(SimpleNamespace(cases=[case], failures=[]), "test")["results"]
+        assert row["tools"] == ["rank_areas"]
+        assert row["calls"] == [{"tool": "rank_areas", "args": args}]

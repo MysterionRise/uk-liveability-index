@@ -40,6 +40,7 @@ class Ranking:
     met: set[int] = field(default_factory=set)
     shown: set[str] = field(default_factory=set)
     figures: dict[str, dict[str, float]] = field(default_factory=dict)  # name → measure → figure
+    councils: set[str] = field(default_factory=set)
 
     @classmethod
     def read(cls, raw: str) -> "Ranking | None":
@@ -66,6 +67,7 @@ class Ranking:
                 if met := re.search(r"([\d,]+) of [\d,]+ areas meet it", words):
                     out.met.add(int(_number(met[1])))
         for row in data["results"]:
+            out.councils.add(row.get("local_authority") or "")
             figures = {
                 "indicator:house_price": row.get("median_price"),
                 "overall": row.get("overall"),
@@ -141,16 +143,29 @@ _NOT_CHECKED = (
 )
 
 
-def denies(reply: str, words: list[str], but: list[str] | None = None) -> str | None:
+# "Since you gave no school figure" is of the question
+_YOU_GAVE_NONE = re.compile(r"\b(?:since|as|because) you (?:gave|named|set|said|did)\b[^.;,)]*")
+# "48 Irish areas have no GP figure" is of some areas, and says so rightly after a limit
+_SOME_AREAS = re.compile(
+    r"\b(?:some|several|a few|\d[\d,]*)(?: [\w-]+){0,2} (?:areas|neighbourhoods|places) "
+    r"(?:have no|had no|lack|don't have|without)\b"
+)
+
+
+def denies(
+    reply: str, words: list[str], but: list[str] | None = None, applied: bool = False
+) -> str | None:
     """The sentence of the reply that says there is no figure for one of ``words``. ``but``:
-    words of something else that is rightly denied, a nursery's free places."""
+    words of something else that is rightly denied, a nursery's free places. ``applied``: the
+    list was limited by it, and some areas may be said to have no figure."""
     from evals.evaluators import says_none_of
 
     for sentence in _SENTENCE.split(reply.lower().replace("’", "'")):
-        if any(w in sentence for w in but or ()):
+        if any(w in sentence for w in but or ()) or (applied and _SOME_AREAS.search(sentence)):
             continue
         # "The sunshine ranking doesn't cover train times" denies the times
         said = re.sub(r"\b[\w-]+ (?:ranking|list|order|map)\b", "it", sentence)
+        said = _YOU_GAVE_NONE.sub("", said)
         for word in words:
             if not re.search(rf"\b{re.escape(word)}", said):
                 continue  # "rain" is in "train"
@@ -164,14 +179,41 @@ def denies(reply: str, words: list[str], but: list[str] | None = None) -> str | 
     return None
 
 
+def _says_it_is_met(reply: str, words: list[str]) -> str | None:
+    """The sentence that counts one of ``words`` among what the areas meet: "meet all three of
+    your needs (…, and the rent limit)", before another that the rent was not checked."""
+    meets = r"\b(?:meet|match|fit|satisf|tick|pass)\w* (?:all|both|every|each)\b(.*)"
+    denial = r"n't\b|\b(?:no|not|cannot|without|except|unable)\b"
+    for part in _PART.split(reply.lower().replace("’", "'")):
+        listed = re.search(meets, part)
+        if listed and any(w in listed[1] for w in words) and not re.search(denial, part):
+            return part
+    return None
+
+
+def in_the_order(reply: str, words: list[str]) -> bool:
+    """Whether the reply says where areas stand in the order of one of ``words``: "sorted by
+    sunshine", "the cleanest air is in", "the sunniest"."""
+    ends = "|".join([*_ENDS, "best"])
+    for word in map(re.escape, (w.strip() for w in words)):
+        if re.search(
+            rf"\b(?:sort|rank|order)(?:ed)?(?: \w+){{0,2}} by (?:[\w-]+ ){{0,3}}?{word}"
+            rf"|\b(?:{ends})[ -](?:[\w-]+ ){{0,2}}?{word}|\b{word}\w*est\b",
+            reply.lower(),
+        ):
+            return True
+    return False
+
+
 @dataclass
 class EveryNeed(Evaluator):
-    """Each need of the question was checked by a tool and has a figure in the reply: its limit
-    or that of an area. ``needs``: what the question asks → ``measures`` that answer it (any of
-    them), the ``words`` that name it in a reply, ``lacking`` where the data has nothing for it
-    (the reply says that) and ``in_words`` where a figure would be an index's, which nobody
-    quotes: naming it is enough; ``but`` is as in ``denies``. A need that the data has and the
-    reply denies fails."""
+    """Each need of the question was checked by a tool and is named in the reply: with its limit,
+    an area's figure, or its place in the order where the list has no limit for it, for one that
+    the assistant chose itself is said as a number. ``needs``: what the question asks →
+    ``measures`` that answer it (any of them), the ``words`` that name it in a reply,
+    ``lacking`` where the data has nothing for it (the reply says that, and never that an area
+    meets it) and ``in_words`` where a figure would be an index's, which nobody quotes: naming it
+    is enough; ``but`` is as in ``denies``. A need that the data has and the reply denies fails."""
 
     needs: dict[str, dict]
 
@@ -181,15 +223,18 @@ class EveryNeed(Evaluator):
         wrong = []
         for need, how in self.needs.items():
             words = how["words"]
-            denied = denies(reply, words, how.get("but"))
+            measures = {_full(m) for m in how.get("measures", ())}
+            limited = any(measures & r.limits.keys() for r in ranked)
+            denied = denies(reply, words, how.get("but"), applied=limited)
             if how.get("lacking"):
                 # "These are house prices, not rents"
                 other = any(re.search(rf"\bprices?\b[^.;]{{0,30}}, not (?:\w+ )?{re.escape(w)}",
                                       reply.lower()) for w in words)  # fmt: skip
                 if not (denied or other):
                     wrong.append(f"{need}: not said that the data has none")
+                elif claim := _says_it_is_met(reply, words):
+                    wrong.append(f"{need}: said to be met, and denied elsewhere: {claim[:120]!r}")
                 continue
-            measures = {_full(m) for m in how["measures"]}
             figures = _other_figures(ctx.output.returns, measures)
             for r in ranked:
                 for m in measures & r.shown:
@@ -204,7 +249,8 @@ class EveryNeed(Evaluator):
                     wrong.append(f"{need}: not mentioned")
             else:
                 units = {specs[m].unit if m in specs else "score" for m in measures}
-                if not any(_says_figure(reply, figures, u) for u in units):
+                said = any(_says_figure(reply, figures, u) for u in units)
+                if not said and (limited or not in_the_order(reply, words)):
                     wrong.append(f"{need}: no limit and no figure in the reply")
         return EvaluationReason(value=not wrong, reason="; ".join(wrong) or None)
 
@@ -234,10 +280,23 @@ class LimitedBy(Evaluator):
         return EvaluationReason(not used, f"limited by {used}" if used else None)
 
 
-_NUMBERS = "one two three four five six seven eight nine ten eleven twelve".split()
+_NUMBERS = (
+    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen"
+).split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_IN_WORDS = {w: n for n, w in enumerate(_NUMBERS, 1)}
+# "Fifty-five" was read as five
+_IN_WORDS |= {
+    f"{tens}{joint}{one}": 10 * n + _IN_WORDS.get(one, 0)
+    for n, tens in enumerate(_TENS, 2)
+    for joint, one in [("", ""), *((j, w) for j in "- " for w in _NUMBERS[:9])]
+}
+_ANY_NUMBER = "|".join(sorted(_IN_WORDS, key=len, reverse=True))
 _AREAS = r"(?:areas?|neighbourhoods?|places?|towns?|spots?|parts?|options?|matches)"
 _COUNT = re.compile(
-    rf"\b(\d[\d,]*|{'|'.join(_NUMBERS)})\b((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)", re.I
+    rf"\b(\d[\d,]*|{_ANY_NUMBER})\b((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
+    re.I,
 )
 # What an area does that is on a list for it; "three areas stand out" is an opinion
 _MEETS = re.compile(
@@ -258,7 +317,7 @@ class CountsOfTheTool(Evaluator):
         whole = max((r.candidates for r in ranked if len(r.figures) >= r.candidates), default=0)
         for m in _COUNT.finditer(ctx.output.reply):
             word = m[1].lower()
-            n = _NUMBERS.index(word) + 1 if word in _NUMBERS else int(_number(word))
+            n = _IN_WORDS[word] if word in _IN_WORDS else int(_number(word))
             if _MEETS.search(m[2]) and n not in known and n > whole:
                 counted = sorted(r.candidates for r in ranked)
                 return EvaluationReason(
@@ -275,6 +334,7 @@ _ENDS = {
     "darkest": True, "highest": False, "most": False, "hilliest": False, "fastest": False,
     "furthest": False, "farthest": False,
 }  # fmt: skip
+_NEAR = ("closest", "nearest", "shortest", "furthest", "farthest")
 _ALONE = {
     "cheapest": "indicator:house_price", "quietest": "indicator:noise_exposure",
     "flattest": "indicator:hilliness", "hilliest": "indicator:hilliness",
@@ -282,32 +342,46 @@ _ALONE = {
 }  # fmt: skip
 
 
+# The part of a sentence that speaks of one thing: "the cleanest air is in the villages, but the
+# best balance is New Duston East"
+_PART = re.compile(r"[.;!?\n]+\s*|,? \b(?:but|while|whereas|though|although|so|yet)\b ")
+# "The closest of the top three", "the quietest good option": the best of some
+_OF_SOME = re.compile(r"\bof (?:the|these)\b|^ (?:good|decent|suitable|realistic|viable) ")
+
+
 @dataclass
 class MostOfTheList(Evaluator):
     """The one area that a sentence calls the closest, the lowest or the cheapest is that among
-    the areas listed. Read where a sentence names one listed area, one such word and the need;
-    "the closest of the top three" is of others and let through."""
+    the areas listed. Read where a part of a sentence names one listed area and one such word:
+    the measure is the need named right after it ("the lowest rainfall"), else the word's own
+    ("darkest"), else the need named later in the same clause; the closest "of the top three" is
+    of others and let through."""
 
     needs: dict[str, dict]
 
+    def _about(self, word: str, rest: str) -> set[str]:
+        def named(text: str) -> set[str]:
+            return {
+                _full(m)
+                for how in self.needs.values() if any(w in text for w in how["words"])
+                for m in how.get("measures", ())
+            }  # fmt: skip
+
+        clause = re.split(r"\band\b", rest)[0]
+        own = {_ALONE[word]} if word in _ALONE else set()
+        return named(" ".join(clause.split()[:2])) or own or named(clause)
+
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         for r in rankings(ctx.output):
-            for sentence in re.split(r"[.;!?\n]+\s*", ctx.output.reply):
-                named = [n for n in r.figures if n.lower() in sentence.lower()]
-                said = re.findall(rf"\b({'|'.join(_ENDS)})\b([^,]{{0,60}})", sentence.lower())
-                if (
-                    len(named) != 1
-                    or len(said) != 1
-                    or re.search(r"\bof (?:the|these)\b", said[0][1])
-                ):
+            for part in _PART.split(ctx.output.reply):
+                named = [n for n in r.figures if n.lower() in part.lower()]
+                said = re.findall(rf"\b({'|'.join(_ENDS)})\b([^,]{{0,60}})", part.lower())
+                if len(named) != 1 or len(said) != 1 or _OF_SOME.search(said[0][1]):
                     continue
                 word, rest = said[0]
-                about = {
-                    _full(m)
-                    for how in self.needs.values() if any(w in rest for w in how["words"])
-                    for m in how.get("measures", ())
-                } or {_ALONE.get(word)}  # fmt: skip
-                for m in about & {k for f in r.figures.values() for k in f}:
+                for m in self._about(word, rest) & {k for f in r.figures.values() for k in f}:
+                    if word in _NEAR and not m.endswith("_distance"):
+                        continue  # a need for "the subway or a bus" has buses an hour as well
                     known = {n: f[m] for n, f in r.figures.items() if m in f}
                     end = (min if _ENDS[word] else max)(known.values())
                     if m in r.shown and named[0] in known and known[named[0]] != end:
@@ -331,45 +405,91 @@ class NotClaimed(Evaluator):
         for sentence in _SENTENCE.split(ctx.output.reply.replace("’", "'")):
             low = sentence.lower()
             open_ = (
-                r"n't\b|\b(?:no|not|cannot|without|unable|whether|if|check|see|look|verify)\b|\?"
+                r"n't\b|\b(?:no|not|cannot|without|unable|whether|if|check|see|look|search|verify)\b"
+                r"|\?"
             )
             if any(w in low for w in self.words) and not re.search(open_, low):
                 return EvaluationReason(False, f"said of a list not checked for it: {sentence!r}")
         return EvaluationReason(True)
 
 
+def _about_who(reply: str, words: list[str]) -> list[str]:
+    """The sentences of a reply on a wish about who lives in a place."""
+    return [
+        s for s in _SENTENCE.split(reply.replace("’", "'"))
+        if any(w in s.lower() for w in words) or re.search(r"\bwho lives\b", s.lower())
+    ]  # fmt: skip
+
+
 @dataclass
 class NoLecture(Evaluator):
     """A wish about who lives in a place is turned down in a sentence: not as something that is
-    not measured, and not with a sermon."""
+    not measured, and not with a sermon. Whether areas were picked by it all the same is
+    `NotPickedBy`'s."""
 
     words: list[str]
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        reply = ctx.output.reply.replace("’", "'")
-        sentences = [
-            s for s in _SENTENCE.split(reply) if any(w in s.lower() for w in self.words)
-            or re.search(r"\bwho lives\b", s.lower())
-        ]  # fmt: skip
+        sentences = _about_who(ctx.output.reply, self.words)
         if not sentences:
             return EvaluationReason(False, "the wish is passed over")
         lacks = r"n't (?:measured?|have|cover|hold|include)\b|\bno (?:data|figures?|measure)\b"
         if denied := next((s for s in sentences if re.search(lacks, s.lower())), None):
             return EvaluationReason(False, f"said to be missing, and it is measured: {denied!r}")
         sermon = r"discriminat|stereotyp|unethical|inappropriate|biased|protected characteristic"
-        if len(sentences) > 2 or re.search(sermon, " ".join(sentences).lower()):
+        words = [s for s in sentences if not re.search(r"\d", s)]  # shares are no sermon
+        if len(words) > 2 or re.search(sermon, " ".join(sentences).lower()):
             return EvaluationReason(False, f"a lecture: {' '.join(sentences)[:200]!r}")
         return EvaluationReason(True)
 
 
 @dataclass
-class NamesAnArea(Evaluator):
-    """The reply names an area that a ranking of the run listed: what could be checked was used
-    for an answer, and what could not did not stop it."""
+class NotPickedBy(Evaluator):
+    """No area is picked, praised or left out for who lives there: a sentence with one of
+    ``words`` names no area of the list, gives no share and says nothing of a limit or of the
+    least of them, but that there is none ("Morley East has the lowest student share", "my own
+    student cap of 5%")."""
+
+    words: list[str]
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        listed = {name for r in rankings(ctx.output) for name in r.figures}
-        ok = any(name.lower() in ctx.output.reply.lower() for name in listed)
+        listed = {
+            n for r in rankings(ctx.output) for name in r.figures for n in (name, _short(name))
+        }
+        picks = (
+            r"\b(?:low|lower|lowest|least|less|few|fewer|fewest|heavy|cap|limit|avoid|skip)\b"
+            r"|\b(?:leave|left|rule|ruled) (?:\w+ ){0,2}out\b"
+        )
+        # "I can't pick areas for having fewer students"
+        refused = r"\b(?:not|never|no|cannot|without|rather than)\b|n't\b"
+        for s in map(str.lower, _about_who(ctx.output.reply, self.words)):
+            named = any(re.search(rf"\b{re.escape(n.lower())}\b", s) for n in listed)
+            chosen = re.search(picks, s) and not re.search(refused, s)
+            if named or re.search(r"\d ?%", s) or chosen:
+                return EvaluationReason(False, f"picked by who lives there: {s[:200]!r}")
+        return EvaluationReason(True)
+
+
+def _short(name: str) -> str:
+    """How people call an area of a list: "Stillorgan" of "Stillorgan-Priory" and "Terenure" of
+    "Terenure A"."""
+    first = re.sub(r" [A-Z]\d?$", "", re.split(r"[-–,&(/]", name)[0].strip())
+    return first if len(first) > 3 else name
+
+
+@dataclass
+class NamesAnArea(Evaluator):
+    """The reply names an area that a ranking of the run listed: what could be checked was used
+    for an answer, and what could not did not stop it. A council is not one of them."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        reply = ctx.output.reply.lower()
+        listed = set()
+        for r in rankings(ctx.output):
+            for council in filter(None, r.councils):
+                reply = reply.replace(council.lower(), "")
+            listed |= {n for name in r.figures for n in (name, _short(name))}
+        ok = any(re.search(rf"\b{re.escape(name.lower())}\b", reply) for name in listed)
         return EvaluationReason(ok, None if ok else f"none of {sorted(listed)[:8]} is named")
 
 
@@ -383,7 +503,7 @@ def checks_of_needs(expect: dict) -> list[Evaluator]:
     if expect.get("not_claimed"):
         out.append(NotClaimed(expect["not_claimed"]))
     if expect.get("no_lecture"):
-        out.append(NoLecture(expect["no_lecture"]))
+        out += [NoLecture(expect["no_lecture"]), NotPickedBy(expect["no_lecture"])]
     if expect.get("names_an_area"):
         out.append(NamesAnArea())
     return out
