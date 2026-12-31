@@ -23,9 +23,15 @@ interface PanelValue {
    * Whoever reads this must check that the code is still the one in view */
   searched: Searched | null;
   setSearched: (searched: Searched | null) => void;
+  /** The small area (`code`) that the card of a neighbourhood or a council (`of`) shows, for the
+   * map to outline inside it. For whoever reads this, too, `of` has to be the area in view */
+  part: { of: string; code: string } | null;
+  setPart: (part: { of: string; code: string } | null) => void;
 }
 
-const PanelCtx = createContext<PanelValue>({ tab: "assistant", setTab: () => {}, searched: null, setSearched: () => {} });
+const PanelCtx = createContext<PanelValue>({
+  tab: "assistant", setTab: () => {}, searched: null, setSearched: () => {}, part: null, setPart: () => {},
+});
 
 /** What the header search and the side panel share: which tab is open, so that a search can
  * open an area's profile, and what was searched for, so that the profile can say so. Above
@@ -33,6 +39,7 @@ const PanelCtx = createContext<PanelValue>({ tab: "assistant", setTab: () => {},
 export function PanelProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTab] = useState<Tab>("assistant");
   const [searched, setSearched] = useState<Searched | null>(null);
+  const [part, setPart] = useState<PanelValue["part"]>(null);
 
   // Selecting an area (on the map or from a list) opens its profile, unless chatting
   const selected = useLiveability().state.map.selected;
@@ -53,7 +60,7 @@ export function PanelProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(LINK_ARRIVED, onArrival);
   }, [setTab]);
 
-  return <PanelCtx.Provider value={{ tab, setTab, searched, setSearched }}>{children}</PanelCtx.Provider>;
+  return <PanelCtx.Provider value={{ tab, setTab, searched, setSearched, part, setPart }}>{children}</PanelCtx.Provider>;
 }
 
 export const usePanel = () => useContext(PanelCtx);

@@ -517,8 +517,8 @@ class TestRankingGuards:
         assert ranking.rank_areas(store, sort_by="Safety").sort_by == "theme:safety"
         r = ranking.rank_areas(store, level="lsoa", min_theme_scores={"Safety": 0}, limit=0)
         assert len(r.results) == 1  # limit is at least one
-        with pytest.raises(ValueError, match="min_theme_scores"):
-            ranking.rank_areas(store, min_theme_scores={"vibes": 50})
+        r = ranking.rank_areas(store, min_theme_scores={"vibes": 50})
+        assert [(n.asked, n.reason) for n in r.not_checked] == [("vibes", "unknown_measure")]
 
     def test_worst_first_reverses_the_order(self, store):
         worst = ranking.rank_areas(store, level="lsoa", limit=8, direction="worst")

@@ -22,7 +22,7 @@ interface Loaded {
 export function AreaPanel() {
   const { state } = useLiveability();
   const { manifest } = useData();
-  const { searched } = usePanel();
+  const { searched, setPart } = usePanel();
   const t = useTranslations("AreaPanel");
   const tf = useTranslations("Failure");
   const locale = useLocale();
@@ -52,7 +52,11 @@ export function AreaPanel() {
     const themeWeights = JSON.parse(weightsKey) as Record<string, number>;
     const indicatorWeights = JSON.parse(multipliersKey) as Record<string, number>;
     fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights)
-      .then((profile) => !cancelled && setLoaded({ key, profile }))
+      .then((profile) => {
+        if (cancelled) return;
+        setLoaded({ key, profile });
+        setPart(profile.lsoa21cd === code ? null : { of: code, code: profile.lsoa21cd });
+      })
       .catch(
         (e) =>
           !cancelled &&
@@ -62,7 +66,7 @@ export function AreaPanel() {
     return () => {
       cancelled = true;
     };
-  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, asked]);
+  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, asked, setPart]);
 
   if (!code) {
     // The search box outlines what it found; once something else is, this is no longer about it
@@ -94,7 +98,7 @@ export function AreaPanel() {
     );
   return (
     <div className="p-2">
-      <AreaProfileCard profile={loaded.profile!} searched={searched?.code === code ? searched : null} />
+      <AreaProfileCard profile={loaded.profile!} opened={code} searched={searched?.code === code ? searched : null} />
     </div>
   );
 }

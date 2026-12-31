@@ -27,6 +27,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useCoverageIn, useCoverageOf } from "@/lib/copy";
 import { activeBbox, headlineWithin } from "@/lib/data";
+import { useRankingOf } from "@/lib/rankings";
 import { bboxOf } from "@/lib/state";
 
 // Until the manifest arrives: the UK
@@ -45,6 +46,8 @@ const NO_BASEMAP: maplibregl.StyleSpecification = { version: 8, sources: {}, lay
 
 // Where the dots of the areas are that are too small to have a shape at this zoom
 const DOTS = "dots";
+// How wide the line around a highlighted area is, px
+const OUTLINE = 2.5;
 const OVERLAY_SOURCES = new Set<string>([...LAYERS.map((l) => l.id), "pois", DOTS]);
 
 function ours(layerId: string): boolean {
@@ -177,7 +180,7 @@ function addOverlayLayers(map: maplibregl.Map, chrome: (typeof CHROME)["light"])
       minzoom: layer.tiles,
       filter: ["in", ["get", layer.key], ["literal", []]],
       layout: { visibility: "none" },
-      paint: { "line-color": chrome.accent, "line-width": 2.5 },
+      paint: { "line-color": chrome.accent, "line-width": OUTLINE },
     });
     // Below that zoom a dot stands for the shape
     map.addLayer({
@@ -242,7 +245,7 @@ export function LiveabilityMap() {
   const paintedRef = useRef<{ msoa: Set<string>; lad: Set<string> }>({ msoa: new Set(), lad: new Set() });
   const tn = useTranslations("Nations");
   const td = useTranslations("Demo");
-  const { setTab } = usePanel();
+  const { setTab, part } = usePanel();
   const setTabRef = useRef(setTab);
   useEffect(() => {
     setTabRef.current = setTab;
@@ -486,17 +489,19 @@ export function LiveabilityMap() {
     performance.measure("lix-recolour", "lix-recolour-start");
   }, [ready, styleVersion, values, scores]);
 
-  // Highlighted and selected areas, by tier (a Northern Irish area is in two)
+  // Highlighted and selected areas, by tier (a Northern Irish area is in two), and in a
+  // neighbourhood or a council that is open, the small area that its card shows
+  const shown = part && part.of === state.map.selected ? part.code : null;
   const outlined = useMemo((): Record<MapLevel, string[]> => {
     if (!scores) return { lad: [], msoa: [], lsoa: [] };
-    const codes = [...state.map.highlighted, ...(state.map.selected ? [state.map.selected] : [])];
+    const codes = [...state.map.highlighted, state.map.selected, shown].filter((c) => c !== null);
     const [lads, msoas] = [new Set(scores.lad), new Set(scores.msoa)];
     return {
       lad: codes.filter((c) => lads.has(c)),
       msoa: codes.filter((c) => msoas.has(c)),
       lsoa: codes.filter((c) => scores.index.has(c)),
     };
-  }, [scores, state.map.highlighted, state.map.selected]);
+  }, [scores, state.map.highlighted, state.map.selected, shown]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -505,7 +510,30 @@ export function LiveabilityMap() {
       map.setFilter(`${layer.id}-highlight`, ["in", ["get", layer.key], ["literal", codes]]);
       map.setLayoutProperty(`${layer.id}-highlight`, "visibility", codes.length ? "visible" : "none");
     }
-  }, [ready, styleVersion, outlined]);
+    // The heavier line goes all the way round: with one weight the part's border only cut the
+    // neighbourhood in two, and did not say on which side the part is
+    // (With no part to tell apart, one width for all: a rule by area lays the tiles out again.)
+    map.setPaintProperty("lsoa-highlight", "line-width", shown ? ["match", ["get", "lsoa21cd"], shown, 5, OUTLINE] : OUTLINE);
+  }, [ready, styleVersion, outlined, shown]);
+
+  // The numbers of a ranking's rows on the outlines of its areas, the first on top where they
+  // meet. Not a layer of the map: a layer's text needs the basemap's letters, and the areas are
+  // there without a basemap
+  const ranking = useRankingOf(state.map.highlighted);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !ranking) return;
+    const markers = ranking.toReversed().map(({ rank, centre }) => {
+      const element = document.createElement("div");
+      element.className = "map-number";
+      element.dataset.testid = "map-number";
+      // The list says it in words
+      element.ariaHidden = "true";
+      element.textContent = String(rank);
+      return new maplibregl.Marker({ element }).setLngLat([centre.lon, centre.lat]).addTo(map);
+    });
+    return () => markers.forEach((marker) => marker.remove());
+  }, [ready, ranking]);
 
   // Markers for places the assistant found
   useEffect(() => {

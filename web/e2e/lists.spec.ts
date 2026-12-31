@@ -34,12 +34,17 @@ test("a price limit nothing meets is a sentence, not a top 0", async ({ page }) 
   await expect(card).toContainText("No area here meets every condition above");
 });
 
-test("a price limit where no area has a price is refused with the reason, without a card", async ({ page }) => {
+test("a price limit where no area has a price is said not to be checked, above the list", async ({ page }) => {
   await ask(page, "What are the best areas in Dublin under £300k?");
-  await expect(page.getByTestId("chat")).toContainText("Typical house price is not available in Ireland", {
-    timeout: 30_000,
-  });
-  await expect(page.getByTestId("ranked-list")).toHaveCount(0);
+  const card = page.getByTestId("ranked-list").first();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  // The five areas stood there as if each were under £300,000 (#489)
+  await expect(card.getByTestId("not-checked")).toHaveText(
+    "Not checked: “Typical house price” is not available in Ireland.",
+  );
+  await expect(card.locator("ol > li")).toHaveCount(5);
+  await expect(card.locator("ol")).not.toContainText("typical price");
+  await expect(card).not.toContainText("£");
 });
 
 test("a list of the nearest places says how many there are", async ({ page }) => {

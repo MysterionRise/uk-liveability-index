@@ -20,7 +20,7 @@ import {
   useState,
 } from "react";
 
-import { searchPlaces } from "@/lib/api";
+import { boxOf, tierOf } from "@/lib/areas";
 import {
   LoadError,
   type Manifest,
@@ -43,7 +43,7 @@ import {
   scoreLsoas,
 } from "@/lib/scoring";
 import type { LiveabilityState as WireState } from "@/lib/contracts.gen";
-import { DEFAULT_STATE, type LiveabilityState, bboxOf, effectiveWeights, normaliseState, withPageBox, withoutBox } from "@/lib/state";
+import { DEFAULT_STATE, type LiveabilityState, effectiveWeights, normaliseState, withPageBox, withoutBox } from "@/lib/state";
 import { labelsFor } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
 import { type SavedProfile, asKept, cleanProfile, fromLink, isLinked, profileState, readSavedProfile, saveProfile, savedFromState } from "@/lib/profileStore";
@@ -214,17 +214,11 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const code = latest.current.map.selected;
     if (!scores || !code || latest.current.map.bbox || flownTo.current === code) return;
     flownTo.current = code;
-    if (!scores.index.has(code)) return;
-    searchPlaces(code)
-      .then((places) => {
-        const hit = places.find((p) => p.code === code || p.lsoa21cd === code) ?? places[0];
-        const bbox =
-          bboxOf(hit?.bbox) ??
-          (hit?.centre
-            ? ([hit.centre.lon - 0.02, hit.centre.lat - 0.012, hit.centre.lon + 0.02, hit.centre.lat + 0.012] as const)
-            : null);
+    if (!tierOf(scores, code)) return;
+    boxOf(code)
+      .then((bbox) => {
         if (!bbox || latest.current.map.selected !== code) return;
-        commit({ ...latest.current, map: { ...latest.current.map, bbox: [...bbox] as [number, number, number, number] } });
+        commit({ ...latest.current, map: { ...latest.current.map, bbox } });
       })
       .catch((error) => {
         // Not final: the next link or hash change may try again

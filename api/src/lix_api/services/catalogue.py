@@ -3,6 +3,7 @@
 from textwrap import shorten
 
 from lix_api.models import IndicatorBrief, IndicatorInfo
+from lix_api.services.conditions import default_limit
 from lix_api.store import Store
 
 
@@ -84,6 +85,7 @@ def list_indicators(
             benchmark=i.benchmark,
             coverage=i.coverage or [],
             caveats=caveats(i),
+            condition=default_limit(f"indicator:{i.id}"),
             sources=i.sources,
         )  # fmt: skip
         for i in store.indicators.values()
@@ -92,10 +94,18 @@ def list_indicators(
 
 
 def presets(store: Store) -> dict:
+    def condition(measure: str) -> dict | None:
+        limit = default_limit(measure)
+        return limit and limit.model_dump()
+
     return {
         "default": store.default_preset,
         "presets": {k: v.model_dump() for k, v in store.presets.items()},
-        "themes": {k: v.model_dump() for k, v in store.themes.items()},
+        "themes": {
+            k: v.model_dump() | {"condition": condition(f"theme:{k}")}
+            for k, v in store.themes.items()
+        },
+        "overall": {"condition": condition("overall")},
     }
 
 
