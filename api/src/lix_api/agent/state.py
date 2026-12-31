@@ -89,7 +89,9 @@ class MapView(_Kept):
     )
     layer: str = Field("overall", description='"overall", "theme:<theme>" or "indicator:<id>"')
     highlighted: list[str] = Field(default_factory=list, description="LSOA/MSOA codes to outline")
-    selected: str | None = Field(None, description="LSOA code of the open area profile")
+    selected: str | None = Field(
+        None, description="Code of the open area profile: LSOA, or MSOA or council opened as such"
+    )
     pois: list[Poi] = Field(default_factory=list, description="Markers to show")
 
     @field_validator("bbox", mode="before")
@@ -116,7 +118,9 @@ class MapView(_Kept):
     @field_validator("selected", mode="before")
     @classmethod
     def _known_area(cls, value):
-        return value if isinstance(value, str) and value in get_store().lsoa_index else None
+        store = get_store()
+        known = isinstance(value, str) and (value in store.lsoa_index or value in store.wider_areas)
+        return value if known else None
 
     @field_validator("pois", mode="before")
     @classmethod

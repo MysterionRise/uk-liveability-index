@@ -1310,7 +1310,7 @@
             }
           ],
           "default": null,
-          "description": "LSOA code of the open area profile",
+          "description": "Code of the open area profile: LSOA, or MSOA or council opened as such",
           "title": "Selected"
         }
       },

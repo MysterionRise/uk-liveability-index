@@ -330,7 +330,10 @@
     "comparedAll": "O gymharu ag ardaloedd eraill, {parts}.",
     "comparedNation": "O gymharu ag ardaloedd eraill {nationIn}, {parts}.",
     "comparedUrbanRural": "O gymharu ag ardaloedd trefol/gwledig tebyg, {parts}.",
-    "themeGap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio {themes}: fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm."
+    "themeGap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio {themes}: fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm.",
+    "part": "rhan",
+    "whole": "cyfan",
+    "partAndWhole": "Rhan: {part}, yr ardal fach ar y cerdyn hwn. Cyfan: {whole}."
   },
   "Poi": {
     "phases": {
@@ -433,6 +436,14 @@
       "closest": "Y mesur agosaf yma: “{label}”."
     }
   },
+  "Actions": {
+    "open": "Agor",
+    "openNamed": "Agor {name}",
+    "save": "Cadw",
+    "saveNamed": "Cadw {name}",
+    "saved": "Wedi'i gadw",
+    "savedNamed": "Wedi'i gadw: {name}. Pwyswch i'w dynnu"
+  },
   "Comparison": {
     "title": "Ochr yn ochr",
     "subtitle": "Pwysoli: {preset}",
@@ -475,7 +486,11 @@
     "remove": "Tynnu",
     "compareThese": "Cymharu'r rhain",
     "compareFirst": "Cymharu'r {count, number} cyntaf",
-    "compareError": "Methwyd cymharu: {error}"
+    "compareError": "Methwyd cymharu: {error}",
+    "removed": "Tynnwyd",
+    "removedNamed": "Tynnwyd: {name}",
+    "undo": "Dadwneud",
+    "undoNamed": "Dadwneud: cadw {name}"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, darllen yn unig) dros y tablau lsoa, pois, areas, places, indicators",

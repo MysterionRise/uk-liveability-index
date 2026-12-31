@@ -5,8 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
+import { AreaActions, AreaActionsRoom } from "@/components/genui/AreaActions";
 import { searchPlaces } from "@/lib/api";
 import type { Place } from "@/lib/contracts.gen";
+import { withCouncil } from "@/lib/cards";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
 import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
@@ -32,6 +34,9 @@ const SMALL_PLACES = ["Village", "Hamlet", "Other Settlement"];
 const MAX_QUERY = 200;
 // Between the list and the window's edge, px
 const MARGIN = 16;
+
+/** What a result opens the card of: its small area, or a neighbourhood itself (#405). */
+const cardOf = (place: Place): string | null => place.lsoa21cd ?? (place.kind === "msoa" ? (place.code ?? null) : null);
 
 function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
@@ -64,7 +69,7 @@ export function SearchBox() {
   const latest = useRef("");
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // Only typing asks for the list. The box also searches again when a choice puts the
   // place's name in it and when the page's language changes, and the list came back over
   // the map with nothing to close it (#364)
@@ -121,6 +126,8 @@ export function SearchBox() {
       if (e.key !== "Escape") return;
       // (or the browser empties a search box too)
       e.preventDefault();
+      // A button of the list goes with it
+      if (listRef.current?.contains(document.activeElement)) inputRef.current?.focus();
       setOpen(false);
     };
     document.addEventListener("pointerdown", onPress);
@@ -149,16 +156,17 @@ export function SearchBox() {
             place.centre.lat + 0.012,
           ] as [number, number, number, number])
         : null;
+    const card = cardOf(place);
     update((s) => ({
       ...s,
       map: {
         ...s.map,
         bbox: box ?? s.map.bbox,
-        // A council, a neighbourhood, a region or a nation has no small area of its own:
-        // the card of the last one must not stay beside it (#353). Nor must an outline: a
-        // county has no code that the map could outline instead
-        selected: place.lsoa21cd ?? null,
-        highlighted: !place.lsoa21cd && place.code ? [place.code] : [],
+        // A council, a region or a nation has no card to open here: that of the last area
+        // must not stay beside it (#353). Nor must an outline: a county has no code that the
+        // map could outline instead
+        selected: card,
+        highlighted: !card && place.code ? [place.code] : [],
       },
     }));
     // A small area and a postcode are answered by the card itself; for anything else the
@@ -168,21 +176,31 @@ export function SearchBox() {
       !itself
         ? {
             name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
-            code: place.lsoa21cd ?? place.code ?? null,
+            code: card ?? place.code ?? null,
             // The card says of a village that its centre is in the small area, unless the card
             // is of the neighbourhood of its name and the centre is next door (#565)
             within: SMALL_PLACES.includes(place.place_type ?? "") && !place.next_door,
           }
         : null,
     );
-    if (place.lsoa21cd) setTab("area");
+    if (card) setTab("area");
+    // Its button goes with the list
+    if (listRef.current?.contains(document.activeElement)) document.getElementById("tab-area")?.focus();
     typed.current = false;
     setQuery(place.name);
     setOpen(false);
   }
 
   return (
-    <div ref={boxRef} className="relative w-full max-w-xs" data-testid="search">
+    <div
+      ref={boxRef}
+      className="relative w-full max-w-xs"
+      data-testid="search"
+      onBlur={(e) => {
+        // Not on the way to a button of the list
+        if (!boxRef.current?.contains(e.relatedTarget)) setTimeout(() => setOpen(false), 150);
+      }}
+    >
       <input
         ref={inputRef}
         className="input w-full text-sm"
@@ -207,7 +225,6 @@ export function SearchBox() {
           if (results.length > 0) setOpen(true);
           else if (failed === query.trim()) setAttempt((n) => n + 1);
         }}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (!open || !results.length) return;
           if (e.key === "ArrowDown")
@@ -219,56 +236,65 @@ export function SearchBox() {
         }}
       />
       {open && (
-        <ul
+        <div
           ref={listRef}
-          id="search-results"
-          role="listbox"
-          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg"
+          className="absolute left-0 top-full z-30 mt-1 w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface-1)] text-sm shadow-lg [--row:2rem] max-sm:[--row:2.75rem] pointer-coarse:[--row:2.75rem]"
+          // The box keeps the focus while the list is pressed
+          onMouseDown={(e) => e.preventDefault()}
         >
-          {results.length === 0 && (
-            <li className={`px-3 py-2 ${failed === query.trim() ? "text-[var(--critical)]" : "text-[var(--text-muted)]"}`}>
-              {failed === query.trim()
-                ? t("unavailable")
-                : found.query !== query.trim()
-                ? t("searching")
-                : manifest?.geography.active.includes("I") && looksLikeEircode(query)
-                  ? t("eircode")
-                  : demoCities
-                    ? t("notInDemo", { cities: demoCities })
-                    : t("noMatches", { coverageIn })}
-            </li>
-          )}
-          {results.map((p, i) => (
-            <li
-              key={`${p.kind}-${p.code ?? p.name}-${i}`}
-              id={`search-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className={`flex cursor-pointer items-baseline gap-1.5 px-3 py-1.5 ${
-                // The wash alone is 1.1 to 1 beside the others (#373)
-                i === active ? "bg-[var(--hover)] shadow-[inset_3px_0_0_var(--focus)]" : ""
-              }`}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(p);
-              }}
-              onMouseEnter={() => setActive(i)}
-            >
-              <span className="shrink-0 font-medium">{p.name}</span>
-              <span className="truncate text-xs text-[var(--text-muted)]">
-                {TIERS.includes(p.kind)
-                  ? capitalise(level(nationOf(p.code ?? p.lsoa21cd), p.kind))
-                  : (KINDS as readonly string[]).includes(p.kind)
-                    ? t(`kinds.${p.kind as (typeof KINDS)[number]}`)
-                    : p.kind}
-                {p.name_en ? ` · ${p.name_en}` : ""}
-                {/* Before the council, whose end the row may cut */}
-                {p.around ? ` · ${t("around", { place: p.around })}` : ""}
-                {detailOf(p)}
-              </span>
-            </li>
+          <ul id="search-results" role="listbox">
+            {results.length === 0 && (
+              <li className={`px-3 py-2 ${failed === query.trim() ? "text-[var(--critical)]" : "text-[var(--text-muted)]"}`}>
+                {failed === query.trim()
+                  ? t("unavailable")
+                  : found.query !== query.trim()
+                  ? t("searching")
+                  : manifest?.geography.active.includes("I") && looksLikeEircode(query)
+                    ? t("eircode")
+                    : demoCities
+                      ? t("notInDemo", { cities: demoCities })
+                      : t("noMatches", { coverageIn })}
+              </li>
+            )}
+            {results.map((p, i) => (
+              <li
+                key={`${p.kind}-${p.code ?? p.name}-${i}`}
+                id={`search-${i}`}
+                role="option"
+                aria-selected={i === active}
+                className={`flex h-[var(--row)] cursor-pointer items-center gap-1.5 px-3 ${
+                  // The wash alone is 1.1 to 1 beside the others (#373)
+                  i === active ? "bg-[var(--hover)] shadow-[inset_3px_0_0_var(--focus)]" : ""
+                }`}
+                onMouseDown={() => choose(p)}
+                onMouseEnter={() => setActive(i)}
+              >
+                {/* Beside its two buttons a neighbourhood has room for its name alone on a phone */}
+                <span className={`flex min-w-0 items-baseline gap-x-1.5 ${p.kind === "msoa" ? "max-sm:flex-col" : ""}`}>
+                  <span className={`font-medium ${p.kind === "msoa" ? "max-w-full truncate sm:shrink-0" : "shrink-0"}`}>{p.name}</span>
+                  <span className="max-w-full truncate text-xs text-[var(--text-muted)]">
+                    {TIERS.includes(p.kind)
+                      ? capitalise(level(nationOf(p.code ?? p.lsoa21cd), p.kind))
+                      : (KINDS as readonly string[]).includes(p.kind)
+                        ? t(`kinds.${p.kind as (typeof KINDS)[number]}`)
+                        : p.kind}
+                    {p.name_en ? ` · ${p.name_en}` : ""}
+                    {/* Before the council, whose end the row may cut */}
+                    {p.around ? ` · ${t("around", { place: p.around })}` : ""}
+                    {detailOf(p)}
+                  </span>
+                </span>
+                {p.kind === "msoa" && p.code && <span className="ml-auto"><AreaActionsRoom compact /></span>}
+              </li>
+            ))}
+          </ul>
+          {/* Beside the list and not in it: an option can hold no button. Each lies on its row */}
+          {results.map((p, i) => p.kind === "msoa" && p.code && (
+            <div key={p.code} className="absolute right-3 flex h-[var(--row)] items-center" style={{ top: `calc(${i} * var(--row))` }} onMouseEnter={() => setActive(i)}>
+              <AreaActions code={p.code} name={p.name} saveAs={withCouncil(p.name, p.detail)} centre={p.centre} onOpen={() => choose(p)} compact />
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

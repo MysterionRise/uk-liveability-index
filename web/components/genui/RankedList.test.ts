@@ -21,7 +21,7 @@ const CATALOGUE = {
 };
 vi.mock("@/components/AppData", () => ({
   useData: () => ({ manifest: CATALOGUE }),
-  useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced" } }),
+  useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced", shortlist: [] } }),
 }));
 
 const YORKSHIRE = [
@@ -71,7 +71,7 @@ describe("the card of a county's ranking", () => {
     expect(text(row)).toContain("Stockton-on-Tees (partly in North Yorkshire)");
     expect(html).not.toContain("[object Object]");
     // On a phone the line was cut at its end, where the price is: it wraps, before the price
-    const line = row.match(/<span class="([^"]*)">Stockton-on-Tees.*?<\/span>/s)!;
+    const line = row.match(/<span [^>]*class="([^"]*)">Stockton-on-Tees.*?<\/span>/s)!;
     expect(line[1].split(" ")).not.toContain("truncate");
     expect(line[0]).toMatch(/<span class="whitespace-nowrap">[^<]*typical price £276,000<\/span>/);
   });

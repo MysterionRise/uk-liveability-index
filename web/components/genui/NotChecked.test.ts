@@ -32,7 +32,7 @@ vi.mock("@/components/AppData", () => ({
       geography: { active: ["E", "W", "S", "N", "I"], nations: {} },
     },
   }),
-  useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced" } }),
+  useLiveability: () => ({ update: () => {}, state: { profile: null, preset: "balanced", shortlist: [] } }),
 }));
 
 const LANGUAGES = [["en", en], ["cy", cy], ["gd", gd], ["ga", ga]] as const;

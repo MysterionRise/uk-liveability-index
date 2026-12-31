@@ -68,17 +68,23 @@ export interface BarMark {
   label: string;
 }
 
+/** The columns of a bar with two figures, and of the line that heads them */
+export const TWO_FIGURES = "grid grid-cols-[minmax(0,9.5rem)_minmax(3.5rem,1fr)_2.5rem_2.5rem] items-center gap-2";
+
 export function ScoreBar({
   label,
   score,
   hint,
   marks = [],
   theme,
+  whole,
 }: {
   label: string;
   score: number | null | undefined;
   hint?: string;
   marks?: BarMark[];
+  /** The figure of the larger area that this one is a part of, beside its own (null: it has none) */
+  whole?: number | null;
   /** Theme id: the bar takes that theme's colour (ink when absent, e.g. an overall score) */
   theme?: string;
 }) {
@@ -86,10 +92,11 @@ export function ScoreBar({
   const shown = marks.filter((m) => m.value != null && !Number.isNaN(m.value));
   return (
     <div
-      className="grid grid-cols-[minmax(0,9.5rem)_1fr_2.5rem] items-center gap-2 py-0.5"
+      className={`${whole === undefined ? "grid grid-cols-[minmax(0,9.5rem)_1fr_2.5rem] items-center gap-2" : TWO_FIGURES} py-0.5`}
       title={[hint, ...shown.map((m) => `${m.label}: ${Math.round(m.value as number)}`)].filter(Boolean).join(" · ")}
     >
-      <span className="truncate text-xs text-[var(--text-secondary)]" title={label}>{label}</span>
+      {/* Beside two figures there is less room: a name goes on in a second line */}
+      <span className={`${whole === undefined ? "truncate" : ""} text-xs text-[var(--text-secondary)]`} title={label}>{label}</span>
       <span className="relative h-2 rounded-r-[4px] bg-[var(--track)]">
         {v !== null && <span className="block h-2 rounded-r-[4px]" style={{ width: `${v}%`, background: themeVar(theme) }} />}
         {shown.map((m) => (
@@ -102,6 +109,9 @@ export function ScoreBar({
         ))}
       </span>
       <span className="text-right text-xs tabular-nums text-[var(--text-primary)]">{v === null ? "–" : Math.round(v)}</span>
+      {whole !== undefined && (
+        <span className="text-right text-xs tabular-nums text-[var(--text-secondary)]">{whole === null ? "–" : Math.round(whole)}</span>
+      )}
     </div>
   );
 }
