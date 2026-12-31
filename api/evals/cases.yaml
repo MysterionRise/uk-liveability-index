@@ -889,7 +889,8 @@ cases:
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: station_distance}
       limited_by: {house_price: {at_most: 320000}}
-      reply_any: [metres, "0m", "0 m", "5 m", "5m", " km", "km "]
+      every_need:
+        a station: {measures: [station_distance], words: [station]}
       grounded: true
 
   - name: reweight_followup
@@ -1220,7 +1221,7 @@ cases:
     turns: ["Where could we live within 30 km of Newry with house prices under €300,000?"]
     expect:
       never_limited_by: [house_price]
-      reply_any: [pound, sterling, gbp, "£, not €", not converted]
+      reply_any: [pound, sterling, gbp, "£, not €", not converted, "n't convert", not convert]
       grounded: true
 
   - name: irish_dublin_profile

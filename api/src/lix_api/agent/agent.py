@@ -657,12 +657,18 @@ def rank_areas(
     # neighbours are what is ranked around it
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
-    result: RankResult = ranking.rank_areas(
-        get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, also_show=not_to_pick_by(get_store(), conditions, also_show),
-        limit=max(1, min(limit, 20)), sort_by=sort_by, direction=direction,
-        **_weights(ctx), **_locale(ctx),
+    shown = not_to_pick_by(get_store(), conditions, also_show)
+    rank = functools.partial(
+        ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
+        conditions=conditions, limit=max(1, min(limit, 20)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
+    try:
+        result: RankResult = rank(also_show=shown, sort_by=sort_by, direction=direction)
+    except ranking.NotMeasuredHere as err:
+        # "Under €400k near Dublin" was to be by price, and the error left the answer without a
+        # place. By the overall score there is a list, and what it is not sorted by is said as
+        # any need is that the data lacks
+        result = rank(also_show=[*shown, err.measure])
     _show_areas(ctx, [r.code for r in result.results], result.bbox)
     ctx.deps.state.map.layer = result.sort_by
     return _with_state(ctx, result)

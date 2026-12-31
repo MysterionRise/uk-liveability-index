@@ -498,6 +498,10 @@ def _rounded_by_the_reply(
     return any(_rounds_to(c, v) for c in candidates for v in known)
 
 
+# The first of "£340–350k" is thousands too
+_THOUSANDS_TOO = re.compile(r"\s?(?:-|–|to) ?£?\d[\d,.]*k\b", re.I)
+
+
 def grounded_numbers(
     reply: str,
     sources: list[str],
@@ -529,7 +533,7 @@ def grounded_numbers(
         if value <= 10 or (1990 <= value <= 2035 and value == int(value) and not unit):
             continue
         candidates = [value]
-        if unit in ("k", "km"):
+        if unit in ("k", "km") or _THOUSANDS_TOO.match(reply, m.end()):
             candidates.append(value * 1000)
         if any(_matches(c, k) for c in candidates for k in known):
             continue

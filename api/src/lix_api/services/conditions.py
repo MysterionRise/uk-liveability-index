@@ -471,6 +471,35 @@ def _means_the_other_end(asked: str, measure: str | None) -> bool:
     return _ENDED.get(_fold(_kind_and_name(asked)[1])) == (measure, True)
 
 
+# How the two ends of a list are said, by the unit of its figures: the lowest and the highest
+_ENDS_OF = {"£": ("cheapest", "dearest"), "metres": ("nearest", "furthest"),
+            "km": ("nearest", "furthest")}  # fmt: skip
+
+
+def ends_of(unit: str) -> tuple[str, str]:
+    return _ENDS_OF.get(unit[:1], _ENDS_OF.get(unit, ("lowest", "highest")))
+
+
+def what_to_sort_by(store: Store, asked: str) -> str | None:
+    """What to sort by for a word that is a condition's and no measure's name, and what each
+    direction lists first. "Hilly" itself is not taken: with "best" it came back as the flattest
+    places, and with "worst" as the steepest."""
+    kind, _, ident = (match_measure(store, asked) or "").partition(":")
+    if kind != "indicator":
+        return None
+    spec = store.indicators[ident]
+    low, high = ends_of(spec.unit)
+    if (ends := ENDS.get(f"{kind}:{ident}")) and low == "lowest":
+        low, high = (f"{end} ({words[0]})" if words else end
+                     for end, words in ((low, ends.usual), (high, ends.other)))  # fmt: skip
+    best, worst = (high, low) if spec.direction == "higher_better" else (low, high)
+    return (
+        f'"{asked.strip()[:MAX_NAME]}" is no name to sort by. Its measure is {kind}:{ident} '
+        f'({spec.label}, {spec.unit}): direction "worst" lists the {worst} first, and "best" the '
+        f"{best}"
+    )
+
+
 def column_of(measure: str) -> str:
     """The column of a small area's own figure."""
     kind, _, ident = measure.partition(":")

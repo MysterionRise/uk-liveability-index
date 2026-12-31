@@ -346,6 +346,8 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
                 raw_higher_better=spec.direction == "higher_better",
                 raw_comparable=spec.benchmark != "nation",
             )
+    if hint := conds.what_to_sort_by(store, sort_by):
+        raise ValueError(hint)
     themes = ", ".join(f"theme:{t}" for t in store.themes)
     raise ValueError(
         f'Unknown sort_by {sort_by!r}: use "overall", one of {themes}, or "indicator:<id>" '
@@ -391,15 +393,24 @@ def _stand_in(store: Store, indicator_id: str, nations: set[str]) -> str | None:
     return None
 
 
+class NotMeasuredHere(ValueError):
+    """No area of the scope has a figure for ``measure``, which it was to be ranked by."""
+
+    def __init__(self, measure: str, said: str):
+        super().__init__(said)
+        self.measure = measure
+
+
 def _check_available(store: Store, measure: Measure, df: pl.DataFrame) -> None:
     """An indicator or theme ranking over areas that all lack it is a wrong question,
     not an empty list: say where it is available and what stands in for it."""
     if not df.height or df[measure.score_column].null_count() < df.height:
         return
     if measure.sort_by.startswith("theme:"):
-        raise ValueError(
+        raise NotMeasuredHere(
+            measure.sort_by,
             f"{measure.label} is not scored in {_nations_in(store, df)}: the nation declares it "
-            "has too little open data for the theme (shown as limited data)"
+            "has too little open data for the theme (shown as limited data)",
         )
     if measure.sort_by.startswith("indicator:"):
         iid = measure.sort_by.split(":", 1)[1]
@@ -418,7 +429,8 @@ def _check_available(store: Store, measure: Measure, df: pl.DataFrame) -> None:
             if stand_in
             else ""
         )
-        raise ValueError(f"{measure.label} is not available in {here}: {where}.{hint}")
+        said = f"{measure.label} is not available in {here}: {where}.{hint}"
+        raise NotMeasuredHere(measure.sort_by, said)
 
 
 def rank_areas(
@@ -584,7 +596,8 @@ def rank_areas(
         # 1,007 areas of Ireland met a limit on the rain, and an empty list of them was given:
         # it was to be by price, which Ireland has none of
         conds.cannot_sort_by(store, checked, sort_by, measure.sort_by)
-        measure = sort_measure(store, "overall")
+        # The best first: "the dearest" is not the place with the lowest score
+        measure, direction = sort_measure(store, "overall"), "best"
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = unfiltered.filter(pl.col(measure.score_column).is_null())
     if any(f.measure == measure.sort_by for f in checked.filters):
@@ -741,11 +754,6 @@ def rank_areas(
     )  # fmt: skip
 
 
-# How the first of a list is said, by the unit of its figures: the lowest and the highest
-_FIRST = {"£": ("cheapest", "dearest"), "metres": ("nearest", "furthest"),
-          "km": ("nearest", "furthest")}  # fmt: skip
-
-
 def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list) -> str:
     """What the list is sorted by and which end is first. A place on a list sorted by the
     overall score was called "the closest to a station" and "the lowest" (#489)."""
@@ -755,7 +763,7 @@ def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list)
         what = label if measure.sort_by == "overall" else f"the {label} score"
         said = f"Sorted by {what}, {'highest' if best else 'lowest'} first"
     else:
-        low, high = _FIRST.get(measure.unit[:1], _FIRST.get(measure.unit, ("lowest", "highest")))
+        low, high = conds.ends_of(measure.unit)
         first = high if best == measure.raw_higher_better else low
         said = f"Sorted by {label}, {first} first"
         if not by_figure:

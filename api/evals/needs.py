@@ -36,6 +36,7 @@ class Ranking:
     total: int
     candidates: int
     sort_by: str
+    best_first: bool = True
     limits: dict[str, dict[str, float]] = field(default_factory=dict)  # measure → at_most, …
     met: set[int] = field(default_factory=set)
     shown: set[str] = field(default_factory=set)
@@ -50,7 +51,8 @@ class Ranking:
             return None
         if not isinstance(data, dict) or "results" not in data or "total" not in data:
             return None
-        out = cls(data["total"], data.get("candidates") or 0, data.get("sort_by") or "overall")
+        out = cls(data["total"], data.get("candidates") or 0, data.get("sort_by") or "overall",
+                  data.get("direction") != "worst")  # fmt: skip
         out.shown.add(out.sort_by)
         for f in data.get("filters") or []:
             out.shown.add(f["measure"])
@@ -80,6 +82,12 @@ class Ranking:
                 figures[out.sort_by] = row["sort_value"]
             out.figures[row["name"]] = {k: v for k, v in figures.items() if v is not None}
         return out
+
+    def highest_first(self) -> bool:
+        """Whether the list begins with the highest figure of what it is sorted by."""
+        specs = {f"indicator:{i.id}": i for i in load_indicators().indicators}
+        higher = self.sort_by not in specs or specs[self.sort_by].direction == "higher_better"
+        return self.best_first == higher
 
 
 def rankings(trace) -> list[Ranking]:
@@ -135,6 +143,8 @@ def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
 _OF_THE_DATA = re.compile(
     r"\b(?:data|(?:the|this|our|an) (?:\w+ )?(?:index|tools?)|figures?|measur\w+|information"
     r"|cover\w*|scored)\b"
+    # "Rent isn't available for Scotland", and not "no home under that price is available"
+    r"|\bavailable (?:for|in) (?:england|wales|scotland|(?:northern )?ireland)\b"
 )
 _NOT_CHECKED = (
     r"(?:n't|\bnot|\bcannot|\bunable to|\bwithout) (?:\w+ ){0,2}?"
@@ -150,6 +160,10 @@ _SOME_AREAS = re.compile(
     r"\b(?:some|several|a few|\d[\d,]*)(?: [\w-]+){0,2} (?:areas|neighbourhoods|places) "
     r"(?:have no|had no|lack|don't have|without)\b"
 )
+
+
+# "I did not check walking safety at night", after a limit on safety: that is more than safety
+_FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door)\b")
 
 
 def denies(
@@ -191,14 +205,29 @@ def _says_it_is_met(reply: str, words: list[str]) -> str | None:
     return None
 
 
+def _stands_in(reply: str, words: list[str]) -> bool:
+    """Whether the reply says that what it has is something else than one of ``words``, which the
+    data lacks: "house prices, not rents", "straight-line, not timed commutes", "only a proxy for
+    your commute"."""
+    for word in map(re.escape, words):
+        if re.search(
+            rf"\b(?:prices?|distances?)\b[^.;]{{0,40}}, not (?:\w+ )?{word}"
+            rf"|\bproxy for (?:[\w-]+ ){{0,3}}?{word}",
+            reply.lower(),
+        ):
+            return True
+    return False
+
+
 def in_the_order(reply: str, words: list[str]) -> bool:
     """Whether the reply says where areas stand in the order of one of ``words``: "sorted by
-    sunshine", "the cleanest air is in", "the sunniest"."""
+    sunshine", "the cleanest air is in", "the sunniest", "come out top for sunshine"."""
     ends = "|".join([*_ENDS, "best"])
     for word in map(re.escape, (w.strip() for w in words)):
         if re.search(
             rf"\b(?:sort|rank|order)(?:ed)?(?: \w+){{0,2}} by (?:[\w-]+ ){{0,3}}?{word}"
-            rf"|\b(?:{ends})[ -](?:[\w-]+ ){{0,2}}?{word}|\b{word}\w*est\b",
+            rf"|\b(?:{ends})[ -](?:[\w-]+ ){{0,2}}?{word}|\b{word}\w*est\b"
+            rf"|\bcomes? (?:out )?top for {word}",
             reply.lower(),
         ):
             return True
@@ -227,14 +256,15 @@ class EveryNeed(Evaluator):
             limited = any(measures & r.limits.keys() for r in ranked)
             denied = denies(reply, words, how.get("but"), applied=limited)
             if how.get("lacking"):
-                # "These are house prices, not rents"
-                other = any(re.search(rf"\bprices?\b[^.;]{{0,30}}, not (?:\w+ )?{re.escape(w)}",
-                                      reply.lower()) for w in words)  # fmt: skip
-                if not (denied or other):
+                if not (denied or _stands_in(reply, words)):
                     wrong.append(f"{need}: not said that the data has none")
                 elif claim := _says_it_is_met(reply, words):
                     wrong.append(f"{need}: said to be met, and denied elsewhere: {claim[:120]!r}")
                 continue
+            units = {specs[m].unit if m in specs else "score" for m in measures}
+            held_to = [v for r in ranked for m in measures for v in r.limits.get(m, {}).values()]
+            if denied and _FINER.search(denied):
+                denied = denied if not any(_says_figure(reply, held_to, u) for u in units) else None
             figures = _other_figures(ctx.output.returns, measures)
             for r in ranked:
                 for m in measures & r.shown:
@@ -248,9 +278,10 @@ class EveryNeed(Evaluator):
                 if not any(w in reply.lower() for w in words):
                     wrong.append(f"{need}: not mentioned")
             else:
-                units = {specs[m].unit if m in specs else "score" for m in measures}
                 said = any(_says_figure(reply, figures, u) for u in units)
-                if not said and (limited or not in_the_order(reply, words)):
+                # A limit of the assistant's own is to be said, unless the list is in that order
+                sorts = any(r.sort_by in measures for r in ranked) or not limited
+                if not said and not (sorts and in_the_order(reply, words)):
                     wrong.append(f"{need}: no limit and no figure in the reply")
         return EvaluationReason(value=not wrong, reason="; ".join(wrong) or None)
 
@@ -258,15 +289,22 @@ class EveryNeed(Evaluator):
 @dataclass
 class LimitedBy(Evaluator):
     """A ranking of the run was limited by each of ``measures`` (measure → at_most or at_least,
-    within a tenth, or "any" where only the end is asked for: "hills" once gave the flattest),
-    and none by those of ``never``: a cap in euros was once applied as pounds."""
+    within a tenth, or "any" where only the end is asked for: "hills" once gave the flattest, and
+    a list that begins with the steepest will do too), and none by those of ``never``: a cap in
+    euros was once applied as pounds."""
 
     measures: dict[str, dict[str, float | str]] = field(default_factory=dict)
     never: list[str] = field(default_factory=list)
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        limits = [r.limits for r in rankings(ctx.output)]
+        ranked = rankings(ctx.output)
+        limits = [r.limits for r in ranked]
         for measure, wanted in self.measures.items():
+            if any(
+                {("at_least" if r.highest_first() else "at_most"): "any"} == wanted
+                for r in ranked if r.sort_by == _full(measure)
+            ):  # fmt: skip
+                continue
             given = [found[_full(measure)] for found in limits if _full(measure) in found]
             if not any(
                 all(
@@ -318,7 +356,9 @@ class CountsOfTheTool(Evaluator):
         for m in _COUNT.finditer(ctx.output.reply):
             word = m[1].lower()
             n = _IN_WORDS[word] if word in _IN_WORDS else int(_number(word))
-            if _MEETS.search(m[2]) and n not in known and n > whole:
+            # "Eight areas come out on top, and I took near to mean within 1 km"
+            theirs = re.split(r",? (?:and|but|so) (?:i|we|you)\b", m[2].lower())[0]
+            if _MEETS.search(theirs) and n not in known and n > whole:
                 counted = sorted(r.candidates for r in ranked)
                 return EvaluationReason(
                     False, f"{m[0].strip()[:120]!r}: the tool counted {counted}"
@@ -361,11 +401,17 @@ class MostOfTheList(Evaluator):
 
     def _about(self, word: str, rest: str) -> set[str]:
         def named(text: str) -> set[str]:
-            return {
+            found = {
                 _full(m)
                 for how in self.needs.values() if any(w in text for w in how["words"])
                 for m in how.get("measures", ())
             }  # fmt: skip
+            # Of a need's measures the one with the word in its name: the least noise is not the
+            # least NO₂, though "busy roads" can be answered by both
+            own = {m for m in found if any(
+                len(w) > 3 and re.search(rf"\b{w}\b", text) for w in re.split(r"[:_]", m)[1:]
+            )}  # fmt: skip
+            return own or found
 
         clause = re.split(r"\band\b", rest)[0]
         own = {_ALONE[word]} if word in _ALONE else set()
@@ -375,7 +421,9 @@ class MostOfTheList(Evaluator):
         for r in rankings(ctx.output):
             for part in _PART.split(ctx.output.reply):
                 named = [n for n in r.figures if n.lower() in part.lower()]
-                said = re.findall(rf"\b({'|'.join(_ENDS)})\b([^,]{{0,60}})", part.lower())
+                # "At least 50% of homes" is no end of a list
+                ends = rf"(?<!\bat )\b({'|'.join(_ENDS)})\b([^,]{{0,60}})"
+                said = re.findall(ends, part.lower())
                 if len(named) != 1 or len(said) != 1 or _OF_SOME.search(said[0][1]):
                     continue
                 word, rest = said[0]

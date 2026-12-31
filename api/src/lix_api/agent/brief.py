@@ -214,14 +214,22 @@ def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
         return None
     said = content.model_dump(mode="json", exclude=_FOR_THE_PAGE)
     note, order = said.pop("note"), said.pop("order")
-    rows = [_ranked_row(a, content.shown) for a in content.results]
+    shown = content.shown
+    # What the list is sorted by has its name and unit beside each figure, like the rest. As a
+    # bare `sort_value` it was not taken for the rain, and the reply said that it was not shown
+    if content.sort_by != "overall":
+        said.pop("sort_label"), said.pop("sort_unit")
+        if all(m.measure != content.sort_by for m in shown):
+            label, unit = content.sort_label or content.sort_by, content.sort_unit or ""
+            shown = [*shown, Measured(measure=content.sort_by, label=label, unit=unit)]
+    rows = [_ranked_row(a, shown, content.sort_by) for a in content.results]
     if content.covers:
         said["covers"] = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
     said = {k: v for k, v in said.items() if v not in (None, [], {}) and k != "results"}
     if not content.sort_missing:
         said.pop("sort_missing", None)
-    if content.shown:
-        said["measures"] = _shown_in_words(content)
+    if shown:
+        said["measures"] = _shown_in_words(content, shown)
     said["results"] = rows
     if content.near_misses:
         labels = {m.measure: m for m in content.shown}
@@ -243,27 +251,27 @@ def _short_id(measure: str) -> str:
     return measure.removeprefix("indicator:")
 
 
-def _shown_in_words(r: RankResult) -> dict[str, str]:
-    """Each measure whose figure stands beside the areas: its name, and its limit where it has
-    one or its unit."""
+def _shown_in_words(r: RankResult, shown: list[Measured]) -> dict[str, str]:
+    """Each measure whose figure stands beside the areas: its name, its limit where it has one or
+    its unit, and whether the list is in its order."""
     limits = {f.measure: f for f in r.filters}
     out = {}
-    for m in r.shown:
+    for m in shown:
         if f := limits.get(m.measure):
             words = f"{m.label}: {limit_in_words(f)}{', your own choice' * f.by_default}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
             words = f"{m.label}, {m.unit}"
-        out[_short_id(m.measure)] = words
+        out[_short_id(m.measure)] = words + "; the list is in this order" * (m.measure == r.sort_by)
     return out
 
 
-def _ranked_row(a: RankedArea, shown: list[Measured]) -> dict:
+def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
     """An area of a ranking. A theme without a score and an area without a price keep their
     null: that is a gap in the data. Where not every small area of it meets a limit, the figure
     says how many do."""
-    row = a.model_dump(mode="json", exclude={"centre", "measures"})
+    row = a.model_dump(mode="json", exclude={"centre", "measures", "sort_value", "sort_score"})
     row = {k: v for k, v in row.items() if v not in (None, {}) or k == "median_price"}
     units = {m.measure: m.unit for m in shown}
     figures = {}
@@ -272,6 +280,8 @@ def _ranked_row(a: RankedArea, shown: list[Measured]) -> dict:
         if f.parts_met is not None and f.parts_met < f.parts:
             words += f"; {f.parts_met} of {f.parts} parts meet it"
         figures[_short_id(measure)] = words
+    if a.sort_value is not None:
+        figures.setdefault(_short_id(sort_by), _figure(a.sort_value, units.get(sort_by, "")))
     return row | ({"measures": figures} if figures else {})
 
 
