@@ -552,12 +552,17 @@ def rank_areas(
     off = switched_off(store, multipliers, df["nation"].to_list())
     _refuse_switched_off(measure.sort_by, measure.label, off)
     _check_available(store, measure, df)
-    # Of the whole scope, as a filter's; one on the same measure has counted them already
-    unranked = df.filter(pl.col(measure.score_column).is_null())
-    if any(f.measure == measure.sort_by for f in checked.filters):
-        unranked = unranked.clear()
     unfiltered = df
     df = conds.apply(checked, df)
+    if df.height and df[measure.score_column].null_count() == df.height:
+        # 1,007 areas of Ireland met a limit on the rain, and an empty list of them was given:
+        # it was to be by price, which Ireland has none of
+        conds.cannot_sort_by(store, checked, sort_by, measure.sort_by)
+        measure = sort_measure(store, "overall")
+    # Of the whole scope, as a filter's; one on the same measure has counted them already
+    unranked = unfiltered.filter(pl.col(measure.score_column).is_null())
+    if any(f.measure == measure.sort_by for f in checked.filters):
+        unranked = unranked.clear()
     # A cap of ten million took 34 Irish neighbourhoods out of a circle around Newry in
     # silence (#409)
     left_out = [

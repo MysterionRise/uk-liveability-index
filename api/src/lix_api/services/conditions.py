@@ -611,6 +611,16 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     return Checked(list(filters.values()), list((first | shown).values()), list(left.values()))
 
 
+def cannot_sort_by(store: Store, checked: Checked, asked: str, measure: str) -> None:
+    """Say that a list is not sorted as it was asked to be: no area that meets the conditions
+    has a figure for ``measure``, though others of the scope have."""
+    if all(n.measure != measure for n in checked.not_checked):
+        checked.not_checked.append(NotChecked(
+            asked=asked[:MAX_NAME], measure=measure, label=_facts(store, measure)["label"],
+            reason="no_figure", nations=[], instead=None,
+        ))  # fmt: skip
+
+
 def _add(store: Store, filters: dict[str, RankFilter], a: Asked, nations: set[str]) -> None:
     """Two conditions on one measure are one, with the tighter of their limits; a limit that
     somebody gave takes the place of the default."""
@@ -763,7 +773,7 @@ def not_checked_note(store: Store, left: Sequence[NotChecked]) -> str | None:
         "can be sorted by it, or show it",
         "no_shared_scale": "each nation makes this score its own way, so no limit holds; a list "
         "can be sorted by it, or show it",
-        "no_figure": "no area here has a figure for it",
+        "no_figure": "none of the areas listed has a figure for it",
     }
     said = []
     for n in left:

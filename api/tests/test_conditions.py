@@ -492,6 +492,23 @@ class TestWhenFewOrNoneMeetThem:
             (missed, pytest.approx(g, rel=1e-6)) for missed, g in least
         ]
 
+    def test_a_list_by_a_measure_that_none_of_them_has_is_by_the_overall(self, cities):
+        """1,007 areas of Ireland met a limit on the rain, and an empty list was given with no
+        word of why: it was to be sorted by price, and Ireland has no open prices."""
+        r = rank(cities, "rainfall_total", sort_by="house_price", limit=3)
+        [f] = r.filters
+        assert len(r.results) == 3 and r.candidates == f.met > 0 and r.sort_by == "overall"
+        assert r.order.startswith("Sorted by the overall score")
+        [left] = r.not_checked
+        assert (left.asked, left.measure, left.reason) == (
+            "house_price", "indicator:house_price", "no_figure",
+        )  # fmt: skip
+        assert "Typical house price: none of the areas listed has a figure for it" in r.note
+        # A scope that has none of it at all is still refused, and one that has some is sorted
+        with pytest.raises(ValueError, match="house price"):
+            rank(cities, "gp", within="Dublin", sort_by="house_price")
+        assert rank(cities, "gp", sort_by="house_price").sort_by == "indicator:house_price"
+
     def test_enough_that_pass_have_no_misses_beside_them(self, store):
         r = rank(store, {"measure": "gp_distance", "at_most": 10_000}, limit=50)
         assert (r.candidates, r.near_misses, r.hardest) == (r.total, [], None)
