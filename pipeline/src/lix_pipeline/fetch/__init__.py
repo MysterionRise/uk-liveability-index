@@ -24,6 +24,7 @@ from lix_pipeline.fetch.http import _read_meta, _write_meta, download, download_
 from lix_pipeline.fetch.lock import read_lock, update_entry
 from lix_pipeline.fetch.outage import InMaintenance, outage, raise_if_maintenance
 from lix_pipeline.fetch.session import make_session
+from lix_pipeline.fetch.timetables import timetable_check
 
 logger = setup_logging("fetch")
 
@@ -302,8 +303,10 @@ def fetch(
     (for reproducible rebuilds); otherwise it is logged and the lockfile updated. With
     ``revalidate``, a file already on disk is checked against the server (a conditional
     request, or a fresh download compared by checksum where the server gives no
-    validator). The returned dict is the lock's ``fetched`` section plus ``changed``:
-    whether the data differs from what the lockfile recorded before.
+    validator). A new edition of a timetable that lacks a part of the last one raises
+    ``IncompleteEdition`` and leaves the last one in place; ``force`` takes it all the same,
+    unless its stop times are missing. The returned dict is the lock's ``fetched`` section
+    plus ``changed``: whether the data differs from what the lockfile recorded before.
     """
     if registry is None:
         registry = load_registry()
@@ -390,6 +393,7 @@ def fetch(
             session=session,
             read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
             revalidate=revalidate,
+            check=timetable_check(slug),
         )
 
     previous = entry.get("fetched", {}).get("sha256")

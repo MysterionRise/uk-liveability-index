@@ -6,6 +6,9 @@ the maintenance page for the CSVs, found none and reported the source as broken.
 response that moved to a maintenance path, or a 503, now raises ``InMaintenance``: the
 nightly check reports the source as not verified, and a refresh keeps its locked edition
 without ``--keep-going``.
+
+A file that arrives whole and lacks a part of its contents is kept out the same way (#528):
+``IncompleteEdition`` says what is missing, and the last edition stands.
 """
 
 from urllib.parse import urlsplit
@@ -15,6 +18,10 @@ import requests
 
 class InMaintenance(Exception):
     """The publisher answered with a maintenance page or a 503."""
+
+
+class IncompleteEdition(ValueError):
+    """A new edition lacks a part of what it should hold: the last one is the better."""
 
 
 def outage(e: BaseException) -> InMaintenance | None:

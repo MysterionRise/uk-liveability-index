@@ -5,7 +5,8 @@ stopped and a second run after a complete one finds nothing to do. A source that
 to resolve or fetch stops the run before anything is rebuilt: a publisher that moved or
 reshaped a file should be looked at, not built around. ``keep_going`` is for the other
 case, a publisher's maintenance window: the run builds from the editions the lock names
-and lists the sources that kept them (#204).
+and lists the sources that kept them (#204). A new edition that lacks a part of the last
+one is refused, and the run goes on from the last one and says why (#528).
 """
 
 import json
@@ -18,7 +19,7 @@ from lix_core.log import setup_logging
 from lix_core.paths import data_dir
 from lix_pipeline.fetch import ManualDownloadRequired, fetch, resolve_and_lock
 from lix_pipeline.fetch.lock import read_lock, update_entry
-from lix_pipeline.fetch.outage import outage
+from lix_pipeline.fetch.outage import IncompleteEdition, outage
 from lix_pipeline.fetch.session import make_session
 from lix_pipeline.refresh import plan as planning
 from lix_pipeline.refresh.plan import RefreshPlan, Step
@@ -78,6 +79,8 @@ def refresh(
     unresolved: set[str] = set()
     # A publisher in maintenance keeps its locked edition and is no failure (#219)
     outages: set[str] = set()
+    # A new edition that lacks a part of the last one, with what it lacks (#528)
+    refused: dict[str, str] = {}
     if not skip_fetch:
         before = read_lock()
         for slug in slugs:
@@ -119,6 +122,10 @@ def refresh(
             except ManualDownloadRequired as e:
                 logger.warning(str(e))
                 continue
+            except IncompleteEdition as e:
+                logger.warning(f"[{slug}] keeps its locked edition: {e}")
+                refused[slug] = str(e)
+                continue
             except Exception as e:
                 if (down := outage(e)) is not None:
                     logger.warning(f"[{slug}] {down}: keeps its locked edition")
@@ -143,13 +150,17 @@ def refresh(
     # A kept source was resolved to tonight's edition before its fetch failed: put the
     # edition its raw file is back in the lock, or the pack would name a period its data
     # does not cover (#215)
-    for slug in sorted({f["slug"] for f in log["failures"] if f["phase"] == "fetch"} | outages):
+    failed = {f["slug"] for f in log["failures"] if f["phase"] == "fetch"}
+    for slug in sorted(failed | outages | set(refused)):
         old = before.get(slug, {}).get("resolved") if not skip_fetch else None
         if old and read_lock().get(slug, {}).get("resolved") != old:
             update_entry(slug, "resolved", old)
     if outages:
         log["outages"] = sorted(outages)
-        log["kept"] = sorted(set(log.get("kept", [])) | outages)
+    if refused:
+        log["refused"] = refused
+    if outages or refused:
+        log["kept"] = sorted(set(log.get("kept", [])) | outages | set(refused))
 
     # The lock now holds the checksums the rest of the run is fingerprinted against
     lock = read_lock()
@@ -235,6 +246,8 @@ def refresh(
             f"Built around {len(log['kept'])} source(s) that kept their locked editions: "
             f"{log['kept']}; see the refresh log"
         )
+        for reason in refused.values():
+            logger.warning(f"Refused: {reason}")
     _finish(log, started)
     if problems:
         raise RefreshFailed(f"validation failed: {sorted(problems)}")

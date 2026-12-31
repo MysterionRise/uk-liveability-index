@@ -4,8 +4,10 @@ import fnmatch
 import hashlib
 import json
 import os
+import shutil
 import time
 import zipfile
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -14,7 +16,7 @@ from tqdm import tqdm
 
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
-from lix_pipeline.fetch.outage import raise_if_maintenance
+from lix_pipeline.fetch.outage import IncompleteEdition, raise_if_maintenance
 from lix_pipeline.fetch.session import make_session
 
 logger = setup_logging("download")
@@ -93,6 +95,40 @@ def _remove_extracted(dest_dir: Path, meta: dict) -> None:
                 parent = parent.parent
 
 
+def _swap_checked(
+    archive: Path,
+    dest_dir: Path,
+    patterns: list[str] | None,
+    meta: dict,
+    check: Callable[[Path, Path | None], None],
+    compare: bool,
+) -> list[str]:
+    """Extract ``archive`` beside ``dest_dir`` and move its files there once ``check`` has
+    passed them; what it refuses leaves the last edition as it was. The folder carries the
+    dataset's name, which the check's readers log. Without a last edition to fall back on, a
+    refusal is a failure like any other: a build would go on without the source."""
+    incoming = dest_dir.parent / ".incoming" / dest_dir.name
+    shutil.rmtree(incoming, ignore_errors=True)
+    names = meta.get("extracted") or []
+    on_disk = bool(names) and all((dest_dir / n).is_file() for n in names)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            extracted = _safe_extract(zf, incoming, patterns)
+        try:
+            check(incoming, dest_dir if on_disk and compare else None)
+        except IncompleteEdition as e:
+            if on_disk:
+                raise
+            raise RuntimeError(f"{e} No earlier edition is on disk to build from.") from e
+        _remove_extracted(dest_dir, meta)
+        for name in extracted:
+            (dest_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(incoming / name, dest_dir / name)
+        return extracted
+    finally:
+        shutil.rmtree(incoming, ignore_errors=True)
+
+
 def _prune(dest_dir: Path, fmt: str, keep: set[str]) -> list[str]:
     """Delete ``*.{fmt}`` files of a set that are no longer part of it."""
     gone = []
@@ -160,6 +196,7 @@ def download(
     poll_s: float = 15,
     read_timeout_s: float = 300,
     revalidate: bool = False,
+    check: Callable[[Path, Path | None], None] | None = None,
 ) -> dict:
     """Download ``url`` into data/raw/{slug}/{slug}.{fmt} (extracting zips) and return its meta.
 
@@ -169,7 +206,9 @@ def download(
     (ETag or Last-Modified), otherwise a fresh download whose checksum is compared with
     the old one. Downloads stream to ``{file}.part`` and resume with an HTTP Range
     request if a previous attempt was interrupted. The finished file is moved into
-    place atomically.
+    place atomically. ``check`` reads the files of a new archive before they replace the
+    last edition's, with the last edition's folder beside it unless ``force``; when it
+    raises, the last edition stands.
     """
     dest_dir = data_dir("raw") / slug
     session = session or make_session()
@@ -237,6 +276,8 @@ def download(
                 "slug": slug,
                 "url": url,
                 "completed": False,
+                # The files on disk until the new edition's replace them
+                "extracted": meta.get("extracted"),
                 "partial_etag": resp.headers.get("ETag"),
                 "partial_last_modified": resp.headers.get("Last-Modified"),
             },
@@ -287,9 +328,17 @@ def download(
     extracted = None
     if fmt == "zip":
         logger.info(f"[{slug}] Extracting ZIP archive...")
-        _remove_extracted(dest_dir, meta)
-        with zipfile.ZipFile(out_file) as zf:
-            extracted = _safe_extract(zf, dest_dir, extract)
+        if check is not None and meta.get("sha256") != digest:
+            try:
+                extracted = _swap_checked(out_file, dest_dir, extract, meta, check, not force)
+            except BaseException:
+                out_file.unlink()
+                _write_meta(dest_dir, meta)
+                raise
+        else:
+            _remove_extracted(dest_dir, meta)
+            with zipfile.ZipFile(out_file) as zf:
+                extracted = _safe_extract(zf, dest_dir, extract)
         out_file.unlink()
         logger.info(f"[{slug}] Extracted {len(extracted)} file(s) to {dest_dir}")
 
