@@ -668,6 +668,8 @@ class Checked:
     shown: list[Measured]
     not_checked: list[NotChecked]
     nations: set[str]  # of the areas in the scope
+    # For a usual limit that no area meets, the figure that comes closest to it
+    closest: dict[str, float] = field(default_factory=dict)
 
 
 def _why_not(
@@ -803,6 +805,10 @@ def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
     for f in checked.filters:
         f.met = int(tests[f.measure].sum())
         f.missing = df[column_of(f.measure)].null_count()
+        if f.by_default and not f.met and (f.at_most is None) != (f.at_least is None):
+            figures = df.select(seen(f.measure, pl.col("small"))).to_series()
+            closest = figures.max() if f.at_most is None else figures.min()
+            checked.closest |= {} if closest is None else {f.measure: closest}
     return df.filter(tests.select(pl.all_horizontal(pl.all())).to_series())
 
 
@@ -976,6 +982,11 @@ def matches_note(
     if not meeting:
         hard = min(checked.filters, key=lambda f: f.met)
         do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
+        if (figure := checked.closest.get(hard.measure)) is not None:
+            word = ends_of(hard.measure, hard.unit)[hard.at_most is None]
+            short = round(figure) if abs(figure) >= 1_000 else float(f"{figure:.3g}")
+            level = short in (hard.at_most, hard.at_least)  # "at most 5 km", and 5.004 does not
+            do += f", the {word} is {in_unit(figure if level else short, hard.unit)}"
         return (
             f"None of the {total:,} areas meets every condition. The hardest to meet is "
             f"{hard.label}, {limit_in_words(hard)}: {do}. Say so, and what the near misses miss"

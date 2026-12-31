@@ -7,6 +7,7 @@ Dublin, which has no prices, it was an error, and the reply named no place. "Hil
 that named no way out."""
 
 import json
+import re
 import sys
 from types import SimpleNamespace
 
@@ -218,6 +219,34 @@ class TestWhoIsFirstOnTheList:
     def test_a_height_is_no_distance_and_an_income_no_price(self, cities, sort_by, first):
         """The list by height was "sorted by Height above sea level, nearest first"."""
         assert first in ranking.rank_areas(cities, level="msoa", sort_by=sort_by, limit=2).order
+
+
+class TestAUsualLimitThatNothingMeets:
+    """ "Cheap rent" in London is at most £1,000 a month to the table, and no council of London has
+    that: the list was empty, and nothing said what there is."""
+
+    def test_the_closest_figure_is_said(self):
+        r = asked(within="Leeds", conditions=[{"measure": "private_rent"}])
+        assert not r.results and r.filters[0].by_default and not r.filters[0].met
+        [rent] = {m.value for n in r.near_misses for m in n.misses}
+        said = f"at most £1,000 a month: none does, the cheapest is £{rent:,.0f} a month. Say so"
+        assert said in r.note
+
+    @pytest.mark.parametrize(
+        ("measure", "word"),
+        [("light_pollution", "lowest"), ("bathing_water_class", "highest"),
+         ("coast_distance", "nearest")],
+    )  # fmt: skip
+    def test_at_the_end_that_the_limit_is_on(self, measure, word):
+        r = asked(within="Leeds", conditions=[{"measure": measure}])
+        assert not r.results
+        [figure] = re.findall(rf": none does, the {word} is ([\d.,]+) ", r.note)
+        assert len(figure.replace(".", "").replace(",", "")) <= 4  # not "10.7017 km"
+
+    def test_not_of_a_limit_that_the_user_gave(self):
+        """They know what they can pay."""
+        r = asked(within="Leeds", conditions=[{"measure": "private_rent", "at_most": 900}])
+        assert not r.results and "none does. Say so" in r.note
 
 
 class TestAPlaceWithoutTheFigure:
