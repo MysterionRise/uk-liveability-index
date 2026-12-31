@@ -17,6 +17,7 @@ organisation (``ServicedOrganisationDayType``, Ulster University's on ten journe
 """
 
 import re
+import statistics
 import zipfile
 from collections import Counter
 from collections.abc import Iterable
@@ -28,6 +29,7 @@ from xml.etree import ElementTree as ET
 import polars as pl
 
 from lix_core.log import setup_logging
+from lix_pipeline.fetch.outage import IncompleteEdition
 
 logger = setup_logging("stage.txc")
 
@@ -236,6 +238,11 @@ class _Timetable:
                         found.add((to, *bus, t))
         return found
 
+    def calls(self, day: date) -> list[int]:
+        """The stops of every journey of ``day``: one more than its links."""
+        patterns = (self.patterns.get(j.pattern, ("", []))[1] for j in self.running(day))
+        return [1 + sum(len(self.sections.get(s, [])) for s in refs) for refs in patterns]
+
 
 def read_txc(source) -> _Timetable:
     """Parse one TransXChange document (a path or an open binary file)."""
@@ -283,6 +290,11 @@ def txc_documents(folder: Path) -> Iterable[tuple[str, object]]:
 def txc_departures(folder: Path) -> pl.DataFrame:
     """Departures per stop from every TransXChange document under ``folder``, in the shape
     of the GTFS reader: stop_id, name, lon, lat, departures, per_hour, reference_day."""
+    return txc_timetable(folder)[0]
+
+
+def txc_timetable(folder: Path) -> tuple[pl.DataFrame, date, float]:
+    """``txc_departures``, the reference day and the stops a journey of the day calls at."""
     from lix_pipeline.stage.transport import reference_tuesday
 
     stops: dict[str, tuple[str | None, float | None, float | None]] = {}
@@ -294,7 +306,7 @@ def txc_departures(folder: Path) -> pl.DataFrame:
         logger.info(f"{name}: {len(tt.journeys):,} journeys, {len(tt.stops):,} stops")
     periods = [s.period for tt in timetables for s in tt.services.values() if s.period]
     if not periods:
-        raise ValueError(f"No service periods in the TransXChange files under {folder}")
+        raise IncompleteEdition(f"{folder.name}: no service period in its TransXChange files.")
     # One day for the folder: Ulsterbus and Goldline are two documents of one timetable
     day = reference_tuesday(
         min(p[0] for p in periods),
@@ -324,9 +336,11 @@ def txc_departures(folder: Path) -> pl.DataFrame:
             "departures": pl.Int64,
         },
     )
-    return df.with_columns(
+    calls = [n for tt in timetables for n in tt.calls(day)]
+    df = df.with_columns(
         (pl.col("departures") / 12).alias("per_hour"), pl.lit(day).alias("reference_day")
     )
+    return df, day, statistics.fmean(calls) if calls else 0.0
 
 
 def txc_stops(folder: Path) -> pl.DataFrame:

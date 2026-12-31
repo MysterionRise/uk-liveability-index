@@ -22,6 +22,7 @@ import polars as pl
 
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
+from lix_pipeline.fetch.http import Check
 from lix_pipeline.fetch.outage import IncompleteEdition
 
 logger = setup_logging("fetch.timetables")
@@ -38,9 +39,12 @@ KEPT_SHARE = 0.75
 # A company of that size that kept less than half is named
 KEPT_COMPANY_SHARE = 0.5
 NAMED = 5
+# What an edition that is taken may lose without a word in the refresh's log
+QUIET_COMPANY = 10_000
+QUIET_SHARE = 0.9
 
-Edition = tuple[pl.DataFrame, dict[str, int]]
-Check = Callable[[Path, Path | None], None]
+# Departures by stop, departures by company, and the stops a trip calls at
+Edition = tuple[pl.DataFrame, dict[str, int], float]
 
 
 def timetable_check(slug: str) -> Check | None:
@@ -56,34 +60,38 @@ def timetable_check(slug: str) -> Check | None:
     return None
 
 
-def check_edition(slug: str, read: Callable[[Path], Edition], new: Path, last: Path | None) -> None:
+def check_edition(
+    slug: str, read: Callable[[Path], Edition], new: Path, last: Path | None
+) -> list[str]:
     """Raise ``IncompleteEdition`` when ``new`` lacks stop times, or lacks more than a
-    quarter of a place's departures in ``last``."""
+    quarter of a place's departures in ``last``. Returns what else it has less of, for a
+    person to read before the data goes out."""
     from lix_pipeline.stage.transport import _trips_on
 
     try:
-        stops, companies = read(new)
+        edition = read(new)
         if last is None:
-            logger.info(f"[{slug}] No last edition to compare the new one with")
-            return
+            logger.info(f"[{slug}] Not compared with an edition before it")
+            return ["not compared with an edition before it"]
         try:
-            stops_before, companies_before = read(last)
+            before = read(last)
         except IncompleteEdition as e:
             logger.warning(f"[{slug}] Not compared, the edition on disk is incomplete: {e}")
-            return
+            return [f"not compared, the edition before it was incomplete: {e}"]
     finally:
         # Kept by folder and day, and the folder is about to hold another edition
         _trips_on.cache_clear()
+    stops, stops_before = edition[0], before[0]
     places = places_kept(stops_before, stops)
     lost = places.filter(pl.col("after") < KEPT_SHARE * pl.col("before"))
-    gone = companies_gone(companies_before, companies)
+    gone = _some(companies_gone(before[1], edition[1]))
     if lost.is_empty():
         if gone:
             logger.warning(
                 f"[{slug}] No place loses its buses, but these companies lost more than half "
                 f"of theirs (has another taken them over?): {gone}"
             )
-        return
+        return losses(before, edition)
     raise IncompleteEdition(
         f"{slug}: the new edition has {stops['departures'].sum():,} daytime departures on "
         f"{_day(stops)}, the last one {stops_before['departures'].sum():,} on "
@@ -119,15 +127,34 @@ def places_kept(before: pl.DataFrame, after: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def companies_gone(before: dict[str, int], after: dict[str, int]) -> str:
+def companies_gone(
+    before: dict[str, int], after: dict[str, int], at_least: int = MIN_DEPARTURES
+) -> list[str]:
     """The companies that kept less than half of their departures, the largest first."""
     gone = [
         (n, name, after.get(name, 0))
         for name, n in before.items()
-        if n >= MIN_DEPARTURES and after.get(name, 0) < KEPT_COMPANY_SHARE * n
+        if n >= at_least and after.get(name, 0) < KEPT_COMPANY_SHARE * n
     ]
     gone.sort(key=lambda g: (-g[0], g[1]))
-    return _some([f"{name} ({n:,} to {left:,})" for n, name, left in gone])
+    return [f"{name} ({n:,} to {left:,})" for n, name, left in gone]
+
+
+def losses(before: Edition, after: Edition) -> list[str]:
+    """What an edition has less of although no place loses a quarter. A large company is no
+    fifth of London, and every bus of a country may stop at three stops in four."""
+    out = []
+    old, new = (int(e[0]["departures"].sum()) for e in (before, after))
+    if new < QUIET_SHARE * old:
+        out.append(f"daytime departures fall by {1 - new / old:.0%} ({old:,} to {new:,})")
+    if after[2] < QUIET_SHARE * before[2]:
+        out.append(
+            f"stops per trip fall by {1 - after[2] / before[2]:.0%} "
+            f"({before[2]:.1f} to {after[2]:.1f})"
+        )
+    if gone := companies_gone(before[1], after[1], QUIET_COMPANY):
+        out.append(f"companies that lose more than half of their departures: {', '.join(gone)}")
+    return out
 
 
 def _names(lost: pl.DataFrame) -> str:

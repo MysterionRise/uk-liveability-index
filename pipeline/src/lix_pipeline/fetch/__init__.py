@@ -22,7 +22,12 @@ from lix_core.paths import data_dir, get_project_root
 from lix_pipeline.fetch import arcgis, ckan, govuk, html, keyed, nomis, overture, wcs, wfs
 from lix_pipeline.fetch.http import _read_meta, _write_meta, download, download_set
 from lix_pipeline.fetch.lock import read_lock, update_entry
-from lix_pipeline.fetch.outage import InMaintenance, outage, raise_if_maintenance
+from lix_pipeline.fetch.outage import (
+    IncompleteEdition,
+    InMaintenance,
+    outage,
+    raise_if_maintenance,
+)
 from lix_pipeline.fetch.session import make_session
 from lix_pipeline.fetch.timetables import timetable_check
 
@@ -202,6 +207,22 @@ def resolve_and_lock(slug: str, spec: DatasetSpec, session: requests.Session) ->
     return resolved
 
 
+def edition_on_disk(slug: str, before: dict | None) -> dict | None:
+    """The lock's ``resolved`` section for the edition the raw folder holds, to put back
+    after a newer one was resolved and not taken: the pack reads from it what period the
+    data is for (#215). ``before`` is the section as it was. A dry run, or a run that was
+    stopped, may have left a refused edition in it, so a timetable's folder is asked (#528)."""
+    if timetable_check(slug) is None:
+        return before
+    meta = _read_meta(data_dir("raw") / slug)
+    if not meta.get("sha256"):
+        return before
+    held = {"url": meta["url"], "version": meta.get("version") or meta.get("last_modified")}
+    if before and all(before.get(k) == v for k, v in held.items()):
+        return before
+    return held | {"resolved_at": meta["downloaded_at"]}
+
+
 def _fetch_manual(slug: str, spec: DatasetSpec) -> dict:
     folder = data_dir("manual") / slug
     files = sorted(
@@ -304,9 +325,11 @@ def fetch(
     ``revalidate``, a file already on disk is checked against the server (a conditional
     request, or a fresh download compared by checksum where the server gives no
     validator). A new edition of a timetable that lacks a part of the last one raises
-    ``IncompleteEdition`` and leaves the last one in place; ``force`` takes it all the same,
-    unless its stop times are missing. The returned dict is the lock's ``fetched`` section
-    plus ``changed``: whether the data differs from what the lockfile recorded before.
+    ``IncompleteEdition``, leaves the last one in place and names that one in the lockfile
+    again; ``force`` takes the publisher's present edition all the same, unless its stop times
+    are missing. The returned dict is the lock's ``fetched`` section plus ``changed`` (whether
+    the data differs from what the lockfile recorded before) and, for a timetable that was
+    taken with less in it than the last one, ``warnings``.
     """
     if registry is None:
         registry = load_registry()
@@ -338,7 +361,10 @@ def fetch(
     needed = {"wcs": ("envelope", "res"), "wfs": ("count",)}.get(spec.access.type, ())
     if spec.access.type == "ckan" and spec.access.all_matches:
         needed = ("urls",)
-    if not resolved or any(k not in resolved for k in needed):
+    check = timetable_check(slug)
+    # After a refusal the lock names the last edition: whoever takes the new one by force
+    # means the publisher's present one, and its own address and version go with it
+    if not resolved or any(k not in resolved for k in needed) or (force and check):
         resolved = resolve_and_lock(slug, spec, session)
 
     # A mirrored item is one file, however the publisher's layer would have been read
@@ -383,18 +409,23 @@ def fetch(
         urls = {t: spec.access.url.format(tile=t) for t in spec.access.tiles}
         meta = download_set(slug, urls, spec.format, resolved.get("version"), force, session)
     else:
-        meta = download(
-            slug,
-            resolved["url"],
-            spec.format,
-            extract=spec.extract,
-            force=force,
-            version=resolved.get("version"),
-            session=session,
-            read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
-            revalidate=revalidate,
-            check=timetable_check(slug),
-        )
+        try:
+            meta = download(
+                slug,
+                resolved["url"],
+                spec.format,
+                extract=spec.extract,
+                force=force,
+                version=resolved.get("version"),
+                session=session,
+                read_timeout_s=max(300, getattr(spec.access, "timeout_s", 0)),
+                revalidate=revalidate,
+                check=check,
+            )
+        except IncompleteEdition:
+            if held := edition_on_disk(slug, entry.get("resolved")):
+                update_entry(slug, "resolved", held)
+            raise
 
     previous = entry.get("fetched", {}).get("sha256")
     changed = not previous or (bool(meta.get("sha256")) and previous != meta["sha256"])
@@ -413,7 +444,8 @@ def fetch(
     fetched["version"] = resolved.get("version")
     fetched["fetched_at"] = meta.get("downloaded_at") or _now()
     update_entry(slug, "fetched", fetched)
-    return {**fetched, "changed": changed}
+    result = {**fetched, "changed": changed}
+    return result | ({"warnings": meta["warnings"]} if meta.get("warnings") else {})
 
 
 def select(

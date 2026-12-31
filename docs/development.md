@@ -254,8 +254,13 @@ buses. It is refused when more than 1% of the trips of its reference day have no
 times, or when a place (a square of 20 km with at least 1,000 daytime departures) loses more
 than a quarter of its departures. The refresh then goes on from the last edition, and the log
 gives the feed, the councils and the companies under `refused`. Where the buses are really
-gone, `lix fetch --slug <feed> --force` takes the new edition. The run's plan, timings and
-changed sources go to `data/logs/refresh-*.json`.
+gone, `lix fetch --slug <feed> --force` takes the edition the publisher has now. An edition
+that is taken can still have lost much: read `warnings` in the log before the data goes out.
+It names every feed whose departures or stops per trip fall by more than 10%, and every
+company with at least 10,000 departures that loses more than half of them. The check does
+not see places with fewer departures than that: Shetland, and those where nearly half of
+Northern Ireland's trains stop. The run's plan, timings and changed sources go to
+`data/logs/refresh-*.json`.
 
 After a refresh: read `data/serve/qa.md` (the correlation report, the stale list and the
 anchor review), fix any anchor the data has genuinely moved past, add a `period:` to the

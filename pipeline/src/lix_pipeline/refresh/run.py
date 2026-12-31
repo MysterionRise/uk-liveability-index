@@ -17,7 +17,12 @@ from lix_core.codes import active_nations
 from lix_core.config import load_indicators, load_registry
 from lix_core.log import setup_logging
 from lix_core.paths import data_dir
-from lix_pipeline.fetch import ManualDownloadRequired, fetch, resolve_and_lock
+from lix_pipeline.fetch import (
+    ManualDownloadRequired,
+    edition_on_disk,
+    fetch,
+    resolve_and_lock,
+)
 from lix_pipeline.fetch.lock import read_lock, update_entry
 from lix_pipeline.fetch.outage import IncompleteEdition, outage
 from lix_pipeline.fetch.session import make_session
@@ -81,6 +86,8 @@ def refresh(
     outages: set[str] = set()
     # A new edition that lacks a part of the last one, with what it lacks (#528)
     refused: dict[str, str] = {}
+    # What a timetable that was taken has less of than the one before it
+    warnings: dict[str, list[str]] = {}
     if not skip_fetch:
         before = read_lock()
         for slug in slugs:
@@ -136,31 +143,36 @@ def refresh(
                 continue
             if result.get("changed"):
                 log["changed_sources"].append(slug)
+            if result.get("warnings"):
+                warnings[slug] = result["warnings"]
     phase("fetch", t0, changed=list(log["changed_sources"]))
-    if log["failures"]:
-        names = sorted({f["slug"] for f in log["failures"]})
-        if not keep_going:
-            _finish(log, started)
-            raise RefreshFailed(f"{len(names)} source(s) failed to resolve or fetch: {names}")
-        # A publisher's maintenance window should not block the monthly rebuild: these
-        # sources keep the editions the lock names, which their staged tables were built
-        # from, and the run says so at the end (#204)
-        log["kept"] = names
-        logger.warning(f"{len(names)} source(s) keep their locked editions: {names}")
     # A kept source was resolved to tonight's edition before its fetch failed: put the
     # edition its raw file is back in the lock, or the pack would name a period its data
-    # does not cover (#215)
-    failed = {f["slug"] for f in log["failures"] if f["phase"] == "fetch"}
-    for slug in sorted(failed | outages | set(refused)):
-        old = before.get(slug, {}).get("resolved") if not skip_fetch else None
+    # does not cover (#215). A run that stops here does it too: the next one starts from it
+    names = sorted({f["slug"] for f in log["failures"]})
+    kept = outages | set(refused)
+    for slug in sorted(kept | set(names)):
+        old = edition_on_disk(slug, before.get(slug, {}).get("resolved"))
         if old and read_lock().get(slug, {}).get("resolved") != old:
             update_entry(slug, "resolved", old)
     if outages:
         log["outages"] = sorted(outages)
     if refused:
         log["refused"] = refused
-    if outages or refused:
-        log["kept"] = sorted(set(log.get("kept", [])) | outages | set(refused))
+    if warnings:
+        log["warnings"] = warnings
+    if keep_going:
+        # A publisher's maintenance window should not block the monthly rebuild: these
+        # sources keep the editions the lock names, which their staged tables were built
+        # from, and the run says so at the end (#204)
+        kept |= set(names)
+    if kept:
+        log["kept"] = sorted(kept)
+    if names:
+        if not keep_going:
+            _finish(log, started)
+            raise RefreshFailed(f"{len(names)} source(s) failed to resolve or fetch: {names}")
+        logger.warning(f"{len(names)} source(s) keep their locked editions: {names}")
 
     # The lock now holds the checksums the rest of the run is fingerprinted against
     lock = read_lock()
@@ -248,6 +260,8 @@ def refresh(
         )
         for reason in refused.values():
             logger.warning(f"Refused: {reason}")
+    for slug, lines in warnings.items():
+        logger.warning(f"[{slug}] Read before the data goes out: {'; '.join(lines)}")
     _finish(log, started)
     if problems:
         raise RefreshFailed(f"validation failed: {sorted(problems)}")

@@ -343,23 +343,23 @@ def txc_feeds() -> list[str]:
 
 
 def _txc_departures(root) -> pl.DataFrame:
-    from lix_pipeline.stage.geo import lonlat_to_bng
-    from lix_pipeline.stage.txc import txc_departures
+    return txc_edition(root)[0]
 
-    df = txc_departures(root)
+
+def txc_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
+    """As ``gtfs_edition``; Translink's files are of one company."""
+    from lix_pipeline.stage.geo import lonlat_to_bng
+    from lix_pipeline.stage.txc import txc_timetable
+
+    df, day, stops_per_trip = txc_timetable(root)
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
-    day = df["reference_day"][0] if df.height else None
     logger.info(
         f"{root.name}: {df.height:,} stops served on {day}; "
         f"median {df['per_hour'].median():.1f} departures an hour (07:00–19:00)"
     )
-    return df
-
-
-def txc_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int]]:
-    """As ``gtfs_edition``; Translink's files are of one company."""
-    return _txc_departures(root), {}
+    return df, {}, stops_per_trip
 
 
 def gtfs_reference_day(root: Path) -> date | None:
@@ -445,6 +445,15 @@ def _refuse_missing_stop_times(con, feed: str, day: date) -> None:
         )
 
 
+def _refuse_no_departures(feed: str, df: pl.DataFrame, day: date) -> None:
+    """Stop at a feed with no trip on its reference day, or none with a time."""
+    if df.is_empty():
+        raise IncompleteEdition(
+            f"{feed}: no departures between {DAYTIME[0][:5]} and {DAYTIME[1][:5]} on "
+            f"{day:%d %B %Y}, its reference day, so the file lacks its trips or their times."
+        )
+
+
 def _gtfs_day(root: Path) -> tuple:
     """A connection that holds one feed's ``trips`` of its reference day and their stop
     ``calls``, and that day. A feed whose trips lack their stop times is refused."""
@@ -452,6 +461,8 @@ def _gtfs_day(root: Path) -> tuple:
 
     con = duckdb.connect()
     day = gtfs_reference_day(root)
+    if day is None:
+        raise IncompleteEdition(f"{root.name}: calendar.txt names no days, so no trip runs.")
     # A departure is a line leaving a stop at a time, counted once however many trips say
     # so. A feed holds overlapping copies of a timetable (an operator publishes the next
     # version before the last one ends): on 24 November 2026 England's feed ran 464,419
@@ -494,9 +505,10 @@ def _gtfs_departures(root) -> pl.DataFrame:
     return _departures_by_stop(root, *_gtfs_day(root))
 
 
-def gtfs_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int]]:
+def gtfs_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int], float]:
     """What one edition of a feed holds: its departures by stop, as the stager counts them,
-    and by company (stop departures of the daytime, a company by its name)."""
+    and by company (stop departures of the daytime, a company by its name), and the stops a
+    trip calls at."""
     con, day = _gtfs_day(root)
     names = "SELECT NULL AS agency_id, NULL AS agency_name WHERE false"
     if (root / "agency.txt").exists() and "agency_id" in _header(root / "agency.txt"):
@@ -509,7 +521,11 @@ def gtfs_edition(root: Path) -> tuple[pl.DataFrame, dict[str, int]]:
     WHERE calls.counts
     GROUP BY company
     """).fetchall()
-    return _departures_by_stop(root, con, day), dict(companies)
+    stops = _departures_by_stop(root, con, day)
+    (calls_per_trip,) = con.execute(
+        "SELECT count(*) / count(DISTINCT trip_id) FROM calls"
+    ).fetchone()
+    return stops, dict(companies), calls_per_trip
 
 
 def _departures_by_stop(root: Path, con, day: date) -> pl.DataFrame:
@@ -532,6 +548,7 @@ def _departures_by_stop(root: Path, con, day: date) -> pl.DataFrame:
     df = stops.join(counts, on="stop_id", how="inner").with_columns(
         (pl.col("departures") / 12).alias("per_hour"), pl.lit(day).alias("reference_day")
     )
+    _refuse_no_departures(root.name, df, day)
     x, y = lonlat_to_bng(df["lon"], df["lat"])
     df = df.with_columns(x=x, y=y)
     logger.info(
