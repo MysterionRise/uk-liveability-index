@@ -385,6 +385,15 @@ class TestWhoLivesThere:
         assert "Pick, praise or leave out none for it" in words
 
 
+def test_a_well_run_pub_goes_by_its_last_inspection():
+    """The data takes the last result that is known, however old: "in the last three years" would
+    be said of one from before."""
+    words = " ".join(assistant.INSTRUCTIONS.split())
+    [said] = [line for line in words.split(" - ") if line.startswith('"Well-run pubs" means')]
+    assert "a food hygiene rating of 4–5 at the last inspection" in said
+    assert "Scotland's scheme gives a pass and no number" in said and "years" not in said
+
+
 class TestWhatTheNoteSays:
     def test_a_limit_off_the_scale_is_not_the_hardest_to_meet(self, cities):
         """ "At least 50" of an index that ends at 1, twice in one run."""
