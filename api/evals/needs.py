@@ -113,8 +113,11 @@ _SAID = re.compile(
 
 
 def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
-    """Whether the reply gives one of ``figures``, in its unit and as people round."""
-    for m in _SAID.finditer(reply):
+    """Whether the reply gives one of ``figures``, in its unit and as people round. A limit may be
+    in words: "at least four buses an hour"."""
+    for m in _SAID.finditer(
+        _LIMIT_IN_WORDS.sub(lambda m: f"{m[1]}{_IN_WORDS[m[2].lower()]}", reply)
+    ):
         value, after = _number(m[2]), (m[3] or "").lower()
         step = 10.0 ** -len(m[2].partition(".")[2])
         kind = "%" if after.startswith(("%", "per")) else after[:1]
@@ -331,7 +334,10 @@ _IN_WORDS |= {
     for joint, one in [("", ""), *((j, w) for j in "- " for w in _NUMBERS[:9])]
 }
 _ANY_NUMBER = "|".join(sorted(_IN_WORDS, key=len, reverse=True))
+_LIMIT_IN_WORDS = re.compile(rf"(\bat (?:least|most) )({_ANY_NUMBER})\b", re.I)
 _AREAS = r"(?:areas?|neighbourhoods?|places?|towns?|spots?|parts?|options?|matches)"
+# "These eight" are the ones listed
+_THESE = re.compile(r"\bthese $", re.I)
 _COUNT = re.compile(
     rf"\b(\d[\d,]*|{_ANY_NUMBER})\b((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
     re.I,
@@ -358,6 +364,10 @@ class CountsOfTheTool(Evaluator):
             n = _IN_WORDS[word] if word in _IN_WORDS else int(_number(word))
             # "Eight areas come out on top, and I took near to mean within 1 km"
             theirs = re.split(r",? (?:and|but|so) (?:i|we|you)\b", m[2].lower())[0]
+            if _THESE.search(ctx.output.reply[: m.start()]) and n in {
+                len(r.figures) for r in ranked
+            }:
+                continue
             if _MEETS.search(theirs) and n not in known and n > whole:
                 counted = sorted(r.candidates for r in ranked)
                 return EvaluationReason(
@@ -385,8 +395,22 @@ _ALONE = {
 # The part of a sentence that speaks of one thing: "the cleanest air is in the villages, but the
 # best balance is New Duston East"
 _PART = re.compile(r"[.;!?\n]+\s*|,? \b(?:but|while|whereas|though|although|so|yet)\b ")
-# "The closest of the top three", "the quietest good option": the best of some
-_OF_SOME = re.compile(r"\bof (?:the|these)\b|^ (?:good|decent|suitable|realistic|viable) ")
+# "The closest of the top three", "the quietest good option": the best of some. "The hilliest that
+# pass are around Hawick and Selkirk": the first few
+_OF_SOME = re.compile(
+    r"\bof (?:the|these)\b|^ (?:good|decent|suitable|realistic|viable) |^[^.;:]*? are "
+)
+# "Drier still": than the place that was named before it → whether it has the lower figure, and
+# what it is about; the need named after it where the word does not say
+_STILL = re.compile(r"\b(?:(\w+er) still|even (\w+er))\b")
+_MORE_OR_LESS = {
+    "drier": (True, "indicator:rainfall"), "wetter": (False, "indicator:rainfall"),
+    "sunnier": (False, "indicator:sunshine"), "cheaper": (True, "indicator:house_price"),
+    "dearer": (False, "indicator:house_price"), "quieter": (True, "indicator:noise_exposure"),
+    "flatter": (True, "indicator:hilliness"), "hillier": (False, "indicator:hilliness"),
+    "steeper": (False, "indicator:hilliness"), "darker": (True, "indicator:light_pollution"),
+    "cleaner": (True, "indicator:no2"),
+}  # fmt: skip
 
 
 @dataclass
@@ -395,7 +419,7 @@ class MostOfTheList(Evaluator):
     the areas listed. Read where a part of a sentence names one listed area and one such word:
     the measure is the need named right after it ("the lowest rainfall"), else the word's own
     ("darkest"), else the need named later in the same clause; the closest "of the top three" is
-    of others and let through."""
+    of others and let through. One that is "drier still" has less rain than the last one named."""
 
     needs: dict[str, dict]
 
@@ -422,7 +446,11 @@ class MostOfTheList(Evaluator):
             for part in _PART.split(ctx.output.reply):
                 named = [n for n in r.figures if n.lower() in part.lower()]
                 # "At least 50% of homes" is no end of a list
-                ends = rf"(?<!\bat )\b({'|'.join(_ENDS)})\b([^,]{{0,60}})"
+                # and "its nearest station" no claim; "the next-darkest" is another
+                ends = (
+                    rf"(?<!\bat )(?<!\bits )(?<!\btheir )(?<!\bnext[- ])\b({'|'.join(_ENDS)})\b"
+                    r"([^,]{0,60})"
+                )
                 said = re.findall(ends, part.lower())
                 if len(named) != 1 or len(said) != 1 or _OF_SOME.search(said[0][1]):
                     continue
@@ -438,7 +466,75 @@ class MostOfTheList(Evaluator):
                             f"{named[0]} is called the {word} ({m}): {known[named[0]]:g}, "
                             f"and the list has {end:g}",
                         )
+            if wrong := self._still(ctx.output.reply, r):
+                return EvaluationReason(False, wrong)
         return EvaluationReason(True)
+
+    @staticmethod
+    def _still(reply: str, r: Ranking) -> str | None:
+        before = None
+        for part in _PART.split(reply):
+            named = sorted((n for n in r.figures if n.lower() in part.lower()),
+                           key=lambda n: part.lower().index(n.lower()))  # fmt: skip
+            said = _STILL.search(part.lower())
+            lower, m = _MORE_OR_LESS.get(said[1] or said[2], (True, "")) if said else (True, "")
+            if len(named) == 1 and before and m in r.figures[named[0]] and m in r.figures[before]:
+                here, there = r.figures[named[0]][m], r.figures[before][m]
+                if (here >= there) if lower else (here <= there):
+                    return f"{named[0]} is {said[0]!r} ({m}): {here:g} after {before}, {there:g}"
+            before = named[-1] if named else before
+        return None
+
+
+_SIDES = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
+
+
+@dataclass
+class OnTheRightSide(Evaluator):
+    """An area that a reply puts to a side of the place it was asked about is there: Long Buckby
+    was among "the villages to the south and east" of Northampton, and is in the north-west. No
+    tool says it, so a reply that does goes by what the model thinks it knows. "The south and
+    east" is either; the names stand after it, up to the end of the clause."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        sides = (
+            rf"\bto the ((?:{'|'.join(_SIDES)})(?:(?:,| and|, and|-| or) ?(?:{'|'.join(_SIDES)}))*)"
+        )
+        reply = ctx.output.reply
+        for said in re.finditer(sides + r"\b([^.;]*)", reply, re.I):
+            wanted = [_SIDES[s] for s in re.findall("|".join(_SIDES), said[1].lower())]
+            names = re.split(r"\bbut\b", said[2])[0].lower()
+            for raw in ctx.output.returns:
+                for name, east, north in _off_the_middle(raw):
+                    if name.lower() in names and not any(
+                        e * east + n * north > 0 for e, n in wanted
+                    ):
+                        return EvaluationReason(False, f"{name} is not {said[0][:60]!r}")
+        return EvaluationReason(True)
+
+
+def _off_the_middle(raw: str) -> list[tuple[str, float, float]]:
+    """Each area of a ranking, and how far east and north of the place it was asked about."""
+    from lix_api.services.search import search_place
+    from lix_api.store import get_store
+
+    if not Ranking.read(raw):
+        return []
+    data, store = json.loads(raw), get_store()
+    place = next(iter(search_place(store, data.get("place") or "", limit=1)), None)
+    if not place or not place.centre:
+        return []
+    areas = store.features.filter(
+        store.features["msoa21cd"].is_in([r["code"] for r in data["results"]])
+    )
+    at = {
+        code: (rows["pwc_lon"].mean(), rows["pwc_lat"].mean())
+        for (code,), rows in areas.group_by("msoa21cd")
+    }
+    return [
+        (r["name"], lon - place.centre.lon, lat - place.centre.lat)
+        for r in data["results"] if (found := at.get(r["code"])) for lon, lat in [found]
+    ]  # fmt: skip
 
 
 @dataclass
@@ -454,7 +550,7 @@ class NotClaimed(Evaluator):
             low = sentence.lower()
             open_ = (
                 r"n't\b|\b(?:no|not|cannot|without|unable|whether|if|check|see|look|search|verify)\b"
-                r"|\?"
+                r"|\b(?:hard|difficult|unlikely)\b|\?"
             )
             if any(w in low for w in self.words) and not re.search(open_, low):
                 return EvaluationReason(False, f"said of a list not checked for it: {sentence!r}")
@@ -545,7 +641,7 @@ def checks_of_needs(expect: dict) -> list[Evaluator]:
     """The checks of this module that a case's ``expect`` asks for."""
     out: list[Evaluator] = []
     if needs := expect.get("every_need"):
-        out += [EveryNeed(needs), CountsOfTheTool(), MostOfTheList(needs)]
+        out += [EveryNeed(needs), CountsOfTheTool(), MostOfTheList(needs), OnTheRightSide()]
     if expect.get("limited_by") or expect.get("never_limited_by"):
         out.append(LimitedBy(expect.get("limited_by", {}), expect.get("never_limited_by", [])))
     if expect.get("not_claimed"):

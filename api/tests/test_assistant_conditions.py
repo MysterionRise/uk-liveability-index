@@ -169,11 +169,14 @@ class TestHowTheModelReadsARanking:
     def test_the_conditions_are_said_once_and_each_area_has_its_figures(self, cities):
         r = rank(cities, *NEEDS[:3], within="Leeds", also_show=["coast_distance"], limit=8)
         got = read(cities, r)
-        assert got["measures"]["station_distance"] == (
+        limit, best = got["measures"]["station_distance"].split("; nearest on this list: ")
+        assert limit == (
             "Distance to nearest station: at most 1,200 metres, your own choice; "
             f"{r.filters[0].met} of {r.total} areas meet it"
         )
-        assert got["measures"]["coast_distance"] == "Distance to the coast, km"
+        nearest = min(r.results, key=lambda a: a.measures["indicator:station_distance"].value)
+        assert best.startswith(nearest.name)
+        assert got["measures"]["coast_distance"].startswith("Distance to the coast, km; nearest ")
         assert not {"filters", "shown", "not_checked", "bbox", "hardest"} & got.keys()
         for row, a in zip(got["results"], r.results, strict=True):
             assert list(row["measures"]) == list(got["measures"]) and "centre" not in row
@@ -187,7 +190,8 @@ class TestHowTheModelReadsARanking:
         assert list(got)[-2:] == ["order", "note"]  # where a reply still has them in mind
 
     def test_it_is_no_longer_than_a_ranking_was_without_them(self, cities):
-        """The next request, and every later one, carries it."""
+        """The next request, and every later one, carries it. A twentieth more since the head
+        says who is first by each need: read off ten rows, that was wrong."""
         plain = rank(cities, within="Leeds", limit=8)
         four = rank(cities, *NEEDS[:3], within="Leeds", also_show=NEEDS[3:], limit=8)
         assert len(four.results) == len(plain.results) == 8
@@ -196,7 +200,7 @@ class TestHowTheModelReadsARanking:
             | {"results": {"__all__": {"measures"}}}.keys()
         )
         rows = json.dumps([a.model_dump(mode="json", exclude={"measures"}) for a in plain.results])
-        assert len(json.dumps(read(cities, four))) < 1.15 * (len(before) + len(rows))
+        assert len(json.dumps(read(cities, four))) < 1.2 * (len(before) + len(rows))
 
     def test_a_ranking_without_conditions_has_none_of_it(self, cities):
         r = rank(cities, within="Dublin", limit=3)

@@ -11,6 +11,7 @@ the object holds each area's figures apart, without units or which way is better
 """
 
 import json
+from collections import Counter
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal
 
@@ -24,11 +25,12 @@ from lix_api.models import (
     IndicatorValue,
     Measured,
     RankedArea,
+    RankFilter,
     RankResult,
     ResolvedFrom,
 )
-from lix_api.services.conditions import NOT_CONDITIONS, limit_in_words
-from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit
+from lix_api.services.conditions import NOT_CONDITIONS, end_wanted, ends_of, limit_in_words
+from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit, measured
 from lix_api.services.ranking import the_place_itself
 from lix_api.services.scoring import resolve_weights
 from lix_core.config import IndicatorSpec
@@ -221,7 +223,9 @@ def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
         said.pop("sort_label"), said.pop("sort_unit")
         if all(m.measure != content.sort_by for m in shown):
             label, unit = content.sort_label or content.sort_by, content.sort_unit or ""
-            shown = [*shown, Measured(measure=content.sort_by, label=label, unit=unit)]
+            facts = measured(content.sort_by, store.indicators, {}) if store else {}
+            facts |= {"measure": content.sort_by, "label": label, "unit": unit}
+            shown = [*shown, Measured(**facts)]
     rows = [_ranked_row(a, shown, content.sort_by) for a in content.results]
     if content.covers:
         said["covers"] = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
@@ -229,7 +233,7 @@ def brief_ranking(content: object, store: "Store | None" = None) -> dict | None:
     if not content.sort_missing:
         said.pop("sort_missing", None)
     if shown:
-        said["measures"] = _shown_in_words(content, shown)
+        said["measures"] = _shown_in_words(content, shown, store)
     said["results"] = rows
     if content.near_misses:
         labels = {m.measure: m for m in content.shown}
@@ -251,9 +255,9 @@ def _short_id(measure: str) -> str:
     return measure.removeprefix("indicator:")
 
 
-def _shown_in_words(r: RankResult, shown: list[Measured]) -> dict[str, str]:
+def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None") -> dict[str, str]:
     """Each measure whose figure stands beside the areas: its name, its limit where it has one or
-    its unit, and whether the list is in its order."""
+    its unit, whether the list is in its order, and which of the areas listed is first in it."""
     limits = {f.measure: f for f in r.filters}
     out = {}
     for m in shown:
@@ -263,7 +267,56 @@ def _shown_in_words(r: RankResult, shown: list[Measured]) -> dict[str, str]:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
             words = f"{m.label}, {m.unit}"
-        out[_short_id(m.measure)] = words + "; the list is in this order" * (m.measure == r.sort_by)
+        words += "; the list is in this order" * (m.measure == r.sort_by)
+        ends = _ends_of_the_list(r, m, f, store)
+        out[_short_id(m.measure)] = "; ".join([words, *ends])
+    return out
+
+
+def _ends_of_the_list(
+    r: RankResult, m: Measured, limit: RankFilter | None, store: "Store | None"
+) -> list[str]:
+    """Which of the areas listed is the nearest, the cheapest, the lowest or the highest, with its
+    figure. Read off ten rows, "the closest GP" was 947 m with 802 m on the list, and one place
+    was "drier still" with more rain. Said of the end that is asked for: where the list begins,
+    where its limit points, and the better one; both where nobody judges the measure and nothing
+    was asked of it. Those level as printed are named together, or counted from three on.
+
+    Nothing of who lives there, for no area is picked by it; of figures that each nation makes its
+    own way, where the areas are of several; or where all areas have the same."""
+    if NOT_CONDITIONS.get(m.measure) == "about_people":
+        return []
+    spec = store.indicators.get(_short_id(m.measure)) if store else None
+    several = len({a.code[:1] for a in r.results}) > 1
+    if several and (store is None or (spec and spec.benchmark == "nation")):
+        return []
+    figures: dict[str, tuple[float, str]] = {}
+    called = Counter(a.name for a in r.results)
+    for a in r.results:
+        known = a.measures.get(m.measure)
+        value = known.value if known else a.sort_value if m.measure == r.sort_by else None
+        if value is not None:
+            name = a.name if called[a.name] == 1 else f"{a.name} ({a.local_authority})"
+            figures[name] = value, _figure(value, m.unit)
+    ordered = [value for value, _ in figures.values()]
+    if len({printed for _, printed in figures.values()}) < 2:
+        return []
+    wanted = set()
+    if m.measure == r.sort_by:
+        wanted.add(min if ordered[0] < ordered[-1] else max)
+    if limit:
+        wanted |= {min} if limit.at_most is not None else set()
+        wanted |= {max} if limit.at_least is not None else set()
+    if good := {"lower": "low", "higher": "high"}.get(m.better) or end_wanted(m.measure):
+        wanted.add(min if good == "low" else max)
+    out = []
+    for word, end in zip(ends_of(m.measure, m.unit), (min, max), strict=True):
+        if wanted and end not in wanted:
+            continue
+        printed = figures[end(figures, key=lambda name: figures[name][0])][1]
+        names = [name for name, (_, said) in figures.items() if said == printed]
+        who = _and(names) if len(names) < 3 else f"{len(names)} areas"
+        out.append(f"{word} on this list: {who}, {printed}")
     return out
 
 

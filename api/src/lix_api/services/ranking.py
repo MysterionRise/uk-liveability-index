@@ -763,7 +763,7 @@ def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list)
         what = label if measure.sort_by == "overall" else f"the {label} score"
         said = f"Sorted by {what}, {'highest' if best else 'lowest'} first"
     else:
-        low, high = conds.ends_of(measure.unit)
+        low, high = conds.ends_of(measure.sort_by, measure.unit)
         first = high if best == measure.raw_higher_better else low
         said = f"Sorted by {label}, {first} first"
         if not by_figure:

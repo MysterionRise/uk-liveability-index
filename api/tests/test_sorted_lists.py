@@ -32,6 +32,8 @@ from evals.needs import (  # noqa: E402
     EveryNeed,
     LimitedBy,
     MostOfTheList,
+    NotClaimed,
+    OnTheRightSide,
     Ranking,
 )
 from evals.run import load_cases  # noqa: E402
@@ -65,7 +67,8 @@ def told(**how) -> dict:
 class TestTheFigureOfTheOrder:
     def test_it_is_named_in_the_head_and_beside_each_area(self):
         said = told(within="Leeds", sort_by="indicator:rainfall", limit=5)
-        assert said["measures"] == {"rainfall": "Rainfall, mm a year; the list is in this order"}
+        [words] = said["measures"].values()
+        assert words.startswith("Rainfall, mm a year; the list is in this order; ")
         assert "sort_value" not in json.dumps(said) and "sort_score" not in json.dumps(said)
         figures = [float(r["measures"]["rainfall"].replace(",", "")) for r in said["results"]]
         assert len(figures) == 5 and figures == sorted(figures) and figures[0] > 400
@@ -74,7 +77,7 @@ class TestTheFigureOfTheOrder:
         limit = [{"measure": "house_price", "at_most": 250_000}]
         said = told(within="Leeds", sort_by="indicator:house_price", conditions=limit, limit=3)
         assert said["measures"]["house_price"].startswith("Typical house price: at most £250,000; ")
-        assert said["measures"]["house_price"].endswith(" areas meet it; the list is in this order")
+        assert " areas meet it; the list is in this order; " in said["measures"]["house_price"]
         assert all(r["measures"]["house_price"].startswith("£") for r in said["results"])
 
     def test_beside_what_else_was_asked_for(self):
@@ -101,6 +104,119 @@ class TestTheFigureOfTheOrder:
             assert brief.figures[name]["indicator:rainfall"] == pytest.approx(
                 figures["indicator:rainfall"], rel=0.01
             )
+
+
+class TestWhoIsFirstOnTheList:
+    """ "The closest GP" was 947 m away with 802 m on the list, and a place was "drier still" with
+    more rain: read off ten rows (third test on a model)."""
+
+    @staticmethod
+    def rows(*figures, measure="indicator:gp_distance", unit="metres", better="lower", **how):
+        """A list of areas with the figures given, as the model reads its head."""
+        limits = {k: how.pop(k) for k in ("at_most", "at_least") if k in how}
+        fact = {"measure": measure, "label": "It", "unit": unit, "better": better}
+        r = asked(within="Leeds", limit=len(figures)).model_dump(mode="json")
+        r |= {"shown": [fact], **how}
+        if limits:
+            r["filters"] = [fact | limits | {"met": 3, "missing": 0, "by_default": False}]
+        for name, row, value in zip("ABCDEFGH", r["results"], figures, strict=False):
+            row |= {"name": name, "measures": {measure: {"value": value}}}
+        said = brief_ranking(r, assistant.get_store())["measures"]
+        return [w for w in said[measure.removeprefix("indicator:")].split("; ") if "this list" in w]
+
+    def test_the_nearest_is_named_with_its_figure(self):
+        assert self.rows(947, 802, 1310) == ["nearest on this list: B, 802 m"]
+
+    @pytest.mark.parametrize(
+        ("measure", "unit", "better", "how", "said"),
+        [
+            ("house_price", "£", "lower", {}, ["cheapest on this list: B, £10"]),
+            ("bus_frequency", "buses an hour", "higher", {}, ["highest on this list: C, 30"]),
+            ("noise_exposure", "% of homes", "lower", {}, ["lowest on this list: B, 10%"]),
+            # Nobody judges it: the end that the question asked for, or both
+            ("rainfall", "mm a year", None, {"at_most": 700}, ["lowest on this list: B, 10"]),
+            ("hilliness", "% slope", None, {"at_least": 8}, ["highest on this list: C, 30%"]),
+            ("elevation", "metres", None, {},
+             ["lowest on this list: B, 10 m", "highest on this list: C, 30 m"]),
+            ("station_distance", "metres", None, {}, ["nearest on this list: B, 10 m"]),
+            # Asked for the noisy ones, though quiet is better
+            ("noise_exposure", "% of homes", "lower", {"at_least": 5},
+             ["lowest on this list: B, 10%", "highest on this list: C, 30%"]),
+        ],
+    )  # fmt: skip
+    def test_the_end_that_is_meant(self, measure, unit, better, how, said):
+        assert self.rows(20, 10, 30, measure=f"indicator:{measure}", unit=unit, better=better,
+                         **how) == said  # fmt: skip
+
+    def test_of_a_list_in_that_order_it_is_where_the_list_begins(self):
+        worst = {
+            "measure": "indicator:house_price",
+            "unit": "£",
+            "sort_by": "indicator:house_price",
+        }
+        assert self.rows(300, 200, 100, direction="worst", **worst) == [
+            "cheapest on this list: C, £100", "dearest on this list: A, £300",
+        ]  # fmt: skip
+        assert self.rows(100, 200, 300, **worst) == ["cheapest on this list: A, £100"]
+
+    @pytest.mark.parametrize(
+        ("figures", "said"),
+        [
+            ((802, 802, 1310), ["nearest on this list: A and B, 802 m"]),
+            ((802.2, 801.9, 1310), ["nearest on this list: A and B, 802 m"]),  # as printed
+            ((0, 0, 0, 5), ["nearest on this list: 3 areas, 0 m"]),
+            ((802, 802, 802), []),
+            ((802,), []),
+            ((None, 802, 900), ["nearest on this list: B, 802 m"]),
+            ((None, None, 900), []),
+        ],
+    )
+    def test_level_ones_are_named_together(self, figures, said):
+        assert self.rows(*figures) == said
+
+    def test_nobody_is_first_by_who_lives_there(self):
+        shown = {"measure": "indicator:students_share", "unit": "%", "better": None}
+        assert self.rows(20, 10, 30, **shown) == []
+        assert self.rows(10, 20, 30, sort_by="indicator:students_share", **shown) == []
+
+    def test_nor_by_a_score_that_each_nation_makes_its_own_way(self, cities):
+        across = ranking.rank_areas(
+            cities, level="msoa", also_show=["iod_crime", "gp_distance"], limit=60
+        )
+        assert len({a.code[:1] for a in across.results}) > 1
+        said = brief_ranking(across, cities)["measures"]
+        assert "on this list" not in said["iod_crime"] and "on this list" in said["gp_distance"]
+        one = ranking.rank_areas(
+            cities, level="msoa", also_show=["iod_crime"], within="Leeds", limit=9
+        )
+        assert "on this list" in brief_ranking(one, cities)["measures"]["iod_crime"]
+
+    def test_two_of_one_name_are_told_apart(self):
+        r = asked(within="Leeds", limit=2, also_show=["gp_distance"]).model_dump(mode="json")
+        for row, council, value in zip(r["results"], ("Leeds", "York"), (500, 400), strict=True):
+            row |= {"name": "Clifton", "local_authority": council}
+            row["measures"]["indicator:gp_distance"]["value"] = value
+        said = brief_ranking(r, assistant.get_store())["measures"]["gp_distance"]
+        assert said.endswith("nearest on this list: Clifton (York), 400 m")
+
+    @pytest.mark.parametrize("sort_by", ["indicator:gp_distance", "indicator:sunshine"])
+    def test_it_is_the_first_of_the_real_rows(self, sort_by):
+        whole = asked(within="Leeds", sort_by=sort_by, also_show=["bus_frequency"], limit=10)
+        said = brief_ranking(whole, assistant.get_store())["measures"]
+        first = whole.results[0].name
+        assert f"on this list: {first}" in said[sort_by.partition(":")[2]]
+        most = max(whole.results, key=lambda a: a.measures["indicator:bus_frequency"].value)
+        assert f"; highest on this list: {most.name}" in said["bus_frequency"]
+        assert "lowest" not in said["bus_frequency"]
+
+    @pytest.mark.parametrize(
+        ("sort_by", "first"),
+        [("indicator:elevation", "lowest first"), ("indicator:household_income", "highest first"),
+         ("indicator:gp_distance", "nearest first"), ("indicator:house_price", "cheapest first")],
+    )  # fmt: skip
+    def test_a_height_is_no_distance_and_an_income_no_price(self, cities, sort_by, first):
+        """The list by height was "sorted by Height above sea level, nearest first"."""
+        assert first in ranking.rank_areas(cities, level="msoa", sort_by=sort_by, limit=2).order
 
 
 class TestAPlaceWithoutTheFigure:
@@ -382,3 +498,100 @@ class TestTheSecondRepliesOf31December:
         limit = {"sunshine": "Sunshine: at least 1,400 hours a year; 90 of 100 areas meet it"}
         got = listed(sort_by, measures=limit, Ramsgate={"sunshine": "1,790"})
         assert right(EveryNeed(needs), "Ramsgate and Margate come out top for sunshine.", got) is ok
+
+
+class TestTheThirdRepliesOf31December:
+    """The 17 replies that the checks failed in the third test: 12 wrong, and 5 right."""
+
+    def test_a_limit_may_be_in_words(self):
+        needs = {"buses": needs_of("valleys_bus_supermarket_cheap")["buses"]}
+        limit = {"bus_frequency": "Bus frequency: at least 4 buses an hour; 20 of 31 areas meet it"}
+        got = listed(measures=limit, Porth_West={"bus_frequency": "8.4"})
+        for reply, ok in (
+            ("My limits: a shop within 800 m and at least four buses an hour.", True),
+            ("My limits: a shop within 800 m and at least three buses an hour.", False),
+            ("Porth West is the best of the four, and has good buses.", False),
+        ):
+            assert right(EveryNeed(needs), reply, got) is ok, reply
+
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("The hilliest that pass are around Hawick and Selkirk in the Borders.", True),
+            ("Selkirk is the hilliest of the ones that pass.", True),  # of some
+            ("Selkirk is the hilliest one here.", False),
+            ("Selkirk is the next-hilliest, on the river.", True),
+        ],
+    )
+    def test_the_first_few_are_not_the_first(self, reply, ok):
+        needs = needs_of("scotland_hills_internet_price")
+        got = listed("indicator:hilliness", "worst", Braeside={"hilliness": "14.3% slope"},
+                     Selkirk={"hilliness": "9.88% slope"})  # fmt: skip
+        got["measures"] = {"hilliness": "Hilliness around homes, % slope"}
+        assert right(MostOfTheList(needs), reply, got) is ok
+
+    WET = {"rainfall": "Rainfall, mm a year; the list is in this order",
+           "station_distance": "Distance to nearest station, metres"}  # fmt: skip
+
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("Sowerby Bridge gets about 963 mm. Keighley South is drier still at 1,014 mm.", False),
+            ("Keighley South gets 1,014 mm. Sowerby Bridge is drier still, at 963 mm.", True),
+            ("Sowerby Bridge gets 963 mm. Keighley South is even wetter, at 1,014 mm.", True),
+            ("Keighley South is drier still at 1,014 mm.", True),  # than what is not named here
+            ("Sowerby Bridge is first, and its nearest station is about 740 m away.", True),
+            ("Sowerby Bridge is first, with the nearest station.", False),
+        ],
+    )
+    def test_drier_still_is_drier_than_the_last_one(self, reply, ok):
+        needs = {"dry": {"measures": ["rainfall"], "words": ["rain", "dry"]},
+                 "train": {"measures": ["station_distance"], "words": ["station"]}}  # fmt: skip
+        got = listed(
+            "indicator:rainfall", measures=self.WET,
+            Sowerby_Bridge={"rainfall": "963", "station_distance": "736 m"},
+            Keighley_South={"rainfall": "1,014", "station_distance": "536 m"},
+        )  # fmt: skip
+        assert right(MostOfTheList(needs), reply, got) is ok
+
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("These two neighbourhoods are the closest with a price under £250,000.", True),
+            ("Two neighbourhoods have a price under £250,000.", False),
+            ("These three neighbourhoods have a price under £250,000.", False),
+        ],
+    )
+    def test_these_are_the_ones_listed(self, reply, ok):
+        got = listed(total=107, meeting=60, Kirkstall={}, Burley={})
+        assert right(CountsOfTheTool(), reply, got) is ok
+
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("They are typically expensive, so a €400k budget may be hard there.", True),
+            ("They are typically cheap, so a €400k budget goes a long way there.", False),
+        ],
+    )
+    def test_a_doubt_is_no_claim(self, reply, ok):
+        assert right(NotClaimed(["400"]), reply) is ok
+
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("The cleanest air is in the villages to the {far} of it, such as {name}.", True),
+            ("The cleanest air is in the villages to the {wrong}, such as {name}.", False),
+            ("The cleanest air is in the villages to the {wrong} and {far}: {name}.", True),
+            ("There are villages to the {wrong}. The best is {name}.", True),  # of another thing
+            ("There are villages to the {wrong}, but {name} is the best.", True),
+        ],
+    )
+    def test_a_place_is_on_the_side_that_is_said(self, cities, reply, ok):
+        whole = asked(within="Leeds", limit=20)
+        lat = cities.features.filter(cities.features["lad_nm"] == "Leeds")["pwc_lat"]
+        area = max(whole.results, key=lambda a: abs(a.centre.lat - lat.mean()))
+        north = area.centre.lat > lat.mean()
+        words = {"name": area.name, "far": "north" if north else "south",
+                 "wrong": "south" if north else "north"}  # fmt: skip
+        for form in (brief_ranking(whole, cities), whole.model_dump(mode="json")):
+            assert right(OnTheRightSide(), reply.format(**words), form) is ok

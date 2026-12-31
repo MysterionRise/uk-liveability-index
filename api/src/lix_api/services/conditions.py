@@ -11,6 +11,7 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
+from typing import Literal
 
 import polars as pl
 from rapidfuzz import fuzz
@@ -471,13 +472,21 @@ def _means_the_other_end(asked: str, measure: str | None) -> bool:
     return _ENDED.get(_fold(_kind_and_name(asked)[1])) == (measure, True)
 
 
-# How the two ends of a list are said, by the unit of its figures: the lowest and the highest
-_ENDS_OF = {"£": ("cheapest", "dearest"), "metres": ("nearest", "furthest"),
-            "km": ("nearest", "furthest")}  # fmt: skip
+def end_wanted(measure: str) -> Literal["low", "high"] | None:
+    """The end of a measure that people look for though nobody judges it: the nearer station and
+    the more frequent bus. None where some want the one and some the other (hills, or none)."""
+    limit = DEFAULTS.get(measure)
+    if limit is None or measure in (*ENDS, "indicator:elevation", "indicator:population_density"):
+        return None
+    return "low" if limit.at_most is not None else "high"
 
 
-def ends_of(unit: str) -> tuple[str, str]:
-    return _ENDS_OF.get(unit[:1], _ENDS_OF.get(unit, ("lowest", "highest")))
+def ends_of(measure: str, unit: str) -> tuple[str, str]:
+    """How the lowest and the highest of a list of its figures are said."""
+    if unit.startswith("£") and NOT_CONDITIONS.get(_named(measure)) != "about_people":
+        return "cheapest", "dearest"  # an income is no price
+    # A height is in metres too, and is no distance
+    return ("nearest", "furthest") if measure.endswith("_distance") else ("lowest", "highest")
 
 
 def what_to_sort_by(store: Store, asked: str) -> str | None:
@@ -488,7 +497,7 @@ def what_to_sort_by(store: Store, asked: str) -> str | None:
     if kind != "indicator":
         return None
     spec = store.indicators[ident]
-    low, high = ends_of(spec.unit)
+    low, high = ends_of(ident, spec.unit)
     if (ends := ENDS.get(f"{kind}:{ident}")) and low == "lowest":
         low, high = (f"{end} ({words[0]})" if words else end
                      for end, words in ((low, ends.usual), (high, ends.other)))  # fmt: skip
