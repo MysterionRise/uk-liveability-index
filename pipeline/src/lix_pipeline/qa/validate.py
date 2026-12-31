@@ -149,18 +149,10 @@ def homes_problems(geo: pl.DataFrame) -> list[str]:
 MIN_SCORED_COVERAGE = 0.99
 # ...except where the gaps are understood: GP ratings need at least half an LSOA's
 # patients at a rated practice (new and unrated practices leave about 1% short)
-# Well-run pubs are blank where no pub nearby counts and some have no recent hygiene
-# result (indicators.pubs.DOUBT): 1.5% of England's areas, 5% of Leeds's
-COVERAGE_EXCEPTIONS = {"gp_quality": 0.98, "well_run_pubs": 0.95}
+COVERAGE_EXCEPTIONS = {"gp_quality": 0.98}
 # ...and in one nation: Ireland's GP distance is left blank in the 12% of its areas where
-# OpenStreetMap misses the practice (indicators.health.UNMAPPED_GP_M). Well-run pubs are
-# blank in 8% of Scotland's areas, which inspects less often, and in 4% of Northern
-# Ireland's, but 11% of Belfast's, the one council of the nation in the demo
-NATION_COVERAGE_EXCEPTIONS = {
-    ("gp_distance", "I"): 0.85,
-    ("well_run_pubs", "S"): 0.88,
-    ("well_run_pubs", "N"): 0.85,
-}
+# OpenStreetMap misses the practice (indicators.health.UNMAPPED_GP_M)
+NATION_COVERAGE_EXCEPTIONS = {("gp_distance", "I"): 0.85}
 MISSING_U16 = 65535
 SERVE_FILES = [
     "lsoa_features.parquet",

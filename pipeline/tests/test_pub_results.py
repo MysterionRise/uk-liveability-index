@@ -1,4 +1,5 @@
-"""A pub without a recent hygiene result is unknown, not badly run (#570)."""
+"""A pub counts by its last hygiene result, however old, and an area says where its figure rests
+on old ones (#570)."""
 
 from datetime import date
 from types import SimpleNamespace
@@ -8,7 +9,6 @@ import pytest
 
 from lix_pipeline.geo.access import poi_access
 from lix_pipeline.indicators import pubs as pubs_mod
-from lix_pipeline.qa.validate import indicator_coverage_problems
 
 TODAY = date(2026, 12, 24)
 RECENT, OLD = date(2023, 7, 17), date(2018, 2, 9)
@@ -19,6 +19,8 @@ TOWNS = {
     "Failed": [("Improvement Required", date(2026, 5, 13))],
     "Unlisted": [None, None],
     "Mixed": [("Pass", RECENT), ("Pass", OLD)],
+    "Mostly old": [("Pass", OLD), ("Pass", OLD), ("Pass", OLD), ("Pass", RECENT)],
+    "Waiting": [("Awaiting Inspection", None), None],
     "Dry": [],
     "England": [("Exempt", None), ("AwaitingInspection", None)],
 }
@@ -61,36 +63,28 @@ def ctx(tmp_path, monkeypatch):
     )
 
 
-def test_an_exempt_pub_has_passed_and_an_old_pass_says_nothing(ctx):
-    """Food Standards Scotland: inspected, and "met the pass criteria"."""
+def test_a_pub_counts_by_its_last_result(ctx):
+    """Food Standards Scotland on "Exempt": inspected, and "met the pass criteria"."""
     pubs = pubs_mod.build_pubs(ctx)
-    said = {t: pubs.filter(pl.col("name").str.starts_with(t))["well_run"].to_list() for t in TOWNS}
+    said = {t: pubs.filter(pl.col("name").str.starts_with(f"{t} "))["well_run"].to_list()
+            for t in TOWNS}  # fmt: skip
     assert said["Lerwick"] == [True, None, None]
-    assert said["Stranraer"] == [None, None, False, None]
+    assert said["Stranraer"] == [True, True, False, None]
     # The other nations' Exempt is a business that is not rated, and has no date
     assert said["England"] == [None, None]
 
 
-def test_a_town_whose_pubs_have_no_recent_result_is_blank(ctx):
-    """Stranraer had 14 pubs within a walk and 0 for well-run pubs, a "weaker spot"."""
-    found = dict(pubs_mod.well_run_pub_access(ctx, radius_m=1200, cap=3).iter_rows())
-    assert found["Lerwick"] > 0.2 and found["Mixed"] > 0.2
-    assert found["Stranraer"] is None and found["England"] is None
-    # A pub that has failed, one that no scheme lists, and no pub at all are a 0
-    assert found["Failed"] == found["Unlisted"] == found["Dry"] == 0
-
-
-@pytest.mark.parametrize(
-    ("nation", "blank", "accepted"),
-    [("S", 8, True), ("S", 15, False), ("N", 11, True), ("E", 4, True), ("E", 8, False)],
-)
-def test_the_validator_knows_how_many_blanks_to_expect(nation, blank, accepted):
-    """Scotland has 8% of them, and Belfast, all of Northern Ireland in the demo, 11%."""
-    features = pl.DataFrame({
-        "nation": [nation] * 100, "n__well_run_pubs": [None] * blank + [50.0] * (100 - blank),
-        "q__well_run_pubs": ["missing"] * blank + ["ok"] * (100 - blank),
-    })  # fmt: skip
-    problems = indicator_coverage_problems(
-        features, ["well_run_pubs"], {"well_run_pubs": [nation]}, [nation]
-    )
-    assert (problems == []) is accepted
+def test_every_area_has_a_figure_by_the_same_rule(ctx):
+    """Stranraer had 14 pubs within a walk and 0 for well-run pubs, a "weaker spot". A blank
+    there made its theme better than any pub could have."""
+    rows = pubs_mod.well_run_pub_access(ctx, radius_m=1200, cap=3).iter_rows()
+    found = {town: (value, quality) for town, value, quality in rows}
+    value = {town: v for town, (v, _) in found.items()}
+    assert value["Lerwick"] > 0.2 and None not in value.values()
+    # An old pass weighs what a new one does
+    assert value["Stranraer"] == pytest.approx(value["Mixed"], rel=0.05)
+    # A pub that failed, one that waits for its first result or that no scheme lists: none counts
+    assert {value[t] for t in ("Failed", "Waiting", "Unlisted", "Dry", "England")} == {0}
+    # An estimate where more than half of the figure rests on old results
+    estimates = {town for town, (_, quality) in found.items() if quality == "imputed"}
+    assert estimates == {"Stranraer", "Mostly old"}

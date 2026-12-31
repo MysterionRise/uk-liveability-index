@@ -349,6 +349,7 @@ for. How friendly the neighbours are has no measure in the index, and a profile 
 |---|---|---|
 | Greater Manchester Police publishes no crime data (since 2019) | Rates for its 1,702 LSOAs are estimated from IoD 2025's crime domain score, using a monotone fit on the rest of England | `imputed` |
 | police.uk moves every record to one of a fixed set of map points, and an area is given none of them (14 in London and Cardiff) | Takes its MSOA's rate, over all the MSOA's residents, rather than none | `broadcast_msoa` |
+| An authority inspects its pubs seldom | The last hygiene result counts however old it is | `imputed` where results older than three years (five in Scotland) make up more than half of the figure |
 | The SIMD withholds a data zone's crime rate for small counts (501 of 6,976 zones of 2011) | Read off the zones around it in the SIMD's crime rank; the 107 that rank below every published rate take the lowest one | `imputed` where they hold most of the 2022 zone |
 | Forces missing months (Gloucestershire stopped reporting in January 2026) | Each force's counts are divided by the months it reported, then annualised | — |
 | British Transport Police records crime on the railway | Excluded | — |
@@ -387,29 +388,42 @@ since. Each school's latest inspection is put on one 0–1 scale:
 ### Well-run pubs
 
 A pub counts when it is mapped in OpenStreetMap as a pub (which excludes nightclubs and
-bars) and matches a Food Standards Agency record rated 4 or 5 at an inspection in the
-last three years. Pubs OpenStreetMap lacks are added from Overture Maps Places
+bars) and matches a Food Standards Agency record whose last rating is 4 or 5. Pubs
+OpenStreetMap lacks are added from Overture Maps Places
 (confidence at least 0.8, no OpenStreetMap pub of the same name within 60m) and must
 match an FSA record in the same way, so every pub counted rests on two sources.
 Matching uses the `fhrs:id` tag OpenStreetMap mappers added to 63% of pubs, and
 otherwise the nearest pub, restaurant or hotel within 75m whose name is similar enough.
-22,635 pubs qualify across Great Britain and Northern Ireland (November 2026): 20,457 of
-the 42,874 in OpenStreetMap and 2,178 of the 11,099 that only Overture lists. A hygiene
+27,461 pubs count in Great Britain and Northern Ireland (December 2026): 24,593 of the
+42,831 in OpenStreetMap and 2,868 of the 12,091 that only Overture lists. For 4,598 of them
+that is by a result older than the windows below. A hygiene
 record counts one pub: when two map entries match the same record (a pub mapped as a point
 and as its building, or Overture's entry under a shorter name), the second is dropped
 within 150m and loses the borrowed rating beyond it. Pubs tagged with real ale, food, outdoor seating or a microbrewery
 count up to 30% more. Hygiene ratings say how well a pub is run, not how good the beer
 is, hence the name. Scotland's Food Hygiene Information Scheme grades Pass or
-Improvement Required rather than 0–5 and inspects on a longer risk-based cycle (in the
-2026 data 42% of Scottish passes were older than three years, against 15% of English
-4–5 ratings), so there a pub counts when it passed within the last five years. "Exempt"
+Improvement Required rather than 0–5, so there a pub counts when it passed. "Exempt"
 counts as a pass there: the inspector found that the business met the criteria, and it gets
 no certificate because it is a low risk.
 
-A pub whose last result is older than that, or that waits for its first, is unknown, not
-badly run. Where no pub nearby counts, and such pubs would add 0.1 (of 1) or more if they
-were well run, the measure is left blank: Stranraer's passes are of 2016 to 2018. The rule
-errs towards a blank, because some of those pubs are badly run.
+**The last result counts however old it is**, in every area by the same rule. It was not so
+before:
+
+- Only results of the last three years counted at first (five in Scotland, which inspects on
+  a longer cycle: 42% of its passes were older than three years in 2026, against 15% of
+  England's ratings of 4 or 5). Towns whose authority inspects seldom scored 0: Stranraer's
+  dozen pubs passed in 2016 to 2018.
+- A blank in such towns, tried next, was no better. The theme then rests on its other
+  measures alone, and 758 of 1,182 areas came out above the best score they could have had
+  if every pub in doubt were well run.
+- Of the 4,703 pubs whose last result is older than those windows, 98% had a good one. An old
+  result says more about the inspector's calendar than about the pub.
+
+The windows only decide what is an estimate: where recent results alone would give less than
+half of an area's figure, it carries the flag `imputed`. That is 4,094 of the UK's 43,914
+areas, most of all in Scotland (1,363 of 7,392). A pub that waits for its first result
+does not count yet, which errs against it: 187 areas have such pubs in reach and none that
+counts.
 
 ## 6. Nations
 
