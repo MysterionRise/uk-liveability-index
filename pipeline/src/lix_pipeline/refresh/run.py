@@ -59,7 +59,9 @@ def refresh(
     dry_run: bool = False, force: bool = False, skip_fetch: bool = False, keep_going: bool = False
 ) -> dict:
     """Bring data/ up to date. Returns the run log (also written to data/logs/)."""
-    started = time.monotonic()
+    from lix_pipeline.serve.scores import built_from
+
+    started, code = time.monotonic(), built_from()
     catalogue, registry = load_indicators(), load_registry()
     nations = list(active_nations())
     log: dict = {
@@ -218,7 +220,7 @@ def refresh(
         from lix_pipeline.serve.scores import build_serve
 
         logger.info(f"[score] {serve.reason}")
-        build_serve()
+        build_serve(code)
         for problem in write_report():
             logger.warning(f"QA: {problem}")
         digest, parts = planning.serve_fingerprint()

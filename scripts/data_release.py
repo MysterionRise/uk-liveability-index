@@ -24,7 +24,9 @@ import subprocess
 import sys
 import urllib.request
 from datetime import date, datetime
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 REPO = "MysterionRise/uk-liveability-index"
 API = "https://api.github.com"
 TAG = re.compile(r"^data-(\d{4})-(\d{2})(?:\.(\d+))?$")
@@ -72,10 +74,11 @@ def next_tag(existing: list[str], today: date | None = None) -> str:
 
 
 # What builds a pack (as in lix_pipeline.serve.scores, which writes the commit into the
-# manifest). The lockfile is left out: the refresh that builds a pack writes it, and it is
-# committed after
-BUILD_PATHS = ("core/src", "pipeline/src", "config", ":(exclude)config/datasets.lock.json")
-
+# manifest). The sources' lockfile is left out: the refresh that builds a pack writes it, and
+# it is committed after. The packages' own is not: another polars can give other figures
+BUILD_PATHS = (
+    "core/src", "pipeline/src", "config", "uv.lock", ":(exclude)config/datasets.lock.json",
+)  # fmt: skip
 
 REBUILD = (
     "rebuild it (make refresh, or `uv run lix indicators && uv run lix score` when only code "
@@ -144,7 +147,12 @@ def built_from_problems(
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    """git in the repository's root, where the build paths start: from another folder they
+    match nothing, and every pack would pass."""
+    run = subprocess.run(
+        ["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=True
+    )
+    return run.stdout
 
 
 def check_provenance(manifest_path: str) -> list[str]:

@@ -307,12 +307,15 @@ def languages() -> list[dict]:
 
 # What builds a pack: the same list as in scripts/data_release.py, which refuses to release
 # a pack when these differ from the commit it names
-BUILD_PATHS = ("core/src", "pipeline/src", "config", ":(exclude)config/datasets.lock.json")
+BUILD_PATHS = (
+    "core/src", "pipeline/src", "config", "uv.lock", ":(exclude)config/datasets.lock.json",
+)  # fmt: skip
 
 
 def built_from(root: Path | None = None) -> dict | None:
     """The checked-out commit, and the files of the build that differ from it; None where
-    there is no git repository to ask."""
+    there is no git repository to ask. To be asked when a build starts: a commit that
+    arrives while it runs is not in the pack."""
     root = root or get_project_root()
 
     def git(*args: str) -> str:
@@ -334,6 +337,7 @@ def manifest(
     correlations: dict | None = None,
     area_counts: dict[str, int] | None = None,
     context: list[str] | None = None,
+    code: dict | None = None,
 ) -> dict:
     import os
 
@@ -350,7 +354,7 @@ def manifest(
     return {
         "schema_version": SERVE_SCHEMA_VERSION,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "built_from": built_from(),
+        "built_from": code,
         # The data release this build ships in (set by scripts/data-release.sh), and how
         # recent the data gets: the latest period end across the sources
         "data_release": os.environ.get("LIX_DATA_RELEASE") or None,
@@ -400,7 +404,9 @@ def manifest(
     }
 
 
-def build_serve() -> dict[str, Path]:
+def build_serve(code: dict | None = None) -> dict[str, Path]:
+    """``code``: what ``built_from`` said when the build started (default: now)."""
+    code = code or built_from()
     out = data_dir("serve")
     out.mkdir(parents=True, exist_ok=True)
     features = build_features()
@@ -423,6 +429,7 @@ def build_serve() -> dict[str, Path]:
                 correlations=correlation_matrix(features),
                 area_counts=area_counts,
                 context=context_ids(load_indicators(), features),
+                code=code,
             ),
             allow_nan=False,
             indent=2,

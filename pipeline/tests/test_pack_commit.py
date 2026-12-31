@@ -6,10 +6,11 @@ import os
 import subprocess
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from lix_core.paths import get_project_root
-from lix_pipeline.serve import scores
+from lix_pipeline.serve import lookups, scores
 
 spec = importlib.util.spec_from_file_location(
     "data_release", get_project_root() / "scripts" / "data_release.py"
@@ -57,6 +58,7 @@ def repo(tmp_path, monkeypatch) -> Repo:
     for name in [n for n in os.environ if n.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(dr, "ROOT", tmp_path)
     return Repo(tmp_path)
 
 
@@ -74,6 +76,45 @@ def test_a_change_committed_before_the_build_and_merged_after_it_is_refused(repo
     repo.git("merge", "-q", "--no-ff", "-m", "Merge the fix", "fix", at="11:00")
     (problem,) = repo.problems()
     assert "has changed since commit" in problem and CODE in problem
+
+
+def test_the_guard_works_from_every_folder(repo, monkeypatch):
+    """Asked from docs/, it found no file of the build there and let every pack through."""
+    code = scores.built_from(repo.root)
+    repo.build("10:00", built_from=code)
+    repo.commit("11:00", CODE, "two")
+    repo.commit("11:00", "docs/changelog.md", "a line")
+    monkeypatch.chdir(repo.root / "docs")
+    (problem,) = dr.check_provenance("../data/serve/manifest.json")
+    assert CODE in problem
+
+
+def test_other_packages_are_another_build(repo):
+    repo.commit("08:00", "uv.lock", "polars 1")
+    repo.build("10:00", built_from=scores.built_from(repo.root))
+    repo.commit("11:00", "uv.lock", "polars 2")
+    (problem,) = repo.problems()
+    assert "uv.lock" in problem
+
+
+def test_the_commit_is_the_one_that_the_build_started_from(tmp_path, monkeypatch):
+    """A merge that arrived during the build's hour was taken for a part of the pack."""
+    monkeypatch.setenv("LIX_DATA_DIR", str(tmp_path))
+    head = ["before"]
+
+    def features() -> pl.DataFrame:
+        head[0] = "merged meanwhile"
+        return pl.DataFrame({"nation": ["E"]})
+
+    for name, stub in {
+        "built_from": lambda: {"commit": head[0]}, "build_features": features,
+        "compact_scores": lambda f: f, "correlation_matrix": lambda f: {},
+        "context_ids": lambda *_: [], "manifest": lambda files, code=None, **_: {"code": code},
+    }.items():  # fmt: skip
+        monkeypatch.setattr(scores, name, stub)
+    monkeypatch.setattr(lookups, "build_lookups", lambda f: {})
+    pack = scores.build_serve()
+    assert json.loads(pack["manifest.json"].read_text())["code"] == {"commit": "before"}
 
 
 def test_what_does_not_build_the_pack_may_change(repo):
