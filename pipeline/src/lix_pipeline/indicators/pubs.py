@@ -55,6 +55,15 @@ FHIS_MAX_AGE_DAYS = 5 * 365
 # 10 points of 100, one pub about 850 m from every home
 DOUBT = 0.1
 OVERTURE_MIN_CONFIDENCE = 0.8
+# Words of other trades and shops that a name in Overture's pub categories may hold: "Gahan
+# Accountants", "Wylde Green Taxis" (#559). Its confidence says that a place exists, not what
+# it is (0.92 and 0.85 there, 0.99 for a photographer). Only words that no pub of
+# OpenStreetMap's bears, which "florist", "plumbers" and "old post office" are not
+OTHER_TRADES = (
+    r"(?i)\b(accountants?|accountancy|solicitors?|dental|dentists?|estate agents?|salon|"
+    r"physio\w*|insurance|mortgages?|recruitment|photography|furniture|solutions|taxis|travel|"
+    r"marketing|catering|cleaning|design|hire|circle k|londis|spar)\b|^post office-"
+)
 DUPLICATE_RADIUS_M = 60
 DUPLICATE_ANY_NAME_M = 20  # this close, a different name is still the same pub
 # Two pubs on one hygiene record this close are one pub mapped twice (a node and its
@@ -246,6 +255,10 @@ def build_pubs(ctx, as_of: date | None = None) -> pl.DataFrame:
     )
 
     pubs = one_pub_per_record(keyed.join(matched, on="_key", how="left")).drop("_key")
+    trade = pl.col("name").str.contains(OTHER_TRADES).fill_null(False)
+    # A hygiene record of a pub outweighs an odd name
+    unconfirmed = (pl.col("source") == "overture") & pl.col("fsa_id").is_null()
+    pubs = pubs.filter(~(trade & unconfirmed))
     max_age = (
         pl.when(pl.col("rating_status").is_in(FHIS_RESULTS))
         .then(FHIS_MAX_AGE_DAYS)

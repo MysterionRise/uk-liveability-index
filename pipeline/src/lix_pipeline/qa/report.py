@@ -83,6 +83,21 @@ def zero_crime_warnings(features: pl.DataFrame) -> list[str]:
     ]
 
 
+def trade_name_warnings(pois: pl.DataFrame) -> list[str]:
+    """Pubs with the name of another trade that no hygiene record confirms (#559)."""
+    from lix_pipeline.indicators.pubs import OTHER_TRADES
+
+    odd = pois.filter(
+        (pl.col("category") == "pub")
+        & ~pl.col("source").str.contains("Food Standards")
+        & pl.col("name").str.contains(OTHER_TRADES)
+    )["name"].sort()
+    if odd.is_empty():
+        return []
+    some = "; ".join(odd.head(5).to_list())
+    return [f"another trade's name on {odd.len()} of the pubs: {some}"]
+
+
 def timetable_holes() -> tuple[str, list[str]]:
     """Where the timetable files hold no buses that must be there, as (section, problems):
     whole councils (their bus count is left blank), places, and lines of a weekday (#540)."""
@@ -277,6 +292,8 @@ def build_report() -> tuple[str, list[str]]:
         problems += tail_warnings(features, rules)
     problems += constant_warnings(features, [i.id for i in catalogue.scored()])
     problems += zero_crime_warnings(features)
+    if (data_dir("serve") / "pois.parquet").exists():
+        problems += trade_name_warnings(pl.read_parquet(data_dir("serve") / "pois.parquet"))
 
     scored = catalogue.scored()
     ids = [i.id for i in scored]
