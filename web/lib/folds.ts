@@ -12,27 +12,37 @@ const isCardTool = (name: string) => (CARD_TOOLS as readonly string[]).includes(
  * The calls whose cards fold: in every turn those after its first card, once the assistant has
  * said something after them. Words in the message that makes the call came before it. A call
  * that failed has no card (its result is a sentence for the model, not an object), and a turn
- * that was stopped has no answer to make room for.
+ * that was stopped has no answer to make room for. Cards stand in the order of their calls; of
+ * calls made together the first is often the last to have its result.
  */
 export function foldedCalls(messages: Message[]): string[] {
-  const folded: string[] = [];
-  // Of the turn so far: its cards after the first that no words have come after yet
-  let first = true;
-  let waiting: string[] = [];
-  const calls = new Map<string, string>();
+  const folded = new Set<string>();
+  // Of the turn so far: its calls that can have a card, and those that have one
+  let calls: string[] = [];
+  const cards = new Set<string>();
   for (const message of messages) {
     if (message.role === "user") {
-      first = true;
-      waiting = [];
+      calls = [];
     } else if (message.role === "tool") {
-      const card = isCardTool(calls.get(message.toolCallId) ?? "") && isResult(message) && String(message.content).trimStart().startsWith("{");
-      if (!card) continue;
-      if (!first) waiting.push(message.toolCallId);
-      first = false;
+      if (isResult(message) && String(message.content).trimStart().startsWith("{")) cards.add(message.toolCallId);
     } else if (message.role === "assistant") {
-      if (hasText(message) && !isClosing(message)) folded.push(...waiting.splice(0));
-      for (const call of message.toolCalls ?? []) calls.set(call.id, call.function.name);
+      if (hasText(message) && !isClosing(message)) {
+        for (const id of calls.filter((call) => cards.has(call)).slice(1)) folded.add(id);
+      }
+      for (const { id, function: { name } } of message.toolCalls ?? []) if (isCardTool(name)) calls.push(id);
     }
   }
-  return folded;
+  return [...folded];
+}
+
+/** `foldedCalls` as a conversation goes on. From `hold`, which says that the visitor is reading,
+ * nothing folds until the next question: what folds over their place takes it from them. */
+export function foldsOf(messages: () => Message[]) {
+  let held: { question?: string; folded: string[] } | null = null;
+  const question = () => messages().findLast(({ role }) => role === "user")?.id;
+  const now = () => (held && held.question === question() ? held.folded : foldedCalls(messages()));
+  const hold = () => {
+    held = { question: question(), folded: now() };
+  };
+  return { now, hold };
 }

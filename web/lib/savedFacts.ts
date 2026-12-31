@@ -14,8 +14,8 @@ import { withCouncil } from "./cards";
 import type { AreaProfile } from "./contracts.gen";
 
 export interface Facts {
-  /** As it heads the area's card; a small area with its own name, for its card has its
-   * neighbourhood's: "Headingley, Leeds (Leeds 044A)" */
+  /** By which the assistant's tools find it. A small area's own name comes first, "Leeds 044A
+   * (Headingley)", with its council where that does not say it: Hillhead - 01 is in two */
   name: string;
   /** What the card is headed by */
   title: string;
@@ -38,8 +38,9 @@ export function factsOf(code: string, profile: AreaProfile): Facts {
     return { name: title, title, council, price: whole.median_price ?? null };
   }
   const title = `${neighbourhood ?? lsoa_name}, ${council}`;
+  const own = neighbourhood ? `${lsoa_name} (${neighbourhood})` : lsoa_name;
   const price = code === lsoa21cd ? profile.key_facts.find((f) => f.id === "house_price")?.value : null;
-  return { name: neighbourhood ? `${title} (${lsoa_name})` : title, title, council, price: price ?? null };
+  return { name: lsoa_name.includes(council) ? own : `${own}, ${council}`, title, council, price: price ?? null };
 }
 
 /** What is known of these areas so far. One that cannot be read is left out, and asked for

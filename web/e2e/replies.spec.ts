@@ -48,6 +48,23 @@ test("with an area open the suggestions are about that area", async ({ page }) =
   expect(runs[0].state.map.selected).toBe(LSOA);
 });
 
+// One in each nation. Tollcross and Kylemore are each in two councils
+for (const code of [LSOA, "W01001694", "S01014692", "N21000161", "I01017925"]) {
+  test(`the assistant's tools find the area by the name in the suggestions: ${code}`, async ({ page, request }) => {
+    const answer = page.waitForResponse((r) => r.url().includes(`/api/v1/areas/${code}`) && r.ok());
+    await open(page, hash({ s: code }));
+    const api = new URL((await answer).url()).origin;
+    const runs = await replay(page, () => say("a", "It is so."));
+    await chips(page).getByRole("button", { name: en.SidePanel.aboutArea.near }).click({ timeout: 15_000 });
+    await expect.poll(() => runs.length, { timeout: 15_000 }).toBe(1);
+    const [before, after] = en.SidePanel.aboutArea.askNear.split("{name}");
+    const name = runs[0].messages.at(-1)!.content!.slice(before.length, -after.length);
+    // By the search that they use: "Couldn't find" was the answer for most small areas
+    const found = await request.get(`${api}/api/v1/areas/${encodeURIComponent(name)}`);
+    expect(await found.json(), name).toMatchObject({ lsoa21cd: code });
+  });
+}
+
 test("an area that has no price is not asked for cheaper ones like it", async ({ page }) => {
   // As in Ireland, which publishes none
   await page.route(`**/api/v1/areas/${LSOA}**`, async (route) => {
@@ -151,21 +168,35 @@ for (const [width, height] of [[1400, 900], [390, 844]]) {
     await expect(header(area)).toBeFocused();
   });
 
-  test(`a card in use when the words come stays open, and where it is, at ${width}×${height}`, async ({ page }) => {
-    await page.setViewportSize({ width, height });
-    // With long lists, for at its start the chat has nowhere to scroll to
-    const { answered, lists, words } = await askOfTenby(page, 20);
-    const used = lists.nth(2);
-    await used.getByRole("heading").click();
-    const top = async () => (await used.boundingBox())!.y;
-    const before = await top();
-    answered.open();
-    await expect(words).toBeAttached({ timeout: 15_000 });
-    await expect(header(lists.nth(1))).toHaveAttribute("aria-expanded", "false");
-    await expect(used.getByRole("listitem")).toHaveCount(2);
-    // What is folded above it does not move it from under the visitor's eyes
-    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(2);
-    await header(used).click();
-    await expect(used.getByRole("listitem")).toHaveCount(0);
-  });
+  for (const how of ["scrolled to", "in use"]) {
+    test(`a card ${how} when the words come stays open, and where it is, at ${width}×${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      const { answered, lists, words } = await askOfTenby(page, 20);
+      // The third list, or the middle of the second, with cards over it that would fold
+      const read = how === "in use" ? lists.nth(2) : lists.nth(1).getByRole("listitem").nth(9);
+      if (how === "in use") await read.getByRole("heading").click();
+      else {
+        await lists.first().hover();
+        await expect(async () => {
+          await page.mouse.wheel(0, 200);
+          await expect(read).toBeInViewport({ ratio: 1, timeout: 200 });
+        }).toPass({ timeout: 15_000 });
+      }
+      const top = async () => (await read.boundingBox())!.y;
+      // The wheel's last turn has run out
+      await expect.poll(async () => { const at = await top(); await page.waitForTimeout(200); return (await top()) - at; }).toBe(0);
+      const before = await top();
+      answered.open();
+      await expect(words).toBeAttached({ timeout: 15_000 });
+      await page.waitForTimeout(500);
+      await expect(header(lists.nth(1))).toHaveCount(0);
+      await expect(lists.nth(1).getByRole("listitem")).toHaveCount(20);
+      expect(Math.abs((await top()) - before)).toBeLessThan(2);
+
+      // The next question lets go of it, and stands at the top of the chat
+      await send(chat(page).locator("textarea"), "And there?");
+      await expect(header(lists.nth(1))).toHaveAttribute("aria-expanded", "false", { timeout: 15_000 });
+      await expect(page.getByTestId("copilot-user-message").nth(1)).toBeInViewport();
+    });
+  }
 }

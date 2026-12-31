@@ -69,7 +69,11 @@ describe("what the page asks the API of an area by its code", () => {
       return [name, title];
     };
     expect(named("E02000001")).toEqual(["Sale, Trafford", "Sale, Trafford"]);
-    expect(named("E01000001")).toEqual(["Sale, Trafford (Trafford 001A)", "Sale, Trafford"]);
+    // The other way round, "Sale, Trafford (Trafford 001A)", the assistant's tools found none (#407)
+    expect(named("E01000001")).toEqual(["Trafford 001A (Sale)", "Sale, Trafford"]);
+    // Two councils have a Hillhead - 01
+    expect(named("S01017537", { lsoa21cd: "S01017537", lsoa_name: "Hillhead - 01", neighbourhood: "Hillhead", local_authority: "Glasgow City", resolved_from: null }))
+      .toEqual(["Hillhead - 01 (Hillhead), Glasgow City", "Hillhead, Glasgow City"]);
     expect(named("E08000001", { resolved_from: { kind: "lad", code: "E08000001", name: "Trafford" } })).toEqual(["Trafford", "Trafford"]);
     // Northern Ireland's small areas are their own neighbourhoods
     expect(named("N21000001", { lsoa21cd: "N21000001", lsoa_name: "Botanic_A", neighbourhood: null, local_authority: "Belfast", resolved_from: null }))
