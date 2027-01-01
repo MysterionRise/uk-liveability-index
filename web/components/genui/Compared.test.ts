@@ -106,6 +106,15 @@ describe("what a comparison was asked about (#489)", () => {
     expect(text(card(areas))).not.toContain("urban");
   });
 
+  it.each(LANGUAGES)("is before the measures that count most, and the line under the table says so (%s)", (...language) => {
+    const { byWeight, byWeightAfterAsked } = language[1].Comparison;
+    const [with_it, without] = [asked, { ...asked, measures: [] }].map((rest) => text(card(areas, rest, language)));
+    expect(with_it).toContain(byWeightAfterAsked);
+    expect(with_it).not.toContain(byWeight);
+    expect(without).toContain(byWeight);
+    expect(without).not.toContain(byWeightAfterAsked);
+  });
+
   it("is the usual table where nothing was", () => {
     const usual = card(areas, { ...asked, measures: [] });
     expect(rows(usual).map(([label]) => label)).toEqual(["Overall", "Health services", "Safety", "Distance to the coast", "Distance to a GP"]);

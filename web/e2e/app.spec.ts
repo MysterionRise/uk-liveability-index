@@ -755,8 +755,9 @@ test("a profile and a shortlist saved with something unknown in them still work"
   expect(bodies.length).toBeGreaterThan(0);
   expect(bodies.join("")).not.toContain("zz");
   expect(await page.evaluate(() => localStorage.getItem("lix.shortlist"))).not.toContain("zz");
-  // The profile stays whole for the pack that has the rest of it
+  // The profile stays whole for the pack that has the rest of it, and there is no budget in its words
   const whole = {
+    conditions: [],
     name: "Sunny parent", description: "two kids", rationale: "Sun and schools.", engine: "rules", preset: "family",
     theme_weights: { education: 2, zz_theme: 3 }, indicator_weights: { sunshine: 2, zz_measure: 1 },
   };

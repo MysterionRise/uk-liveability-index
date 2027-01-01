@@ -269,6 +269,14 @@ const shows = (page: Page, at: [number, number]) =>
     return !m.isMoving() && m.getZoom() > 8 && m.getBounds().contains(place);
   }, at);
 
+/** Whether the map, in sight or not, has come to rest and is near a place that is all on it. */
+const hasAll = (page: Page, place: number[]) =>
+  page.evaluate(([west, south, east, north]) => {
+    const m = (window as any).__map;
+    const on = m.getBounds();
+    return !m.isMoving() && m.getZoom() > 6 && on.contains([west, south]) && on.contains([east, north]);
+  }, place);
+
 /** An answer that sends the map to Leeds, as a ranking or a card of an area does. */
 const toLeeds = (state: { map: object }) => ({ type: "STATE_SNAPSHOT", snapshot: { ...state, map: { ...state.map, bbox: LEEDS } } });
 
@@ -385,6 +393,55 @@ for (const [width, height, percent, locale] of [
   });
 }
 
+for (const percent of [100, 110]) {
+  test(`with the map brought back on the smallest phone, the whole box is in view, in every language at ${percent}%`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await largeText(page, percent);
+    for (const locale of LOCALES) {
+      await open(page, { locale });
+      await replay(page, async function* (n, { state }) {
+        yield* say(`${locale}${n}`, ANSWER);
+        yield toLeeds(state);
+      });
+      await send(box(page), "Where is Leeds?");
+      await expect(page.getByTestId("map-moved"), locale).not.toHaveText("", { timeout: 15_000 });
+      await expect.poll(() => hasAll(page, LEEDS), { message: locale, timeout: 15_000 }).toBe(true);
+      await fold(page).tap();
+      await expect(map(page)).toBeVisible();
+      await expect(page.getByTestId("copilot-chat-input"), locale).toBeInViewport({ ratio: 1 });
+      // The map is lower for it, and still has all of the place that the answer sent it to
+      expect((await map(page).boundingBox())!.height, locale).toBeGreaterThan(100);
+      await expect.poll(() => hasAll(page, LEEDS), locale).toBe(true);
+      await page.goto("about:blank");
+    }
+  });
+}
+
+for (const [width, height, percent, locale] of [[320, 568, 110, "gd"], [320, 568, 130, "gd"], [568, 320, 100, "en"]] as const) {
+  const upright = height > width;
+  test(`the map is ${upright ? "lower for the box of a conversation, and for nothing else," : "as high with a conversation as without"} at ${width}×${height}, in ${locale} at ${percent}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await largeText(page, percent);
+    await open(page, { locale });
+    const high = async () => (await map(page).boundingBox())!.height;
+    const before = await high();
+    await replay(page, (n) => say(`a${n}`, ANSWER));
+    await send(box(page), "Where is Leeds?");
+    await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
+    await fold(page).tap();
+    await expect(map(page)).toBeVisible();
+    if (upright) {
+      expect(await high()).toBeLessThan(before - 10);
+      // They share what is left: where there is not enough for both, the box is not whole
+      expect(await high()).toBeGreaterThan(before / 2);
+    } else expect(await high()).toBeCloseTo(before, 0);
+    await page.getByTestId("tab-weights").tap();
+    await expect(page.getByTestId("weights")).toBeVisible();
+    expect(await high()).toBeCloseTo(before, 0);
+  });
+}
+
 /** A question with its answer on show, and the map folded away for it. */
 async function talk(page: Page, options = {}) {
   await open(page, options);
@@ -460,6 +517,23 @@ test("on a wide phone on its side the map comes back beside the conversation, wi
   const [west, south, east, north] = await page.evaluate(() => (window as any).__map.getBounds().toArray().flat());
   expect([west < LEEDS[0], south < LEEDS[1], east > LEEDS[2], north > LEEDS[3]]).toEqual([true, true, true, true]);
 });
+
+for (const [width, height] of [[568, 320], [667, 375]]) {
+  test(`on a small phone on its side the map comes back with the answer's place all in it, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await replay(page, async function* (n, { state }) {
+      yield* say(`a${n}`, ANSWER);
+      yield toLeeds(state);
+    });
+    await send(box(page), "Where is Leeds?");
+    await expect(page.getByTestId("map-moved")).not.toHaveText("", { timeout: 15_000 });
+    await expect.poll(() => hasAll(page, LEEDS), { timeout: 15_000 }).toBe(true);
+    await fold(page).tap();
+    await expect(map(page)).toBeVisible();
+    await expect.poll(() => hasAll(page, LEEDS)).toBe(true);
+  });
+}
 
 test("another tab has the map, and the conversation has its room again after it", async ({ page }) => {
   await talk(page);

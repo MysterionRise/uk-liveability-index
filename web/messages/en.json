@@ -503,6 +503,7 @@
     "anotherMeasure": "Another measure",
     "add": "Add",
     "byWeight": "First come the measures that count most in this weighting, at most three from one theme.",
+    "byWeightAfterAsked": "After what you asked about, the measures that count most in this weighting come first, at most three from one theme.",
     "note": "Bold marks the best score in each row. Larger areas and councils are population-weighted averages."
   },
   "Explainer": {

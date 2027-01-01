@@ -47,7 +47,7 @@ test("a row's Save says that the Shortlist is full, and leads to it", async ({ p
   const save = button(page, en.Actions.saveNamed, "Headingley");
   await save.click({ timeout: 15_000 });
   await expect(full(page)).toContainText(FULL);
-  await expect(full(page)).toHaveRole("status");
+  await expect(page.getByTestId("shortlist-full-told")).toHaveRole("status");
   await expect(full(page)).toBeInViewport();
   await expect(save).toBeVisible();
   expect(await stored(page)).toHaveLength(100);
@@ -62,6 +62,31 @@ test("a row's Save says that the Shortlist is full, and leads to it", async ({ p
   await expect(button(page, en.Actions.savedNamed, "Headingley")).toBeVisible();
   await expect(full(page)).toBeEmpty();
   expect((await stored(page)).at(-1)).toBe(HEADINGLEY);
+});
+
+test("every refused Save is said to a screen reader, and the line on the page stays as it is", async ({ page }) => {
+  await open(page, saved(100));
+  await search(page, "Headingley");
+  await page.evaluate(() => {
+    const said = ((window as any).__said = { told: [] as string[], line: [] as string[] });
+    const watch = (el: Element, texts: string[]) =>
+      new MutationObserver(() => texts.push(el.textContent!)).observe(el, { subtree: true, childList: true, characterData: true });
+    watch(document.querySelector('[role="status"][data-testid^="shortlist-full"]')!, said.told);
+    watch(document.querySelector('[data-testid="shortlist-full"]')!, said.line);
+  });
+  const said = () => page.evaluate(() => (window as any).__said);
+  const expected = [FULL];
+  for (let press = 1; press <= 3; press++) {
+    if (press > 1) expected.push("", FULL);
+    await button(page, en.Actions.saveNamed, "Headingley").click();
+    await expect.poll(async () => (await said()).told).toEqual(expected);
+  }
+  expect((await said()).line).toHaveLength(1);
+  // And nothing is left to be found by a screen reader once there is no such line
+  await page.keyboard.press("Escape");
+  await page.getByTestId("tab-weights").click();
+  await expect(full(page)).toBeEmpty();
+  await expect(page.getByTestId("shortlist-full-told")).toBeEmpty();
 });
 
 test("so does the star of a card", async ({ page }) => {
@@ -111,6 +136,17 @@ test("Undo does not push out what was saved since", async ({ page }) => {
   await undo.click();
   await expect.poll(async () => (await stored(page))[6]).toBe("E01900006");
   expect(await stored(page)).toHaveLength(100);
+});
+
+test("a key that is held down on Remove does not open the next area", async ({ page }) => {
+  await open(page, [...saved(1), { code: HEADINGLEY, name: "Headingley, Leeds", centre: { lat: 53.82, lon: -1.57 } }]);
+  await page.getByTestId("tab-shortlist").click();
+  await line(page, "Place 1,").getByRole("button", { name: en.Shortlist.remove }).focus();
+  for (let held = 0; held < 4; held++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(line(page, "Headingley").getByRole("button").first()).toBeFocused();
+  await expect(page.getByTestId("tab-shortlist")).toHaveAttribute("aria-selected", "true");
+  expect(await stored(page)).toEqual([HEADINGLEY]);
 });
 
 test("a removed area can be put back for eight seconds, whatever tab is open", async ({ page }) => {

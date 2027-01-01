@@ -68,8 +68,10 @@ export default function Home() {
         {nothing ? (
           <LoadFailure />
         ) : (
+          // On a phone the map and the panel share the height evenly, until the panel has what it
+          // asks for; then the map grows to 45%, and the panel has the rest
           <div
-            className={`relative row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,45dvh)_minmax(auto,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
+            className={`relative row-start-2 grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,45dvh)_auto] md:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] md:grid-rows-1 ${folded.parts}`}
           >
             <div id="map-column" className={`flex min-h-0 flex-col ${folded.map}`} data-testid="map-column">
               {/* There before its words are: a screen reader is told of a change */}
@@ -94,7 +96,7 @@ export default function Home() {
                 <Onboarding />
               </div>
             </div>
-            <div className="md:min-h-0">
+            <div className="min-h-28 md:min-h-0">
               <SidePanel />
             </div>
           </div>

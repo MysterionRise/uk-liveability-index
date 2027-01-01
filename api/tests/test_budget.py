@@ -903,6 +903,46 @@ class TestWhatItDoesNotCut:
         assert "a place asked for by name is answered whatever it costs" in said_of(on_the_page())
 
 
+class TestAProfileFromBefore:
+    """A profile that a browser saved before v0.8.0 has its budget in its words alone, and the page
+    asks for it when it opens (#625)."""
+
+    @pytest.fixture
+    def read(self, cities, monkeypatch):
+        """Asks the API for the budget in these words, with no model to ask."""
+        from lix_api import main
+
+        set_store(cities)
+        monkeypatch.setattr(main.profiles, "profile_run", None)
+        client = TestClient(main.app)
+
+        def ask(words):
+            r = client.post("/api/v1/profile/budget", json={"description": words})
+            return r.status_code, r.json()
+
+        yield ask
+        set_store(None)
+
+    @pytest.mark.parametrize(
+        ("words", "count"), [(FAMILY, 1), (EITHER, 2), ("Retired, we want peace", 0)]
+    )
+    def test_it_is_what_the_assistant_reads(self, read, on_the_page, words, count):
+        kept = on_the_page(words).deps.state.profile.conditions or []
+        status, given = read(words)
+        assert (status, len(given)) == (200, count)
+        assert [(c["measure"], c["at_most"]) for c in given] == [
+            (c.measure, c.at_most) for c in kept
+        ]
+
+    def test_a_text_past_the_limit_is_refused(self, read):
+        assert read("£" * 501)[0] == 422
+
+    def test_many_ask_at_once(self, read):
+        alone = read(EITHER)
+        with ThreadPoolExecutor(24) as pool:
+            assert list(pool.map(read, [EITHER] * 96)) == [alone] * 96
+
+
 class TestBuildingAProfile:
     def test_with_a_model_and_without_the_limit_is_the_same(self, cities):
         """Asked five times: the model writes the weights, and never the amount."""

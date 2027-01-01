@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useRef } from "react";
 import { headlineWithin } from "@/lib/data";
 
 import { useData, useLiveability } from "@/components/AppData";
@@ -30,6 +31,7 @@ export function WeightPanel() {
     .map(([code]) => code);
   const labels = useLabels();
   const stored = useSavedProfile();
+  const picker = useRef<HTMLSelectElement>(null);
   if (!manifest) return null;
   // As far as this data pack goes: a weight it has no measure for is nothing to reset
   const saved = cleanProfile(stored, manifest);
@@ -56,10 +58,19 @@ export function WeightPanel() {
     const value = `${formatValue(at_most ?? null, unit, locale)}${suffix ? ` ${suffix}` : ""}`;
     return { measure, limit: tr("atMost", { label: labels.indicator(id), value }) };
   });
-  const takeOff = (measure: string) =>
+  // These buttons go with what they take away, so the focus goes to the limit that is left, or
+  // to the choice of a profile (#625)
+  const takeOff = (measure: string, line: Element | null) => {
+    const other = [line?.nextElementSibling, line?.previousElementSibling].find((e) => e?.matches('[data-testid="budget"]'));
+    (other?.querySelector("button") ?? picker.current)?.focus();
     update((s) =>
       s.profile ? { ...s, profile: { ...s.profile, conditions: s.profile.conditions?.filter((c) => c.measure !== measure) } } : s,
     );
+  };
+  const toPicker = (then: () => void) => () => {
+    picker.current?.focus();
+    then();
+  };
 
   const applySaved = () => {
     if (!saved) return;
@@ -86,6 +97,7 @@ export function WeightPanel() {
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">{t("startFromPreset")}</span>
         <select
+          ref={picker}
           className="input w-full"
           value={active ? PROFILE_OPTION : state.preset}
           data-testid="preset-select"
@@ -115,17 +127,17 @@ export function WeightPanel() {
             {(base?.engine ?? "model") === "rules" && <> {t("profileByRules")}</>}{" "}
             {link && (
               <>
-                <button className="underline" data-testid="profile-keep" onClick={keepLinked}>
+                <button className="underline" data-testid="profile-keep" onClick={toPicker(keepLinked)}>
                   {t("keepProfile")}
                 </button>{" "}
               </>
             )}
             {link && saved ? (
-              <button className="underline" data-testid="profile-back" onClick={applySaved}>
+              <button className="underline" data-testid="profile-back" onClick={toPicker(applySaved)}>
                 {t("backToProfile", { name: saved.name })}
               </button>
             ) : (
-              <button className="underline" data-testid="profile-clear" onClick={clearProfile}>
+              <button className="underline" data-testid="profile-clear" onClick={toPicker(clearProfile)}>
                 {t("clearProfile")}
               </button>
             )}
@@ -139,7 +151,7 @@ export function WeightPanel() {
         <p key={measure} className="text-xs text-[var(--text-secondary)]" data-testid="budget">
           {/* Who would buy or rent: one of the two is enough */}
           {i ? `${tr("or")} ${limit}` : t("budget", { limit })}{" "}
-          <button className="underline" data-testid="budget-remove" aria-label={`${ts("remove")}: ${limit}`} onClick={() => takeOff(measure)}>
+          <button className="underline" data-testid="budget-remove" aria-label={`${ts("remove")}: ${limit}`} onClick={(e) => takeOff(measure, e.currentTarget.closest("p"))}>
             {ts("remove")}
           </button>
         </p>

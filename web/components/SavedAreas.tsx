@@ -9,6 +9,8 @@ import { MAX_SHORTLIST, type ShortlistItem } from "@/lib/state";
 
 // How long a removed area can be put back, ms
 const UNDO_FOR = 8000;
+// How long the words for a screen reader are away before they are said again, ms
+const TOLD_AFTER = 100;
 
 interface SavedValue {
   /** Saves an area, or takes it out again */
@@ -23,10 +25,12 @@ interface SavedValue {
   putBack: (item: ShortlistItem, at: number) => boolean;
   /** An area was not saved, on the tab that is open, because the list has as many as it holds */
   full: boolean;
+  /** How often that has happened */
+  refusals: number;
 }
 
 const SavedCtx = createContext<SavedValue>({
-  toggle: () => {}, removed: [], told: null, remove: () => {}, putBack: () => false, full: false,
+  toggle: () => {}, removed: [], told: null, remove: () => {}, putBack: () => false, full: false, refusals: 0,
 });
 
 /** What takes the focus of a row that goes: the area after it, or before it, or the tab. */
@@ -46,6 +50,11 @@ export function SavedAreasProvider({ children }: { children: React.ReactNode }) 
   const [removed, setRemoved] = useState<SavedValue["removed"]>([]);
   const [told, setTold] = useState<ShortlistItem | null>(null);
   const [fullOn, setFullOn] = useState<Tab | null>(null);
+  const [refusals, setRefusals] = useState(0);
+  const refuse = () => {
+    setFullOn(tab);
+    setRefusals((n) => n + 1);
+  };
   const room = state.shortlist.length < MAX_SHORTLIST;
   if (fullOn && (fullOn !== tab || room)) setFullOn(null);
 
@@ -74,9 +83,10 @@ export function SavedAreasProvider({ children }: { children: React.ReactNode }) 
     removed,
     told,
     full: fullOn !== null,
+    refusals,
     toggle: (item) => {
       const saved = ({ code }: ShortlistItem) => code === item.code;
-      if (!room && !state.shortlist.some(saved)) return setFullOn(tab);
+      if (!room && !state.shortlist.some(saved)) return refuse();
       update((s) => ({
         ...s,
         shortlist: s.shortlist.some(saved) ? s.shortlist.filter((i) => !saved(i)) : [...s.shortlist, item],
@@ -91,7 +101,7 @@ export function SavedAreasProvider({ children }: { children: React.ReactNode }) 
     },
     putBack: (item, at) => {
       if (!room) {
-        setFullOn(tab);
+        refuse();
         return false;
       }
       stop(item.code);
@@ -132,5 +142,23 @@ export function ShortlistFull() {
         </>
       )}
     </p>
+  );
+}
+
+/** The same for a screen reader, which is told of a change: the line stays where it is for a
+ * second refused "Save", and these words go and come back a moment later (#630). */
+export function ShortlistFullTold() {
+  const { full, refusals } = useSavedAreas();
+  const t = useTranslations("Shortlist");
+  const [told, setTold] = useState(0);
+  useEffect(() => {
+    if (!full) return;
+    const timer = setTimeout(() => setTold(refusals), TOLD_AFTER);
+    return () => clearTimeout(timer);
+  }, [full, refusals]);
+  return (
+    <span role="status" data-testid="shortlist-full-told" className="sr-only">
+      {full && told === refusals && t("full", { max: MAX_SHORTLIST })}
+    </span>
   );
 }

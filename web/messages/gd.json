@@ -503,6 +503,7 @@
     "anotherMeasure": "Tomhas eile",
     "add": "Cuir ris",
     "byWeight": "Thig na tomhasan as cudromaiche sa chuideam seo an toiseach, trì aig a' char as motha on aon chuspair.",
+    "byWeightAfterAsked": "An dèidh na dh'fhaighnich sibh mu dheidhinn, thig na tomhasan as cudromaiche sa chuideam seo an toiseach, trì aig a' char as motha on aon chuspair.",
     "note": "Tha clò trom a' comharrachadh an sgòr as fheàrr anns gach sreath. Tha sgìrean nas motha agus comhairlean nan cuibheasachdan air an cuideamachadh a rèir sluaigh."
   },
   "Explainer": {

@@ -10,7 +10,7 @@ import { useLocaleChoice } from "@/components/LocaleProvider";
 import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
-import { ShortlistFull } from "@/components/SavedAreas";
+import { ShortlistFull, ShortlistFullTold } from "@/components/SavedAreas";
 import { SuggestionList, useSuggestions } from "@/components/Suggestions";
 import { FoldedCards } from "@/components/genui/Foldable";
 import { AnalystPanel } from "@/components/panels/AnalystPanel";
@@ -110,8 +110,13 @@ export function SidePanel() {
 
   return (
     <aside
-      className="flex h-full min-h-28 flex-col border-l border-[var(--border)] bg-[var(--surface-1)] md:min-h-0"
+      className="flex h-full flex-col border-l border-[var(--border)] bg-[var(--surface-1)]"
       data-testid="side-panel"
+      // A button that takes something away gives the focus to another one, and a key that is held
+      // down pressed that too: one Enter took off both limits of a budget (#625)
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === "Enter" && (e.target as Element).matches("button, select")) e.preventDefault();
+      }}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2">
         {/* No box of its own, or the analyst switch had a row to itself under two rows of tabs */}
@@ -168,11 +173,17 @@ export function SidePanel() {
           <span className={state.mode === "analyst" ? "sr-only" : ""}>{t("tabs.analyst")}</span>
         </label>
       </div>
-      {/* There before its words are: a screen reader is told of a change */}
-      <div role="status" data-testid="shortlist-full" className="shrink-0">
-        <ShortlistFull />
+      <div className="shrink-0">
+        {/* There before its words are: a screen reader is told of a change */}
+        <ShortlistFullTold />
+        <div data-testid="shortlist-full">
+          <ShortlistFull />
+        </div>
       </div>
-      <div className="min-h-7 grow basis-7 overflow-y-auto">
+      {/* Under a map that is brought back to a conversation it asks for the height of the chat's row
+          and its whole box: on a small phone in large text the box had ten pixels (#638). On a
+          phone on its side the map is low as it is */}
+      <div className={`min-h-7 grow basis-7 overflow-y-auto ${tab === "assistant" && conversation.questions > 0 ? "not-turned:basis-26" : ""}`}>
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
           ref={chat}
