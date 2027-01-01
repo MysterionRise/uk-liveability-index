@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { useData } from "@/components/AppData";
 import { NotChecked } from "@/components/genui/NotChecked";
@@ -155,7 +156,11 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
           className="flex min-h-6 w-full items-center justify-between gap-2 border-t border-[var(--border)] py-1 text-left text-xs text-[var(--text-secondary)] pointer-coarse:min-h-11"
           aria-expanded={opened}
           aria-controls={table}
-          onClick={() => setOpened(!opened)}
+          onClick={({ currentTarget, detail }) => {
+            flushSync(() => setOpened(!opened));
+            // The rows come above it, and who pressed a key would lose sight of where they are
+            if (detail === 0) currentTarget.scrollIntoView({ block: "nearest" });
+          }}
         >
           {t("moreRows")}
           <Chevron open={opened} />

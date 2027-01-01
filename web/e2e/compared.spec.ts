@@ -81,6 +81,31 @@ test("a retired couple's comparison has the pharmacy first and the students behi
   await expect(row(page, STUDENTS)).toBeVisible();
 });
 
+test("who opens More rows with a key still sees the button that has the focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await open(page);
+  const others = ["private_rent", "overcrowded_households", "persons_per_room", "under_16", "aged_20_34", "aged_65_plus", "coast_distance", "hilliness"];
+  const figures = { ...indicators, ...Object.fromEntries(others.map((id) => [id, 12])) };
+  await compared(page, {
+    areas: result.areas.map((a) => ({ ...a, indicators: figures })), indicator_labels: Object.fromEntries(Object.keys(figures).map((id) => [id, id])),
+  });
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  const more = moreRows(page);
+  await more.scrollIntoViewIfNeeded();
+  await more.focus();
+  const rows = (await measures(page)).length;
+  for (const key of ["Enter", "Space"]) {
+    await page.keyboard.press(key);
+    await expect(more).toBeFocused();
+    // At its own place, and not behind the box for the next question
+    await expect.poll(() => more.evaluate((b) => {
+      const { left, top, height } = b.getBoundingClientRect();
+      return b.contains(document.elementFromPoint(left + 20, top + height / 2));
+    })).toBe(true);
+    if (key === "Enter") expect((await measures(page)).length).toBeGreaterThan(rows + 8);
+  }
+});
+
 test("any other measure can be added to a comparison, and stays when More rows is closed", async ({ page }) => {
   await open(page);
   await compareAsRetired(page);
