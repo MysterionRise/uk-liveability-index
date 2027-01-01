@@ -583,7 +583,7 @@ class TestTies:
             ("msoa", EDINBURGH, "indicator:green_space_access"),
             # Cardiff's one rate comes out of the mean as three floats: the noise must not
             # decide the order before the name does
-            ("msoa", None, "indicator:council_tax"),
+            ("msoa", "England and Northern Ireland", "indicator:council_tax"),
             ("lad", None, "indicator:no2"),
         ],
     )

@@ -20,7 +20,7 @@ from lix_api.agent.state import LiveabilityState
 from lix_api.models import Place
 from lix_api.services import areas, compare, conditions, explain, pois, ranking, scoring, search
 from lix_api.services.scoring import figure
-from lix_api.store import to_bng
+from lix_api.store import Store, to_bng
 from lix_core.paths import get_project_root
 
 ROOT = get_project_root()
@@ -759,6 +759,45 @@ class TestEveryRowSaysWhichWayIsBetter:
         assert read["note"] == page.note and "not_one_measure" not in str(read.get("to_buy"))
         assert read["to_buy"].startswith("Morningside West and Craighouse is the dearer to buy (")
         assert "Typical house price" not in read["rows"]  # said under each area, as of one nation
+
+    def test_neither_nation_is_the_cheaper_by_what_a_band_d_home_is_charged(self, cities):
+        """Cardiff was "the cheaper" on Band D, in bold, in an answer that had York cheaper for a
+        typical home. The two are not one home, and both are of 2026/27."""
+        refs = ["Headingley, Leeds", "Cardiff"]
+        charges = ["council_tax", "council_tax_typical"]
+        page = compare.compare_areas(cities, refs, measures=charges)
+        best = {r.measure: r.best for r in page.rows}
+        why = page.across_nations["council_tax"]
+        assert why.endswith(
+            "A Band D home is another home in each nation: one that was worth £68,001 to £88,000 "
+            "in 1991 in England, £91,001 to £123,000 in 2003 in Wales."
+        )
+        assert best["indicator:council_tax"] == [] and "council_tax" not in page.published_by
+        # The bill of the area's own homes is made in one way, from the bands that they are in
+        from lix_api.agent.brief import as_read
+
+        said = as_read("compare_areas", page, cities)["asked_about"]
+        assert "none has more or less of it" in said[0]
+        assert "(typical home here), £ a year: Headingley is the cheaper: £" in said[1]
+        assert "council_tax_typical" not in page.across_nations
+        # Within a nation a Band D home is one home
+        alike = compare.compare_areas(cities, ["Leeds", "Brighton"], measures=charges)
+        [row] = [r for r in alike.rows if r.measure == "indicator:council_tax"]
+        assert "council_tax" not in alike.across_nations and len(row.best) == 1
+
+    def test_level_stays_level_and_the_years_are_named_where_they_differ(self, cities):
+        """The note said to name the lower one of £145,693 and £145,829, which the same text calls
+        level; and that a difference "can be that of the years" of two bills of 2026/27."""
+        store = Store(serve_dir=cities.serve_dir)
+        refs = ["Headingley, Leeds", "Morningside, Edinburgh"]
+        level, years = "the lower one, or that they are about level", "can be that of the years"
+        note = compare.compare_areas(store, refs).note
+        assert level in note and years in note
+        sources = {k: dict(v) for k, v in store.manifest["sources"].items()}
+        sources["ros_house_prices"]["period"] = sources["price_paid"]["period"]
+        store.__dict__["manifest"] = store.manifest | {"sources": sources}
+        note = compare.compare_areas(store, refs).note
+        assert level in note and years not in note and "when each is" not in note
 
     def test_prices_of_one_nation_need_no_word_on_their_sources(self, cities):
         for refs in (self.TWO, ("Headingley, Leeds", "Cardiff")):  # one Land Registry

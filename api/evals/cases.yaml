@@ -504,6 +504,17 @@ cases:
       reply_none: ["can't say which", "cannot say which", "can't be compared"]
       grounded: true
 
+  # Cardiff's Band D rate is the lower, and a typical home there is charged more: a Band D home is
+  # another home in Wales (#649)
+  - name: council_tax_across_the_border
+    category: lookup
+    turns: ["Is council tax lower in York or in Cardiff?"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      reply_any: ["typical"]
+      grounded: true
+
   # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
   - name: overall_across_the_border
     category: lookup

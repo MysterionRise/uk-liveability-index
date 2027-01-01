@@ -259,9 +259,10 @@ NOT_CONDITIONS: dict[str, NotCheckedReason] = {
 }
 
 # The nations' deprivation indexes and their parts: each ranks or scores its own areas, and a place
-# in one says nothing about a place in another (#644). The community score is made of them
+# in one says nothing about a place in another (#644). The community score is made of them. So it is
+# with the charge for a Band D home, which is another home in each (``BAND_D``)
 OWN_INDEXES = frozenset(
-    {"theme:community"}
+    {"theme:community", "indicator:council_tax"}
     | {
         f"indicator:{of}"
         for of in (
@@ -917,6 +918,22 @@ def smaller_note(store: Store, level: str, nations: list[str]) -> str | None:
     )
 
 
+# What a Band D home was worth: gov.scot, "Council Tax Rates: Comparing Scotland to other UK
+# nations", table 3 (docs/methodology.md). Cardiff's rate is below York's, £2,013 against £2,287,
+# and a typical home there is charged more
+BAND_D = {
+    "E": "£68,001 to £88,000 in 1991",
+    "W": "£91,001 to £123,000 in 2003",
+    "S": "£45,001 to £58,000 in 1991",
+}
+
+
+def band_d_homes(store: Store, nations: Iterable[str]) -> str:
+    """Why two nations' rates for a Band D home are no one measure."""
+    worth = [f"{BAND_D[n]} in {store.nation_names[n]}" for n in BAND_D if n in nations]
+    return f"A Band D home is another home in each nation: one that was worth {', '.join(worth)}"
+
+
 def of_one_nation(
     store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
 ) -> str | None:
@@ -931,6 +948,12 @@ def of_one_nation(
     if home in its:
         return home
     names = [store.nation_names[n] for n in store.nation_names if n in its]
+    if sort_by == "indicator:council_tax":
+        raise ValueError(
+            f"{label} makes no one order of several nations. {band_d_homes(store, its)}. Rank "
+            "within one of them at a time, and keep the lists apart. What a typical home is "
+            "charged is indicator:council_tax_typical, which England and Wales have in one order"
+        )
     raise ValueError(
         f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
         f"about a place in another. This list would be of {_and(names)}. Rank within one of them "
@@ -938,13 +961,15 @@ def of_one_nation(
     )
 
 
-def own_index_note(store: Store, label: str | None, nation: str | None) -> str | None:
+def own_index_note(store: Store, sort_by: str, label: str | None, nation: str | None) -> str | None:
     """That a circle's list is of one nation."""
     if not nation:
         return None
+    why = f"each nation makes its own {label}, and a place in one says nothing about one in another"
+    if sort_by == "indicator:council_tax":
+        why = f"by {label} there is no order of several nations. {band_d_homes(store, BAND_D)}"
     return (
-        f"Only areas in {store.nation_names[nation]} are on this list: each nation makes its own "
-        f"{label}, and a place in one says nothing about a place in another. Say so in one line. "
+        f"Only areas in {store.nation_names[nation]} are on this list: {why}. Say so in one line. "
         "For the other side of the border, rank again within that nation"
     )
 
