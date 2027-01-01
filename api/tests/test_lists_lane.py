@@ -1934,6 +1934,22 @@ class TestWhatFollowsACard:
         name = {self.LARGER: "The Calders", self.REF: "Wester Hailes"}[code]
         assert (saved.code, saved.name) == (self.LARGER, name)
 
+    def test_a_place_in_a_neighbourhood_that_is_saved_is_saved_with_it(self, cities):
+        """After Hebden Bridge was saved Heptonstall was "already there": one neighbourhood."""
+        ctx = self.after(says="Save The Calders, then Wester Hailes")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        assert "note" not in fn(ctx, area="The Calders, Edinburgh").return_value
+        got = fn(ctx, area="Wester Hailes, Edinburgh").return_value
+        assert (got["added"], got["already_there"], len(got["shortlist"])) == (False, True, 1)
+        assert got["note"] == (
+            "Wester Hailes lies in the area that was saved as The Calders. Say that, and not that "
+            "Wester Hailes itself was there already"
+        )
+        # Its own name, from the page with the council behind it, is no other place's
+        ctx.deps.state.shortlist[0].name = "The Calders, City of Edinburgh"
+        again = fn(ctx, area="The Calders, Edinburgh").return_value
+        assert again["already_there"] and "note" not in again
+
     def test_a_council_is_saved_as_the_small_area_on_its_card(self, cities):
         ctx = self.after(("get_area_profile", {"area": "Leeds"}))
         small = ctx.deps.state.map.selected

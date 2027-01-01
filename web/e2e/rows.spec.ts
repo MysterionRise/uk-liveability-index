@@ -124,6 +124,41 @@ test("a place has one card: in the chat, in the Area tab, and for whoever gets t
   expect((await way(card(page))).split(",")[0]).not.toBe(said.split(",")[0]);
 });
 
+test("a place that is searched before the scores are there is opened as its neighbourhood too", async ({ page }) => {
+  // It was opened as one small area, and stayed so (#653)
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  await page.route("**/data/scores.parquet*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.addInitScript(() => localStorage.setItem("lix.welcomed", "1"));
+  await page.goto("/");
+  await page.getByTestId("search").locator("input").fill("Kirkstall");
+  await page.getByRole("option").filter({ hasText: "Suburb" }).filter({ hasText: /^Kirkstall/ }).first().click({ timeout: 30_000 });
+  await expect.poll(() => opened(page), { timeout: 15_000 }).toMatch(/^E02/);
+  go();
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Kirkstall", { timeout: 60_000 });
+});
+
+test("the card of a city's centre has the city's own scores, and the chat's card leads to it", async ({ page }) => {
+  // Leeds was a neighbourhood from the search box and the council in the chat (#653)
+  await open(page);
+  await page.getByTestId("search").locator("input").fill("Leeds");
+  await page.getByRole("option").filter({ hasText: /^Leeds/ }).filter({ hasText: "City" }).first().click({ timeout: 30_000 });
+  const line = card(page).getByTestId("resolved-from");
+  await expect(line).toContainText(/The centre of Leeds is in this neighbourhood\. Leeds scores \d+ as a whole\./, { timeout: 30_000 });
+  await expect(card(page).getByTestId("part-and-whole")).toContainText("the neighbourhood on this card. Whole: Leeds.");
+  const code = await opened(page);
+  const whole = (await line.innerText()).match(/scores (\d+) as a whole/)![1];
+  await page.getByTestId("tab-assistant").click();
+  await ask(page, "Tell me about Leeds");
+  const chat = page.getByTestId("chat").getByTestId("area-profile").last();
+  await expect(chat.getByTestId("resolved-from")).toContainText(`one small area of Leeds, which scores ${whole} as a whole`, { timeout: 30_000 });
+  await chat.getByTestId("other-level").click();
+  await expect.poll(() => opened(page), { timeout: 30_000 }).toBe(code);
+});
+
 test("an opened neighbourhood is still open after the assistant's next answer", async ({ page }) => {
   await open(page, { path: hash({ s: HEADINGLEY }) });
   await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });

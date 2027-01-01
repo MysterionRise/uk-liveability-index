@@ -132,6 +132,15 @@ describe("the card of all of a neighbourhood (#256)", () => {
     for (const within of [false, true]) expect(said(card(whole, { name: "Bonnington, City of Edinburgh", code: "S02002000", within }))).toBeUndefined();
   });
 
+  it("has the city's own scores beside it, where the city at whose centre it lies is a council", () => {
+    // York was a neighbourhood from the search box and the council in the chat (#653)
+    const council = { kind: "lad" as const, code: "E06000014", name: "York", overall: 67.62, themes: { safety: 56.4 }, median_price: 313_854 };
+    const html = card({ ...whole, neighbourhood: "York City Centre", ...of("York"), resolved_from: council } as Partial<AreaProfile>);
+    expect(said(html)).toBe("The centre of York is in this neighbourhood. York scores 68 as a whole. The typical house price across York is £313,854.");
+    expect(html).toContain("Part: York City Centre, the neighbourhood on this card. Whole: York.");
+    expect(way(html)).toContain("the small area at the centre of York (scores 61)");
+  });
+
   it("is not told twice of a place whose name is only written in another way", () => {
     const by = (name: string) => said(card({ neighbourhood: "Portslade by Sea", local_authority: "Brighton and Hove" }, { name, code: "S01015000", within: false }));
     expect(by("Portslade-by-Sea, Brighton and Hove")).toBe("This is one small area of Portslade by Sea.");

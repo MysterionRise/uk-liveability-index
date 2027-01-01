@@ -13,7 +13,7 @@ import polars as pl
 from rapidfuzz import fuzz, process
 
 from lix_api.agent.messages import message
-from lix_api.models import Place, Point
+from lix_api.models import FoundPlace, Place, Point
 from lix_api.services.names import base_locale, council_name, localised
 from lix_api.services.text import fold
 from lix_api.store import Store, to_bng
@@ -1891,6 +1891,18 @@ def as_shown(store: Store, place: Place) -> Place:
         return place
     code, centre = nearest_its_middle(store, area[1])
     return place.model_copy(update={"lsoa21cd": code, "centre": centre, "next_door": True})
+
+
+def as_found(store: Store, place: Place) -> FoundPlace:
+    """`as_shown` with the neighbourhood that the page opens a place as. The page worked it out
+    from the scores, and a town that was searched before they had loaded was opened as one small
+    area of it, and stayed so (#653)."""
+    shown = as_shown(store, place)
+    around = None
+    if place.kind == "place" and shown.lsoa21cd in store.lsoa_index:
+        code = store.features["msoa21cd"][store.lsoa_index[shown.lsoa21cd]]
+        around = None if code == shown.lsoa21cd else code
+    return FoundPlace(**shown.model_dump(), neighbourhood=around)
 
 
 def small_area_of(store: Store, place: Place) -> str | None:

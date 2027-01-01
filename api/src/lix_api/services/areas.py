@@ -27,7 +27,15 @@ from lix_api.services.scoring import (
     switched_off,
     weighted_mean,
 )
-from lix_api.services.search import _by_code, distinct_name, landmark, named_area, resolve_area
+from lix_api.services.search import (
+    _by_code,
+    council_of_city,
+    distinct_name,
+    landmark,
+    named_area,
+    place_of_id,
+    resolve_area,
+)
 from lix_api.services.text import fold
 from lix_api.services.whole import Card, card_of
 from lix_api.store import Store
@@ -373,17 +381,23 @@ def resolved_from(
         # A place can lie beside the neighbourhood of its name: in Welsh and Irish the two names
         # can differ, and "the centre of Blackwood is in this neighbourhood" was untrue (#565)
         inside = named.lsoa21cd in set(card.parts["lsoa21cd"])
-        if named.kind != "place" or not inside or _called(card.row, "msoa_name", named.name):
+        if named.kind != "place" or not inside:
             return None
-        return ResolvedFrom(kind="place", code=card.code, name=named.name)
-    area = named_area(store, named) if named else None
-    if area == ("msoa", code) and named.kind == "place" and named.place_type in ("City", "Town"):
-        return ResolvedFrom(kind="place", code=code, name=named.name)
-    if area is None or area[0] != "lad":
-        return None
-    _, council = area
+        # York is a council to the chat, and the search box opens the neighbourhood at its centre:
+        # the card of that has York's own scores beside it as well (#653)
+        if not (council := council_of_city(store, place_of_id(store, named.code))):
+            if _called(card.row, "msoa_name", named.name):
+                return None
+            return ResolvedFrom(kind="place", code=card.code, name=named.name)
+    else:
+        area = named_area(store, named) if named else None
+        if area == ("msoa", code) and named.place_type in ("City", "Town"):
+            return ResolvedFrom(kind="place", code=code, name=named.name)
+        if area is None or area[0] != "lad":
+            return None
+        council = area[1]
     inside = store.features["lad_cd"] == council
-    members, scores = store.features.filter(inside), card.every.filter(inside)
+    members, scores = store.features.filter(inside), card.small.filter(inside)
     # "One small area of X" is said only of a small area that is in X
     if code not in set(members["lsoa21cd"]):
         return None

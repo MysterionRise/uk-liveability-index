@@ -259,7 +259,14 @@ class TestTheWayToTheSmallerArea:
         around = cities.features["msoa21cd"][cities.lsoa_index[city.lsoa21cd]]
         card = areas.area_profile(cities, around, place=city.code)
         assert (card.code, card.centre_part.code) == (around, city.lsoa21cd)
-        assert card.centre_part.place.name == card.resolved_from.name == "Edinburgh"
+        assert card.centre_part.place.name == "Edinburgh"
+        # The chat speaks of the council: its own scores are on this card too, and on both the
+        # way to the other (#653)
+        council = compare.compare_areas(cities, ["Edinburgh", "Leeds"]).areas[0]
+        beside, by_name = card.resolved_from, areas.area_profile(cities, "Edinburgh")
+        assert (beside.kind, beside.code, beside.name) == ("lad", "S12000036", "City of Edinburgh")
+        assert (beside.overall, beside.themes) == (council.overall, council.themes)
+        assert beside == by_name.resolved_from and by_name.msoa21cd == card.code
         assert areas.area_profile(cities, OTHER, place=city.code) == areas.area_profile(
             cities, OTHER
         )

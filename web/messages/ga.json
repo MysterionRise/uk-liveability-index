@@ -347,6 +347,7 @@
     "part": "cuid",
     "whole": "iomlán",
     "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}.",
+    "neighbourhoodAndWhole": "Cuid: {part}, an chomharsanacht ar an gcárta seo. Iomlán: {whole}.",
     "neighbourhoodWith": "Tá lár {name} sa chomharsanacht seo.",
     "lookCloser": "Féach níos grinne: {part}, an ceantar beag i lár {name}{overall, select, none {} other { (scór {overall})}}",
     "lookCloserMiddle": "Féach níos grinne: {part}, an ceantar beag is gaire dá lár{overall, select, none {} other { (scór {overall})}}",

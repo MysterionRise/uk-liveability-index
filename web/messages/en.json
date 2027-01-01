@@ -347,6 +347,7 @@
     "part": "part",
     "whole": "whole",
     "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}.",
+    "neighbourhoodAndWhole": "Part: {part}, the neighbourhood on this card. Whole: {whole}.",
     "neighbourhoodWith": "The centre of {name} is in this neighbourhood.",
     "lookCloser": "Look closer: {part}, the small area at the centre of {name}{overall, select, none {} other { (scores {overall})}}",
     "lookCloserMiddle": "Look closer: {part}, the small area nearest its middle{overall, select, none {} other { (scores {overall})}}",

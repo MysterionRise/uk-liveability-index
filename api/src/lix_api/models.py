@@ -77,6 +77,16 @@ class Place(BaseModel):
     )
 
 
+class FoundPlace(Place):
+    """A result of /search, for the page's search box."""
+
+    neighbourhood: str | None = Field(
+        None,
+        description="Code of the neighbourhood that a place (a town, a suburb, a village) is "
+        "opened as. None where its small area is no part of a larger one (Northern Ireland)",
+    )
+
+
 class ThemeScore(BaseModel):
     theme: str
     label: str
@@ -166,7 +176,8 @@ class ResolvedFrom(BaseModel):
     or a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a
     village), of which it shows the neighbourhood that is of another name. A city that has no
     council to itself is such a place: the neighbourhood is the one at its centre, not the
-    city."""
+    city. Of one that has, the neighbourhood at its centre is shown with the council here, where
+    the page has opened it for the city."""
 
     kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
     code: str = Field(

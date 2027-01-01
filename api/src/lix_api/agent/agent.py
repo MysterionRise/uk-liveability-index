@@ -1033,6 +1033,12 @@ def show_on_map(
     )
 
 
+def _is_called(place: Place, saved: str) -> bool:
+    """Whether what the shortlist has as "Headingley, Leeds" is called by the place's name."""
+    first, *names = (fold(n.partition(",")[0]) for n in (saved, place.name, place.name_en) if n)
+    return first in names
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -1062,13 +1068,21 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     code = search.small_area_of(store, place) if place.kind in small else place.code
     if place.kind == "place":  # the neighbourhood that its card would be of
         code = neighbourhood_meant(store, code, place) or code
-    already = any(i.code == code for i in s.shortlist)
+    saved = next((i for i in s.shortlist if i.code == code), None)
+    already = saved is not None
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:
             raise ValueError(f"The shortlist is full ({MAX_SHORTLIST} areas): remove one first")
-        saved = ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
-        s.shortlist = [*s.shortlist, saved]
-    # Say what happened, so the reply does not call a fresh addition "already there"
+        item = ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
+        s.shortlist = [*s.shortlist, item]
+    # Say what happened, so the reply does not call a fresh addition "already there". Heptonstall
+    # was, after Hebden Bridge had been saved: the two are in one neighbourhood (#653)
+    other = {}
+    if saved and not _is_called(place, saved.name):
+        other["note"] = (
+            f"{place.name} lies in the area that was saved as {saved.name}. Say that, and not that "
+            f"{place.name} itself was there already"
+        )
     return _with_state(
         ctx,
         {
@@ -1076,7 +1090,8 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
             "already_there": already,
             "area": place.name,
             "shortlist": [i.model_dump(mode="json") for i in s.shortlist],
-        },
+        }
+        | other,
     )
 
 

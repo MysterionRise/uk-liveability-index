@@ -8,8 +8,7 @@ import { usePanel } from "@/components/PanelContext";
 import { ShortlistFull } from "@/components/SavedAreas";
 import { AreaActions, AreaActionsRoom } from "@/components/genui/AreaActions";
 import { searchPlaces } from "@/lib/api";
-import { neighbourhoodOf } from "@/lib/areas";
-import type { Place } from "@/lib/contracts.gen";
+import type { FoundPlace } from "@/lib/contracts.gen";
 import { withCouncil } from "@/lib/cards";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
 import { looksLikeEircode } from "@/lib/eircode";
@@ -39,7 +38,7 @@ const MAX_QUERY = 200;
 const MARGIN = 16;
 
 /** What a result opens the card of: its small area, or a neighbourhood itself (#405). */
-const cardOf = (place: Place): string | null => place.lsoa21cd ?? (place.kind === "msoa" ? (place.code ?? null) : null);
+const cardOf = (place: FoundPlace): string | null => place.lsoa21cd ?? (place.kind === "msoa" ? (place.code ?? null) : null);
 
 /** Postcode or place search: opens an area's profile without going through the chat. */
 export function SearchBox() {
@@ -51,11 +50,11 @@ export function SearchBox() {
   const demoCities = useDemoCityList();
   const level = useLevelWords();
   const { update } = useLiveability();
-  const { manifest, scores } = useData();
+  const { manifest } = useData();
   const { setTab, setSearched } = usePanel();
   const [query, setQuery] = useState("");
   // Results remember the query they answer, so Enter never picks a stale one
-  const [found, setFound] = useState<{ query: string; places: Place[] }>({
+  const [found, setFound] = useState<{ query: string; places: FoundPlace[] }>({
     query: "",
     places: [],
   });
@@ -138,13 +137,13 @@ export function SearchBox() {
   }, [open]);
 
   // "City, Leeds": the settlement type in the interface language, then the council
-  function detailOf(place: Place): string {
+  function detailOf(place: FoundPlace): string {
     const type = place.place_type ? t(`types.${TYPE_KEYS[place.place_type] ?? "other"}`) : null;
     const detail = [type, place.detail].filter(Boolean).join(", ");
     return detail ? ` · ${detail}` : "";
   }
 
-  function choose(place: Place) {
+  function choose(place: FoundPlace) {
     const box = place.bbox
       ? ([...place.bbox] as [number, number, number, number])
       : place.centre
@@ -158,7 +157,7 @@ export function SearchBox() {
     // A town, a suburb or a village is opened as its neighbourhood, and not as the small area that
     // its point is in, which can be far from it in every figure (#256)
     const point = cardOf(place);
-    const around = place.kind === "place" && point ? neighbourhoodOf(scores, point) : null;
+    const around = place.neighbourhood ?? null;
     const card = around ?? point;
     // It is outlined for itself now, and not as the one row of a ranking (#602)
     if (place.code) dropNumbers([place.code]);

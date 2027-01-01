@@ -1206,6 +1206,173 @@
       "title": "Explanation",
       "type": "object"
     },
+    "FoundPlace": {
+      "description": "A result of /search, for the page's search box.",
+      "properties": {
+        "around": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)",
+          "title": "Around"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "west, south, east, north",
+          "title": "Bbox"
+        },
+        "centre": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Point"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Disambiguation, e.g. the local authority",
+          "title": "Detail"
+        },
+        "kind": {
+          "enum": [
+            "postcode",
+            "postcode_district",
+            "postcode_sector",
+            "place",
+            "lsoa",
+            "msoa",
+            "lad",
+            "county",
+            "region",
+            "nation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lsoa21cd": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lsoa21Cd"
+        },
+        "name": {
+          "description": "The form that matched (Welsh or Gaelic when the query was)",
+          "title": "Name",
+          "type": "string"
+        },
+        "name_en": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The English name when `name` is another language's",
+          "title": "Name En"
+        },
+        "neighbourhood": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Code of the neighbourhood that a place (a town, a suburb, a village) is opened as. None where its small area is no part of a larger one (Northern Ireland)",
+          "title": "Neighbourhood"
+        },
+        "next_door": {
+          "default": false,
+          "description": "A place whose own point lies beside the neighbourhood of its name: `lsoa21cd` and `centre` are in that neighbourhood, and not where the point is",
+          "title": "Next Door",
+          "type": "boolean"
+        },
+        "place_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A place's settlement type as the gazetteer words it (City, Town, Village\u2026)",
+          "title": "Place Type"
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "title": "FoundPlace",
+      "type": "object"
+    },
     "IndicatorInfo": {
       "properties": {
         "benchmark": {
@@ -2896,7 +3063,7 @@
       "type": "object"
     },
     "ResolvedFrom": {
-      "description": "What a reference named, where a profile or an explanation is not simply of that: a council\nor a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a\nvillage), of which it shows the neighbourhood that is of another name. A city that has no\ncouncil to itself is such a place: the neighbourhood is the one at its centre, not the\ncity.",
+      "description": "What a reference named, where a profile or an explanation is not simply of that: a council\nor a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a\nvillage), of which it shows the neighbourhood that is of another name. A city that has no\ncouncil to itself is such a place: the neighbourhood is the one at its centre, not the\ncity. Of one that has, the neighbourhood at its centre is shown with the council here, where\nthe page has opened it for the city.",
       "properties": {
         "asked_for": {
           "anyOf": [
