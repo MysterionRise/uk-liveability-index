@@ -89,6 +89,15 @@ def test_each_row_has_the_mark_of_the_counts(store, old):
     assert [p.detail.get("well_run") for p in every.pois] == marks
 
 
+@pytest.mark.parametrize("old", [True, False])
+def test_the_category_of_well_run_pubs_goes_by_the_same_rule(store, old):
+    """LS6 3AA had 17 in the category and 26 on the card of its pubs."""
+    store = with_pubs(store, LEEDS, FIVE, PASS, NO_PASS, THREE, NEW, *([OLD_FIVE] * old))
+    well, every = (pois.nearest_pois(store, c, LEEDS[0], limit=20) for c in ("well_run_pub", "pub"))
+    assert well.within == every.ratings.all_within.well_run == 2 + old
+    assert all(p.detail["well_run"] is True for p in well.pois)
+
+
 def test_no_other_list_has_such_counts(store):
     """All of `well_run_pub` are, and `within` is their number."""
     store = with_pubs(store, LEEDS, FIVE, THREE)
