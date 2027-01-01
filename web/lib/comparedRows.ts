@@ -87,7 +87,8 @@ export function useComparedRows(given: Comparison): ComparedRows {
   const { manifest } = useData();
   const [more, setMore] = useState<Comparison[]>([]);
   const [asked, setAsked] = useState<string[]>([]);
-  const [failed, setFailed] = useState<string[]>([]);
+  // The last request: until the reader makes another, the card shows the rows that it has
+  const [failed, setFailed] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,20 +101,19 @@ export function useComparedRows(given: Comparison): ComparedRows {
   const listed = Object.keys(comparison.indicator_labels);
   /** The rows of a measure: its own, and what stands in for it in a nation that lacks it */
   const rowsOf = (id: string) => listed.filter((row) => row === id || measures.get(row)?.substitute_for?.includes(id));
-  const tried = (id: string) => asked.includes(id) || failed.includes(id);
   const taken = new Set((given.measures ?? []).map((m) => m.replace("indicator:", "")));
   /** Each row once, in the first place that it has */
   const place = (ids: string[]) =>
     ids.flatMap((id) => {
       const rows = rowsOf(id);
-      return (rows.length || tried(id) ? rows : [id]).filter((row) => !taken.has(row) && taken.add(row));
+      return (rows.length || asked.includes(id) ? rows : [id]).filter((row) => !taken.has(row) && taken.add(row));
     });
 
   // By the weights that the scores on the card were made with, whatever the page has by now
   const { preset, theme_weights = {}, indicator_weights = {} } = given;
   const order = manifest ? byWeight(manifest, { preset, theme_weights, indicator_weights }, nations) : [];
   // A measure without a figure in any of the areas has no row, and the next one takes its place
-  const open = order.filter((id) => !taken.has(id) && (rowsOf(id).length || !tried(id)));
+  const open = order.filter((id) => !taken.has(id) && (rowsOf(id).length || !(failed || asked.includes(id))));
   const themeOf = (id: string) => measures.get(id)?.theme;
   const leading = order.length
     ? open.filter((id, i) => open.slice(0, i).filter((of) => themeOf(of) === themeOf(id)).length < OF_ONE_THEME).slice(0, FIRST)
@@ -122,7 +122,7 @@ export function useComparedRows(given: Comparison): ComparedRows {
   const own = place(added);
   const rest = place(listed);
 
-  const wanted = [...leading, ...added].filter((id) => !rowsOf(id).length && !tried(id)).slice(0, FIRST).join();
+  const wanted = [...leading, ...added].filter((id) => !rowsOf(id).length && !asked.includes(id)).slice(0, FIRST).join();
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -132,13 +132,13 @@ export function useComparedRows(given: Comparison): ComparedRows {
         if (!live) return;
         setMore((m) => [...m, result]);
         setAsked((a) => [...a, ...ids]);
+        setFailed(false);
         setError(null);
       },
       (e) => {
         if (!live) return;
-        // The rows that the comparison came with take their places, and one that the reader
-        // added can be added again
-        setFailed((f) => [...f, ...ids]);
+        // One that the reader added can be added again
+        setFailed(true);
         setAdded((a) => a.filter((id) => !ids.includes(id)));
         setError(String(e.message ?? e));
       },
@@ -154,10 +154,7 @@ export function useComparedRows(given: Comparison): ComparedRows {
     added: own,
     rest,
     choice: (manifest?.indicators ?? []).filter((i) => i.role !== "diagnostic" && !taken.has(i.id) && !asked.includes(i.id)).filter(hasIt(nations)),
-    add: (id) => {
-      setFailed((f) => f.filter((of) => of !== id));
-      setAdded((a) => [...a, id]);
-    },
+    add: (id) => setAdded((a) => [...a, id]),
     error,
   };
 }

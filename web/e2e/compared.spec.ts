@@ -32,6 +32,16 @@ async function add(page: Page, label: string) {
   await card(page).getByRole("combobox", { name: en.Comparison.anotherMeasure }).selectOption({ label });
   await card(page).getByRole("button", { name: en.Comparison.add }).click();
 }
+/** What the page asks the API for once a comparison is there, each thing once: in development React
+ * asks for everything twice. */
+function requests(page: Page) {
+  const asked = new Set<string>();
+  page.on("request", (r) => {
+    const of = new URL(r.url()).searchParams.getAll("measures");
+    if (r.url().includes("/api/v1/compare?") && of.length) asked.add(of.join());
+  });
+  return asked;
+}
 
 async function compareAsRetired(page: Page) {
   await page.getByTestId("tab-weights").click();
@@ -110,22 +120,71 @@ test("a comparison in the chat reads the rows that it came without, and keeps th
   expect(await card(page).evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
 });
 
-test("where those cannot be read it says so, and shows the rows that it has", async ({ page }) => {
+test("where those cannot be read it says so, and asks for no others until the reader does", async ({ page }) => {
   await open(page);
+  const asked = requests(page);
   await page.route("**/api/v1/compare?**", (route) => route.fulfill({ status: 500, body: "{}" }));
   await compared(page);
   await expect(card(page).getByRole("alert")).toContainText("Couldn't compare");
   await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  // Those of its rows that count, and the others behind More rows
+  expect((await measures(page)).length).toBe(1 + ["house_price", "crime_violence", "gp_distance", "no2"].length);
+  await page.waitForTimeout(500);
+  expect(asked.size).toBe(1);
   await moreRows(page).click();
   await expect(row(page, STUDENTS)).toContainText("57%");
 
   // One that was to be added can be added again
   await add(page, FLOOD);
+  await expect.poll(() => asked.size).toBe(2);
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
   await expect(row(page, FLOOD)).toHaveCount(0);
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(asked.size).toBe(2);
   await page.unroute("**/api/v1/compare?**");
   await add(page, FLOOD);
   await expect(row(page, FLOOD)).toContainText(/\d%.*\d%/);
   await expect(card(page).getByRole("alert")).toHaveCount(0);
+  // And as it answers again, the eight that count most are there
+  await moreRows(page).click();
+  await expect(row(page, "Health and disability")).toHaveCount(1);
+  expect(await measures(page)).toHaveLength(10);
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+});
+
+test("an answer that comes after the reader has asked for more changes nothing", async ({ page }) => {
+  await open(page);
+  const late: (() => void)[] = [];
+  let down = false;
+  await page.route("**/api/v1/compare?**", async (route) => {
+    if (route.request().url().includes("flood_risk")) return down ? route.fulfill({ status: 500, body: "{}" }) : route.continue();
+    await new Promise<void>((go) => late.push(go));
+    // The page has given up this one
+    await (down ? route.continue() : route.fulfill({ status: 500, body: "{}" })).catch(() => {});
+  });
+  await compared(page);
+  await expect(card(page).locator("tr[aria-busy]").first()).toBeVisible();
+  await moreRows(page).click();
+  await add(page, FLOOD);
+  await expect(row(page, FLOOD)).toContainText(/\d%.*\d%/);
+  const before = await measures(page);
+  late.splice(0).forEach((go) => go());
+  await page.waitForTimeout(700);
+  await expect(card(page).getByRole("alert")).toHaveCount(0);
+  expect(await measures(page)).toEqual(before);
+
+  // The other way about: the later one fails, and that is said as long as it is so
+  down = true;
+  await page.reload();
+  await compared(page);
+  await expect(card(page).locator("tr[aria-busy]").first()).toBeVisible();
+  await moreRows(page).click();
+  await add(page, FLOOD);
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  late.splice(0).forEach((go) => go());
+  await page.waitForTimeout(700);
+  await expect(card(page).getByRole("alert")).toBeVisible();
 });
 
 test("the order is that of the weights it was made with, when the reader has others since", async ({ page }) => {
