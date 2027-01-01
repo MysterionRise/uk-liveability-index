@@ -347,3 +347,26 @@ class TestTheModelReadsIt:
             assert read["code"] == small.msoa21cd and read["small_area_code"] == "E01011435"
             assert read["resolved_from"]["overall"] == 68.5 and read["overall"] == small.overall
             assert read.get("centre_part") is None
+    @pytest.mark.parametrize("level", ["low_n", "capped", "broadcast_lad"])
+    def test_so_is_what_else_is_said_of_a_figure(self, level):
+        rows = self.tier(raw__x=[1.0, 2.0, 3.0], q__x=[level, "ok", "ok"])
+        assert [rows[m]["q__x"] for m in ("M1", "M2")] == [level, "ok"]
+
+    def test_crime_in_ireland_is_of_a_wider_area(self):
+        """A rate is of a Garda sub-district, which most often holds several neighbourhoods. In
+        Britain a rate that was copied down is the neighbourhood's own."""
+        copied = {"raw__crime_theft": [1.0] * 3, "q__crime_theft": ["broadcast_msoa"] * 3}
+        for nation, said in (("I", "broadcast_msoa"), ("E", "ok")):
+            rows = self.tier(**{**copied, "nation": [nation] * 3})
+            assert {rows[m]["q__crime_theft"] for m in ("M1", "M2")} == {said}
+        other = {"raw__imd": [1.0] * 3, "q__imd": ["broadcast_msoa"] * 3}
+        assert self.tier(**other, nation=["I"] * 3)["M1"]["q__imd"] == "ok"
+
+    def test_and_its_card_says_so(self, cities):
+        card = areas.area_profile(cities, "Rathmines, Dublin")
+        small = areas.area_profile(cities, card.centre_part.code)
+        for of in (card, small):
+            [theft] = [v for c in explain.explain_score(cities, of.code).contributions
+                       for v in c.indicators if v.id == "crime_theft"]  # fmt: skip
+            assert theft.quality == "broadcast_msoa", of.level
+

@@ -22,7 +22,8 @@ from lix_api.store import Store
 from lix_core.scoring import RANKED_DIGITS
 from lix_core.uncertainty import interval_of
 
-# What is said of a figure; one that was copied down from the neighbourhood is its own here
+# What is said of a figure. One that was copied down from the neighbourhood is its own here, but
+# for recorded crime in Ireland: it is by Garda sub-district, and most hold several neighbourhoods
 SAID = ("imputed", "low_n", "broadcast_lad", "capped")
 # What the residents' majority decides where a neighbourhood has more than one
 _CLASS = ("ruc21cd", "ruc21nm", "ruc_class", "urban")
@@ -44,6 +45,9 @@ def _quality(features: pl.DataFrame, ident: str) -> pl.Expr:
     for level in SAID:
         if level in has:
             said = said.when(most(level)).then(pl.lit(level))
+    if ident.startswith("crime_") and "broadcast_msoa" in has:
+        wider = (pl.col("nation").first() == "I") & most("broadcast_msoa")
+        said = said.when(wider).then(pl.lit("broadcast_msoa"))
     return said.otherwise(pl.lit("ok")).alias(f"q__{ident}")
 
 
