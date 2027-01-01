@@ -471,6 +471,7 @@
     "oneNation": "Níl ar an liosta ach ceantair {nationIn}: tá a “{label}” féin ag gach náisiún, mar sin ní féidir figiúirí dhá náisiún a chur i gcomparáid.",
     "notAlike": "Ní ó na bearta céanna a dhéantar an scór seo i ngach náisiún.",
     "onlyIn": "{nations} amháin: {measures}.",
+    "ownInEach": "Tá a bheart féin ag gach náisiún dó seo: {measures}.",
     "oneAtATime": "Le hord cothrom a fháil, iarr liosta laistigh de náisiún amháin.",
     "otherSources": "Tagann na figiúirí seo ó fhoinsí éagsúla: {list}.",
     "fewerResidents": "Tá níos lú cónaitheoirí sna {level, select, lsoa {ceantair bheaga} other {comharsanachtaí}} {nationsIn}, agus mar sin tá figiúirí an-íseal nó an-ard ag níos mó díobh.",

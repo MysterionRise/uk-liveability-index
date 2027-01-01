@@ -683,6 +683,11 @@ class RankResult(BaseModel):
         description="Of a list of several nations by a theme's score: each measure that not all of "
         "them have in it → the nations that do. Who is measured by fewer can come first for that",
     )
+    own_in_each: list[str] = Field(
+        default_factory=list,
+        description="Of a list of several nations by a theme's score: the measures in it that are "
+        "each nation's own index, which says nothing of one area beside another's",
+    )
     published_by: dict[str, list[str]] = Field(
         default_factory=dict,
         description="Of a list of several nations in the order of one figure that they do not all "

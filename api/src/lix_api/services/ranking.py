@@ -658,10 +658,11 @@ def rank_areas(
     if not within or (called and "I" not in called):  # the island's label names both of its own
         listed_of = set(df["nation"].unique())
         countries = [n for n in store.nation_names if n in listed_of]
-    counted_in = conds.not_in_every_nation(
+    made_in = (
         store, measure.sort_by,
         [n for n in store.nation_names if n in set(df["nation"].unique())], multipliers,
     )  # fmt: skip
+    counted_in, own_in_each = conds.not_in_every_nation(*made_in), conds.own_in_each(*made_in)
     if df["nation"].n_unique() > 1:
         cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
     small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
@@ -911,7 +912,7 @@ def rank_areas(
         conds.dearest_within_note(checked, call, measure.sort_by) if direction == "worst" else None,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
-        conds.not_alike_note(store, measure.label, counted_in),
+        conds.not_alike_note(store, measure.label, counted_in, own_in_each),
         _published_note(store, measure.label, published),
         conds.smaller_note(store, level, smaller),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
@@ -931,7 +932,7 @@ def rank_areas(
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
         contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
-        published_by=published, smaller_in=smaller,
+        own_in_each=own_in_each, published_by=published, smaller_in=smaller,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

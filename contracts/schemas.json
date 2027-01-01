@@ -2690,6 +2690,14 @@
           "title": "Overall Excludes",
           "type": "object"
         },
+        "own_in_each": {
+          "description": "Of a list of several nations by a theme's score: the measures in it that are each nation's own index, which says nothing of one area beside another's",
+          "items": {
+            "type": "string"
+          },
+          "title": "Own In Each",
+          "type": "array"
+        },
         "place": {
           "anyOf": [
             {

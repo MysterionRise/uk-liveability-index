@@ -462,6 +462,29 @@ class TestTheNationsOfTheUK:
             r = rank(cities, **how)
             assert r.counted_in == {} and "the same measures" not in (r.note or ""), how
 
+    def test_an_index_that_each_nation_makes_is_named(self, cities):
+        """Housing over Great Britain is made alike, and of three indexes of the homes (#655)."""
+        r = rank(cities, "Great Britain", sort_by="theme:housing", limit=5)
+        assert r.counted_in == {} and r.own_in_each == ["indicator:housing_condition"]
+        assert "each nation has its own index of Housing condition. Say so in one line" in r.note
+        assert "measured by fewer" not in r.note
+        assert "own_in_each" not in as_read("rank_areas", r, cities)
+        more = rank(cities, "UK", sort_by="theme:housing", limit=5)
+        assert more.counted_in and more.own_in_each == r.own_in_each
+        assert "measured by fewer can come first for that: say so" in more.note
+        off = {"housing_condition": 0}
+        # Only Scotland and Northern Ireland have the index of access, and by themselves it is said
+        assert rank(cities, "UK", sort_by="theme:transport").own_in_each == []
+        both = rank(cities, "Scotland and Northern Ireland", sort_by="theme:transport")
+        assert both.own_in_each == ["indicator:access_deprivation"]
+        for how in (
+            {"within": "England", "sort_by": "theme:housing"},
+            {"within": "UK", "sort_by": "theme:amenities"}, {"within": "UK"},
+            {"within": "Great Britain", "sort_by": "theme:housing", "indicator_weights": off},
+        ):  # fmt: skip
+            r = rank(cities, **how)
+            assert r.own_in_each == [] and "its own index of" not in (r.note or ""), how
+
     def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
         no_doctors = {"patients_per_gp": 0, "gp_quality": 0}
         r = rank(cities, "UK", sort_by="theme:health", indicator_weights=no_doctors)

@@ -317,7 +317,8 @@ four distances alone, so 398 neighbourhoods of the UK have 100 and none of them 
 Areas with an equal score are listed by name there. Within one nation they are listed by the same
 measures without the cut at "good enough", the nearer doctor first. A nation's own deprivation
 index, a part of one and the community theme, which is made of them, give a list within one
-nation only: a place in one index says nothing about a place in another.
+nation only: a place in one index says nothing about a place in another. The housing score has such
+an index in it, of the condition of the homes, and a list by it over several nations says so.
 
 Nations are offset from one another where they do not measure the same things. A theme
 built from fewer indicators is not a lower one, but it is a different one: Scotland's

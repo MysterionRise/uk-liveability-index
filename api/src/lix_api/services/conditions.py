@@ -859,9 +859,28 @@ def not_in_every_nation(
     return {f"indicator:{i}": counted[i] for i in ids if len(counted[i]) < len(made)}
 
 
-def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]]) -> str | None:
-    """``not_in_every_nation`` in a sentence."""
-    if not counted:
+def own_in_each(
+    store: Store, sort_by: str, nations: Iterable[str], multipliers: dict[str, float]
+) -> list[str]:
+    """Of such a list: the measures that every one of them has in the score, each by an index of
+    its own. Housing over Great Britain has three of the condition of the homes, and nothing said
+    so (#655)."""
+    kind, _, theme = sort_by.partition(":")
+    if kind != "theme":
+        return []
+    made = [of for n in nations if (of := _made_of(store, theme, n, multipliers))]
+    return [
+        f"indicator:{i.id}"
+        for i in store.scored
+        if len(made) > 1 and f"indicator:{i.id}" in OWN_INDEXES and all(i.id in of for of in made)
+    ]
+
+
+def not_alike_note(
+    store: Store, label: str | None, counted: dict[str, list[str]], own: list[str]
+) -> str | None:
+    """``not_in_every_nation`` and ``own_in_each`` in a sentence."""
+    if not counted and not own:
         return None
     groups: dict[tuple[str, ...], list[str]] = {}
     for measure, its in counted.items():
@@ -870,10 +889,13 @@ def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]
         f"only in {_and([store.nation_names[n] for n in its])} does it count {_and(labels)}"
         for its, labels in groups.items()
     ]
+    if own:
+        labels = _and([_facts(store, m)["label"] for m in own])
+        said.append(f"each nation has its own index of {labels}")
+    fewer = "A nation that is measured by fewer can come first for that: say" if counted else "Say"
     return (
         f"The {label} score is not made from the same measures in every nation here: "
-        f"{'; '.join(said)}. A nation that is measured by fewer can come first for that: say so in "
-        "one line, and offer the list within one nation"
+        f"{'; '.join(said)}. {fewer} so in one line, and offer the list within one nation"
     )
 
 

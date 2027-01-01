@@ -751,6 +751,10 @@ export type OneNation = string | null;
  */
 export type Order = string | null;
 /**
+ * Of a list of several nations by a theme's score: the measures in it that are each nation's own index, which says nothing of one area beside another's
+ */
+export type OwnInEach = string[];
+/**
  * The area or place the ranking was limited to, named on its own
  */
 export type Place1 = string | null;
@@ -1586,6 +1590,7 @@ export interface RankResult {
   one_nation?: OneNation;
   order?: Order;
   overall_excludes?: OverallExcludes1;
+  own_in_each?: OwnInEach;
   place?: Place1;
   preset: Preset4;
   published_by?: PublishedBy1;

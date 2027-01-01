@@ -471,6 +471,7 @@
     "oneNation": "Dim ond ardaloedd {nationIn} sydd ar y rhestr: mae gan bob gwlad ei “{label}” ei hun, felly ni ellir cymharu ffigurau dwy wlad.",
     "notAlike": "Nid o'r un mesurau y daw'r sgôr hon ym mhob gwlad.",
     "onlyIn": "{nations} yn unig: {measures}.",
+    "ownInEach": "Mae gan bob gwlad ei mesur ei hun o hyn: {measures}.",
     "oneAtATime": "I gael trefn deg, gofynnwch am restr o fewn un wlad.",
     "otherSources": "Daw'r ffigurau hyn o wahanol ffynonellau: {list}.",
     "fewerResidents": "Mae llai o breswylwyr yn {level, select, lsoa {yr ardaloedd bach} other {y cymdogaethau}} {nationsIn}, felly mae gan fwy ohonynt ffigurau isel iawn neu uchel iawn.",

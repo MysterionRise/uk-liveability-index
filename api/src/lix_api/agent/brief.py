@@ -182,6 +182,7 @@ _FOR_THE_PAGE = {
     "contradictory",
     "one_nation",
     "counted_in",
+    "own_in_each",
     "published_by",
     "smaller_in",
 }
