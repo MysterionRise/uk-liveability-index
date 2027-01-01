@@ -32,17 +32,18 @@ def cities():
 
 @pytest.fixture(scope="module")
 def ranks(cities) -> pl.DataFrame:
-    """Each scored measure's percentile as the map has it, a row for each area."""
-    f = cities.features
+    """Each scored measure's percentile as the map has it, a row for each area: of the page's own
+    file, which has the scores in hundredths (#668)."""
+    file = pl.read_parquet(cities.serve_dir / "scores.parquet")
     ruled = pl.col("nation").is_in([n for n, r in cities.headline_rules.items() if r == "nation"])
     columns = {}
     for spec in cities.scored:
-        score = pl.col(f"n__{spec.id}")
+        score = pl.when(pl.col(spec.id) < 65_535).then(pl.col(spec.id))
         own, every = percentile_rank(score).over("nation"), percentile_rank(score)
         columns[spec.id] = (
             own if spec.benchmark == "nation" else pl.when(ruled).then(own).otherwise(every)
         )
-    return f.select("lsoa21cd", "nation", **columns)
+    return file.select("lsoa21cd", "nation", **columns)
 
 
 @pytest.fixture

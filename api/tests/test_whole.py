@@ -93,15 +93,19 @@ class TestItHasTheFiguresOfEveryOtherAnswer:
 class TestItIsComparedWithTheOtherNeighbourhoods:
     @pytest.fixture(scope="class")
     def ranked(self, cities):
-        """Each neighbourhood's percentiles, worked out here for all of them at once."""
+        """Each neighbourhood's percentiles, worked out here for all of them at once: the measures
+        from the page's file, in whole hundredths as the map ranks them (#668)."""
         _, themes, multipliers = resolve_weights(cities)
         small = scores_for(cities, themes, multipliers)
         scores = ["overall", *(f"theme__{t}" for t in cities.themes)]
         measures = [f"n__{i.id}" for i in cities.scored]
         own = ["msoa21cd", "population", "nation", "ruc21cd", "ruc_class"]
         people = pl.col("population")
+        known = {i.id: pl.when(pl.col(i.id) < 65_535).then(pl.col(i.id)) for i in cities.scored}
+        file = pl.read_parquet(cities.serve_dir / "scores.parquet")
+        measured = file.select(known[i.id].alias(f"n__{i.id}") for i in cities.scored)
         every = pl.concat(
-            [cities.features.select(*own, *measures), small.select(scores)], how="horizontal"
+            [cities.features.select(*own), measured, small.select(scores)], how="horizontal"
         )
         most = (
             every.group_by("msoa21cd", "ruc_class")
@@ -115,6 +119,7 @@ class TestItIsComparedWithTheOtherNeighbourhoods:
         ]
         whole = every.group_by("msoa21cd").agg(pl.col("nation").first(), *mean)
         whole = whole.with_columns(pl.exclude("msoa21cd", "nation").fill_nan(None))
+        whole = whole.with_columns(pl.col(measures).round(5).round(mode="half_away_from_zero"))
         whole = whole.join(most.drop("population"), on="msoa21cd")
         groups = {"all": None, "nation": pl.col("nation"), "type": pl.col("ruc_class")}
         columns = (*scores, *measures)

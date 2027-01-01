@@ -457,6 +457,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     let label: string;
     let measure: string | undefined;
     let theme: string | undefined;
+    let hundredths = false;
     // Colour by percentile: scores bunch in the middle of 0–100, so percentiles use the
     // whole colour ramp and read as "better than X% of the UK"
     if (layer.startsWith("theme:") && result.themes[layer.slice(6)]) {
@@ -469,6 +470,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       const id = layer.slice(10);
       lsoa = percentileRank(scores.indicators[id]);
       score = scores.indicators[id];
+      hundredths = true;
       const info = manifest.indicators.find((i) => i.id === id);
       label = measure = labelsFor(manifest, locale).indicator(id);
       theme = info?.theme;
@@ -503,7 +505,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     // A neighbourhood's place is among the neighbourhoods, as on its card. The mean of its small
     // areas' places is another: of Skipton 80, where the card says 90 (#651)
     const around = neighbourhoodsIn(scores);
-    const places = placed(percentileRank(neighbourhoodMeans(score, scores)), around);
+    const places = placed(percentileRank(neighbourhoodMeans(score, scores, { hundredths })), around);
     const msoa = new Map<string, number>();
     around.codes.forEach((code, row) => {
       // Northern Ireland's are small areas, and have the one place of those

@@ -60,8 +60,10 @@ export function neighbourhoodsIn(scores: ScoreData): Neighbourhoods {
 
 /** A score of each neighbourhood, the mean of its small areas' by residents: what the API ranks
  * for a card (`services/whole.py`). To seven decimals, as it does too: the last digits of a sum
- * put areas with the same figure one behind the other. NaN where none has one. */
-export function neighbourhoodMeans(values: Float64Array, scores: ScoreData): Float64Array {
+ * put areas with the same figure one behind the other. In whole `hundredths` for a single measure,
+ * as its small areas are: 99.99 for one of them in a hundred is no place behind the two thirds of
+ * all neighbourhoods that have 100 (#668). NaN where none has one. */
+export function neighbourhoodMeans(values: Float64Array, scores: ScoreData, { hundredths = false } = {}): Float64Array {
   const { codes, of } = neighbourhoodsIn(scores);
   const [sums, people] = [new Float64Array(codes.length), new Float64Array(codes.length)];
   for (let i = 0; i < values.length; i++) {
@@ -70,7 +72,11 @@ export function neighbourhoodMeans(values: Float64Array, scores: ScoreData): Flo
     sums[of[i]] += v * scores.population[i];
     people[of[i]] += scores.population[i];
   }
-  return sums.map((sum, row) => (people[row] > 0 ? Math.round((sum / people[row]) * 1e7) / 1e7 : NaN));
+  return sums.map((sum, row) => {
+    if (!(people[row] > 0)) return NaN;
+    const mean = Math.round((sum / people[row]) * 1e7);
+    return hundredths ? Math.round(mean / 1e5) / 100 : mean / 1e7;
+  });
 }
 
 /** The overall of each of these small areas (rows of the scores file) under a weighting. */

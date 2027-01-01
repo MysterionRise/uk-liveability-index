@@ -47,6 +47,15 @@ describe("the neighbourhoods of a build", () => {
     expect(neighbourhoodMeans(Float64Array.of(NaN, 40, 20, 5, 5), scores)[0]).toBeCloseTo(80 / 3, 6);
   });
 
+  it("have a single measure in whole hundredths, as their small areas have it (#668)", () => {
+    // 99.99 and 100 in equal parts are 99.995, and that is 100.00; 99.98 and 100 are 99.99
+    const halves = { ...scores, population: Float64Array.of(1500, 750, 750, 905, 3000) };
+    const mean = (...[a, b, c]: number[]) => [...neighbourhoodMeans(Float64Array.of(a, b, c, NaN, 60.26), halves, { hundredths: true })];
+    expect(mean(99.99, 100, 100)).toEqual([100, NaN, 60.26]);
+    expect(mean(99.98, 100, 100)[0]).toBe(99.99);
+    expect(neighbourhoodMeans(Float64Array.of(99.99, 100, 100, 5, 5), halves)[0]).toBe(99.995);
+  });
+
   it("are level with the same figure, whatever the last digits of their sums", () => {
     // The mean of the first three comes to 66.66999999999999
     const same = { ...scores, population: Float64Array.of(1111, 1222, 1333, 905, 3000) };

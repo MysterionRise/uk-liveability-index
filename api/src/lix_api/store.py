@@ -391,15 +391,14 @@ class Store:
 
     @cached_property
     def ranked(self) -> pl.DataFrame:
-        """Each area's nation, its urban/rural class, and its scores with the digits that count in
-        the pack's ranks: areas with the same wet days but for the last digits of a sum got 70 on
-        their card where the map says 85 (#608). Rounded once: a card compares an area in every
+        """Each area's nation, its urban/rural class, and its scores in whole hundredths, as the
+        page's file has them (``compact_scores`` of the build): the map ranks those. By the full
+        figure an area with the wet days of many others but for the last digits of a sum got 70 on
+        its card where the map says 85 (#608). Rounded once: a card compares an area in every
         measure."""
-        return self._ranked(self.features)
-
-    def _ranked(self, features: pl.DataFrame) -> pl.DataFrame:
-        scores = (pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS) for spec in self.scored)
-        return features.select("nation", "ruc_class", *scores)
+        hundredths = ((pl.col(f"n__{spec.id}") * 100).round() for spec in self.scored)
+        scores = ((h / 100).round_sig_figs(RANKED_DIGITS) for h in hundredths)
+        return self.features.select("nation", "ruc_class", *scores)
 
     @cached_property
     def neighbourhoods(self) -> pl.DataFrame:
@@ -421,7 +420,9 @@ class Store:
     @cached_property
     def neighbourhoods_ranked(self) -> pl.DataFrame:
         """``ranked`` among them."""
-        return self._ranked(self.neighbourhoods)
+        from lix_api.services.whole import neighbourhoods_ranked
+
+        return neighbourhoods_ranked(self)
 
     @cached_property
     def base_features(self) -> pl.DataFrame:

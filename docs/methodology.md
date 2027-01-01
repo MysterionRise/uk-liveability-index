@@ -290,6 +290,8 @@ the other. What is said of a figure (an estimate, few sales) and whether the are
 rural are what holds for most of its residents. Northern Ireland's small areas are the
 neighbourhoods themselves. The map's colour and text for a neighbourhood are by the same rank among
 the neighbourhoods; a council's are the average of its small areas' percentiles.
+A single measure is ranked by its score in hundredths, on the map and on a card: areas that differ
+in the third decimal share their place.
 
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's
