@@ -467,6 +467,7 @@
       "about_people": "Ní roghnaítear áiteanna de réir cé atá ina gcónaí iontu, mar sin fágadh “{label}” ar leataobh.",
       "no_shared_scale": "Níor seiceáladh é: tugann gach náisiún scór do “{label}” ar a bhealach féin, mar sin níl aon teorainn amháin a oireann dóibh uile.",
       "under_every_council": "Tá do bhuiséad do “{label}” faoi bhun mheán gach comhairle anseo, agus mar sin níl an liosta teoranta aige.",
+      "budget_set_aside": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’iarr tú áiteanna daora.",
       "closest": "An tomhas is gaire anseo: “{label}”."
     }
   },

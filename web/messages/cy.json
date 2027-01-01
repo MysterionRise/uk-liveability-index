@@ -467,6 +467,7 @@
       "about_people": "Ni ddewisir lleoedd yn ôl pwy sy'n byw ynddynt, felly gadawyd “{label}” o'r neilltu.",
       "no_shared_scale": "Heb ei wirio: mae pob cenedl yn sgorio “{label}” yn ei ffordd ei hun, felly nid oes un terfyn sy'n addas i bawb.",
       "under_every_council": "Mae eich cyllideb ar gyfer “{label}” yn is na chyfartaledd pob cyngor yma, felly nid yw’r rhestr yn cael ei chyfyngu ganddi.",
+      "budget_set_aside": "Ni chafodd eich cyllideb ar gyfer “{label}” ei defnyddio ar gyfer y rhestr hon, oherwydd i chi ofyn am leoedd drud.",
       "closest": "Y mesur agosaf yma: “{label}”."
     }
   },

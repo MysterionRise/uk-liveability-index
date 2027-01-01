@@ -57,6 +57,7 @@ const BY_REASON: Record<NotChecked["reason"], NotChecked> = {
   under_every_council: {
     asked: "at most £900 a month", measure: "indicator:private_rent", label: "Private rent (council average)", reason: "under_every_council",
   },
+  budget_set_aside: { asked: "at most £250,000", ...HOUSE_PRICE, reason: "budget_set_aside" },
 };
 const ALL = Object.values(BY_REASON);
 
@@ -86,6 +87,7 @@ describe("what a ranking could not check (#489)", () => {
       "Places are not picked by who lives in them, so “Price to local income” was left aside. The closest measure here: “Typical house price”.",
       "Not checked: each nation scores “Deprivation index crime domain” in its own way, so no one limit fits them all. The closest measure here: “Safety”.",
       "Your budget for “Private rent (council average)” is under the average of every council here, so the list is not held to it.",
+      "Your budget for “Typical house price” was left out of this list, because you asked for expensive places.",
     ]);
     expect(html.lastIndexOf('data-testid="not-checked"')).toBeLessThan(html.indexOf("<ol"));
   });

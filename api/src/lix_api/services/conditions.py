@@ -882,13 +882,37 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
             limited.setdefault(a.measure, []).append(a)
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
+    aside = _over_the_budget(store, limited, nations)
+    limited = {
+        m: kept for m, those in limited.items() if (kept := [a for a in those if a not in aside])
+    }
     filters = [_filter(store, m, conditions, nations) for m, conditions in limited.items()]
-    if len(two := [f for f in filters if any(a.either for a in limited[f.measure])]) == 2:
+    two = [f for f in filters if any(a.either for a in limited[f.measure])]
+    if len(two) == 2 and not aside:
         buy, rent = two
         buy.or_else, rent.or_else = rent.measure, buy.measure
+    for a in aside:
+        theirs = _filter(store, a.measure, [a], nations)
+        left[f"budget {a.measure}"] = NotChecked(
+            asked=limit_in_words(theirs), measure=a.measure, label=theirs.label,
+            reason="budget_set_aside",
+        )  # fmt: skip
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
+
+
+def _over_the_budget(store: Store, limited: dict[str, list[Asked]], nations: set[str]) -> list:
+    """The budget of the user's profile where the question asks for "expensive" places and no price
+    is both: "£400,000 – £250,000" stood over an empty list (#641). What they ask for now holds,
+    and a budget to buy or to rent goes as a whole. £900,000 and "expensive" are a range."""
+    for measure, those in limited.items():
+        words = [a for a in those if a.other_end and a.at_most is None and a.at_least is None]
+        if words and any(a.from_profile for a in those):
+            f = _filter(store, measure, those, nations)
+            if f.at_most is not None and f.at_least is not None and f.at_most < f.at_least:
+                return [a for every in limited.values() for a in every if a.from_profile]
+    return []
 
 
 def cannot_sort_by(store: Store, checked: Checked, asked: str, measure: str) -> None:
@@ -1330,7 +1354,7 @@ def matches_note(
             "Say so, and what the near misses miss"
         )
     said = f"{meeting:,} of the {total:,} areas meet{'s' * (meeting == 1)} every condition"
-    if any(n.reason != "about_people" for n in checked.not_checked):
+    if any(n.reason not in ("about_people", "budget_set_aside") for n in checked.not_checked):
         # "Meets all three of your needs", and the rent had not been checked
         said += " that could be checked, which is not all that was asked"
     if candidates < meeting:
@@ -1450,9 +1474,16 @@ def not_checked_note(
     ``compared``: of a comparison, which only shows a measure and holds nobody to it."""
     limits = "" if compared else ", with at_most or at_least"
     people = [n for n in left if n.reason == "about_people"]
+    aside = [n for n in left if n.reason == "budget_set_aside"]
     said, lacking = [], []
+    if aside:
+        budget = " or ".join(f"{n.label} {n.asked}" for n in aside)
+        said.append(
+            f"The user's own budget ({budget}) was left out of this list, for they ask for "
+            "expensive places: say so in one sentence"
+        )
     for n in left:
-        if n in people:
+        if n in people or n in aside:
             continue
         where = _and([store.nation_names.get(c, c) for c in n.nations])
         why = {

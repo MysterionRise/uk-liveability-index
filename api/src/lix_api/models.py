@@ -478,6 +478,7 @@ NotCheckedReason = Literal[
     "no_shared_scale",
     "no_figure",
     "under_every_council",
+    "budget_set_aside",
 ]
 
 
@@ -498,7 +499,8 @@ class NotChecked(BaseModel):
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
         "stands here too, and the list is by the overall score) · under_every_council: the rent "
         "in the user's profile is under the average of every council in the scope, and would "
-        "have left no area"
+        "have left no area · budget_set_aside: what the user's profile says that they can pay, "
+        "where the question asks for expensive places and no price is both"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
