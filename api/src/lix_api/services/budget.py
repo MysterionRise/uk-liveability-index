@@ -90,7 +90,8 @@ _BUDGET = _words(
     "cyllideb, gyllideb, chyllideb, buidseat, bhuidseat, buisead, bhuisead",
 )
 _SPEND = _words(
-    "to spend, (?:happy|fine|ok) paying, spend up to, spending up to, spending (?:about|around)",
+    "to spend, (?:happy|fine|ok) paying, spend(?:ing)? (?:up to|max(?:imum)?|at most)",
+    "spending (?:about|around)",
     "affordable up to, afford",
     "(?:can|could|will|would|we'd|i'd|we'll|i'll|willing to|able to|happy to|prepared to|want to"
     "|like to|hoping to|hope to|looking to|going to|plan to|aim to) (?:[a-z]+ )?"
@@ -247,7 +248,7 @@ _OTHERS_PAY = re.compile(
     r"|\b(?:fetch(?:es|ed)?|averag(?:e|es|ed|ing)|costs?|paid|pays|worth|valued at|been offered"
     r"|asking(?: price)?|advertised (?:at|for)|listed (?:at|for)|priced (?:at|from))\b"
     r"|\b(?:sell|sells|selling|sold|bought|got|saw|seen|lost|looked at|viewed|missed|found|offered"
-    r"|bid)\b[^#]{0,40}\b(?:for|at|of)"
+    rf"|bid)\b(?:(?!{_BUDGET.pattern}|#|\blimit|\bmax).){{0,40}}\b(?:for|at|of)"
     r"|\b(?:market|sale|up) (?:for|at)|\b(?:start|starts|starting) (?:at|from)"
     r"|\b(?:dear|expensive|pricey)\b[^#]{0,20}\bat"
     r"|(?<!it's )(?<!it has )\b(?:gone|went) up(?: by)?"
@@ -581,7 +582,9 @@ def _measure_of(said: _Said, a: _Amount) -> tuple[str, bool] | None:
         return HOUSE_PRICE, True
     if re.search(r"\bmy (?:partner|wife|husband) has\b", said.sentence):
         return None  # "I have £150k and my partner has £120k"
-    if not bare or _OR_ELSE.search(_BESIDE_THE_POINT.sub(" ", whole)):
+    # "Max £300,000, I work from home": behind a limit comes something else
+    named = f"{said.before} {clause}" if limited else whole
+    if not bare or _OR_ELSE.search(_BESIDE_THE_POINT.sub(" ", named)):
         return None
     if not a.pounds and not (a.short and value >= SURELY_A_HOME and (limited or a.ranged)):
         return None

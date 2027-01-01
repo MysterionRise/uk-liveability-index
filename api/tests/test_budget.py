@@ -184,6 +184,7 @@ class TestWhatIsABudget:
             "rent now £1,200 a month, sick of it", "my rent just went up to £1,200 a month",
             "Flats near me go for £400,000", "the house next door went for £510,000",
             "prices start at £400,000 in our town", "we were outbid at £315,000",
+            "we've seen one of £300,000 near you", "We spend max £220 a month on trains",
             # Of something else, in the words of a budget
             "I want to buy a cafe for £180,000 by the sea", "want to buy land for £120,000",
             "£60,000 to spend on a loft conversion", "I coach a team on a budget of £150,000",
@@ -240,6 +241,12 @@ class TestWhatIsABudget:
             ("max £900 a month, near a gym and a bus stop", RENT, 900),
             ("Three friends sharing, max rent £1,500 a month between us", RENT, 1_500),
             ("Cleaner, one child, £575 a month is the most I can pay", RENT, 575),
+            # "Got ... of" is what others paid, and "work" can be a job with a salary
+            ("We've got a budget of £300,000", PRICE, 300_000),
+            ("We have got a maximum of £950 a month for rent", RENT, 950),
+            ("Max £300,000, I work from home", PRICE, 300_000),
+            ("Up to £300,000, we both work in Leeds", PRICE, 300_000),
+            ("spend max £220k", PRICE, 220_000), ("Spend at most £900 a month", RENT, 900),
             # With no £ beside a word of a price
             ("max price 300k", PRICE, 300_000), ("houses up to 300k", PRICE, 300_000),
             ("first time buyers, 300k", PRICE, 300_000), ("max rent 850", RENT, 850),
