@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
 import { send } from "./send";
+import { LIMIT, type Pair, another, ratioOf } from "./speed";
 
 // A known LSOA (Leeds 034A, Chapel Allerton) to watch the map colour of; it is in both
 // the full build and the demo dataset (Leeds + Brighton) CI runs on
@@ -80,37 +81,44 @@ test("recolouring all areas is fast", async ({ page }) => {
     };
   });
   const recolourings = () => page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
-  const [took, yardstick]: number[][] = [[], []];
-  for (const weight of ["3", "1", "4", "2", "5"]) {
+  const pairs: Pair[] = [];
+  while (another(pairs)) {
     const before = await recolourings();
     await page.evaluate(() => void ((window as any).__coloured.length = 0));
-    await page.getByTestId("weight-safety").fill(weight);
+    await page.getByTestId("weight-safety").fill(["3", "1", "2"][pairs.length % 3]);
     await expect.poll(recolourings, { timeout: 30_000 }).toBeGreaterThan(before);
     await page.waitForTimeout(500);
     expect(await recolourings(), "recolourings of one move").toBe(before + 1);
-    const { areas, twice, ms, sorting } = await page.evaluate(() => {
+    const { areas, twice, work, yardstick } = await page.evaluate(() => {
       const coloured = (window as any).__coloured as string[];
       const areas = coloured.filter((area) => area.startsWith("lsoa ")).length;
       const last = (name: string) => performance.getEntriesByName(name).at(-1)!.duration;
-      // Each area's number, twenty times over, put in order
-      const start = performance.now();
-      const values = new Float64Array(areas);
-      for (let round = 0, x = 1; round < 20; round++) {
-        for (let i = 0; i < areas; i++) values[i] = x = (x * 16_807) % 2_147_483_647;
-        values.sort();
-      }
-      return { areas, twice: coloured.length - new Set(coloured).size, ms: last("lix-score") + last("lix-rank") + last("lix-recolour"), sorting: performance.now() - start };
+      // Each area's number, twenty times over, put in order: ten times, for the shortest to be its
+      // true time. Once with each move, 3 of 38 runs on GitHub had so slow a yardstick that a page
+      // three times as slow would have passed (#688)
+      const sorting = Array.from({ length: 10 }, () => {
+        const start = performance.now();
+        const values = new Float64Array(areas);
+        for (let round = 0, x = 1; round < 20; round++) {
+          for (let i = 0; i < areas; i++) values[i] = x = (x * 16_807) % 2_147_483_647;
+          values.sort();
+        }
+        return performance.now() - start;
+      });
+      return { areas, twice: coloured.length - new Set(coloured).size, work: last("lix-score") + last("lix-rank") + last("lix-recolour"), yardstick: Math.min(...sorting) };
     });
     expect(areas).toBeGreaterThan(100);
     expect(twice, "areas coloured more than once in one move").toBe(0);
-    took.push(ms);
-    yardstick.push(sorting);
+    pairs.push({ work, yardstick });
   }
-  // Other work on the machine only ever adds to a time, so the shortest count
-  const ratio = Math.min(...took) / Math.min(...yardstick);
-  console.log("recolouring ms", took.map(Math.round), "yardstick ms", yardstick.map(Math.round), "ratio", ratio.toFixed(2));
-  // 1.4 to 1.9 on the demo and on a full build, on an idle Mac and at a sixth of its speed
-  expect(ratio).toBeLessThan(3);
+  const ratio = ratioOf(pairs);
+  const ms = (of: keyof Pair) => pairs.map((p) => Math.round(p[of])).join(" ");
+  console.log("recolouring ms", ms("work"), "| yardstick ms", ms("yardstick"), "| ratio", ratio.toFixed(2));
+  // 1.7 to 2.4 on the demo and on a full build: on an idle Mac, beside twenty busy programs and at a
+  // sixth of its speed. Made 1.5 times as slow the page passes, at 1.75 one run in three fails, and
+  // at twice as slow every run, idle and busy. GitHub's machines have a lower ratio, and by the
+  // pairs of those 38 runs it takes some 2.5 there
+  expect(ratio).toBeLessThan(LIMIT);
 });
 
 test("the assistant's set_weights moves the sliders", async ({ page }) => {
