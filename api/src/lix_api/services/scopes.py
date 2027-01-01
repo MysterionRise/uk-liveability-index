@@ -23,6 +23,7 @@ from lix_api.services.search import (
     COMPASS,
     COUNTY_WORDS,
     INFORMAL,
+    MAX_REF,
     MAX_SCOPES,
     MIN_NEAR_LETTERS,
     NI_COUNTIES,
@@ -141,13 +142,13 @@ _COUNTRIES = (
         {"en": "Great Britain", "cy": "Prydain Fawr", "gd": "Breatainn Mhòr",
          "ga": "An Bhreatain Mhór"},
         "Britain|GB|Prydain|Breatainn|A' Bhreatainn|A' Bhreatainn Mhòr|An Bhreatain|Breatain|"
-        "Breatain Mhór",
+        "Breatain Mhór|Island of Britain|Island of Great Britain",
     ),
     (
         ("I", "N"),
         {"en": "the island of Ireland", "cy": "ynys Iwerddon", "gd": "eilean na h-Èireann",
          "ga": "oileán na hÉireann"},
-        "all Ireland|all island of Ireland|Iwerddon gyfan|Èirinn air fad|Éire uile|Éire ar fad",
+        "all Ireland|all island of Ireland",
     ),
 )  # fmt: skip
 
@@ -212,25 +213,55 @@ def country(store: Store, words: str, lang: str) -> Area | None:
 # Kent", "all parts of Wales", "Cymru gyfan", "Alba air fad", "Éire ar fad", "UK-wide"
 _ALL_OF_IT = re.compile(
     r"^(?:(?:all|any|every) (?:the )?(?:areas?|neighbourhoods?|parts?) (?:of|in)"
-    r"|(?:the )?(?:whole|entire|entirety)(?: of)?|all(?: of)?|(?:any|every) ?where(?: in| within)?"
-    r"|across|throughout|holl|ledled) (?=\S)"
+    r"|(?:the )?(?:whole|entire|entirety)(?: of)?|all(?: of| over| across)?"
+    r"|(?:any|every) ?where(?: in| within| across)?|across|throughout|holl|ledled) (?=\S)"
     r"|(?<=\S)(?: (?:gyfan|i gyd|air fad|gu lèir|ar fad|go léir|uile|as a whole)|[ -]wide)$",
     re.IGNORECASE,
 )
+# What is no name without them: "the whole country" was North Country, and "county-wide" Cork
+_NO_NAME = frozenset(
+    "area city coast council country countryside county district island isles kingdom land "
+    "mainland nation place region state town village world".split()
+)
+# How the note on a place begins that has another name than was asked for
+GUESSED = "Nothing is called"
 
 
 def all_of(store: Store, words: str) -> str | None:
-    """The name in "the whole of Kent", without the words that say it is all of it. None where
-    there are none such, and where they are a part of a name: "All Saints, Bristol"."""
-    words = " ".join(words.split())
-    if not (found := _ALL_OF_IT.search(words)) or nations_called(store, words):
-        return None
-    said, asked = fold(found[0]), f"{fold(words)} "
-    for place in search_place(store, words):
-        for name in map(fold, _own_names(store, place)):
-            if f" {said} " in f" {name} " and asked.startswith(f"{name} "):
-                return None
-    return words[: found.start()] + words[found.end() :]
+    """The name in "the whole of Kent", or the names in "Leeds and all of Bradford", without the
+    words that say it is all of it. None where there are none such, and where they are a part of a
+    name: "All Saints, Bristol". "The whole country" has no name and is refused."""
+    asked = " ".join(words.split())
+    if len(asked) > MAX_REF:
+        return None  # no name, and refused as one
+    whole = _without_all(store, asked)
+    left = "".join(_without_all(store, part) for part in _BETWEEN.split(whole))
+    return None if left == asked else left
+
+
+def _without_all(store: Store, asked: str) -> str:
+    words = asked
+    for _ in range(3):  # "anywhere across the whole of the UK"
+        found = _ALL_OF_IT.search(words)
+        if not found or nations_called(store, words) or _in_a_name(store, words, found[0]):
+            break
+        words = words[: found.start()] + words[found.end() :]
+    if words != asked and _plain_name(words) in _NO_NAME:
+        raise LookupError(
+            f"{asked!r} has no name of a place in it: give the name, such as 'Kent', 'Scotland' "
+            "or 'the UK'"
+        )
+    return words
+
+
+def _in_a_name(store: Store, words: str, said: str) -> bool:
+    """Whether a place is called so with those words in it, at the beginning of what was asked."""
+    asked = f"{fold(words)} "
+    return any(
+        f" {fold(said)} " in f" {name} " and asked.startswith(f"{name} ")
+        for place in search_place(store, words)
+        for name in map(fold, _own_names(store, place))
+    )
 
 
 def _of_nations(store: Store, label: str, nations: list[str]) -> Area:
@@ -1137,9 +1168,9 @@ def note(
     if left:
         return f"The data has nothing for {asked!r} by itself: this is {label}"
     if _misspelt(store, words.split(",")[0], place):
-        return f"Nothing is called {asked!r}: this is {label}"
+        return f"{GUESSED} {asked!r}: this is {label}"
     if _has_more(store, words, place):
-        return f"Nothing is called {asked!r} by itself: this is {label}"
+        return f"{GUESSED} {asked!r} by itself: this is {label}"
     first, *scopes = _with_a_comma(store, words).split(",")
     # A neighbourhood is printed as "Leitrim, Cork County", and that could be two counties
     named = _known(store, first, "en") if scopes and place.detail else None

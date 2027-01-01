@@ -137,10 +137,11 @@ def _plainly(store: Store, within: str | None) -> str | None:
     if not within or not (name := scopes.all_of(store, within)):
         return within
     try:
-        _within(store, name, None)
+        *_, note = _within(store, name, None)
     except (LookupError, ValueError):
         return within
-    return name
+    # A near spelling of what is left is a guess on top of a guess: "All Hallows" was Hallow
+    return within if (note or "").startswith(scopes.GUESSED) else name
 
 
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):

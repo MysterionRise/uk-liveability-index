@@ -129,6 +129,8 @@ class TestTheNameOfACountry:
         r = rank(cities, name)
         assert nations(r) == {"I", "N"}
         assert r.within == "the island of Ireland (Ireland and Northern Ireland)"
+        # No country that the page has a name for: the heading is the label, which names the two
+        assert r.nations == []
         assert nations(rank(cities, "Ireland")) == {"I"}
 
     @pytest.mark.parametrize(
@@ -176,11 +178,16 @@ class TestAllOfAPlace:
             ("anywhere in England and Wales", "England and Wales"),
             ("any neighbourhood in Edinburgh", "Edinburgh"), ("the whole of LS6", "LS6"),
             ("Cymru gyfan", "Cymru"), ("Alba air fad", "Alba"), ("Éire ar fad", "Éire"),
+            ("Éire go léir", "Éire"), ("Éire uile", "Éire"), ("Iwerddon gyfan", "Iwerddon"),
+            ("all over the UK", "the UK"), ("anywhere across the UK", "the UK"),
+            ("anywhere across the whole of the UK", "the UK"), ("all across Wales", "Wales"),
+            ("Leeds and all of Cardiff", "Leeds and Cardiff"),
+            ("all of Leeds and all of Cardiff", "Leeds and Cardiff"),
+            ("UK and the whole of Ireland", "UK and Ireland"),
+            ("the whole island of Britain", "Great Britain"),
         ],
     )  # fmt: skip
     def test_is_that_place(self, cities, words, name):
-        if words == "Éire ar fad":  # as "all Ireland"
-            name = "the island of Ireland"
         assert rank(cities, words) == rank(cities, name)
 
     def test_a_radius_is_around_it_all_the_same(self, cities):
@@ -192,7 +199,10 @@ class TestAllOfAPlace:
         """Places with such a word in their name, which the demo has none of."""
         other = Store(serve_dir=cities.serve_dir)
         row = other.places.filter(pl.col("name") == "Headingley").head(1)
-        names = ("All Saints", "Saints", "All Stretton", "Stretton", "Holl")
+        names = (
+            "All Saints", "Saints", "All Stretton", "Stretton", "Holl", "Allhallows", "Hallow",
+            "Storeton", "North Country", "Over", "Cross", "Hole", "Cork",
+        )  # fmt: skip
         rows = [
             row.with_columns(pl.lit(name).alias("name"), pl.lit(f"x{i}").alias("place_id"))
             for i, name in enumerate(names)
@@ -206,10 +216,35 @@ class TestAllOfAPlace:
         assert rank(saints, name, radius_km=3).place.casefold() == name.split(",")[0].casefold()
         assert scopes.all_of(saints, "all of Stretton") == "Stretton"
 
+    @pytest.mark.parametrize(
+        ("words", "place"),
+        [
+            # A near spelling of what is left is a guess on top of a guess
+            ("All Hallows", "Allhallows"), ("All Streton", "All Stretton"),
+            ("all of Strettn", None), ("all of Edinburg", None), ("the whole of Hallows", None),
+            # And a bare word is no name: North Country, and ten kilometres around Cork
+            *((f"{said} {word}", None)
+              for said in ("the whole", "anywhere in the", "all over the", "across the")
+              for word in ("country", "county", "city", "town", "island", "area", "place")),
+            ("county-wide", None), ("country wide", None), ("Leeds and the whole country", None),
+            # Over, Cross and Hole are villages
+            ("all over the UK", "the UK"), ("anywhere across the UK", "the UK"),
+            ("the whole UK", "the UK"), ("all of Over", "Over"), ("the whole of Hole", "Hole"),
+        ],
+    )  # fmt: skip
+    def test_what_is_left_is_a_name_and_no_guess(self, saints, words, place):
+        if place is None:
+            bare = not words.startswith(("all of", "the whole of"))
+            why = "has no name of a place in it: give the name" if bare else "Couldn't find"
+            with pytest.raises(LookupError, match=why):
+                rank(saints, words)
+        else:
+            assert rank(saints, words).within.split(" (")[0].endswith(place)
+
     def test_what_is_not_found_is_refused_by_the_words_that_were_said(self, cities):
         with pytest.raises(LookupError, match="all of Xanadu"):
             rank(cities, "all of Xanadu")
-        for words in ("all", "whole", "anywhere", "the whole"):
+        for words in ("all", "whole", "anywhere", "the whole", "all of Leeds " * 99):
             assert scopes.all_of(cities, words) is None
 
     async def test_the_tool_of_the_assistant_takes_it(self, cities):
