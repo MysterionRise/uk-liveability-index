@@ -1253,7 +1253,7 @@ export interface RankFilter {
   unit: Unit4;
 }
 /**
- * Nation code → the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way. Ireland and Northern Ireland each have one there, that lets as large a share of their areas through; with these two alone, `at_most` is the higher of them
+ * Nation code → the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way. With Northern Ireland alone beside it both have one, each of which lets as large a share of its areas through, and `at_most` is the higher of them
  */
 export interface AtMostByNation {
   [k: string]: number;

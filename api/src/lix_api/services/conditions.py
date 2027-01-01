@@ -46,8 +46,8 @@ from lix_api.store import Store
 class Default:
     """A limit for a measure without one. ``why``: what a person means by it. ``by_nation``:
     the figure for a ranking inside one nation, where the general one would pass every area
-    of it or none. ``beside_ireland``: Northern Ireland's own in a list of both sides of the
-    border, where each is held to a limit of its own, for they count crime in two ways
+    of it or none. ``beside_ireland``: Northern Ireland's own in a list of it and Ireland
+    alone, where each is held to a limit of its own, for they count crime in two ways
     (``COUNTED_APART``)."""
 
     why: str
@@ -790,13 +790,13 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
             by_default |= bool(values)
         limits[side] = tighter(values, default=None)
     if measure in COUNTED_APART and (sides := _across_the_border(store, measure, nations)):
-        # Ireland's limit lets a third of its areas through. The general one let 61% of Northern
-        # Ireland's through for violence and 85% for theft, and "safe places near Newry" were
-        # all on one side
-        d = DEFAULTS[measure]
-        own = {"I": d.by_nation["I"], "N": d.beside_ireland}
-        limits["at_most_by_nation"] = own = {n: own[n] for n in sides if n in own}
-        if len(own) == len(sides):
+        limits["at_most_by_nation"] = own = {"I": DEFAULTS[measure].by_nation["I"]}
+        if sides == ["I", "N"]:
+            # Ireland's limit lets a third of its areas through. The general one let 61% of
+            # Northern Ireland's through for violence and 85% for theft, and "safe places near
+            # Newry" were all on one side. With Britain in the list it holds for all of the UK,
+            # which counts crime in one way
+            own["N"] = DEFAULTS[measure].beside_ireland
             limits["at_most"] = max(own.values())  # nobody is held to the general one
     return RankFilter(
         **_facts(store, measure), **limits, by_default=by_default, missing=0,

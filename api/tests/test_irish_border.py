@@ -82,9 +82,10 @@ def test_a_list_of_one_side_keeps_the_usual_limit(cities, measure):
     for within in (OTHERS, "Belfast and Leeds"):
         [f] = rank(cities, within, measure).filters
         assert (f.at_most, f.at_most_by_nation) == (usual.at_most, {})
-    # A third nation has the general one, and each side of the border its own
-    [f] = rank(cities, "Belfast, Dublin and Leeds", measure).filters
-    assert (f.at_most, f.at_most_by_nation) == (usual.at_most, OWN[measure])
+    # Leeds and Belfast count crime in one way, and have one limit in one list
+    for within in ("Belfast, Dublin and Leeds", "Dublin and Leeds", None):
+        [f] = rank(cities, within, measure).filters
+        assert (f.at_most, f.at_most_by_nation) == (usual.at_most, {"I": OWN[measure]["I"]})
 
 
 def test_a_larger_area_says_how_many_of_its_parts_meet_its_own_limit(cities):
