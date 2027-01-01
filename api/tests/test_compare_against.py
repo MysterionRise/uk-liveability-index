@@ -79,6 +79,17 @@ def test_each_measure_has_the_percentile_of_the_map(cities, on_the_map, some, ba
 
 
 @pytest.mark.parametrize("base", BASES)
+def test_an_explanation_has_the_headline_of_the_card(cities, some, base):
+    field = "overall_percentile" + ("" if base == "uk" else f"_{base}")
+    seen = set()
+    for code in some[::6]:
+        card = getattr(areas.area_profile(cities, code), field)
+        assert getattr(explain.explain_score(cities, code), field) == card is not None
+        seen.add(card)
+    assert len(seen) > 5
+
+
+@pytest.mark.parametrize("base", BASES)
 def test_strengths_and_weak_spots_are_those_among_the_same_areas(cities, on_the_map, some, base):
     other = 0
     for code in some:

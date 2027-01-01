@@ -51,7 +51,7 @@ const card = (compare_within: Base, rest: object = {}, locale: "en" | "cy" | "gd
     createElement(NextIntlClientProvider, { locale, messages, timeZone: "Europe/London" } as never, createElement(AreaProfileCard, { profile })),
   );
   const sides = html.slice(html.indexOf("mt-3 grid grid-cols-2 gap-3"));
-  return [...sides.slice(0, sides.indexOf("<dl")).matchAll(/<div title="([^"]*)">([^<]*)</g)].map(([, title, name]) => ({ name, title }));
+  return [...sides.slice(0, sides.indexOf("<dl")).matchAll(/<div(?: title="([^"]*)")?>([^<]+)</g)].map(([, title, name]) => ({ name, title }));
 };
 
 describe("what an area does best and worst in, by the page's setting (#579)", () => {
@@ -84,9 +84,10 @@ describe("what an area does best and worst in, by the page's setting (#579)", ()
   });
 
   it("stays the default's on a card from before the API gave the others", () => {
-    const old = { id: "rail_service", label: "rail", theme: "x", unit: "", percentile: 88 };
-    const html = card("nation", { compared_within: undefined, strengths: [old], weaknesses: [] });
-    expect(html).toEqual([]); // named, with no percentile of another base over it
+    const old = { compared_within: undefined, strengths: [{ id: "rail_service", label: "rail", theme: "x", unit: "", percentile: 88 }], weaknesses: [] };
+    // Named, with no percentile of another base over it
+    for (const base of ["nation", "urban_rural"] as const) expect(card(base, old)).toEqual([{ name: "Rail service nearby", title: undefined }]);
+    expect(card("uk", old)[0].title).toContain("better than 88%");
   });
 
   it.each(["cy", "gd", "ga"] as const)("is said in %s", (locale) => {
