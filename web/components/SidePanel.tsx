@@ -110,7 +110,7 @@ export function SidePanel() {
 
   return (
     <aside
-      className="flex h-full min-h-28 flex-col border-l border-[var(--border)] bg-[var(--surface-1)] md:min-h-0"
+      className="flex h-full flex-col border-l border-[var(--border)] bg-[var(--surface-1)]"
       data-testid="side-panel"
       // A button that takes something away gives the focus to another one, and a key that is held
       // down pressed that too: one Enter took off both limits of a budget (#625)
@@ -183,7 +183,7 @@ export function SidePanel() {
       {/* Under a map that is brought back to a conversation it asks for the height of the chat's row
           and its whole box: on a small phone in large text the box had ten pixels (#638). On a
           phone on its side the map is low as it is */}
-      <div className={`min-h-7 grow basis-7 overflow-y-auto ${tab === "assistant" && conversation.questions > 0 ? "max-md:not-turned:basis-26" : ""}`}>
+      <div className={`min-h-7 grow basis-7 overflow-y-auto ${tab === "assistant" && conversation.questions > 0 ? "not-turned:basis-26" : ""}`}>
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
           ref={chat}
