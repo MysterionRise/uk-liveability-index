@@ -3,6 +3,7 @@ import en from "../messages/en.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
 import { replay, say, toolCall } from "./replay";
 import { send } from "./send";
+import { largeText } from "./text";
 
 /** A ranking with conditions, on the page (#489): what stands over its rows leaves the first of
  * them in reach on a small phone, and an area that only just misses can be opened and saved. The
@@ -97,3 +98,29 @@ test("an area that only just misses can be saved and opened, and the map goes th
   // The result has no place for it: the page looks that up
   await expect.poll(zoom, { timeout: 15_000 }).toBeGreaterThan(before + 2);
 });
+
+for (const [width, locale, unit] of [[1400, "en", "per 1,000 residents a year"], [320, "gd", "per 1,000 residents a year"], [320, "gd", "patients per FTE GP"]] as const) {
+  test(`a long unit beside the figure leaves a name its words, at ${width} px (${locale}, ${unit})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await largeText(page, 100);
+    const names = ["Winstanley", "Ashton-in-Makerfield East"];
+    const card = await ask(page, ranking({
+      sort_by: unit.startsWith("per") ? "indicator:crime_burglary" : "indicator:gp_patients", sort_label: "-", sort_unit: unit, filters: [], shown: [],
+      results: names.map((name, i) => ({ ...area(i), name, sort_value: 2239.4 })),
+    }), locale);
+    for (const name of names) {
+      const words = await card.getByText(name, { exact: true }).evaluate((span) => {
+        const text = span.firstChild!;
+        // The lines that each word of the name is on: a hyphen may end one
+        return [...text.textContent!.matchAll(/[^\s-]+/g)].map((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+        });
+      });
+      expect(words, name).toEqual(words.map(() => 1));
+    }
+    expect(await card.evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
+  });
+}

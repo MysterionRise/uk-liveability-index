@@ -137,9 +137,10 @@ export function RankedList({ result }: { result: RankResult }) {
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {rows.map(({ r, figures }, i) => (
           <li key={r.code} className="relative py-1.5 hover:bg-[var(--hover)]">
-            {/* All of the row shows the area on the map, but for the two buttons that lie on it */}
+            {/* All of the row shows the area on the map, but for the two buttons that lie on it.
+                A figure whose unit is too long to stand beside the name goes under it */}
             <button
-              className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-left after:absolute after:inset-0"
+              className="flex w-full flex-wrap items-center gap-x-2 text-left after:absolute after:inset-0"
               aria-describedby={figures.length ? `${id}-${i} ${id}-${i}-figures` : `${id}-${i}`}
               onClick={() => {
                 renumber();
@@ -149,11 +150,11 @@ export function RankedList({ result }: { result: RankResult }) {
                 }));
               }}
             >
-              <span className="text-xs tabular-nums text-[var(--text-muted)]">
+              <span className="w-6 shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
                 {r.rank}
               </span>
               {/* The name is never cut: the note goes under it where there is no room beside it */}
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+              <span className="flex min-w-0 grow basis-2/5 flex-wrap items-baseline gap-x-1.5">
                 <span className="flex max-w-full items-baseline gap-0.5">
                   <span className="min-w-0 font-medium wrap-anywhere">{r.name}</span>
                   {without.some((w) => r.left_out?.[w.id]) && (
@@ -174,7 +175,7 @@ export function RankedList({ result }: { result: RankResult }) {
                   </span>
                 )}
               </span>
-              <span className="text-right">
+              <span className="ml-auto text-right">
                 {measure ? (
                   <>
                     <span
