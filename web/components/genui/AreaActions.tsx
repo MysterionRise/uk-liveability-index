@@ -11,9 +11,9 @@ import type { Point } from "@/lib/contracts.gen";
 import type { LiveabilityState } from "@/lib/state";
 
 /** Opens the card of an area of any tier by the area's own code: a neighbourhood stays one in
- * the address, in the shortlist and for the assistant, though its card shows one small area of
- * it (#405). What was pressed goes out of sight with its tab, so the focus goes to the card's
- * (as #372). */
+ * the address, in the shortlist and for the assistant, and so does a council, though its card
+ * shows one small area of it (#405). What was pressed goes out of sight with its tab, so the
+ * focus goes to the card's (as #372). */
 export function useOpenArea(): (code: string, map: Partial<LiveabilityState["map"]>) => void {
   const { update } = useLiveability();
   const { setTab } = usePanel();

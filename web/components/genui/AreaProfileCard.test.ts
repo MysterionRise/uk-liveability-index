@@ -103,6 +103,73 @@ describe("the larger place a card is one small area of", () => {
   });
 });
 
+describe("the card of all of a neighbourhood (#256)", () => {
+  const said = (html: string) => html.match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
+  const way = (html: string) => html.match(/data-testid="other-level"[^>]*>(.*?)<\/button>/s)?.[1];
+  const under = (html: string) => html.replace(/<[^>]+>/g, "\n").split(/\n+/).find((text) => text.endsWith("residents"));
+  const centre_part = { code: "S01015000", name: "Pilrig - 05", overall: 61.2, themes: {} };
+  const whole = { level: "msoa" as const, code: "S02002000", msoa21cd: "S02002000", population: 4200, centre_part } as Partial<AreaProfile>;
+
+  it("says what it is of, and leads to the small area at its centre", () => {
+    const html = card(whole);
+    expect(under(html)).toBe("Area · Large Urban Areas · 4,200 residents");
+    // It was "one small area of Pilrig", over that one's figures
+    expect(said(html)).toBeUndefined();
+    expect(html).not.toContain("part-and-whole");
+    expect(way(html)).toBe("Look closer: Pilrig - 05, the small area at the centre of Pilrig (scores 61)");
+    expect(way(card({ ...whole, centre_part: { ...centre_part, overall: null } }))).toBe("Look closer: Pilrig - 05, the small area at the centre of Pilrig");
+  });
+
+  it("names the place that was asked for, where the neighbourhood has another name", () => {
+    const place = { kind: "place" as const, code: "S02002000", name: "Bonnington", overall: null, themes: {} };
+    const asked = card({ ...whole, resolved_from: place } as Partial<AreaProfile>);
+    expect(said(asked)).toBe("The centre of Bonnington is in this neighbourhood.");
+    expect(way(asked)).toContain("the small area at the centre of Bonnington (scores 61)");
+    // And so for the search box, of a suburb and of a village
+    for (const within of [false, true]) {
+      const found = (name: string) => card(whole, { name, code: "S02002000", part: "S01015000", within });
+      expect(said(found("Bonnington, City of Edinburgh"))).toBe("The centre of Bonnington, City of Edinburgh is in this neighbourhood.");
+      expect(said(found("Pilrig, City of Edinburgh"))).toBeUndefined();
+      expect(way(found("Pilrig, City of Edinburgh"))).toContain("the small area at the centre of Pilrig (scores 61)");
+    }
+  });
+
+  it("is not told twice of a place whose name is only written in another way", () => {
+    const by = { ...whole, neighbourhood: "Portslade by Sea", local_authority: "Brighton and Hove" };
+    expect(said(card(by, { name: "Portslade-by-Sea, Brighton and Hove", code: "S02002000", within: true }))).toBeUndefined();
+    expect(said(card(by, { name: "Portslade, Brighton and Hove", code: "S02002000", within: false }))).toContain("The centre of Portslade, ");
+  });
+
+  it("is one press from the card of a small area in it, where that is not all of it", () => {
+    expect(way(card({ level: "lsoa", msoa21cd: "S02002000" }))).toBe("See Pilrig as a whole");
+    expect(way(card({ level: "lsoa", neighbourhood: undefined, lsoa21cd: "N21000001", msoa21cd: "N21000001", nation: "N" }))).toBeUndefined();
+  });
+
+  it("is not what a card in the chat from before is taken for", () => {
+    const before = card({ msoa21cd: "S02002000", resolved_from: { kind: "msoa", code: "S02002000", name: "Pilrig", overall: 66, themes: { safety: 40 } } } as Partial<AreaProfile>);
+    expect(said(before)).toBe("This is one small area of Pilrig, which scores 66 as a whole.");
+    expect(before).toContain("part-and-whole");
+    expect(way(before)).toBeUndefined();
+  });
+
+  it("is said in every language in its own words", () => {
+    const place = { resolved_from: { kind: "place", code: "S02002000", name: "Bonnington", overall: null, themes: {} } } as unknown as Partial<AreaProfile>;
+    const all = ([["en", en], ["cy", cy], ["gd", gd], ["ga", ga]] as [string, object][]).map((language) => {
+      const html = card({ ...whole, ...place }, undefined, language);
+      expect(way(html)).toMatch(/Pilrig - 05.*Bonnington.*61\)$/);
+      return [said(html), way(html), way(card({ level: "lsoa", msoa21cd: "S02002000" }, undefined, language))];
+    });
+    for (const i of [0, 1, 2]) expect(new Set(all.map((texts) => texts[i])).size).toBe(4);
+  });
+});
+
+it("a note beside a figure has a space before it, also for who copies the card or hears it read", () => {
+  const fact = { id: "rent", label: "Rent", theme: "affordability", unit: "£ a month", role: "scored", quality: "broadcast_lad", value: 1154, score: 50, stands_in_for: "house_price" };
+  const text = card({ key_facts: [fact] } as unknown as Partial<AreaProfile>).replace(/<[^>]+>/g, "");
+  expect(text).toMatch(/[^ ] · stands in for/);
+  expect(text).toMatch(/[^ ] \([^)]*council/);
+});
+
 describe("a neighbourhood that has its council's very name (#600)", () => {
   const said = (html: string) => html.match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
   const levels = (mid: string, upper: string) => ({ mid: { label: mid }, upper: { label: upper } });

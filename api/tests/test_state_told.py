@@ -224,9 +224,9 @@ class TestThisOne:
 
         neighbourhood = store.features["msoa21cd"][store.lsoa_index[area]]
         state = LiveabilityState(map={"selected": area})
-        text = _state_lines(state, Card("Headingley", neighbourhood, area))
+        text = _state_lines(state, Card("Headingley", neighbourhood, area, area))
         assert "one small area of Headingley" in text and "The user opened it" not in text
-        text = _state_lines(state, Card(area, area, area))
+        text = _state_lines(state, Card(area, area, area, area))
         assert "in the neighbourhood Headingley" in text and "The user opened it" not in text
 
     def test_the_instructions_say_what_it_means(self):

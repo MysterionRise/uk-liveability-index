@@ -299,12 +299,20 @@ test("a card opened by a district or a place says what was searched for", async 
   await choose(page, "LS6", en.Search.kinds.postcode_district);
   // What was asked for, then the neighbourhood in the card's title
   await expect(line).toHaveText(/^This is one small area of LS6\. [^.]+ scores \d+ as a whole\.$/, { timeout: 30_000 });
+  // A suburb is its neighbourhood, whose name says it already (#256)
+  const other = page.locator("#panel-area").getByTestId("other-level");
   await choose(page, "Headingley", en.Search.types.suburb);
-  await expect(line).toHaveText(/^This is one small area of Headingley[^.]*\./, { timeout: 30_000 });
-  // A village may be larger than the small area its point is in, as Purley is, so the card
-  // says no more than where that point is: it had "Purley, Croydon is in this small area"
+  await expect(other).toContainText("the small area at the centre of Headingley (scores ", { timeout: 30_000 });
+  await expect(line).toHaveCount(0);
+  // A village is in a neighbourhood of another name, and the press leads to the small area that
+  // it is in, and not to the one in the middle of the neighbourhood
+  const found = page.waitForResponse((r) => r.url().includes("/api/v1/search") && r.url().includes("Bramhope"));
+  const asked = page.waitForResponse((r) => /\/api\/v1\/areas\/E02/.test(r.url()) && r.url().includes("part="));
   await choose(page, "Bramhope", en.Search.types.village);
-  await expect(line).toHaveText(/ scores \d+ as a whole\. The centre of Bramhope, Leeds is in this small area\.$/, { timeout: 30_000 });
+  await expect(line).toHaveText("The centre of Bramhope, Leeds is in this neighbourhood.", { timeout: 30_000 });
+  await expect(other).toContainText("the small area at the centre of Bramhope, Leeds");
+  const village = (await (await found).json()).find((p: { place_type: string }) => p.place_type === "Village");
+  expect((await (await asked).json()).centre_part.code).toBe(village.lsoa21cd);
   // The same small area clicked on the map is not an answer to that search
   await page.getByTestId("tab-weights").click();
   await look(page, [-1.5433, 53.8288], 13);

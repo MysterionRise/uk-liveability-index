@@ -7,6 +7,7 @@ import { useData, useLiveability } from "@/components/AppData";
 import type { Searched } from "@/components/PanelContext";
 import { useSavedAreas } from "@/components/SavedAreas";
 import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
+import { useOpenArea } from "@/components/genui/AreaActions";
 import { LeftOut } from "@/components/genui/LeftOut";
 import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
@@ -15,7 +16,7 @@ import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/li
 import { headlineWithin } from "@/lib/data";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { hoverWording, layerReading } from "@/lib/layerWording";
-import { useLevelWords } from "@/lib/levels";
+import { capitalise, useLevelWords } from "@/lib/levels";
 import { bandOf } from "@/lib/scoring";
 import { type Bbox, bboxOf, effectiveWeights } from "@/lib/state";
 import { encodeHash } from "@/lib/urlState";
@@ -36,6 +37,13 @@ export function Icon({ of, filled }: { of: keyof typeof ICONS; filled?: boolean 
       <path d={ICONS[of]} />
     </svg>
   );
+}
+
+/** Whether a place that was asked for, "Portslade-by-Sea, Brighton and Hove", has the name of its
+ * neighbourhood, "Portslade by Sea". */
+function hasNameOf(place: string, neighbourhood: string): boolean {
+  const plain = (text: string) => `${text.toLowerCase().replace(/[^\p{L}\p{N},]+/gu, " ")},`;
+  return plain(place).startsWith(plain(neighbourhood));
 }
 
 const ICON_BUTTON = "btn grid h-8 w-8 place-items-center !p-0";
@@ -59,16 +67,16 @@ function Facts({ items }: { items: IndicatorValue[] }) {
           >
             {labels.indicator(f.id)}
             {f.stands_in_for && (
-              <span className="ml-1 text-[10px]">
-                · {tq("standsInFor", { label: labels.indicator(f.stands_in_for) })}
+              <span className="text-[10px]">
+                {" "}· {tq("standsInFor", { label: labels.indicator(f.stands_in_for) })}
               </span>
             )}
           </dt>
           <dd className="text-sm tabular-nums">
             <ValueWithUnit value={f.value} id={f.id} unit={f.unit} />
             {qualityNote(f.quality) && (
-              <span className="ml-1 text-xs text-[var(--text-muted)]">
-                ({qualityNote(f.quality)})
+              <span className="text-xs text-[var(--text-muted)]">
+                {" "}({qualityNote(f.quality)})
               </span>
             )}
           </dd>
@@ -140,14 +148,15 @@ export function AreaProfileCard({
   searched,
 }: {
   profile: AreaProfile;
-  /** The code of the area whose card was opened, when that is a neighbourhood or a council: the
-   * card's buttons are about it, and its figures about one small area of it (#405) */
+  /** The code of the area whose card was opened, when that is a council: the card's buttons are
+   * about it, and its figures about one small area of it (#405) */
   opened?: string | null;
-  /** What the search box was asked for, when it is not this small area by name */
+  /** What the search box was asked for, when it is not this area by name */
   searched?: Searched | null;
 }) {
   const { state, update } = useLiveability();
   const { toggle } = useSavedAreas();
+  const openArea = useOpenArea();
   const { manifest, scores } = useData();
   const locale = useLocale();
   const t = useTranslations("Profile");
@@ -212,9 +221,13 @@ export function AreaProfileCard({
     | (Omit<ResolvedFrom, "median_price"> & { median_price?: number | null; asked_for?: string | null })
     | null
     | undefined;
-  // What the card is one small area of. The title is the neighbourhood's and the figures are
-  // this small area's, so every card says so and gives the neighbourhood's own score, which is
-  // the figure a ranking or a comparison shows for it (#228, #404)
+  // A town, a suburb and a neighbourhood have a card of all of it (#256), a postcode and a click
+  // on a small area one of that small area. A card in the chat from before is of a small area too,
+  // and its API gave no level
+  const ofAll = profile.level === "msoa" && profile.code ? profile.code : null;
+  // What a small area's card is one small area of. The title is the neighbourhood's and the
+  // figures are this small area's, so every such card says so and gives the neighbourhood's own
+  // score, which is the figure a ranking or a comparison shows for it (#228, #404)
   const own = asked?.kind === (profile.neighbourhood ? "msoa" : "lad") ? asked : null;
   // Donegal is an electoral division in Donegal, and City of London a neighbourhood in City of
   // London: there the name has its level beside it (#600)
@@ -226,16 +239,23 @@ export function AreaProfileCard({
   // A card that something else was asked for (a council, a town, a postcode district) names
   // that first. In the Area tab the page knows what that was, not the API, which was asked for
   // the small area by its code (#353)
-  const town = asked?.asked_for ?? (!asked && searched && !searched.within ? searched.name : null);
+  const found = !asked && searched && (profile.level === "msoa" || !searched.within) ? searched.name : null;
+  const town = asked?.asked_for ?? found;
   const other =
     asked && !own
       ? { name: named(asked.kind, asked.name), overall: asked.overall }
-      : town && !`${town}, `.startsWith(`${around.name}, `)
+      : town && !hasNameOf(town, around.name)
         ? { name: town, overall: null }
         : null;
   const neighbourhood = named("msoa", around.name);
   const partOf = other ?? { ...around, name: neighbourhood };
-  const lines = [
+  // The place that was asked for, where its neighbourhood has another name: Newport's card is
+  // headed by Fishguard
+  const sought = asked?.kind === "place" ? asked.name : town;
+  const place = sought && !hasNameOf(sought, around.name) ? sought : null;
+  const lines = ofAll ? [
+    place && t("neighbourhoodWith", { name: place }),
+  ] : [
     partOf.overall == null
       ? t("partOf", { name: partOf.name })
       : // The digits a ranking and a comparison print for it
@@ -246,7 +266,19 @@ export function AreaProfileCard({
     asked?.median_price != null &&
       t("oneSmallAreaPrice", { name: named(asked.kind, asked.name), price: formatValue(asked.median_price, "£", locale) }),
     searched?.within && t("smallAreaWith", { name: searched.name }),
-  ].filter(Boolean);
+  ];
+  const line = lines.filter(Boolean).join(" ");
+  // The one press from all of a neighbourhood to the small area in its middle, or to the one that
+  // the place is in, and back
+  const centre = ofAll ? profile.centre_part : null;
+  const way = centre
+    ? {
+        code: centre.code,
+        says: t("lookCloser", { part: centre.name, name: place ?? neighbourhood, overall: centre.overall?.toFixed(0) ?? "none" }),
+      }
+    : profile.level === "lsoa" && profile.neighbourhood && profile.msoa21cd && profile.msoa21cd !== profile.lsoa21cd
+      ? { code: profile.msoa21cd, says: t("wholeOf", { name: neighbourhood }) }
+      : null;
   // The percentile of the area, and of a theme, against what the card compares with
   const rankOf = withinNation
     ? { overall: profile.overall_percentile_nation, theme: (th: ThemeScore) => th.percentile_nation }
@@ -278,11 +310,13 @@ export function AreaProfileCard({
   // The larger place that was asked for has figures of its own, theme by theme: they stand
   // beside the small area's, which had been read as the place's (#256)
   const beside = asked?.overall != null && Object.keys(asked.themes ?? {}).length > 0 ? asked : null;
-  // What the buttons act on: the area that was opened, else the small area
+  // What the buttons act on: the area that the figures are of, and of a council that was opened,
+  // the council
+  const figuresOf = ofAll ?? profile.lsoa21cd;
   const subject =
-    opened && opened !== profile.lsoa21cd
+    opened && opened !== figuresOf
       ? { code: opened, name: asked?.kind === "lad" ? asked.name : title, wider: true }
-      : { code: profile.lsoa21cd, name: title, wider: false };
+      : { code: figuresOf, name: title, wider: false };
   const saved = state.shortlist.some((i) => i.code === subject.code);
   const saveLabel = subject.wider
     ? ta(saved ? "savedNamed" : "saveNamed", { name: subject.name })
@@ -294,7 +328,9 @@ export function AreaProfileCard({
       testId="area-profile"
       title={title}
       subtitle={`${english ? `${english} · ` : ""}${
-        profile.neighbourhood
+        ofAll
+          ? t("subtitleWhole", { level: capitalise(level(profile.nation, "msoa")), ruc: profile.urban_rural_label ?? profile.urban_rural, population: profile.population })
+          : profile.neighbourhood
           ? t("subtitle", { area: profile.lsoa_name, ruc: profile.urban_rural_label ?? profile.urban_rural, population: profile.population })
           : t("subtitleOwnTier", { ruc: profile.urban_rural_label ?? profile.urban_rural, population: profile.population })
       }`}
@@ -305,7 +341,7 @@ export function AreaProfileCard({
             title={t("showOnMap")}
             onClick={() => {
               const part = bboxOf(profile.bbox);
-              if (!subject.wider) return show(profile.lsoa21cd, part);
+              if (!subject.wider) return show(subject.code, part);
               // The card has the small area's box alone, which will do where no other is found
               void boxOf(subject.code).catch(() => null).then((box) =>
                 // Another area may have been opened by then
@@ -339,9 +375,11 @@ export function AreaProfileCard({
             {t("overallOf100", { preset: presetName(profile.preset) })}
           </span>
         </div>
-        <p className="mt-1 text-xs text-[var(--text-muted)] turned:order-1 turned:w-full" data-testid="resolved-from">
-          {lines.join(" ")}
-        </p>
+        {line && (
+          <p className="mt-1 text-xs text-[var(--text-muted)] turned:order-1 turned:w-full" data-testid="resolved-from">
+            {line}
+          </p>
+        )}
         <div className="mt-1 turned:mt-0">
           <Band
             percentile={rankOf.overall}
@@ -377,6 +415,16 @@ export function AreaProfileCard({
             })}
           </p>
         )}
+
+      {way && (
+        <button
+          className="mt-1 min-h-6 text-left text-xs text-[var(--text-primary)] underline underline-offset-2 pointer-coarse:min-h-11"
+          data-testid="other-level"
+          onClick={() => openArea(way.code, {})}
+        >
+          {way.says}
+        </button>
+      )}
 
       <div className="mt-3" data-testid="theme-bars">
         {beside && (
@@ -421,7 +469,7 @@ export function AreaProfileCard({
           {th.score == null && gaps.has(th.theme) && (
             <p className="mb-1 text-[10px] text-[var(--text-muted)]">{t("limitedData")}</p>
           )}
-          <LeftOut measures={th.left_out} />
+          <LeftOut measures={th.left_out} inPart={th.left_out_in_part} />
           </Fragment>
         ))}
         <p className="mt-1 flex gap-3 text-[10px] text-[var(--text-muted)]">

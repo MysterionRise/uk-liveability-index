@@ -215,12 +215,11 @@ test("area profile, comparison and pubs render as components", async ({
     "Headingley",
     { timeout: 30_000 },
   );
-  // A named place is profiled as one small area of it: the card says so and gives the
-  // place's own score, the one the comparison then shows for it (#228: two numbers for
-  // one name)
-  const whole = page.getByTestId("resolved-from").first();
-  await expect(whole).toContainText("one small area of Headingley, which scores");
-  const said = (await whole.textContent())!.match(/scores (\d+)/)![1];
+  // A named place is profiled as all of it (#256), with the score that the comparison then
+  // shows for it (#228: two numbers for one name)
+  const profile = page.getByTestId("area-profile").first();
+  await expect(profile.getByTestId("other-level")).toContainText("the small area at the centre of Headingley");
+  const said = (await profile.getByTestId("overall").textContent())!;
   await ask(page, "Compare Headingley and Chapel Allerton");
   await expect(page.getByTestId("comparison")).toContainText(
     en.Comparison.title,
@@ -1122,13 +1121,14 @@ test("Enter on an empty box leaves a reply on its way alone, and the button says
   release();
 });
 
-test("an explanation of a named place says it is one small area of it", async ({ page }) => {
+test("an explanation of a named place is of all of it", async ({ page }) => {
   await mapReady(page);
   await ask(page, "Why is the score low in Headingley?");
   const card = page.getByTestId("explainer").first();
   await expect(card).toBeVisible({ timeout: 30_000 });
-  // The explanation is of one small area, as the profile is: the card says so (#228)
-  await expect(card.getByTestId("resolved-from")).toContainText("one small area of Headingley, which scores");
+  // As the profile is (#256)
+  await expect(card.getByRole("heading").first()).toHaveText(/^Why Headingley scores \d+$/);
+  await expect(card.getByTestId("resolved-from")).toHaveCount(0);
   // The columns are named, and a measure "(not scored)" has no score beside it (#411)
   await card.getByRole("button", { name: /^Housing/ }).click();
   await expect(card.getByRole("columnheader")).toHaveText([en.Explainer.measure, en.Explainer.value, en.Explainer.score]);

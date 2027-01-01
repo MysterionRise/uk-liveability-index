@@ -392,12 +392,16 @@ def area_profile(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
+    part: str | None = None,
 ) -> AreaProfile:
     """What an area is like: a whole neighbourhood where the reference names one or a place in
-    it, and else one small area (``whole.card_of``)."""
+    it, and else one small area (``whole.card_of``). ``part`` is the small area to give as the
+    ``centre_part`` of a neighbourhood that has it."""
     code, named = resolve_area(store, ref)
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     card = card_of(store, code, named, themes, multipliers)
+    if card.level == "msoa" and part in set(card.parts["lsoa21cd"]):
+        code = part
     row, scores, every = card.row, card.scores, card.every
     local = every.filter(card.areas["lad_cd"] == row["lad_cd"])
     nation = every.filter(card.areas["nation"] == row["nation"])

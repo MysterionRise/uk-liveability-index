@@ -345,7 +345,12 @@
     "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán.",
     "part": "cuid",
     "whole": "iomlán",
-    "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}."
+    "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}.",
+    "neighbourhoodWith": "Tá lár {name} sa chomharsanacht seo.",
+    "lookCloser": "Féach níos grinne: {part}, an ceantar beag i lár {name}{overall, select, none {} other { (scór {overall})}}",
+    "wholeOf": "Féach ar {name} ina iomláine",
+    "subtitleWhole": "{level} · {ruc} · {population, number} cónaitheoir",
+    "leftOutPart": "Fágadh as an áireamh do {share, number}% de na cónaitheoirí, gan sonraí ansin: {measure}"
   },
   "Poi": {
     "phases": {

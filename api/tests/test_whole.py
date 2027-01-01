@@ -196,6 +196,40 @@ class TestTheWayToTheSmallerArea:
         assert place.code == whole.code and place.overall == whole.overall
         assert place.resolved_from.name == "Wester Hailes"
 
+    def test_the_page_asks_for_the_one_that_a_village_is_in(self, cities):
+        """It holds the neighbourhood's code, and knows the small area from the search."""
+        place = areas.area_profile(cities, "Wester Hailes, Edinburgh")
+        whole = areas.area_profile(cities, place.code, part=place.centre_part.code)
+        assert whole.centre_part == place.centre_part
+        assert (whole.lsoa21cd, whole.lsoa_name) == (place.lsoa21cd, place.lsoa_name)
+        assert whole.overall == place.overall and whole.resolved_from is None
+
+    def test_a_small_area_of_somewhere_else_is_passed_over(self, cities):
+        whole = areas.area_profile(cities, "S02002685")
+        elsewhere = areas.area_profile(cities, OTHER).centre_part.code
+        for part in (elsewhere, "E01999999", "", whole.code):
+            assert areas.area_profile(cities, "S02002685", part=part) == whole
+        small = whole.centre_part.code
+        assert areas.area_profile(cities, small, part=elsewhere).lsoa21cd == small
+
+    def test_it_can_be_asked_for_over_the_api(self, cities):
+        from fastapi.testclient import TestClient
+
+        from lix_api import main
+        from lix_api.store import set_store
+
+        place = areas.area_profile(cities, "Wester Hailes, Edinburgh")
+        set_store(cities)
+        try:
+            with TestClient(main.app) as client:
+                url = f"/api/v1/areas/{place.code}"
+                r = client.get(url, params={"part": place.centre_part.code}).json()
+                long = client.get(url, params={"part": "E" * 2_000})
+        finally:
+            set_store(None)
+        assert r["centre_part"]["code"] == place.centre_part.code
+        assert long.status_code == 422
+
 
 class TestAMeasureThatSomeOfItsPeopleLack:
     """A comparison says so of a neighbourhood with the share (#536). "Left out, no data here" on

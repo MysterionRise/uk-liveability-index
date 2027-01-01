@@ -62,12 +62,15 @@ export const fetchProfile = (
   locale?: string,
   themeWeights?: Record<string, number>,
   indicatorWeights?: Record<string, number>,
+  /** Of a neighbourhood, the small area that its card leads to */
+  part?: string,
 ) =>
   get<AreaProfile>(`/areas/${encodeURIComponent(ref)}`, (b) => typeof b.lsoa21cd === "string" && Array.isArray(b.themes), {
     preset,
     locale,
     theme_weights: weightsParam(themeWeights),
     indicator_weights: weightsParam(indicatorWeights),
+    part,
   });
 
 /** `locale` picks the language of the names and councils in the results (#187). */

@@ -14,8 +14,9 @@ vi.mock("@/components/AppData", () => ({
 }));
 
 describe("the larger place an explanation is of one small area of", () => {
-  const line = (resolved_from: object | null) => {
+  const line = (resolved_from: object | null, level?: string) => {
     const explanation = {
+      level,
       lsoa21cd: "W01000597", name: "Pembrokeshire 002E", preset: "balanced", overall: 55, overall_percentile: 40, resolved_from, contributions: [], caveats: [], sources: [],
     } as unknown as Explanation;
     const html = renderToStaticMarkup(
@@ -35,5 +36,10 @@ describe("the larger place an explanation is of one small area of", () => {
     }
     expect(line({ kind: "postcode_district", code: "LS6", name: "LS6", overall: null })).toBe("This is one small area of LS6.");
     expect(line(null)).toBeUndefined();
+  });
+
+  it("is not said of a neighbourhood's own explanation, which names a place of another name (#256)", () => {
+    expect(line({ kind: "place", code: "W02000127", name: "Newport", overall: null }, "msoa")).toBe("The centre of Newport is in this neighbourhood.");
+    expect(line(null, "msoa")).toBeUndefined();
   });
 });

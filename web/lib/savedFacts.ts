@@ -30,17 +30,22 @@ const AT_ONCE = 4;
 const known = new Map<string, Facts>();
 
 export function factsOf(code: string, profile: AreaProfile): Facts {
-  // Asked for by the code of a neighbourhood or a council, the card is one small area's: the
-  // price is the one that a list gives the whole
-  const { lsoa21cd, lsoa_name, neighbourhood, local_authority: council, resolved_from: whole } = profile;
+  // Asked for by the code of a council, and by an API from before #256 by a neighbourhood's, the
+  // card is one small area's: the price is the one that a list gives the whole
+  const { level, lsoa21cd, lsoa_name, neighbourhood, local_authority: council, resolved_from: whole } = profile;
   if (code !== lsoa21cd && whole) {
     const title = whole.kind === "lad" ? whole.name : withCouncil(whole.name, council);
     return { name: title, title, council, price: whole.median_price ?? null };
   }
   const title = `${neighbourhood ?? lsoa_name}, ${council}`;
+  const typical = profile.key_facts.find((f) => f.id === "house_price")?.value ?? null;
+  if (level === "msoa") {
+    const whole = withCouncil(neighbourhood ?? lsoa_name, council);
+    return { name: whole, title: whole, council, price: typical };
+  }
   const own = neighbourhood ? `${lsoa_name} (${neighbourhood})` : lsoa_name;
-  const price = code === lsoa21cd ? profile.key_facts.find((f) => f.id === "house_price")?.value : null;
-  return { name: lsoa_name.includes(council) ? own : `${own}, ${council}`, title, council, price: price ?? null };
+  const price = code === lsoa21cd ? typical : null;
+  return { name: lsoa_name.includes(council) ? own : `${own}, ${council}`, title, council, price };
 }
 
 /** What is known of these areas so far. One that cannot be read is left out, and asked for

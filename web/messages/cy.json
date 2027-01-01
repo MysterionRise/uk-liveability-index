@@ -345,7 +345,12 @@
     "themeGap": "Mae'r genedl hon yn cyhoeddi rhy ychydig o ddata agored i sgorio {themes}: fe'i dangosir fel data cyfyngedig a'i adael allan o'r cyfanswm.",
     "part": "rhan",
     "whole": "cyfan",
-    "partAndWhole": "Rhan: {part}, yr ardal fach ar y cerdyn hwn. Cyfan: {whole}."
+    "partAndWhole": "Rhan: {part}, yr ardal fach ar y cerdyn hwn. Cyfan: {whole}.",
+    "neighbourhoodWith": "Mae canol {name} yn y gymdogaeth hon.",
+    "lookCloser": "Edrych yn agosach: {part}, yr ardal fach yng nghanol {name}{overall, select, none {} other { (sgôr {overall})}}",
+    "wholeOf": "Gweld {name} yn ei gyfanrwydd",
+    "subtitleWhole": "{level} · {ruc} · {population, number} o drigolion",
+    "leftOutPart": "Gadawyd allan ar gyfer {share, number}% o'r trigolion, dim data yno: {measure}"
   },
   "Poi": {
     "phases": {
