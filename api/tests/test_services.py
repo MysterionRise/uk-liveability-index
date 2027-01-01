@@ -485,7 +485,7 @@ class TestRankingGuards:
     measure, lenient names, worst-first, capped percentiles, localised names."""
 
     def test_lad_level_aggregates_whole_councils(self, store):
-        r = ranking.rank_areas(store, level="lad", limit=10)
+        r = ranking.rank_areas(store, "UK and Ireland", level="lad", limit=10)
         assert {a.code for a in r.results} == {
             "E08000035", "E06000043", "W06000015", "E06000023", "I06000007", "I06000008",
         }  # fmt: skip
@@ -684,7 +684,7 @@ class TestQaCloseOut:
         leeds = areas.area_profile(store, "E01000001")
         assert leeds.percentile_within == "all"
         assert leeds.overall_percentile == leeds.overall_percentile_all
-        ranked = ranking.rank_areas(store, level="lsoa", limit=20)
+        ranked = ranking.rank_areas(store, "UK and Ireland", level="lsoa", limit=20)
         assert {r.percentile_within for r in ranked.results} == {"all", "nation"}
 
     def test_flags_and_the_nation_name_follow_the_locale(self, store):

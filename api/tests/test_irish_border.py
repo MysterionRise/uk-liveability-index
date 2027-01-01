@@ -83,7 +83,7 @@ def test_a_list_of_one_side_keeps_the_usual_limit(cities, measure):
         [f] = rank(cities, within, measure).filters
         assert (f.at_most, f.at_most_by_nation) == (usual.at_most, {})
     # Leeds and Belfast count crime in one way, and have one limit in one list
-    for within in ("Belfast, Dublin and Leeds", "Dublin and Leeds", None):
+    for within in ("Belfast, Dublin and Leeds", "Dublin and Leeds", "UK and Ireland"):
         [f] = rank(cities, within, measure).filters
         assert (f.at_most, f.at_most_by_nation) == (usual.at_most, {"I": OWN[measure]["I"]})
 
@@ -128,9 +128,9 @@ class TestANumberThatIsGiven:
     @pytest.mark.parametrize("measure", conds.COUNTED_APART)
     def test_it_holds_for_the_uk_and_no_irish_area_is_listed(self, cities, measure):
         given = {"measure": measure, "at_most": 5}
-        for within in (None, BOTH):
+        for within, why in ((None, "score"), ("UK and Ireland", "crime"), (BOTH, "crime")):
             r = rank(cities, within, given, "gp_distance")
-            assert r.side == "uk" and not r.not_checked
+            assert (r.side.of, r.side.why) == ("uk", why) and not r.not_checked
             assert r.results and not {c for c in codes(r) if c[0] == "I"}
             assert all(a.measures[measure].value <= 5 for a in r.results)
             [f] = [f for f in r.filters if f.measure == measure]
@@ -154,7 +154,7 @@ class TestANumberThatIsGiven:
             "Ireland, or without the number"
         )
         read = as_read("rank_areas", r.model_dump_json(), cities)
-        assert read["side"] == "uk" and read["note"].startswith("No area in Ireland")
+        assert read["side"]["of"] == "uk" and read["note"].startswith("No area in Ireland")
         # And doing so gives one
         assert rank(cities, "Ireland", given).results
         # It does not say that the two are in one list, or what the limit would be there
@@ -165,7 +165,7 @@ class TestANumberThatIsGiven:
         given = {"measure": "crime_violence", "at_most": 8}
         for place, side in (("Dublin", "ireland"), ("Belfast", "uk")):
             r = rank(cities, place, given, radius_km=200)
-            assert r.side == side and r.results
+            assert r.side.of == side and r.results
             assert {c[0] == "I" for c in codes(r)} == {side == "ireland"}
         [f] = rank(cities, "Dublin", given, radius_km=200).filters
         assert (f.at_most, f.at_most_by_nation) == (8, {})

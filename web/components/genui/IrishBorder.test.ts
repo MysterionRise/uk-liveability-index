@@ -66,8 +66,8 @@ describe("crime on both sides of the Irish border (#612)", () => {
     ["ga", "ach ceantair sa RA", "ach ceantair in Éirinn"],
   ] as const)("says in %s which side a list is of", (locale, uk, ireland) => {
     const given = { at_most: 10, by_default: false };
-    expect(card(given, locale, { side: "uk" })).toContain(uk);
-    expect(card(given, locale, { side: "ireland" })).toContain(ireland);
+    expect(card(given, locale, { side: { of: "uk", why: "crime" } })).toContain(uk);
+    expect(card(given, locale, { side: { of: "ireland", why: "crime" } })).toContain(ireland);
     for (const words of [uk, ireland]) expect(card(given, locale)).not.toContain(words);
   });
 

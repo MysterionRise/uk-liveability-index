@@ -409,6 +409,7 @@
     "areas": "sgìrean",
     "inPlace": "ann an {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "ann am Breatainn Mhòr",
     "matched": "{count, number} a' maidseadh",
     "matchedOf": "{count, number} à {total, number}",
     "subtitle": "{matched} · cuideam: {preset}",
@@ -454,8 +455,10 @@
     "ourChoiceNote": "“Ar roghainn-ne”: cha deach crìoch a thoirt seachad, agus mar sin seo an tè àbhaisteach. Iarr tè eile mura freagair i ort.",
     "partsNote": "'S e “pàirtean” na sgìrean beaga ann an sgìre: 's e an cuibheas aca am figear, agus chan eil a h-uile tè dhiubh a' coileanadh na crìche.",
     "side": {
-      "uk": "Chan eil air an liosta ach sgìrean san RA: tha Èirinn a' cunntadh eucoirean ann an dòigh eile, agus mar sin chan fhreagair aon àireamh air an dà chuid.",
-      "ireland": "Chan eil air an liosta ach sgìrean ann an Èirinn: tha an RA a' cunntadh eucoirean ann an dòigh eile, agus mar sin chan fhreagair aon àireamh air an dà chuid."
+      "uk": "Chan eil air an liosta ach sgìrean san RA: tha Èirinn a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
+      "ireland": "Chan eil air an liosta ach sgìrean ann an Èirinn: tha an RA a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
+      "overall": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan eil an sgòr iomlan aice a' gabhail a-steach {themes}.",
+      "score": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: tha an sgòr seo air a dhèanamh à figearan eile an sin."
     },
     "notChecked": {
       "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",

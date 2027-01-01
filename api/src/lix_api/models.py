@@ -530,12 +530,29 @@ class NearMiss(BaseModel):
     )
 
 
+class OneSide(BaseModel):
+    of: Side
+    why: Literal["crime", "score"] = Field(
+        description="crime: each side counts crime its own way, and the list is sorted by it, or "
+        "somebody gave a number for one. The number is of one count: that of the place a circle "
+        "is drawn around, else the UK's · score: no place was given, and the list is in the "
+        "order of a score that Ireland makes from other figures. Ireland is ranked by itself, "
+        'with `within` "Ireland"'
+    )
+    leaves_out: list[str] = Field(
+        default_factory=list,
+        description="Of a list by the overall score: the themes that Ireland's leaves out, for "
+        "want of open data",
+    )
+
+
 class RankResult(BaseModel):
     level: Level
     within: str | None = Field(
         None,
         description="The area or place the ranking was limited to; a county's name (or "
-        "several) when the scope was a county, which covers every council in it",
+        'several) when the scope was a county, which covers every council in it; "the UK" and '
+        '"Great Britain" with their nations',
     )
     preset: str
     theme_weights: dict[str, float]
@@ -580,12 +597,16 @@ class RankResult(BaseModel):
         description="The measures whose figures stand beside each area (its `measures`): the "
         "filters', then the others asked for",
     )
-    side: Side | None = Field(
+    side: OneSide | None = Field(
         None,
-        description="Where somebody gave a number for a crime and the scope has areas on both "
-        "sides of the Irish border: the side that the list is of. Each counts crime its own way, "
-        "so the number is of one count: that of the place a circle is drawn around, else the "
-        "UK's. Areas on the other side are neither listed nor in `total`",
+        description="Where the scope has areas on both sides of the Irish border and the list is "
+        "of one: which, and why. Areas on the other side are neither listed nor in `total`. "
+        "None for a list of both, and where the scope is on one side anyway",
+    )
+    nations: list[str] = Field(
+        default_factory=list,
+        description='Where the list is of whole countries (no `within`, or "the UK", "Great '
+        'Britain"): the codes of the nations that it covers',
     )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(

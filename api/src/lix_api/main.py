@@ -317,7 +317,7 @@ def area_profile(
 
 
 class RankRequest(BaseModel):
-    within: str | None = Field(None, max_length=MAX_REF)
+    within: str | None = Field(None, max_length=MAX_REF, description=ranking.WITHIN_DOC)
     radius_km: float | None = Field(None, gt=0, le=200)
     level: Level = "msoa"
     preset: str | None = Field(None, max_length=MAX_REF)

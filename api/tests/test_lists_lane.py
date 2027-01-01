@@ -129,7 +129,9 @@ class TestWhatARankingWasFilteredBy:
     def test_a_cap_counts_the_areas_that_have_no_price(self, store, cap):
         """England, Wales and Ireland: Dublin's two go for having no price, whatever the
         cap, and the result says how many and where."""
-        r = ranking.rank_areas(store, level="msoa", max_median_price=cap, limit=50)
+        r = ranking.rank_areas(
+            store, "UK and Ireland", level="msoa", max_median_price=cap, limit=50
+        )
         assert (r.total, r.filters[0].missing) == (7, 2)
         assert not {"E", "W"} - {a.code[0] for a in r.results}
         assert "2 of the 7 areas (in Ireland) have no Typical house price" in r.note
@@ -138,7 +140,9 @@ class TestWhatARankingWasFilteredBy:
         """Ireland declares too little open data for schools: a minimum on them leaves its
         areas out as silently as the cap did."""
         gap = store.theme_gaps["I"][0]
-        r = ranking.rank_areas(store, level="msoa", min_theme_scores={gap: 0}, limit=50)
+        r = ranking.rank_areas(
+            store, "UK and Ireland", level="msoa", min_theme_scores={gap: 0}, limit=50
+        )
         assert (r.filters[0].missing, r.candidates, r.total) == (2, 5, 7)
         assert store.themes[gap].label in r.note
 
@@ -146,7 +150,7 @@ class TestWhatARankingWasFilteredBy:
         """Each filter counts over the whole scope, so two filters leave the same count."""
         gap = store.theme_gaps["I"][0]
         both = {"max_median_price": 400_000, "min_theme_scores": {gap: 0}}
-        r = ranking.rank_areas(store, level="msoa", **both)
+        r = ranking.rank_areas(store, "UK and Ireland", level="msoa", **both)
         assert [f.missing for f in r.filters] == [2, 2]
         assert r.note.count("(in Ireland)") == 2
 
@@ -925,16 +929,17 @@ class TestOverallsOnDifferentThemes:
         assert c.overall_excludes == {} and c.rows[0].best
 
     def test_a_ranking_names_them_too(self, cities):
-        r = ranking.rank_areas(cities, level="lad", limit=20)
+        r = ranking.rank_areas(cities, "UK and Ireland", level="lad", limit=20)
         assert {a.code[0] for a in r.results} >= {"I", "N", "E"}
         assert r.overall_excludes == {"I": self.BOTH, "N": self.SCHOOLS}
         assert "Ireland leaves out" in r.note
         assert ranking.rank_areas(cities, "Leeds", level="msoa").overall_excludes == {}
 
     def test_a_list_all_of_one_nation_was_still_ranked_against_the_others(self, cities):
-        """The ten best neighbourhoods of the whole build are all Irish: their place there
-        rests on seven themes and that of those they beat on nine."""
-        r = ranking.rank_areas(cities, level="msoa", limit=3)
+        """The ten best neighbourhoods of the two countries are all Irish: their place there
+        rests on seven themes and that of those they beat on nine. Only who asks for both has
+        them in one list (#639)."""
+        r = ranking.rank_areas(cities, "UK and Ireland", level="msoa", limit=3)
         assert {a.code[0] for a in r.results} == {"I"}
         assert r.overall_excludes == {"I": self.BOTH, "N": self.SCHOOLS}
         # By one measure the overall ranks nothing, and stands beside the listed rows alone
@@ -2086,7 +2091,7 @@ class TestACityIsItsCouncil:
         assert [(a.level, a.name) for a in found] == [
             ("lad", "Cardiff"), ("lad", "City of Edinburgh"), ("lad", "Dublin City"),
         ]  # fmt: skip
-        ranked = ranking.rank_areas(cities, level="lad").results
+        ranked = ranking.rank_areas(cities, "UK and Ireland", level="lad").results
         assert {a.code: a.overall for a in found}.items() <= {
             r.code: r.overall for r in ranked
         }.items()

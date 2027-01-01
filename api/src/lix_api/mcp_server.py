@@ -126,7 +126,9 @@ def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
 
 @mcp.tool(annotations=READ_ONLY)
 def rank_areas(
-    within: Annotated[str, Field(max_length=search.MAX_REF)] | None = None,
+    within: Annotated[
+        str | None, Field(max_length=search.MAX_REF, description=ranking.WITHIN_DOC)
+    ] = None,
     radius_km: Annotated[float, Field(gt=0, le=200)] | None = None,
     level: Level = "msoa",
     preset: Preset = None,

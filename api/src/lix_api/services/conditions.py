@@ -25,8 +25,8 @@ from lix_api.models import (
     NearMiss,
     NotChecked,
     NotCheckedReason,
+    OneSide,
     RankFilter,
-    Side,
 )
 from lix_api.services.budget import PRIVATE_RENT
 from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
@@ -34,12 +34,14 @@ from lix_api.services.scoring import (
     ESTIMATED_NOTE,
     INDICATOR_WORDS,
     THEME_WORDS,
+    ThemeWeights,
     _plain,
     area_score,
     estimated,
     figure,
     figure_of,
     match_theme,
+    overall_excludes,
 )
 from lix_api.store import Store
 
@@ -762,7 +764,7 @@ def _why_not(
 
 def one_side(
     store: Store, asked: Sequence[Asked], nations: set[str], home: str | None
-) -> Side | None:
+) -> OneSide | None:
     """The side of the Irish border that a list is of, where somebody gave a number for a crime
     and the scope has areas on both. Each side counts crime its own way, and one number is of one
     of the counts. "Fewer than 10 violent crimes per 1,000 residents" was held to nobody, and the
@@ -772,27 +774,85 @@ def one_side(
     for a in asked:
         given = a.at_most is not None or a.at_least is not None
         if given and a.measure in COUNTED_APART and _across_the_border(store, a.measure, nations):
-            return "ireland" if home == "I" else "uk"
+            return OneSide(of="ireland" if home == "I" else "uk", why="crime")
     return None
 
 
-def on_side(side: Side) -> pl.Expr:
+def side_of_the_order(
+    store: Store,
+    sort_by: str,
+    nations: set[str],
+    weights: ThemeWeights,
+    multipliers: dict[str, float],
+) -> OneSide | None:
+    """``one_side`` of a list without a place, for what it is sorted by. All of "the ten best
+    neighbourhoods in the UK" were in Ireland, whose overall score leaves out schools and housing
+    (#639). Ireland is ranked by itself wherever it makes the score from other figures; a list by
+    the rain or the coast has all the nations."""
+    if "I" not in nations or nations == {"I"}:
+        return None
+    if _across_the_border(store, sort_by, nations):
+        return OneSide(of="uk", why="crime")
+    if sort_by == "overall":
+        without = overall_excludes(store, weights, multipliers, nations).get("I", [])
+        return OneSide(of="uk", why="score", leaves_out=without)
+    kind, _, theme = sort_by.partition(":")
+    if kind == "theme" and _made_apart(store, theme, nations - {"I"}, multipliers):
+        return OneSide(of="uk", why="score")
+    return None
+
+
+def _made_apart(store: Store, theme: str, uk: set[str], multipliers: dict[str, float]) -> bool:
+    """Whether Ireland makes a theme's score, if it has one, from other figures than any of the
+    nations ``uk``. Its health score is made of four distances, as Wales's is, and England's of
+    those and of two figures about the doctors: the ten best were all in Ireland."""
+
+    def made_of(nation: str) -> set[str]:
+        return {
+            i.id
+            for i in store.scored
+            if i.theme == theme
+            and nation in store.applicable.get(i.id, [])
+            and multipliers.get(i.id, 1) > 0
+        }
+
+    here = set() if theme in store.theme_gaps.get("I", []) else made_of("I")
+    return bool(here) and any(here != made_of(nation) for nation in uk)
+
+
+def on_side(side: OneSide) -> pl.Expr:
     """Whether an area is on that side."""
-    return (pl.col("nation") == "I") == (side == "ireland")
+    return (pl.col("nation") == "I") == (side.of == "ireland")
 
 
-def side_note(checked: Checked, side: Side | None) -> str | None:
+def side_note(store: Store, checked: Checked, side: OneSide | None) -> str | None:
     """Why the areas of the other side are not in a list."""
     if not side:
         return None
     here, there, again = "the UK", "Ireland", "within Ireland"
-    if side == "ireland":
+    if side.of == "ireland":
         here, there, again = "Ireland", "the UK", "within a nation of the UK"
     own = [f for f in checked.filters if f.measure in COUNTED_APART and not f.by_default]
     limits = _and([f"{f.label} {limit_in_words(f)}" for f in own])
+    number = f"the user's number ({limits}) was read in the terms of {here}"
+    if side.why == "score":
+        without = _and([store.themes[t].label for t in side.leaves_out])
+        because = (
+            f"its overall score leaves out {without}"
+            if without
+            else ("it makes this score from other figures")
+        )
+        said = (
+            f"No area in Ireland is on this list, which is of the UK: Ireland is ranked by itself, "
+            f"for {because}. Say that in one line, and do not put the two in one order. For "
+            "Ireland, rank again within Ireland"
+        )
+        return said + (f". Crime is counted another way there, and {number}" if own else "")
+    counted = f"No area in {there} is on this list: crime is counted another way there"
+    if not own:
+        return f"{counted}. Say that first. For areas in {there}, rank again {again}"
     return (
-        f"No area in {there} is on this list: crime is counted another way there, and the "
-        f"user's number ({limits}) was read in the terms of {here}. Say that first. For areas in "
+        f"{counted}, and {number}. Say that first. For areas in "
         f"{there}, rank again {again}, or without the number: each side is then held to "
         "its own usual limit"
     )
@@ -1313,9 +1373,10 @@ def idle_note(checked: Checked, total: int) -> str | None:
     return f"All {total:,} areas of the scope meet {which}: no reason to prefer the ones listed"
 
 
-def pounds_note(checked: Checked) -> str | None:
-    """That a price limit is in pounds, where some of the areas have the euro."""
-    if "I" not in checked.nations or not any(
+def pounds_note(checked: Checked, side: OneSide | None = None) -> str | None:
+    """That a price limit is in pounds, where some of the areas have the euro, or have been left
+    out of a list without a place (``side``)."""
+    if not (side or "I" in checked.nations) or not any(
         f.unit.startswith("£") and not (f.by_default or f.from_profile) for f in checked.filters
     ):
         return None

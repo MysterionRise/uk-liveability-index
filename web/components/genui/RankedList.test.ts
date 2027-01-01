@@ -161,3 +161,40 @@ describe("a ranking of areas whose overalls rest on different themes", () => {
     expect(card(ranking({ overall_excludes: {} }))).not.toContain("overall-excludes");
   });
 });
+
+// "The best areas in the UK" was ten places in Ireland (#639)
+describe("a list of whole countries", () => {
+  const LANGUAGES = { en, cy, gd, ga };
+  const country = (nations: string[], within: string | null, locale: keyof typeof LANGUAGES, rest: Partial<RankResult> = {}) =>
+    text(card(ranking({ nations, within, place: within, ...rest }), locale, LANGUAGES[locale]));
+  const SCORE = { of: "uk", why: "score" } as const;
+
+  it.each([
+    ["en", "in the UK (England, Wales, Scotland, Northern Ireland)", "in Great Britain (England, Wales, Scotland)"],
+    ["cy", "yn y DU (Lloegr, Cymru, ", "ym Mhrydain Fawr (Lloegr, Cymru, "],
+    ["gd", "san RA (Sasainn, ", "ann am Breatainn Mhòr (Sasainn, "],
+    ["ga", "sa RA (Sasana, ", "sa Bhreatain Mhór (Sasana, "],
+  ] as const)("is called by its name in %s, with its nations after it", (locale, uk, britain) => {
+    expect(country(["E", "W", "S", "N"], "the UK (England, Scotland, Wales and Northern Ireland)", locale)).toContain(uk);
+    expect(country(["E", "W", "S"], "Great Britain (England, Scotland and Wales)", locale)).toContain(britain);
+  });
+
+  it.each([
+    ["en", "in the UK\n", "Ireland is ranked by itself: its overall score leaves out Schools", "it makes this score from other figures"],
+    ["cy", "yn y DU:", "nid yw ei sgôr gyffredinol yn cynnwys Schools", "o ffigurau eraill y daw"],
+    ["gd", "san RA:", "chan eil an sgòr iomlan aice a' gabhail a-steach Schools", "air a dhèanamh à figearan eile"],
+    ["ga", "sa RA:", "ní chuimsíonn a scór iomlán Schools", "is ó fhigiúirí eile"],
+  ] as const)("says in %s why Ireland is not on a list without a place", (locale, where, overall, theme) => {
+    const of = (side: RankResult["side"]) =>
+      country(["E", "W", "S", "N"], null, locale, { side }).replaceAll("&#x27;", "'");
+    expect(of({ ...SCORE, leaves_out: ["education"] })).toContain(where);
+    expect(of({ ...SCORE, leaves_out: ["education"] })).toContain(overall);
+    expect(of({ ...SCORE, leaves_out: [] })).toContain(theme);
+    expect(of(null)).not.toContain(theme);
+  });
+
+  it("is of the UK and Ireland where the measure is counted alike, and an older list as it was", () => {
+    expect(country(["E", "W", "S", "N", "I"], null, "en")).toContain("in the UK and Ireland\n");
+    expect(country([], "Leeds", "en")).toContain("in Leeds\n");
+  });
+});

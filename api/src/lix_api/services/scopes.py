@@ -125,6 +125,58 @@ def _council(store: Store, code: str, lang: str) -> Area:
     return Area(label, pl.col("lad_cd") == code, frozenset({code}))
 
 
+# A country of several nations as a place to rank within: its nations, its name as a list has it
+# in each language, and what else it is called. "The UK" was not found, and the list was made of
+# five nations (#639). In an address both are the country, and Belfast is in "GB":
+# ``Store.scope_aliases``
+_COUNTRIES = (
+    (
+        ("E", "S", "W", "N"),
+        {"en": "the UK", "cy": "y DU", "gd": "an RA", "ga": "an RA"},
+        "United Kingdom|DU|RA|Y Deyrnas Unedig|Deyrnas Unedig|Y Deyrnas Gyfunol|Deyrnas Gyfunol|"
+        "An Rìoghachd Aonaichte|Rìoghachd Aonaichte|An Ríocht Aontaithe|Ríocht Aontaithe",
+    ),
+    (
+        ("E", "S", "W"),
+        {"en": "Great Britain", "cy": "Prydain Fawr", "gd": "Breatainn Mhòr",
+         "ga": "An Bhreatain Mhór"},
+        "Britain|GB|Prydain|Breatainn|A' Bhreatainn|A' Bhreatainn Mhòr|An Bhreatain|Breatain|"
+        "Breatain Mhór",
+    ),
+)  # fmt: skip
+_NATIONS_CALLED = {
+    THE.sub("", fold(name)): nations
+    for nations, shown, others in _COUNTRIES
+    for name in (*shown.values(), *others.split("|"))
+}
+
+
+def nations_called(store: Store, words: str) -> list[str]:
+    """The nations of the pack that the name of a country of several means: four for "the UK" and
+    three for "Great Britain". None for any other words, those of one nation among them."""
+    active = store.geography.get("active") or store.geography["nations"]
+    called = _NATIONS_CALLED.get(THE.sub("", fold(words)), ())
+    return [nation for nation in called if nation in active]
+
+
+def country(store: Store, words: str, lang: str) -> Area | None:
+    """``nations_called`` as one area, whose label names them: "the UK (England, Scotland, Wales
+    and Northern Ireland)"."""
+    if not (nations := nations_called(store, words)):
+        return None
+    meant = _NATIONS_CALLED[THE.sub("", fold(words))]
+    shown = next(shown for its, shown, _ in _COUNTRIES if its == meant)
+    pack = store.geography["nations"]
+    names = [(pack[n].get("names") or {}).get(lang) or store.nation_names[n] for n in nations]
+    named = listed(names) if lang == "en" else ", ".join(names)
+    return _of_nations(store, f"{shown.get(lang, shown['en'])} ({named})", nations)
+
+
+def _of_nations(store: Store, label: str, nations: list[str]) -> Area:
+    councils = frozenset(c for c in store.council_codes.values() if c[0] in nations)
+    return Area(label, pl.col("nation").is_in(nations), councils)
+
+
 def _held_by(store: Store, name: str, lang: str) -> Area | None:
     """A name in the table of areas without a border: a county, a council or a nation, if the
     pack has it. In Scotland the council, for the lieutenancy of its name is often a part of
@@ -136,10 +188,8 @@ def _held_by(store: Store, name: str, lang: str) -> Area | None:
         return Area(name, pl.col("county") == name, frozenset(store.county_councils[folded]))
     if code:
         return _council(store, code, lang)
-    if not (nations := list(store.scope_aliases.get(folded, ()))):
-        return None
-    councils = frozenset(c for c in store.council_codes.values() if c[0] in nations)
-    return Area(name, pl.col("nation").is_in(nations), councils)
+    nations = nations_called(store, name) or list(store.scope_aliases.get(folded, ()))
+    return _of_nations(store, name, nations) if nations else None
 
 
 def _known(store: Store, words: str, lang: str, near: bool = True) -> Area | None:
@@ -153,7 +203,7 @@ def _in_the_tables(store: Store, words: str, lang: str) -> Area | None:
     """``_known`` for a name that is written as it is, which takes no search."""
     words = bare_scope(store, words)
     folded = fold(words)
-    if folded in store.scope_aliases:
+    if folded in store.scope_aliases or nations_called(store, words):
         nation = lookup_nation(store, words)
         return _held_by(store, nation.name if nation else words, lang)
     if folded in store.region_councils:
@@ -427,8 +477,8 @@ def _side(store: Store, name: str, area: Area | None) -> _Side:
         part = part.split(" ", 1)[1]  # "Hackney and Islington, North London"
     least = most = _COUNCIL
     counties = [n for n in INFORMAL.get(part, ()) if fold(n) in store.county_names]
-    if part in store.scope_aliases:
-        least = most = _COUNTRY if len(store.scope_aliases[part]) > 1 else _NATION
+    if nations := nations_called(store, part) or store.scope_aliases.get(part):
+        least = most = _COUNTRY if len(nations) > 1 else _NATION
     elif part in store.region_councils or (len(counties) > 1 and part not in _OLD_COUNTIES):
         least = most = _REGION
     elif len(named_counties(store, part)) > 1:

@@ -485,6 +485,15 @@ export type Name7 = string;
  */
 export type NameEn = string | null;
 /**
+ * Of a list by the overall score: the themes that Ireland's leaves out, for want of open data
+ */
+export type LeavesOut = string[];
+export type Of = "uk" | "ireland";
+/**
+ * crime: each side counts crime its own way, and the list is sorted by it, or somebody gave a number for one. The number is of one count: that of the place a circle is drawn around, else the UK's · score: no place was given, and the list is in the order of a score that Ireland makes from other figures. Ireland is ranked by itself, with `within` "Ireland"
+ */
+export type Why = "crime" | "score";
+/**
  * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
  */
 export type Around = string | null;
@@ -619,6 +628,10 @@ export type Filters = RankFilter[];
 export type Hardest = string | null;
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
+ * Where the list is of whole countries (no `within`, or "the UK", "Great Britain"): the codes of the nations that it covers
+ */
+export type Nations1 = string[];
+/**
  * Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0–100 score
  */
 export type NearMisses = NearMiss[];
@@ -692,10 +705,6 @@ export type Results = RankedArea[];
  */
 export type Shown = Measured[];
 /**
- * Where somebody gave a number for a crime and the scope has areas on both sides of the Irish border: the side that the list is of. Each counts crime its own way, so the number is of one count: that of the place a circle is drawn around, else the UK's. Areas on the other side are neither listed nor in `total`
- */
-export type Side = ("uk" | "ireland") | null;
-/**
  * "overall", "theme:<id>" or "indicator:<id>": what the list is ranked by
  */
 export type SortBy = string;
@@ -724,7 +733,7 @@ export type TiedWithLast = number | null;
  */
 export type Total = number;
 /**
- * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
+ * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it; "the UK" and "Great Britain" with their nations
  */
 export type Within1 = string | null;
 /**
@@ -1259,6 +1268,15 @@ export interface NearMiss {
   name_en?: NameEn;
 }
 /**
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "OneSide".
+ */
+export interface OneSide {
+  leaves_out?: LeavesOut;
+  of: Of;
+  why: Why;
+}
+/**
  * A search result: something a user might mean by a name, postcode or code.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -1333,6 +1351,7 @@ export interface RankResult {
   filters?: Filters;
   hardest?: Hardest;
   level: Level1;
+  nations?: Nations1;
   near_misses?: NearMisses;
   not_checked?: NotChecked1;
   note?: Note4;
@@ -1343,7 +1362,10 @@ export interface RankResult {
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
-  side?: Side;
+  /**
+   * Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway
+   */
+  side?: OneSide | null;
   sort_by?: SortBy;
   sort_label?: SortLabel;
   sort_missing?: SortMissing;

@@ -409,6 +409,7 @@
     "areas": "areas",
     "inPlace": "in {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "in Great Britain",
     "matched": "{count, number} matched",
     "matchedOf": "{count, number} of {total, number}",
     "subtitle": "{matched} · weighting: {preset}",
@@ -454,8 +455,10 @@
     "ourChoiceNote": "“Our choice”: no limit was given, so this is the usual one. Ask for another if it does not suit you.",
     "partsNote": "“Parts” are an area's small areas: its figure is their average, and not every one of them meets the limit.",
     "side": {
-      "uk": "Only areas in the UK are listed: Ireland counts crime another way, so one number does not fit both.",
-      "ireland": "Only areas in Ireland are listed: the UK counts crime another way, so one number does not fit both."
+      "uk": "Only areas in the UK are listed: Ireland counts crime another way, so the figures do not compare.",
+      "ireland": "Only areas in Ireland are listed: the UK counts crime another way, so the figures do not compare.",
+      "overall": "Only areas in the UK are listed. Ireland is ranked by itself: its overall score leaves out {themes}.",
+      "score": "Only areas in the UK are listed. Ireland is ranked by itself: it makes this score from other figures."
     },
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",

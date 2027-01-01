@@ -409,6 +409,7 @@
     "areas": "ardaloedd",
     "inPlace": "yn {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "ym Mhrydain Fawr",
     "matched": "{count, number} yn cyfateb",
     "matchedOf": "{count, number} allan o {total, number}",
     "subtitle": "{matched} · pwysoli: {preset}",
@@ -454,8 +455,10 @@
     "ourChoiceNote": "“Ein dewis ni”: ni roddwyd terfyn, felly dyma'r un arferol. Gofynnwch am un arall os nad yw'n addas.",
     "partsNote": "“Rhannau” yw ardaloedd bach ardal: eu cyfartaledd yw'r ffigur, ac nid yw pob un ohonynt yn bodloni'r terfyn.",
     "side": {
-      "uk": "Dim ond ardaloedd yn y DU sydd ar y rhestr: mae Iwerddon yn cyfrif troseddau mewn ffordd arall, felly nid yw un rhif yn addas i'r ddwy.",
-      "ireland": "Dim ond ardaloedd yn Iwerddon sydd ar y rhestr: mae'r DU yn cyfrif troseddau mewn ffordd arall, felly nid yw un rhif yn addas i'r ddwy."
+      "uk": "Dim ond ardaloedd yn y DU sydd ar y rhestr: mae Iwerddon yn cyfrif troseddau mewn ffordd arall, felly ni ellir cymharu'r ffigurau.",
+      "ireland": "Dim ond ardaloedd yn Iwerddon sydd ar y rhestr: mae'r DU yn cyfrif troseddau mewn ffordd arall, felly ni ellir cymharu'r ffigurau.",
+      "overall": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid yw ei sgôr gyffredinol yn cynnwys {themes}.",
+      "score": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: o ffigurau eraill y daw'r sgôr hon yno."
     },
     "notChecked": {
       "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",

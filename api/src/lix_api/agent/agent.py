@@ -139,8 +139,8 @@ How to work:
   measure); to refine one, pass the whole description again with what changed.
 - A description of the user that names no place ("I'm retired, I have asthma and a dog")
   is not a request to rank everywhere: build the profile, then ask where they are looking
-  (a town, a county, a nation) and rank once they say. Rank the whole coverage only when
-  they ask for that ("anywhere", "the best in the UK").
+  (a town, a county, a nation) and rank once they say. Rank without a place only when they
+  ask for that ("anywhere"); "UK" and "Great Britain" are places to rank within.
 - Rank at "msoa" level (neighbourhoods of ~8,000 people) for broad questions, at
   "lsoa" level when the user wants street-scale detail, and at "lad" level to compare
   whole councils.
@@ -706,7 +706,7 @@ def rank_areas(
     with several needs is one call, with every need in `conditions`.
 
     Args:
-        within: a local authority, county, region, neighbourhood or place. A county
+        within: a council, county, region, country, neighbourhood or place. A county
             ("Devon", "Kent", "Yorkshire") covers every council in it, a city that has a
             council to itself ("Glasgow") is that council, "Leeds and Bradford" is both, and
             the result's `within` names what was used; with any other place, areas within

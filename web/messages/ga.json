@@ -409,6 +409,7 @@
     "areas": "ceantair",
     "inPlace": "i {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "sa Bhreatain Mhór",
     "matched": "{count, number} ag meaitseáil",
     "matchedOf": "{count, number} as {total, number}",
     "subtitle": "{matched} · ualú: {preset}",
@@ -454,8 +455,10 @@
     "ourChoiceNote": "“Ár rogha féin”: níor tugadh teorainn, mar sin seo an ceann is gnách. Iarr ceann eile mura n-oireann sé duit.",
     "partsNote": "Is iad “codanna” na ceantair bheaga i gceantar: is é a meán an figiúr, agus ní chomhlíonann gach ceann acu an teorainn.",
     "side": {
-      "uk": "Níl ar an liosta ach ceantair sa RA: áiríonn Éire coireanna ar bhealach eile, mar sin ní oireann uimhir amháin don dá cheann.",
-      "ireland": "Níl ar an liosta ach ceantair in Éirinn: áiríonn an RA coireanna ar bhealach eile, mar sin ní oireann uimhir amháin don dá cheann."
+      "uk": "Níl ar an liosta ach ceantair sa RA: áiríonn Éire coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
+      "ireland": "Níl ar an liosta ach ceantair in Éirinn: áiríonn an RA coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
+      "overall": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní chuimsíonn a scór iomlán {themes}.",
+      "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: is ó fhigiúirí eile a dhéantar an scór seo ansin."
     },
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",

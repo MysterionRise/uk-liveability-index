@@ -77,6 +77,14 @@ CONDITIONS_DOC = (
 )
 ALSO_SHOW_DOC = "Further measures whose figure to give beside each area, named as in `conditions`"
 
+WITHIN_DOC = (
+    'A council, county, region, neighbourhood, place, nation or several of them. "The UK" is '
+    'England, Scotland, Wales and Northern Ireland, and "Great Britain" the first three. '
+    "Without it, a list by a score that Ireland makes from other figures (the overall score, and "
+    'a theme\'s as a rule) is of the UK, and `side` says why: ask for "Ireland" by itself. A '
+    "list by one measure that is counted alike everywhere, such as the rain, has every nation"
+)
+
 # A list of the councils of two nations is no help to a reader
 MAX_COVERED = 100
 
@@ -130,7 +138,9 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     asked, itself, area = within, scopes.printed(store, within), None
     if not itself:
         within = bare_scope(store, within)
-        if wide := county_scope(store, within):
+        if area := scopes.country(store, within, lang):
+            pass
+        elif wide := county_scope(store, within):
             # Every small area of the county (or counties) the words name, not the one
             # district that search puts first
             inside = pl.col(wide.column).is_in(list(wide.values))
@@ -468,7 +478,9 @@ def rank_areas(
     beside it. Areas without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
-    ``also_show`` beside it (``services.conditions``). ``budget``: what the user's profile says
+    ``also_show`` beside it (``services.conditions``). Without a place, a list by a score that
+    Ireland makes from other figures, the overall one too, is of the UK alone (``side`` in the
+    result). ``budget``: what the user's profile says
     that they can pay, a condition of every list that has no figure of its own for it and is not
     in the order of a figure about residents.
     """
@@ -539,8 +551,16 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
-    if side := conds.one_side(store, asked, set(df["nation"].unique()), nation):
+    here = set(df["nation"].unique())
+    side = None
+    if not within:
+        side = conds.side_of_the_order(store, measure.sort_by, here, themes, multipliers)
+    if side := side or conds.one_side(store, asked, here, nation):
         df = df.filter(conds.on_side(side))
+    countries = []
+    if not within or scopes.nations_called(store, bare_scope(store, within)):
+        listed_of = set(df["nation"].unique())
+        countries = [n for n in store.nation_names if n in listed_of]
     small_areas = df = df.with_columns(conds.URBAN_COLUMN)
     checked = conds.check(store, asked, df)
 
@@ -760,11 +780,11 @@ def rank_areas(
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, conds.side_note(checked, side), COVERS_NOTE if covers else None,
+        unanswered, conds.side_note(store, checked, side), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,
-        conds.pounds_note(checked),
+        conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
@@ -782,7 +802,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
-        contradictory=apart, side=side,
+        contradictory=apart, side=side, nations=countries,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

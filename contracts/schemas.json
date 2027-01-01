@@ -1597,6 +1597,41 @@
       "title": "NotChecked",
       "type": "object"
     },
+    "OneSide": {
+      "properties": {
+        "leaves_out": {
+          "description": "Of a list by the overall score: the themes that Ireland's leaves out, for want of open data",
+          "items": {
+            "type": "string"
+          },
+          "title": "Leaves Out",
+          "type": "array"
+        },
+        "of": {
+          "enum": [
+            "uk",
+            "ireland"
+          ],
+          "title": "Of",
+          "type": "string"
+        },
+        "why": {
+          "description": "crime: each side counts crime its own way, and the list is sorted by it, or somebody gave a number for one. The number is of one count: that of the place a circle is drawn around, else the UK's \u00b7 score: no place was given, and the list is in the order of a score that Ireland makes from other figures. Ireland is ranked by itself, with `within` \"Ireland\"",
+          "enum": [
+            "crime",
+            "score"
+          ],
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "why"
+      ],
+      "title": "OneSide",
+      "type": "object"
+    },
     "Place": {
       "description": "A search result: something a user might mean by a name, postcode or code.",
       "properties": {
@@ -2165,6 +2200,14 @@
           "title": "Level",
           "type": "string"
         },
+        "nations": {
+          "description": "Where the list is of whole countries (no `within`, or \"the UK\", \"Great Britain\"): the codes of the nations that it covers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Nations",
+          "type": "array"
+        },
         "near_misses": {
           "description": "Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0\u2013100 score",
           "items": {
@@ -2266,19 +2309,14 @@
         "side": {
           "anyOf": [
             {
-              "enum": [
-                "uk",
-                "ireland"
-              ],
-              "type": "string"
+              "$ref": "#/$defs/OneSide"
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Where somebody gave a number for a crime and the scope has areas on both sides of the Irish border: the side that the list is of. Each counts crime its own way, so the number is of one count: that of the place a circle is drawn around, else the UK's. Areas on the other side are neither listed nor in `total`",
-          "title": "Side"
+          "description": "Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway"
         },
         "sort_by": {
           "default": "overall",
@@ -2366,7 +2404,7 @@
             }
           ],
           "default": null,
-          "description": "The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it",
+          "description": "The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it; \"the UK\" and \"Great Britain\" with their nations",
           "title": "Within"
         }
       },
