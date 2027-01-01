@@ -1089,25 +1089,44 @@ def shared_name(store: Store, words: str, place: Place) -> str | None:
     """That others are called what was asked for, and where they are: "Bangor", said of a move to
     Northern Ireland, was ranked in Gwynedd without a word. Beside a city, a town or a council it
     is another of those, and not the hamlet of the name; beside a suburb or a village it is any
-    settlement. One in the same council is the same place under another heading, unless the
-    search tells the two apart by their neighbourhoods."""
+    settlement. Beside all but a city or a council it is a neighbourhood of the index as well:
+    Abbey Park was ranked in Leicester, and nothing said that there is one in Swindon (#624). One
+    in the same council is the same place under another heading, unless the search tells the two
+    apart by their neighbourhoods."""
     if place.kind not in ("place", "msoa", "lad") or lookup_code(store, words):
         return None
     name, found = _all_of_the_name(store, words, place)
-    large = place.kind == "lad" or place.place_type in _TOWNS
-    large = large or (place.name_en or place.name) == place.detail  # a London borough's centre
+    city = place.kind == "lad" or place.place_type == "City"
+    city = city or (place.name_en or place.name) == place.detail  # a London borough's centre
+    large = city or place.place_type in _TOWNS
     its = councils_of(store, place)
     others: dict[str, Place] = {}
-    # Stratford-on-Avon before the hamlets of the name
-    for p in sorted(found, key=lambda p: p.kind != "lad" and p.place_type not in _TOWNS):
-        alike = p.kind == "lad" or p.place_type in _TOWNS if large else p.kind in ("place", "lad")
-        same = p.code == place.code or (councils_of(store, p) & its and "(" not in (p.detail or ""))
-        if alike and not same:
-            others.setdefault(p.detail or p.name, p)
+
+    def rank(p: Place) -> tuple:
+        """Stratford-on-Avon before the hamlets of the name, and those before the neighbourhoods"""
+        return p.kind != "lad" and p.place_type not in _TOWNS, p.kind == "msoa"
+
+    for p in sorted(found, key=rank):
+        alike = p.kind == "lad" or p.place_type in _TOWNS or (p.kind == "place" and not large)
+        alike = alike or (p.kind == "msoa" and not city)
+        here = bool(councils_of(store, p) & its)
+        if not alike or p.code == place.code or (here and "(" not in (p.detail or "")):
+            continue
+        if p.kind == "msoa" and not here:
+            # Two neighbourhoods of one council are one place to look in, told apart by codes alone
+            council = (p.detail or p.name).split(" (")[0]
+            if any(where.split(" (")[0] == council for where in others):
+                continue
+            p = p.model_copy(update={"detail": council})
+        others.setdefault(p.detail or p.name, p)
     if not others:
         return None
     first, *more = others
-    shown = listed([f"in {w}" for w in [first, *more][:3]] + ["elsewhere"] * (len(more) > 2))
+    rest = len(more) - 2
+    shown = listed(
+        [f"in {w}" for w in [first, *more][:3]]
+        + [f"in {rest} more {'place' if rest == 1 else 'places'}"] * (rest > 0)
+    )
     words_for = [_found_by(store, name, p) for p in [*others.values()][:3]]
     how = "ask for a postcode there"
     if again := next(filter(None, words_for), None):

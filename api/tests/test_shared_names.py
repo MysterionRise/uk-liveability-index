@@ -57,7 +57,9 @@ def test_however_it_is_written(places, words):  # noqa: F811
 def test_beside_a_suburb_any_settlement_counts(places, words, others):  # noqa: F811
     note = said(places, words) or ""
     [this] = re.findall(rf"This is the {words} in ([^.]+)\\.", note) or [None]
-    assert [o for o in others if o != this and f"in {o}" not in note] == [] or "elsewhere" in note
+    unnamed = [o for o in others if o != this and f"in {o}" not in note]
+    more = re.search(r" and in (\d+) more place", note)
+    assert len(unnamed) <= int(more[1] if more else 0)
     assert bool(note) == bool(others)
 
 
@@ -99,6 +101,69 @@ def test_a_town_in_a_council_of_two_names_is_one_place(gazetteer_dir, tmp_path):
     # Two councils are two, as they were
     both = store.features.filter(ranking._within(store, "York, Ards and North Down", None)[0])
     assert set(both["lad_nm"]) == {"York", "Ards and North Down"}
+
+
+@pytest.fixture
+def called(gazetteer_dir, tmp_path):  # noqa: F811
+    """The pack with one neighbourhood of each of these councils called by the name given."""
+
+    def make(names: dict[str, str]) -> Store:
+        folder = shutil.copytree(gazetteer_dir, tmp_path / "pack")
+        parts = pl.read_parquet(folder / "lsoa_features.parquet")
+        areas = pl.read_parquet(folder / "areas.parquet")
+        new, code = pl.col("msoa_name"), pl.col("msoa21cd")
+        for council, name in names.items():
+            first = parts.filter(lad_nm=council).filter(code != pl.col("lsoa21cd"))["msoa21cd"][0]
+            new = pl.when(code == first).then(pl.lit(name)).otherwise(new)
+            its = pl.when(pl.col("code") == first).then(pl.lit(name)).otherwise("name")
+            areas = areas.with_columns(name=its)
+        parts.with_columns(msoa_name=new).write_parquet(folder / "lsoa_features.parquet")
+        areas.write_parquet(folder / "areas.parquet")
+        return Store(serve_dir=folder)
+
+    return make
+
+
+class TestANeighbourhoodOfTheName:
+    """ "Abbey Park" was ranked in Leicester, and nothing said that there is one in Swindon: of 60
+    names that neighbourhoods share, 28 got no note (#624)."""
+
+    def test_it_is_one_of_the_others(self, called):
+        store = called({"Leeds": "Abbey Park", "York": "Abbey Park"})
+        [first] = scopes.search_place(store, "Abbey Park", limit=1)
+        other = {"Leeds": "York", "York": "Leeds"}[first.detail]
+        assert said(store, "Abbey Park").startswith(
+            f"This is the Abbey Park in {first.detail}. Another is in {other}: if the user means "
+            f'that one, rank again with "Abbey Park, {other}".'
+        )
+        where, label, *_ = ranking._within(store, f"Abbey Park, {other}", None)
+        there = store.features.filter(where)
+        assert label == "Abbey Park"
+        assert (set(there["lad_nm"]), set(there["msoa_name"])) == ({other}, {"Abbey Park"})
+
+    def test_beside_a_town_and_a_suburb_too(self, called):
+        """The Attleborough of Norfolk is a town, and Nuneaton has a neighbourhood of the name."""
+        store = called({"York": "Hebden Bridge", "Solihull": "Headingley"})
+        for name, other in (("Hebden Bridge", "York"), ("Headingley", "Solihull")):
+            [its] = {p.detail for p in scopes.search_place(store, name, limit=1)}
+            note = said(store, name)
+            assert note.startswith(f"This is the {name} in {its}. Another is in {other}"), name
+            assert f'rank again with "{name}, {other}"' in note
+
+    def test_beside_a_city_or_a_council_it_is_none(self, called):
+        """Nobody means an electoral division in Mayo by "Derry"."""
+        store = called({"York": "Leeds", "Leeds": "Solihull"})
+        for name in ("Leeds", "Solihull"):
+            assert "This is the" not in (said(store, name) or "")
+
+    def test_of_many_three_are_named_and_the_rest_counted(self, called):
+        councils = ["Leeds", "York", "Solihull", "Derby", "Gwynedd", "Maidstone"]
+        for n, rest in ((6, "2 more places"), (5, "1 more place")):
+            store = called(dict.fromkeys(councils[:n], "Abbey Park"))
+            note = said(store, "Abbey Park")
+            others = re.search(r"Others are (.+?): if the user means one of them", note)[1]
+            assert others.endswith(f" and in {rest}") and others.count("in ") == 4
+            shutil.rmtree(store.serve_dir)
 
 
 def test_words_that_lead_back_are_not_offered(places, monkeypatch):  # noqa: F811
