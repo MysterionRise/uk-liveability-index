@@ -593,6 +593,10 @@ export type Bbox3 = [unknown, unknown, unknown, unknown] | null;
  */
 export type Candidates = number;
 /**
+ * The measures of which two limits were asked for that no area can meet at once ("flat" and "hilly"): their filter has `at_least` above `at_most`. No area passes then, and there are no `near_misses`
+ */
+export type Contradictory = string[];
+/**
  * When the scope is a county (or several): every council it takes in, however many. All of them are inside the scope named in `within`, including any that share the county's name with it (the council County Durham is one of four in the county County Durham); one that is only partly inside has its `part` set
  */
 export type Covers = CoveredCouncil[] | null;
@@ -605,7 +609,7 @@ export type Direction1 = "best" | "worst";
  */
 export type Filters = RankFilter[];
 /**
- * Where no area passes: the measure of the filter that the fewest meet
+ * Where no area passes: the measure of the filter that the fewest meet; null where two limits contradict each other
  */
 export type Hardest = string | null;
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
@@ -1309,6 +1313,7 @@ export interface AtMostByNation {
 export interface RankResult {
   bbox?: Bbox3;
   candidates: Candidates;
+  contradictory?: Contradictory;
   covers?: Covers;
   direction?: Direction1;
   filters?: Filters;

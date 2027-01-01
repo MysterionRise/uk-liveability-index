@@ -446,6 +446,7 @@
     "parts": "{met, number} of {parts, number} parts",
     "urbanShare": "Residents in urban areas",
     "hardest": "Fewest areas meet “{label}”: {count, number} of {total, number}.",
+    "contradict": "No area can meet both “{one}” and “{other}”. Change one of them, or leave it out.",
     "nearMisses": "Close, but not a match",
     "limitIs": "limit {value}",
     "ourChoiceNote": "“Our choice”: no limit was given, so this is the usual one. Ask for another if it does not suit you.",

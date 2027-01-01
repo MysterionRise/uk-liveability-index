@@ -82,6 +82,12 @@ export function RankedList({ result }: { result: RankResult }) {
   const overall = (r: RankedArea) => r.overall?.toFixed(more("overall", r.overall)) ?? "–";
   const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r) }));
   const hardest = filters.find((f) => f.measure === result.hardest);
+  // "Flat" and "hilly": each limit as a condition of its own (#614)
+  const apart = filters.filter((f) => result.contradictory?.includes(f.measure)).map((f) =>
+    t("contradict", {
+      one: words.condition({ ...f, at_most: null }),
+      other: words.condition({ ...f, at_least: null }),
+    }));
   // The areas that have no figure for a filter, or for the measure the list is ranked by
   const leftOut = [
     ...filters.map((f): [string, number] => [words.name(f.measure, f.label), f.missing]),
@@ -128,7 +134,7 @@ export function RankedList({ result }: { result: RankResult }) {
       {conditions.length > 0 && <Conditions filters={conditions} total={result.total} />}
       {count === 0 && filters.length > 0 && (
         <p className="mb-1 text-xs text-[var(--text-secondary)]">
-          {t("none")}
+          {apart.length > 0 ? apart.join(" ") : t("none")}
           {hardest?.met != null &&
             ` ${t("hardest", { label: words.name(hardest.measure, hardest.label), count: hardest.met, total: result.total })}`}
         </p>

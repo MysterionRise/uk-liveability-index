@@ -970,6 +970,30 @@ def near_misses(
     return out
 
 
+def contradictory(checked: Checked) -> list[str]:
+    """The measures with nothing between their two limits: "flat" and "hilly", or at most 500 m
+    and at least 800 m. They were called the hardest to meet, and the closest misses were areas
+    that met one of the two. Urban is from half the residents on and rural up to half, which a
+    small area never has."""
+    out = []
+    for f in checked.filters:
+        if f.at_least is None or f.at_most is None:
+            continue
+        most = max([f.at_most, *f.at_most_by_nation.values()])
+        apart = f.at_least > most or (f.measure == URBAN and f.at_least == most and not f.met)
+        out += [f.measure] * apart
+    return out
+
+
+def _at_odds(checked: Checked, measures: Sequence[str]) -> str:
+    """Both limits of each, and whose they are."""
+    return "; ".join(
+        f"{f.label} {limit_in_words(f, whose=True)}" if f.measure != URBAN
+        else "only urban areas and only rural ones"
+        for f in checked.filters if f.measure in measures
+    )  # fmt: skip
+
+
 def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
     """How many of ``df`` would meet all but the budget of the user's profile; 0 without one."""
     others = [f.model_copy() for f in checked.filters if not f.from_profile]
@@ -1064,6 +1088,11 @@ def matches_note(
     them all, those that would without the budget of the user's profile."""
     if not checked.filters:
         return None
+    if not meeting and (apart := contradictory(checked)):
+        return (
+            "No area can meet every condition, for two limits contradict each other: "
+            f"{_at_odds(checked, apart)}. Say that first, name both, and ask which of them holds"
+        )
     if not meeting and (said := _off_the_scale(checked)):
         return said
     if not meeting and spared:
@@ -1152,7 +1181,8 @@ def nothing_else_note(checked: Checked, sorted_by: str | None) -> str | None:
 def limits_note(checked: Checked) -> str | None:
     """That a reply gives its limits, and whose they are: "near" is one figure to the reader
     and another to the table."""
-    filters = [f for f in checked.filters if f.measure != URBAN]  # a yes or no
+    apart = contradictory(checked)  # said already, with whose they are
+    filters = [f for f in checked.filters if f.measure not in (URBAN, *apart)]  # a yes or no
     if not filters:
         return None
     ours = [f for f in filters if f.by_default or f.default_end]

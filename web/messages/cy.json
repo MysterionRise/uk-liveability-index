@@ -446,6 +446,7 @@
     "parts": "{met, number} allan o {parts, number} rhan",
     "urbanShare": "Trigolion mewn ardaloedd trefol",
     "hardest": "Yr amod sy'n cael ei fodloni gan y nifer lleiaf yw “{label}”: {count, number} allan o {total, number}.",
+    "contradict": "Ni all unrhyw ardal fodloni “{one}” a “{other}” ar yr un pryd. Newidiwch un ohonynt, neu gadewch ef allan.",
     "nearMisses": "Agos, ond ddim yn cyfateb",
     "limitIs": "terfyn {value}",
     "ourChoiceNote": "“Ein dewis ni”: ni roddwyd terfyn, felly dyma'r un arferol. Gofynnwch am un arall os nad yw'n addas.",

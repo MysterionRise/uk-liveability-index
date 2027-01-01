@@ -446,6 +446,7 @@
     "parts": "{met, number} à {parts, plural, one {# phàirt} two {# phàirt} few {# pàirtean} other {# pàirt}}",
     "urbanShare": "Luchd-còmhnaidh ann an sgìrean bailteil",
     "hardest": "'S e “{label}” an cumha a tha an àireamh as lugha a' coileanadh: {count, number} à {total, number}.",
+    "contradict": "Chan urrainn do sgìre sam bith “{one}” agus “{other}” a choileanadh aig an aon àm. Atharraich fear dhiubh, no fàg às e.",
     "nearMisses": "Faisg, ach gun mhaidseadh",
     "limitIs": "crìoch {value}",
     "ourChoiceNote": "“Ar roghainn-ne”: cha deach crìoch a thoirt seachad, agus mar sin seo an tè àbhaisteach. Iarr tè eile mura freagair i ort.",

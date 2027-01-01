@@ -630,13 +630,13 @@ def rank_areas(
     if unranked.height:
         label_of = measure.label or "overall score"
         left_out.append(_left_out(store, unfiltered, unranked, label_of))
-    near = []
-    if checked.filters and df.height < conds.FEW:
+    near, apart = [], conds.contradictory(checked)
+    if checked.filters and df.height < conds.FEW and not apart:
         near = conds.near_misses(
             store, scores, checked, unfiltered, lambda r: _ranked_name(store, level, r)
         )
     spared = 0 if df.height else conds.without_the_budget(checked, unfiltered)
-    hardest = None if df.height else conds.hardest(checked, spared)
+    hardest = None if df.height or apart else conds.hardest(checked, spared)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -771,6 +771,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
+        contradictory=apart,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

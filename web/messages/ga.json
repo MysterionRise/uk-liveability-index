@@ -446,6 +446,7 @@
     "parts": "{met, number} as {parts, plural, one {# chuid} two {# chuid} few {# chuid} many {# gcuid} other {# cuid}}",
     "urbanShare": "Cónaitheoirí i gceantair uirbeacha",
     "hardest": "Is é “{label}” an coinníoll is lú a chomhlíontar: {count, number} as {total, number}.",
+    "contradict": "Ní féidir le haon cheantar “{one}” agus “{other}” a chomhlíonadh ag an am céanna. Athraigh ceann acu, nó fág ar lár é.",
     "nearMisses": "Gar, ach gan mheaitseáil",
     "limitIs": "teorainn {value}",
     "ourChoiceNote": "“Ár rogha féin”: níor tugadh teorainn, mar sin seo an ceann is gnách. Iarr ceann eile mura n-oireann sé duit.",

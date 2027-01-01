@@ -77,3 +77,74 @@ class TestWhoseAnEndIs:
         ):
             assert conds.limit_in_words(RankFilter(**facts, **more), whose=True) == words
             assert conds.limit_in_words(RankFilter(**facts, **more)) == "at most 5%"
+
+
+class TestLimitsThatContradictEachOther:
+    """ "Flat" and "hilly" was "the hardest to meet is Hilliness", with closest misses (#614)."""
+
+    @pytest.mark.parametrize(
+        ("asked", "said"),
+        [
+            (
+                ["flat", "hilly"],
+                "at least 8% slope and at most 5% slope, your own choice",
+            ),
+            (
+                [
+                    {"measure": "gp_distance", "at_most": 500},
+                    {"measure": "gp_distance", "at_least": 800},
+                ],
+                "at least 800 metres and at most 500 metres",
+            ),
+            ([{"measure": "gp_distance", "at_most": 500, "at_least": 800}], "at least 800 metres"),
+            (["hills", {"measure": "hilliness", "at_most": 3}], "at least 8% slope (your own choi"),
+        ],
+    )
+    def test_both_are_named_and_nothing_is_near(self, cities, asked, said):
+        r = rank(cities, "nursery_access", *asked)
+        [_, f] = r.filters
+        assert r.contradictory == [f.measure] and f.at_least > f.at_most and not f.met
+        assert (r.results, r.near_misses, r.hardest) == ([], [], None)
+        assert r.note.startswith("No area can meet every condition, for two limits contradict")
+        assert said in r.note and "ask which of them holds" in r.note
+        assert "hardest" not in r.note and "I took it to mean at least 8%" not in r.note
+        read = brief_ranking(r, cities)
+        assert said in read["note"] and "near_misses" not in read and "contradictory" not in read
+
+    @pytest.mark.parametrize("level", ["lsoa", "msoa"])
+    def test_urban_and_rural(self, cities, level):
+        r = rank(cities, "rural", "urban", level=level)
+        assert r.contradictory == ["urban_share"] and not r.near_misses
+        assert "each other: only urban areas and only rural ones. Say that first" in r.note
+
+    def test_a_budget_and_a_word_that_is_over_it(self, cities):
+        r = rank(cities, "expensive", budget=[{"measure": "house_price", "at_most": 200_000}])
+        assert r.contradictory == ["indicator:house_price"]
+        said = "at least £300,000 (your own choice) and at most £200,000 (the user's budget)"
+        assert said in r.note and "all the rest" not in r.note
+
+    def test_a_range_with_something_in_it_is_none(self, cities):
+        for asked in (HILLS, [{"measure": "hilliness", "at_least": 5, "at_most": 5}], ["flat"]):
+            r = rank(cities, *asked, {"measure": "gp_distance", "at_most": 1})
+            assert r.contradictory == [] and not r.results and r.near_misses and r.hardest
+
+    def test_crime_is_met_on_one_side_of_the_border(self, cities):
+        r = rank(cities, "crime_violence", within="Belfast and Dublin")
+        assert r.results and r.contradictory == []
+
+    def test_the_api_and_mcp_say_it(self, cities):
+        from fastapi.testclient import TestClient
+
+        from lix_api import main, mcp_server
+        from lix_api.store import set_store
+
+        asked = [{"measure": "flat"}, {"measure": "hilly"}]
+        set_store(cities)
+        try:
+            with TestClient(main.app) as client:
+                got = client.post("/api/v1/rank", json={"within": "Leeds", "conditions": asked})
+            told = mcp_server.rank_areas(within="Leeds", conditions=asked)
+        finally:
+            set_store(None)
+        assert got.json()["contradictory"] == told.contradictory == ["indicator:hilliness"]
+        assert got.json()["note"] == told.note and "contradict each other" in told.note

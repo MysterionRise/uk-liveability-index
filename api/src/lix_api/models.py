@@ -582,7 +582,14 @@ class RankResult(BaseModel):
     )
     hardest: str | None = Field(
         None,
-        description="Where no area passes: the measure of the filter that the fewest meet",
+        description="Where no area passes: the measure of the filter that the fewest meet; null "
+        "where two limits contradict each other",
+    )
+    contradictory: list[str] = Field(
+        default_factory=list,
+        description="The measures of which two limits were asked for that no area can meet at once "
+        '("flat" and "hilly"): their filter has `at_least` above `at_most`. No area passes then, '
+        "and there are no `near_misses`",
     )
     tied_with_last: int | None = Field(
         None,

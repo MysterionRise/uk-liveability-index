@@ -24,11 +24,11 @@ vi.mock("@/components/AppData", () => ({
 
 const LANGUAGES = { en, cy, gd, ga };
 /** "Hills, but at most 15%", with nothing left in Leeds */
-const card = (own: object, locale: keyof typeof LANGUAGES = "en") => {
+const card = (own: object, locale: keyof typeof LANGUAGES = "en", rest: object = {}) => {
   const result = {
     level: "msoa", within: "Leeds", place: "Leeds", preset: "balanced", theme_weights: {}, sort_by: "overall", direction: "best",
     filters: [{ ...HILLS, at_least: 8, at_most: 15, by_default: false, met: 3, missing: 0, ...own }], shown: [HILLS],
-    not_checked: [], hardest: null, total: 107, candidates: 0, results: [], near_misses: [],
+    not_checked: [], hardest: null, total: 107, candidates: 0, results: [], near_misses: [], ...rest,
   } as unknown as RankResult;
   const html = renderToStaticMarkup(
     createElement(NextIntlClientProvider, { locale, messages: LANGUAGES[locale], timeZone: "Europe/London" } as never, createElement(RankedList, { result })),
@@ -53,5 +53,24 @@ describe("a range with one end that the visitor gave (#616)", () => {
   it("is nobody's but theirs where they gave both", () => {
     expect(card({ default_end: null })).toContain(`${RANGE} 3`);
     expect(card({})).not.toContain("our choice");
+  });
+});
+
+describe("two limits that contradict each other (#614)", () => {
+  const apart = { at_least: 8, at_most: 5, by_default: true, met: 0 };
+
+  it.each([
+    ["en", "No area can meet both “Hilliness around homes 8% or more” and “Hilliness around homes 5% or less”."],
+    ["cy", "Ni all unrhyw ardal fodloni “Hilliness around homes 8%"],
+    ["gd", "Chan urrainn do sgìre sam bith “Hilliness around homes 8%"],
+    ["ga", "Ní féidir le haon cheantar “Hilliness around homes 8%"],
+  ] as const)("are both named, in %s", (locale, words) => {
+    const said = card(apart, locale, { contradictory: [HILLS.measure] });
+    expect(said).toContain(words);
+    expect(said).not.toContain(LANGUAGES[locale].Ranked.none);
+  });
+
+  it("are not where there is something between them", () => {
+    expect(card({ at_least: 8, at_most: 15 })).toContain(en.Ranked.none);
   });
 });

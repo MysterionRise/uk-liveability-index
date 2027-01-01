@@ -160,7 +160,15 @@ def brief_explanation(
 
 # What a reader of a ranking's words has no use for: a box and points for the map, and what the
 # words say (`_shown_in_words`, and the note for the rest)
-_FOR_THE_PAGE = {"bbox", "filters", "not_checked", "shown", "near_misses", "hardest"}
+_FOR_THE_PAGE = {
+    "bbox",
+    "filters",
+    "not_checked",
+    "shown",
+    "near_misses",
+    "hardest",
+    "contradictory",
+}
 
 
 def _the_place_itself(r: RankResult, store: "Store") -> dict | None:
