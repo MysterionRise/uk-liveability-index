@@ -97,6 +97,15 @@ def test_strengths_and_weak_spots_are_those_among_the_same_areas(cities, on_the_
         }
         p = areas.area_profile(cities, code)
         sides = p if base == "uk" else p.compared_within[base]
+        # One with half of the areas level with it is neither, however far from the middle (#680)
+        row = cities.ranked.row(cities.lsoa_index[code], named=True)
+        at = better_than(cities, row, base)
+        for v in cities.scored:
+            if (
+                v.id in known
+                and max(at[v.id].behind, 100 - at[v.id].behind - at[v.id].level) < 50.5
+            ):
+                del known[v.id]
         strong, weak = ([known[v.id] for v in of] for of in (sides.strengths, sides.weaknesses))
         ordered = sorted(known.values())
         assert (
@@ -150,7 +159,7 @@ class TestWhatTheAssistantReads:
         for v in [*read["strengths"], *read["weaknesses"], *read["key_facts"]]:
             assert not {"percentile_nation", "percentile_urban_rural"} & v.keys()
             if v["id"] in ranks:
-                assert v["percentile"] == pytest.approx(ranks[v["id"]], abs=0.51)
+                assert v["percentile"] == pytest.approx(ranks[v["id"]].percentile, abs=0.51)
         assert as_read("get_area_profile", read, cities, base=base) == read
 
     @pytest.mark.parametrize("earlier", [True, False])
@@ -167,7 +176,7 @@ class TestWhatTheAssistantReads:
         for v in told:
             assert not {"percentile_nation", "percentile_urban_rural"} & v.keys()
             if v["id"] in ranks:
-                assert v["percentile"] == pytest.approx(ranks[v["id"]], abs=0.51)
+                assert v["percentile"] == pytest.approx(ranks[v["id"]].percentile, abs=0.51)
 
     def test_a_benchmark_is_said_only_where_the_percentile_is_of_it(self, cities):
         """ "Better than 60% of England" for one that is among England's towns."""

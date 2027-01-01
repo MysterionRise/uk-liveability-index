@@ -320,10 +320,11 @@ class AreaProfile(BaseModel):
     themes: list[ThemeScore]
     strengths: list[IndicatorValue] = Field(
         description="Up to three scored measures in which it is furthest above the middle of the "
-        "areas it is compared with (their `percentile`), the best first"
+        "areas it is compared with, the best first: more than half of them are behind it"
     )
     weaknesses: list[IndicatorValue] = Field(
-        description="Up to three in which it is furthest below the middle, the worst first"
+        description="Up to three in which it is furthest below the middle, the worst first: more "
+        "than half of them are ahead of it"
     )
     compared_within: dict[Literal["nation", "urban_rural"], StrongAndWeak] = Field(
         default_factory=dict,

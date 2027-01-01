@@ -1,0 +1,132 @@
+"""Areas with the same figure share the middle of their places, and the map has one colour for
+them. That is no "better than" (#680): for nitrogen dioxide two neighbourhoods in three have the
+full score, and each was "better than 66%" of them with 33% behind it. What is counted here is
+counted from the page's own file, and not by the functions of the API."""
+
+from types import SimpleNamespace
+
+import polars as pl
+import pytest
+
+from lix_api.services import areas
+from lix_api.services.scoring import Standing, better_than, in_each_nation
+from lix_api.store import Store
+from lix_core.paths import get_project_root
+
+BASES = ("uk", "nation", "urban_rural")
+
+
+@pytest.fixture(scope="module")
+def cities():
+    """The committed six-city pack: every nation, with its real figures."""
+    return Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve")
+
+
+def shares(table: pl.DataFrame, cities: Store, base: str) -> dict[str, dict[str, tuple]]:
+    """Code → measure → the % of the areas compared that have less, and that have more."""
+    own = pl.col("nation").is_in([n for n, r in cities.headline_rules.items() if r == "nation"])
+    columns = {}
+    for spec in cities.scored:
+        score = pl.col(spec.id)
+        known = score.is_not_null()
+        less, upto, n = score.rank("min") - 1, score.rank("max"), score.count()
+        sides = {"less": less, "more": n.cast(pl.Int64) - upto.cast(pl.Int64), "others": n - 1}
+
+        def among(group, sides=sides):
+            e = {k: v if group is None else v.over(group) for k, v in sides.items()}
+            return e["less"] / e["others"] * 100, e["more"] / e["others"] * 100
+
+        nation = among("nation")
+        if base == "urban_rural":
+            pair = nation if in_each_nation(cities, spec) else among("ruc_class")
+        elif base == "nation" or spec.benchmark == "nation":
+            pair = nation
+        else:
+            pair = [pl.when(own).then(a).otherwise(b) for a, b in zip(nation, among(None))]
+        columns[spec.id] = pl.when(known).then(pl.concat_list(pair))
+    return {row.pop("code"): row for row in table.select("code", **columns).iter_rows(named=True)}
+
+
+@pytest.fixture(scope="module")
+def small(cities) -> pl.DataFrame:
+    """The page's file: a row for each small area."""
+    file = pl.read_parquet(cities.serve_dir / "scores.parquet")
+    scored = [pl.when(pl.col(i.id) < 65_535).then(pl.col(i.id)).alias(i.id) for i in cities.scored]
+    return file.select("nation", "ruc_class", *scored, code="lsoa21cd")
+
+
+@pytest.fixture(scope="module")
+def whole(cities, small) -> pl.DataFrame:
+    """A row for each neighbourhood: the means of its residents, in hundredths."""
+    inside = cities.features.select("msoa21cd", "population")
+    people = pl.col("population")
+    mean = {
+        i.id: (pl.col(i.id) * people).sum() / people.filter(pl.col(i.id).is_not_null()).sum()
+        for i in cities.scored
+    }
+    table = pl.concat([small.drop("code", "ruc_class"), inside], how="horizontal")
+    means = table.group_by("msoa21cd").agg(pl.col("nation").first(), **mean)
+    means = means.with_columns(
+        pl.col(i.id).fill_nan(None).round(5).round(mode="half_away_from_zero")
+        for i in cities.scored
+    )
+    kinds = cities.neighbourhoods.select("msoa21cd", "ruc_class")
+    return means.join(kinds, on="msoa21cd").rename({"msoa21cd": "code"})
+
+
+@pytest.fixture(scope="module", params=["small areas", "neighbourhoods"])
+def level(request, cities, small, whole):
+    """Every seventh area of the kind, and the shares of all of them on each base."""
+    table = small if request.param == "small areas" else whole
+    codes = [c for c in table["code"] if table is small or c not in cities.lsoa_index]
+    step = 7 if table is whole else 60
+    return codes[::step], {base: shares(table, cities, base) for base in BASES}
+
+
+def test_a_strength_has_more_than_half_behind_it_and_a_weak_spot_more_than_half_ahead(
+    cities, level
+):
+    codes, shares = level
+    spared = dict.fromkeys(BASES, 0)
+    for code in codes:
+        card = areas.area_profile(cities, code)
+        for base in BASES:
+            at, sides = shares[base][code], card if base == "uk" else card.compared_within[base]
+            for v in sides.strengths:
+                assert at[v.id][0] > 50, (code, base, v.id)
+            for v in sides.weaknesses:
+                assert at[v.id][1] > 50, (code, base, v.id)
+            # By the middle of its equals it would have been one
+            named = {v.id for v in (*sides.strengths, *sides.weaknesses)}
+            for i, pair in at.items():
+                if pair and i not in named and max(pair) <= 50:
+                    spared[base] += abs(pair[0] - pair[1]) > 2
+    assert min(spared.values()) > 10
+
+
+@pytest.mark.parametrize(
+    ("behind", "level", "side"),
+    [
+        (32.7, 67.3, None),  # the best there is, and two thirds have it
+        (51, 49, "strong"),
+        (0, 57.2, None),  # no restaurant near, as 57% of the neighbourhoods
+        (0, 48, "weak"),
+        (20, 31, None),
+        (50.4, 20, None),  # "better than 50%" is the middle, and no strength
+    ],
+)
+def test_equals_are_on_neither_side(behind, level, side):
+    v = SimpleNamespace(id="no2", score=50.0)
+    strong, weak = areas.strong_and_weak({"no2": Standing(behind, level)}, [v])
+    assert (strong, weak) == ([v] if side == "strong" else [], [v] if side == "weak" else [])
+
+
+def test_a_figure_that_nobody_has_is_level_with_none():
+    """It had one fewer than none for its equals, which a count without a sign cannot hold."""
+    kept = SimpleNamespace(
+        ranked=pl.DataFrame({"nation": ["E"] * 3, "ruc_class": "urban", "n__no2": [1.0, 2.0, 3.0]}),
+        scored=[SimpleNamespace(id="no2", benchmark=None)],
+        headline_rules={"E": "all"},
+    )
+    at = better_than(kept, {"nation": "E", "ruc_class": "urban", "n__no2": 1.5})["no2"]
+    assert at == (50, 0)

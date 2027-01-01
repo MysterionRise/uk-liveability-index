@@ -361,7 +361,7 @@
           "description": "Set when the reference named something else than the area of the profile: a council or a postcode district, of which this is one small area, or a town or a village in this neighbourhood that has another name"
         },
         "strengths": {
-          "description": "Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first",
+          "description": "Up to three scored measures in which it is furthest above the middle of the areas it is compared with, the best first: more than half of them are behind it",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },
@@ -393,7 +393,7 @@
           "title": "Urban Rural Label"
         },
         "weaknesses": {
-          "description": "Up to three in which it is furthest below the middle, the worst first",
+          "description": "Up to three in which it is furthest below the middle, the worst first: more than half of them are ahead of it",
           "items": {
             "$ref": "#/$defs/IndicatorValue"
           },

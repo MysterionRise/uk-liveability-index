@@ -182,7 +182,7 @@ export type Name2 = string;
  */
 export type Overall2 = number | null;
 /**
- * Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first
+ * Up to three scored measures in which it is furthest above the middle of the areas it is compared with, the best first: more than half of them are behind it
  */
 export type Strengths1 = IndicatorValue[];
 /**
@@ -230,7 +230,7 @@ export type UrbanRural = string;
  */
 export type UrbanRuralLabel = string | null;
 /**
- * Up to three in which it is furthest below the middle, the worst first
+ * Up to three in which it is furthest below the middle, the worst first: more than half of them are ahead of it
  */
 export type Weaknesses1 = IndicatorValue[];
 export type Code3 = string;
