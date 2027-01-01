@@ -77,8 +77,10 @@ class TestWhichOfThreeIsTheBest:
             row = found["rows"][label]
             best, middle, worst = sorted(row["figures"], key=row["figures"].get, reverse=True)
             words = row["in_words"]
-            assert words.startswith(f"Best {best} ") and f", worst {worst} " in words, label
-            assert f", then {middle} " in words, label
+            # Two that are level stand together: "worst Bath and Bristol about level at ..."
+            assert words.startswith(f"Best {best} ") and ", worst " in words, label
+            at = [words.index(name) for name in (best, middle, worst)]
+            assert at == sorted(at), label
 
     def test_the_safest_is_named_and_what_may_be_said_of_the_one_in_between(self, cities):
         found = with_figures(cities, THREE, self.CITIES, safety=(4.74, 32.97, 27.66), **self.CRIME)

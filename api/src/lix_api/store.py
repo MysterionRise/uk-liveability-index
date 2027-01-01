@@ -119,6 +119,8 @@ class Store:
     known_places: dict = field(default_factory=dict, repr=False)
     # The rules engine's phrase table per locale (services.profiles), built on first use
     profile_tables: dict = field(default_factory=dict, repr=False)
+    # How far a measure's figures lie apart, by its column (services.conditions.spread_of)
+    spreads: dict = field(default_factory=dict, repr=False)
 
     @cached_property
     def manifest(self) -> dict:

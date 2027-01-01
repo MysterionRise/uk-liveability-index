@@ -133,7 +133,8 @@ _FIGURE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 def table(data: dict) -> dict[str, dict[str, float]]:
     """The rows of a comparison as the model reads it: label → area → figure. A row of two
     areas is said on each one's side ("Typical house price: dearer, £211,277 against
-    £135,399"), its own figure first (`lix_api.agent.brief`)."""
+    £135,399"), its own figure first, and one that is as good as level once, with both
+    ("Overall: 72.1 in Headingley and 72 in Whitby") (`lix_api.agent.brief`)."""
     out: dict[str, dict[str, float]] = {}
     for label, row in (data.get("rows") or {}).items():
         out[label] = dict(row.get("figures") or {})
@@ -142,8 +143,9 @@ def table(data: dict) -> dict[str, dict[str, float]]:
         said = [x for key in (BETTER, WORSE, UNJUDGED) for x in a.get(key) or []]
         for line in said + (data.get("level_in_both") or []):
             label, _, figures = line.rpartition(": ")
-            if mine := _FIGURE.search(figures):
-                value = float(mine[0].replace(",", ""))
+            its = re.search(rf"({_FIGURE.pattern})(?:%| m)? in {re.escape(a['name'])}", figures)
+            if mine := its or _FIGURE.search(figures):
+                value = float(mine[its is not None].replace(",", ""))
                 out.setdefault(label, {}).setdefault(a["name"], value)
     return out
 

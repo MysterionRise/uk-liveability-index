@@ -676,7 +676,8 @@ def test_the_model_is_told_which_area_is_best_in_each_row_of_a_comparison(demo, 
         return first if len(first) < len(known) else set()
 
     def said(key: str, label: str) -> set[str]:
-        return {n for n, a in stands.items() if label in a[key]}
+        return {n for n, a in stands.items()
+                if label in [x.split(", about level with ")[0] for x in a[key]]}  # fmt: skip
 
     for theme, label in page["theme_labels"].items():
         values = {a["name"]: a["themes"][theme] for a in page["areas"]}

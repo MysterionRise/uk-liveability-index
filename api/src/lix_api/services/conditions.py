@@ -942,18 +942,27 @@ def which_it_meets(checked: Checked) -> list[pl.Expr]:
     ]
 
 
-def _spread(store: Store, scores: pl.DataFrame, measure: str) -> float:
+def spread_of(store: Store, measure: str, scores: pl.DataFrame | None = None) -> float:
     """From a measure's 5th to its 95th percentile among all small areas: what a gap in it is
     measured against, so that metres and shares can be added. ``scores``: the themes' and the
-    overall of every small area."""
+    overall of every small area, where the pack does not have them."""
     column = column_of(measure)
     if measure == URBAN:
         return 100.0
-    values = (store.features if column in store.features.columns else scores)[column].drop_nulls()
+    kept = column in store.features.columns
+    if kept and column in store.spreads:
+        return store.spreads[column]
+    if not kept and (scores is None or column not in scores.columns):
+        return 1.0
+    values = (store.features if kept else scores)[column].drop_nulls()
+    found = 1.0
     for low, high in ((0.05, 0.95), (0, 1)):  # nine homes in ten have no aircraft noise
         if spread := (values.quantile(high) or 0) - (values.quantile(low) or 0):
-            return spread
-    return 1.0
+            found = spread
+            break
+    if kept:
+        store.spreads[column] = found
+    return found
 
 
 def _gap(f: RankFilter, spread: float) -> pl.Expr:
@@ -1015,7 +1024,7 @@ def near_misses(
         gaps.append(
             pl.min_horizontal(
                 pl.when(pl.col(f.measure).is_not_null()).then(
-                    _gap(f, _spread(store, scores, f.measure))
+                    _gap(f, spread_of(store, f.measure, scores))
                 )
                 for f in need
             )
