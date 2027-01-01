@@ -2758,6 +2758,14 @@
           "default": null,
           "description": "Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway"
         },
+        "smaller_in": {
+          "description": "Of a list of several nations by one measure, where most of it comes from those whose areas have far fewer residents: these nations. The fewer live in an area, the more often its figure is very low or very high",
+          "items": {
+            "type": "string"
+          },
+          "title": "Smaller In",
+          "type": "array"
+        },
         "sort_by": {
           "default": "overall",
           "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\": what the list is ranked by",

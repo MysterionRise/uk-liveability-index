@@ -473,6 +473,7 @@
     "onlyIn": "{nations} amháin: {measures}.",
     "oneAtATime": "Le hord cothrom a fháil, iarr liosta laistigh de náisiún amháin.",
     "otherSources": "Tagann na figiúirí seo ó fhoinsí éagsúla: {list}.",
+    "fewerResidents": "Tá níos lú cónaitheoirí sna {level, select, lsoa {ceantair bheaga} other {comharsanachtaí}} {nationsIn}, agus mar sin tá figiúirí an-íseal nó an-ard ag níos mó díobh.",
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
       "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",

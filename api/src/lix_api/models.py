@@ -688,6 +688,12 @@ class RankResult(BaseModel):
         description="Of a list of several nations in the order of one figure that they do not all "
         "publish together (a price): the source → the nations that it is of",
     )
+    smaller_in: list[str] = Field(
+        default_factory=list,
+        description="Of a list of several nations by one measure, where most of it comes from "
+        "those whose areas have far fewer residents: these nations. The fewer live in an area, "
+        "the more often its figure is very low or very high",
+    )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(
         description="How many of the `total` passed the filters and have the measure ranked by; "

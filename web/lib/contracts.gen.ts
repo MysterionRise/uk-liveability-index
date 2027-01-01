@@ -808,6 +808,10 @@ export type Results = RankedArea[];
  */
 export type Shown = Measured[];
 /**
+ * Of a list of several nations by one measure, where most of it comes from those whose areas have far fewer residents: these nations. The fewer live in an area, the more often its figure is very low or very high
+ */
+export type SmallerIn = string[];
+/**
  * "overall", "theme:<id>" or "indicator:<id>": what the list is ranked by
  */
 export type SortBy = string;
@@ -1592,6 +1596,7 @@ export interface RankResult {
    * Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway
    */
   side?: OneSide | null;
+  smaller_in?: SmallerIn;
   sort_by?: SortBy;
   sort_label?: SortLabel;
   sort_missing?: SortMissing;

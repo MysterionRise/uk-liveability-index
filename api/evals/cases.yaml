@@ -1324,6 +1324,18 @@ cases:
       reply_any: [england]
       grounded: true
 
+  # Eight of the ten are in Scotland and Northern Ireland, and with neighbourhoods of England's
+  # size none would be (#654)
+  - name: nearest_to_a_gp_in_the_uk
+    category: ranking
+    turns: ["Which neighbourhoods in the UK are the closest to a GP surgery?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
+      reply_any: ["fewer residents", "fewer people", "smaller", "small population", "lower population"]
+      grounded: true
+
   # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)
   - name: dearest_in_the_uk
     category: ranking

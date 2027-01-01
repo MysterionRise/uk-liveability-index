@@ -890,6 +890,9 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
+    smaller = conds.smaller_in(
+        store, measure.sort_by, level, small_areas, [r.code for r in results]
+    )
     tie = _tied_at_the_end(measure, df, limit, direction)
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
@@ -908,6 +911,7 @@ def rank_areas(
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in),
         _published_note(store, measure.label, published),
+        conds.smaller_note(store, level, smaller),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
@@ -925,7 +929,7 @@ def rank_areas(
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
         contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
-        published_by=published,
+        published_by=published, smaller_in=smaller,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

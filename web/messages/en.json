@@ -473,6 +473,7 @@
     "onlyIn": "{nations} only: {measures}.",
     "oneAtATime": "For a fair order, ask for a list within one nation.",
     "otherSources": "These figures come from different sources: {list}.",
+    "fewerResidents": "{level, select, lsoa {Small areas} other {Neighbourhoods}} {nationsIn} have fewer residents, so more of them have very low or very high figures.",
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",
       "no_figure": "Not checked: no area here has a figure for “{label}”.",

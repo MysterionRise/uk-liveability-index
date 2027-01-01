@@ -15,9 +15,10 @@ from pydantic_ai.ui import StateDeps
 from pydantic_core import to_json
 
 from lix_api.agent import agent as assistant
+from lix_api.agent.brief import brief_ranking
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import Place
-from lix_api.services import areas, compare, explain, pois, ranking, scoring, search
+from lix_api.services import areas, compare, conditions, explain, pois, ranking, scoring, search
 from lix_api.services.scoring import figure
 from lix_api.store import to_bng
 from lix_core.paths import get_project_root
@@ -188,8 +189,6 @@ class TestWhatARankingWasFilteredBy:
 
     def test_the_model_reads_the_filters_beside_a_countys_councils(self, store):
         """The model's copy of a county's ranking is written out again, without nulls."""
-        from lix_api.agent.brief import brief_ranking
-
         r = ranking.rank_areas(store, within="West Yorkshire", max_median_price=350_000)
         read = brief_ranking(r.model_dump_json())
         assert "at most £350,000" in read["measures"]["house_price"] and read["total"] == 4
@@ -2838,6 +2837,69 @@ class TestWhatWasAskedFor:
             assert "Hanover" in (read.get("neighbourhood") or read["name"])
             district = as_read(tool, ask(cities, "LS7"), cities, earlier=False)
             assert district["code"] == "LS7" and district["small_area_code"][0] == "E"
+
+
+class TestExtremesWhereFewLive:
+    """Eight of the UK's ten neighbourhoods nearest to a GP were in Scotland and Northern Ireland:
+    with fewer residents in each, more of them have very low or very high figures (#654)."""
+
+    def listed(self, cities, by, within="UK", level="msoa", **asked):
+        return ranking.rank_areas(cities, within, sort_by=by, level=level, limit=10, **asked)
+
+    @pytest.mark.parametrize(
+        "by, level, nations, said",
+        [
+            ("gp_distance", "msoa", ["S", "N"], "Neighbourhoods in Scotland and Northern Ireland"),
+            ("crime_violence", "msoa", ["N"], "Neighbourhoods in Northern Ireland"),
+            # Northern Ireland's small areas have more residents than England's
+            ("gp_distance", "lsoa", ["S"], "Small areas in Scotland"),
+        ],
+    )
+    def test_a_list_that_is_mostly_of_them_says_so(self, cities, by, level, nations, said):
+        r = self.listed(cities, f"indicator:{by}", level=level)
+        assert r.smaller_in == nations
+        assert f"{said} have fewer residents than elsewhere on this scope" in r.note
+        assert sum(a.code[0] in nations for a in r.results) > 5
+        # The model has the sentence, and the page the codes
+        read = brief_ranking(r.model_dump_json())
+        assert said in read["note"] and "smaller_in" not in read
+
+    @pytest.mark.parametrize(
+        "why, by, asked",
+        [
+            ("four of the ten", "indicator:gp_distance", {"direction": "worst"}),
+            ("one nation", "indicator:gp_distance", {"within": "Scotland"}),
+            ("two with areas alike", "indicator:gp_distance", {"within": "England and Wales"}),
+            ("councils", "indicator:gp_distance", {"level": "lad"}),
+            ("the overall", "overall", {}),
+            ("a theme", "theme:health", {}),
+            # It is colder in Scotland, however few live in a neighbourhood
+            ("the weather", "indicator:winter_mildness", {"direction": "worst"}),
+            # Northern Ireland's prices are of a wider area than the neighbourhood
+            ("a figure they share", "indicator:house_price", {}),
+        ],
+    )
+    def test_another_list_does_not(self, cities, why, by, asked):
+        r = self.listed(cities, by, **asked)
+        assert r.results and r.smaller_in == [], why
+        assert "fewer residents" not in (r.note or ""), why
+
+    def test_half_of_a_list_is_not_most_of_it(self, cities):
+        codes = [a.code for a in self.listed(cities, "indicator:gp_distance").results]
+        english = self.listed(cities, "indicator:gp_distance", "England").results
+        small = [c for c in codes if c[0] in "SN"]
+
+        def of(n: int) -> list[str]:
+            mixed = small[:n] + [a.code for a in english][: 10 - n]
+            return conditions.smaller_in(
+                cities, "indicator:gp_distance", "msoa", cities.features, mixed
+            )
+
+        assert of(5) == [] and of(6) == ["S", "N"]
+        assert (
+            conditions.smaller_in(cities, "indicator:gp_distance", "msoa", cities.features, [])
+            == []
+        )
 
 
 class TestASectorSpeltLikeADistrict:

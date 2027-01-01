@@ -183,6 +183,7 @@ _FOR_THE_PAGE = {
     "one_nation",
     "counted_in",
     "published_by",
+    "smaller_in",
 }
 
 

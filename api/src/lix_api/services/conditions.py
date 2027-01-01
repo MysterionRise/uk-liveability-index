@@ -873,6 +873,50 @@ def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]
     )
 
 
+# An area of this share of the residents of another nation's, or fewer, is a small one:
+# a neighbourhood has 8,600 in England, 4,200 in Scotland and 2,300 in Northern Ireland, and Wales's
+# 7,800 are as many as England's
+FEW_RESIDENTS = 0.7
+
+
+def smaller_in(
+    store: Store, sort_by: str, level: str, df: pl.DataFrame, codes: list[str]
+) -> list[str]:
+    """The nations whose areas have far fewer residents than another's in the scope, where most of
+    a list by one measure is of them. Eight of the UK's ten neighbourhoods nearest to a GP were in
+    Scotland and Northern Ireland, and with neighbourhoods of England's size none would be (#654).
+    Empty for the weather, which is no count or mean over an area's own residents, and for a figure
+    that the areas share. ``df``: the small areas of the scope."""
+    kind, _, ident = sort_by.partition(":")
+    column = {"msoa": "msoa21cd", "lsoa": "lsoa21cd"}.get(level)
+    if kind != "indicator" or not column or store.indicators[ident].theme == "climate":
+        return []
+    every = store.neighbourhoods if level == "msoa" else store.features
+    mean = dict(every.group_by("nation").agg(pl.col("population").mean()).iter_rows())
+    here = df.filter(pl.col(f"raw__{ident}").is_not_null())["nation"].unique().to_list()
+    small = [n for n in here if mean[n] < FEW_RESIDENTS * max(mean[h] for h in here)]
+    listed = df.filter(pl.col(column).is_in(codes) & pl.col("nation").is_in(small))
+    if (flag := f"q__{ident}") in df.columns:
+        own = ~pl.col(flag).cast(pl.String).fill_null("").str.starts_with("broadcast")
+        listed = listed.filter(own)
+    if 2 * listed[column].n_unique() <= len(codes):
+        return []
+    its = set(listed["nation"].unique())
+    return [n for n in store.nation_names if n in its]
+
+
+def smaller_note(store: Store, level: str, nations: list[str]) -> str | None:
+    """``smaller_in`` in a sentence."""
+    if not nations:
+        return None
+    areas = "Neighbourhoods" if level == "msoa" else "Small areas"
+    return (
+        f"{areas} in {_and([store.nation_names[n] for n in nations])} have fewer residents than "
+        "elsewhere on this scope, so more of them have very low or very high figures, and that is "
+        "part of why most of this list is there. Say so in one line"
+    )
+
+
 def of_one_nation(
     store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
 ) -> str | None:
