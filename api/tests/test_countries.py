@@ -472,14 +472,14 @@ class TestAnIndexOfEachNation:
     """Six of the ten most deprived places "anywhere" were in Ireland, by an index of its own, and
     the others by four more (#644)."""
 
-    @pytest.mark.parametrize("measure", sorted(conds.OWN_INDEXES))
+    @pytest.mark.parametrize("measure", sorted(conds.WITHIN_ONE - {conds.PRICE_CHANGE}))
     def test_no_list_puts_two_into_one_order(self, cities, measure):
         for within in (None, "UK", "Leeds and Cardiff", "Belfast and Edinburgh"):
             try:
                 r = rank(cities, within, sort_by=measure, direction="worst")
             except ValueError as e:
                 said = str(e)
-                refused = ("each nation makes its own", "another home in each nation",
+                refused = ("each nation makes its own", "no one order of several nations",
                            "not available in", "has the same")  # fmt: skip
                 assert any(why in said for why in refused), said
             else:
@@ -500,7 +500,8 @@ class TestAnIndexOfEachNation:
         ):
             r = rank(cities, place, sort_by="imd", direction="worst", radius_km=200)
             assert nations(r) == {nation} and r.one_nation == nation
-            assert f"Only areas in {name} are on this list: each nation makes its own" in r.note
+            assert f"Only areas in {name} are on this list. Index of multiple deprivation" in r.note
+            assert "each nation makes its own, and a place in one says nothing" in r.note
         assert rank(cities, "Belfast", sort_by="imd", radius_km=10).one_nation is None
         assert rank(cities, "Belfast", sort_by="no2", radius_km=200).one_nation is None
 
@@ -581,7 +582,7 @@ class TestAPriceIsAPrice:
             assert len(nations(r)) >= 2 and "within each nation" not in r.order
 
     @pytest.mark.parametrize(
-        "measure", ["students_share", "price_change", "school_choice", "secondary_school_quality"]
+        "measure", ["students_share", "school_choice", "secondary_school_quality"]
     )
     def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities, measure):
         r = rank(cities, "UK", sort_by=f"indicator:{measure}")
@@ -603,12 +604,27 @@ class TestAPriceIsAPrice:
         assert rank(cities, "England", **by).results
         around = rank(cities, "Cardiff", radius_km=300, **by)
         assert nations(around) == {"W"} and around.one_nation == "W"
-        assert "Only areas in Wales are on this list: by Council tax" in around.note
+        assert "Only areas in Wales are on this list. Council tax" in around.note
         assert "£91,001 to £123,000 in 2003 in Wales, £45,001 to" in around.note
         assert "each nation makes its own" not in around.note
         # Nobody has a limit in pounds taken away, on either side of a border
         limit = [{"measure": "council_tax", "at_most": 2_200}]
         assert len(nations(rank(cities, "UK", conditions=limit))) > 1
+
+    def test_how_prices_have_changed_is_over_other_years_in_scotland(self, cities):
+        """Both ends of the UK's list were ten of ten in Northern Ireland (#655)."""
+        by = {"sort_by": "indicator:price_change"}
+        for within in ("UK", "Great Britain", "Belfast and Edinburgh"):
+            with pytest.raises(ValueError, match="in England and Wales it is over the last twelve"
+                               " months, and in Scotland.*Rank within one of them"):  # fmt: skip
+                rank(cities, within, **by)
+        both = rank(cities, "England and Wales", limit=300, **by)
+        assert nations(both) == {"E", "W"} and both.one_nation is None
+        assert self.figures(both) == sorted(self.figures(both), reverse=True)
+        assert nations(rank(cities, "Scotland", **by)) == {"S"}
+        around = rank(cities, "Edinburgh", radius_km=600, **by)
+        assert nations(around) == {"S"} and around.one_nation == "S"
+        assert "on this list. House price change makes no one order" in around.note
 
     def test_one_price_in_two_nations_is_a_tie(self, cities):
         """It has two scores, and the one with the higher was first."""

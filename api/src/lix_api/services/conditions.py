@@ -259,10 +259,9 @@ NOT_CONDITIONS: dict[str, NotCheckedReason] = {
 }
 
 # The nations' deprivation indexes and their parts: each ranks or scores its own areas, and a place
-# in one says nothing about a place in another (#644). The community score is made of them. So it is
-# with the charge for a Band D home, which is another home in each (``BAND_D``)
+# in one says nothing about a place in another (#644). The community score is made of them
 OWN_INDEXES = frozenset(
-    {"theme:community", "indicator:council_tax"}
+    {"theme:community"}
     | {
         f"indicator:{of}"
         for of in (
@@ -271,6 +270,10 @@ OWN_INDEXES = frozenset(
         )
     }
 )  # fmt: skip
+# Nor does a list put two nations into one order by the charge for a Band D home, which is another
+# home in each (``BAND_D``), nor by how prices have changed, which is over other years (#655)
+BAND_D_RATE, PRICE_CHANGE = "indicator:council_tax", "indicator:price_change"
+WITHIN_ONE = OWN_INDEXES | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
 # calls a substitute comes after these
@@ -942,30 +945,44 @@ def band_d_homes(store: Store, nations: Iterable[str]) -> str:
     return f"A Band D home is another home in each nation: one that was worth {', '.join(worth)}"
 
 
+def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list[str]) -> str:
+    """Why a list by one of ``WITHIN_ONE`` is of one nation."""
+    if sort_by == BAND_D_RATE:
+        return f"{label} makes no one order of several nations. {band_d_homes(store, nations)}"
+    if sort_by == PRICE_CHANGE:
+        return (
+            f"{label} makes no one order of several nations: in England and Wales it is over the "
+            "last twelve months, and in Scotland and Northern Ireland between two calendar years"
+        )
+    return (
+        f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
+        "about a place in another"
+    )
+
+
 def of_one_nation(
     store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
 ) -> str | None:
-    """The nation that a list by one of ``OWN_INDEXES`` is of, where its scope takes in several that
+    """The nation that a list by one of ``WITHIN_ONE`` is of, where its scope takes in several that
     have one: that of the place which a circle is drawn around (``home``). Without a place, nine
     of the first ten by employment deprivation were in Ireland, by an index of its own (#644)."""
-    if sort_by not in OWN_INDEXES:
+    if sort_by not in WITHIN_ONE:
         return None
     its = df.filter(pl.col(column).is_not_null())["nation"].unique().to_list()
-    if len(its) < 2:
+    # One Land Registry has the prices of England and Wales
+    if len(its) < 2 or (sort_by == PRICE_CHANGE and {*its} == {"E", "W"}):
         return None
     if home in its:
         return home
-    names = [store.nation_names[n] for n in store.nation_names if n in its]
-    if sort_by == "indicator:council_tax":
-        raise ValueError(
-            f"{label} makes no one order of several nations. {band_d_homes(store, its)}. Rank "
-            "within one of them at a time, and keep the lists apart. What a typical home is "
-            "charged is indicator:council_tax_typical, which England and Wales have in one order"
-        )
+    its = [n for n in store.nation_names if n in its]
+    bill = (
+        ". What a typical home is charged is indicator:council_tax_typical, which England and "
+        "Wales have in one order"
+    )
     raise ValueError(
-        f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
-        f"about a place in another. This list would be of {_and(names)}. Rank within one of them "
-        "at a time, and keep the lists apart"
+        f"{_why_within_one(store, sort_by, label, its)}. This list would be of "
+        f"{_and([store.nation_names[n] for n in its])}. Rank within one of them at a time, and "
+        f"keep the lists apart{bill if sort_by == BAND_D_RATE else ''}"
     )
 
 
@@ -973,11 +990,9 @@ def own_index_note(store: Store, sort_by: str, label: str | None, nation: str | 
     """That a circle's list is of one nation."""
     if not nation:
         return None
-    why = f"each nation makes its own {label}, and a place in one says nothing about one in another"
-    if sort_by == "indicator:council_tax":
-        why = f"by {label} there is no order of several nations. {band_d_homes(store, BAND_D)}"
     return (
-        f"Only areas in {store.nation_names[nation]} are on this list: {why}. Say so in one line. "
+        f"Only areas in {store.nation_names[nation]} are on this list. "
+        f"{_why_within_one(store, sort_by, label, [*BAND_D])}. Say so in one line. "
         "For the other side of the border, rank again within that nation"
     )
 
