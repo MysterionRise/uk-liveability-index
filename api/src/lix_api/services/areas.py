@@ -6,6 +6,8 @@ import polars as pl
 
 from lix_api.models import (
     AreaProfile,
+    AskedPlace,
+    CentrePart,
     IndicatorValue,
     Place,
     Point,
@@ -22,12 +24,12 @@ from lix_api.services.scoring import (
     figure,
     percentile,
     resolve_weights,
-    scores_for,
     switched_off,
     weighted_mean,
 )
 from lix_api.services.search import _by_code, distinct_name, landmark, named_area, resolve_area
 from lix_api.services.text import fold
+from lix_api.services.whole import Card, card_of
 from lix_api.store import Store
 from lix_core.scoring import band_of
 
@@ -232,6 +234,17 @@ def left_out(
     return _by_theme(store, rows.select(**_shares_without(store, multipliers)).row(0, named=True))
 
 
+def told_as_left_out(row: dict, gone: dict[str, float] | None) -> dict:
+    """What a card says of a theme's ``left_out``: the measures that the area has no figure for,
+    and those that some of a neighbourhood's small areas have none for."""
+    gone = gone or {}
+    none = [i for i in gone if row.get(f"n__{i}") is None]
+    return {
+        "left_out": none,
+        "left_out_in_part": {i: share for i, share in gone.items() if i not in none},
+    }
+
+
 def left_out_of_each(
     store: Store, column: str, codes: list[str], multipliers: dict[str, float]
 ) -> dict[str, dict[str, dict[str, float]]]:
@@ -268,9 +281,9 @@ def indicator_value(
 Ranks = dict[Base, dict[str, float]]
 
 
-def ranks_of(store: Store, row: dict) -> Ranks:
+def ranks_of(store: Store, row: dict, among: pl.DataFrame | None = None) -> Ranks:
     """``better_than`` for each base that the page can be set to."""
-    return {base: better_than(store, row, base) for base in get_args(Base)}
+    return {base: better_than(store, row, base, among) for base in get_args(Base)}
 
 
 def compared(ranks: Ranks, values: list[IndicatorValue]) -> list[IndicatorValue]:
@@ -310,51 +323,79 @@ def box_of(store: Store, codes: list[str]) -> tuple[float, float, float, float] 
     return (of["bbox_w"].min(), of["bbox_s"].min(), of["bbox_e"].max(), of["bbox_n"].max())
 
 
+def _small_area_name(store: Store, code: str, card: Card, locale: str | None) -> str | None:
+    """The name of the small area ``code`` that a card is of, or has in the middle."""
+    row = card.parts.row(by_predicate=pl.col("lsoa21cd") == code, named=True)
+    name = localised(row, "lsoa21nm", locale)
+    return distinct_name(store, "lsoa", name, row.get("lad_nm"), code, row.get("lsoa21nm"))
+
+
+def centre_part(
+    store: Store, code: str, card: Card, named: Place | None, locale: str | None = None
+) -> CentrePart | None:
+    """The small area ``code`` in the middle of a neighbourhood's card, with its scores, and the
+    place ``named`` whose centre it has. None for the card of a small area, and for that of a
+    neighbourhood that is one small area: "look closer" led to the same ground, with a percentile
+    among other areas (#256)."""
+    if card.level != "msoa" or card.parts.height < 2:
+        return None
+    scores = card.part_scores.row(by_predicate=pl.col("lsoa21cd") == code, named=True)
+    # (the centre of a place can lie beside the neighbourhood that is called by its name)
+    has_its_centre = named and named.kind == "place" and named.code and named.lsoa21cd == code
+    return CentrePart(
+        place=AskedPlace(id=named.code, name=named.name) if has_its_centre else None,
+        code=code,
+        name=_small_area_name(store, code, card, locale),
+        overall=area_score(store, code, scores.get("overall")),
+        themes={t: area_score(store, code, scores.get(f"theme__{t}")) for t in store.themes},
+    )
+
+
+def _called(row: dict, column: str, name: str) -> bool:
+    """Whether an area has ``name`` in one of its languages."""
+    forms = [row.get(column), *(row.get(f"{column}_{lang}") for lang in ("cy", "gd", "ga"))]
+    return fold(name) in {fold(n) for n in forms if n}
+
+
 def resolved_from(
-    store: Store,
-    named: Place | None,
-    code: str,
-    every: pl.DataFrame,
-    locale: str | None = None,
+    store: Store, named: Place | None, code: str, card: Card, locale: str | None = None
 ) -> ResolvedFrom | None:
-    """The larger area ``named`` by the reference a profile or explanation of the small
-    area ``code`` answers, with its own overall under the same weighting (``every``: the
-    scores of every small area). A postcode district has no score of its own, and its name
-    alone is given. So it is of a town in Northern Ireland, where a small area is its own
-    neighbourhood: Holywood has several, and the card of one did not say that it is one (#294).
-    A village there is often smaller than its area, and nothing is said of it. None when the
-    reference named the small area itself."""
+    """What the reference ``named``, where a card is not simply of that. Of a neighbourhood's
+    card, the town or the village that has another name: Newport's was all about Fishguard
+    (#353). Of a small area's, the larger area with its own overall under the same weighting. A
+    postcode district has no score of its own, and its name alone is given. So it is of a town in
+    Northern Ireland, where a small area is its own neighbourhood: Holywood has several, and the
+    card of one did not say that it is one (#294). A village there is often smaller than its
+    area, and nothing is said of it. None when the reference named the area of the card."""
     if named and named.kind in ("postcode_district", "postcode_sector"):
         return ResolvedFrom(kind=named.kind, code=named.code, name=named.name)
+    if card.level == "msoa":
+        # A place can lie beside the neighbourhood of its name: in Welsh and Irish the two names
+        # can differ, and "the centre of Blackwood is in this neighbourhood" was untrue (#565)
+        inside = named.lsoa21cd in set(card.parts["lsoa21cd"])
+        if named.kind != "place" or not inside or _called(card.row, "msoa_name", named.name):
+            return None
+        return ResolvedFrom(kind="place", code=card.code, name=named.name)
     area = named_area(store, named) if named else None
     if area == ("msoa", code) and named.kind == "place" and named.place_type in ("City", "Town"):
         return ResolvedFrom(kind="place", code=code, name=named.name)
-    if area is None or area == ("msoa", code):
+    if area is None or area[0] != "lad":
         return None
-    level, area_code = area
-    column, name_col = {"msoa": ("msoa21cd", "msoa_name"), "lad": ("lad_cd", "lad_nm")}[level]
-    inside = store.features[column] == area_code
-    members = store.features.filter(inside)
+    _, council = area
+    inside = store.features["lad_cd"] == council
+    members, scores = store.features.filter(inside), card.every.filter(inside)
     # "One small area of X" is said only of a small area that is in X
     if code not in set(members["lsoa21cd"]):
         return None
-    # The area's own name, whatever it was asked by: the score is the neighbourhood's, and
-    # "Edinburgh as a whole scores 63" was said of the one its centre point falls in
-    first = members.row(0, named=True)
-    name = localised(first, name_col, locale) or named.name
-    # A town's name was then nowhere in the answer: Newport's was all about Fishguard (#353)
-    own_name = {fold(n) for n in (name, first[name_col]) if n}
-    other = named.kind == "place" and level == "msoa" and fold(named.name) not in own_name
-    scores = every.filter(inside)
 
     def whole(column: str) -> float | None:
-        return area_score(store, area_code, weighted_mean(scores[column], members["population"]))
+        return area_score(store, council, weighted_mean(scores[column], members["population"]))
 
     return ResolvedFrom(
-        kind=level,
-        code=area_code,
-        name=name,
-        asked_for=named.name if other else None,
+        kind="lad",
+        code=council,
+        # The council's own name, whatever it was asked by
+        name=localised(members.row(0, named=True), "lad_nm", locale) or named.name,
         overall=whole("overall"),
         # York's centre has 1 for safety and York 56: with the small area's alone, 11 of 12
         # answers about a city's safety were of its centre (#256)
@@ -370,16 +411,18 @@ def area_profile(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
+    place: str | None = None,
 ) -> AreaProfile:
-    code, named = resolve_area(store, ref)
-    row = store.features.row(store.lsoa_index[code], named=True)
+    """What an area is like: a whole neighbourhood where the reference names one or a place in
+    it, and else one small area (``whole.card_of``). ``place``: see ``resolve_area``."""
+    code, named = resolve_area(store, ref, place, locale)
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    every = scores_for(store, themes, multipliers)
-    scores = every.row(store.lsoa_index[code], named=True)
-    local = every.filter(store.features["lad_cd"] == row["lad_cd"])
-    nation = every.filter(store.features["nation"] == row["nation"])
+    card = card_of(store, code, named, themes, multipliers)
+    row, scores, every = card.row, card.scores, card.every
+    local = every.filter(card.areas["lad_cd"] == row["lad_cd"])
+    nation = every.filter(card.areas["nation"] == row["nation"])
 
-    gaps = left_out(store, store.features[store.lsoa_index[code]], multipliers)
+    gaps = left_out(store, card.parts, multipliers)
 
     def median(df: pl.DataFrame, col: str) -> float | None:
         return _round(df[col].median()) if col in df.columns else None
@@ -388,19 +431,19 @@ def area_profile(
         ThemeScore(
             theme=t,
             label=spec.label,
-            score=_round(scores.get(f"theme__{t}")),
+            score=area_score(store, card.code, scores.get(f"theme__{t}")),
             percentile=_pct(scores.get(f"theme_pct__{t}")),
             percentile_nation=_pct(scores.get(f"theme_pct_nation__{t}")),
             percentile_urban_rural=_pct(scores.get(f"theme_pct_ruc_class__{t}")),
             percentile_all=_pct(scores.get(f"theme_pct_all__{t}", scores.get(f"theme_pct__{t}"))),
-            left_out=list(gaps.get(t, [])) if scores.get(f"theme__{t}") is not None else [],
+            **told_as_left_out(row, gaps.get(t) if scores.get(f"theme__{t}") is not None else None),
             country_median=median(every, f"theme__{t}"),
             nation_median=median(nation, f"theme__{t}"),
             local_median=median(local, f"theme__{t}"),
         )  # fmt: skip
         for t, spec in store.themes.items()
     ]
-    ranks = ranks_of(store, row)
+    ranks = ranks_of(store, row, card.ranked)
     scored = compared(ranks, [indicator_value(store, row, i.id) for i in store.scored])
     strengths, weaknesses = strong_and_weak(ranks["uk"], scored)
     within = {}
@@ -437,20 +480,14 @@ def area_profile(
     )
     flags = flag_texts(store, flag_codes, row["nation"], locale, off)
     pct = scores.get("overall_pct")
-    # Precomputed per preset at build time; custom weights have no range
-    preset_id = None if (theme_weights or indicator_weights) else name
-    lo, hi = row.get(f"pct_lo__{preset_id}"), row.get(f"pct_hi__{preset_id}")
+    lo, hi = (None, None) if theme_weights or indicator_weights else card.range_by(name, themes)
     return AreaProfile(
+        level=card.level,
+        code=card.code,
+        centre_part=centre_part(store, code, card, named, locale),
         lsoa21cd=code,
-        resolved_from=resolved_from(store, named, code, every, locale),
-        lsoa_name=distinct_name(
-            store,
-            "lsoa",
-            localised(row, "lsoa21nm", locale),
-            row.get("lad_nm"),
-            code,
-            row.get("lsoa21nm"),
-        ),  # fmt: skip
+        resolved_from=resolved_from(store, named, code, card, locale),
+        lsoa_name=_small_area_name(store, code, card, locale),
         # A nation whose small areas are their own mid tier (Northern Ireland) has no
         # separate neighbourhood to name
         neighbourhood=distinct_name(
@@ -467,6 +504,7 @@ def area_profile(
         if row["msoa21cd"] != code
         else None,
         msoa21cd=row["msoa21cd"],
+        neighbourhood_parts=(store.features["msoa21cd"] == row["msoa21cd"]).sum(),
         local_authority=localised(row, "lad_nm", locale),
         local_authority_en=english_if_different(row, "lad_nm", locale),
         region=row["rgn_nm"],
@@ -475,7 +513,7 @@ def area_profile(
         urban_rural=row["ruc21nm"],
         urban_rural_label=ruc_label(store, row, locale),
         population=row["population"],
-        overall=_round(scores.get("overall")),
+        overall=area_score(store, card.code, scores.get("overall")),
         overall_percentile=_pct(pct),
         overall_percentile_nation=_pct(scores.get("overall_pct_nation")),
         overall_percentile_urban_rural=_pct(scores.get("overall_pct_ruc_class")),

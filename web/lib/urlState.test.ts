@@ -25,6 +25,18 @@ describe("the URL hash", () => {
     expect(back.compare_within).toBe("nation");
   });
 
+  it("carries the place that the open neighbourhood was opened for, and no other", () => {
+    // Skipton's card led to Craven 005C, and the card of its link to 005A
+    const opened = (code: string) => ({ ...state, map: { ...state.map, selected: "E02005746", selected_for: { code, place: "osgb4000000074567289" } } });
+    const back = decodeHash(encodeHash(opened("E02005746")));
+    expect(back.map?.selected_for).toEqual({ code: "E02005746", place: "osgb4000000074567289" });
+    const since = decodeHash(encodeHash(opened("E02005795")));
+    expect([since.map?.selected, since.map?.selected_for]).toEqual(["E02005746", null]);
+    for (const bad of [5, "", "a b", "x".repeat(41), ["osgb1"], null, "<b>"])
+      expect(decodeHash(encodeURIComponent(JSON.stringify({ s: "E02005746", o: bad }))).map?.selected_for).toBeNull();
+    expect(decodeHash(encodeURIComponent(JSON.stringify({ o: "osgb1" }))).map?.selected_for).toBeNull();
+  });
+
   it("never carries the description or the rationale", () => {
     const text = decodeURIComponent(encodeHash(state));
     expect(text).not.toContain("sun deficit");

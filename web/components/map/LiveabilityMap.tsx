@@ -489,8 +489,8 @@ export function LiveabilityMap() {
     performance.measure("lix-recolour", "lix-recolour-start");
   }, [ready, styleVersion, values, scores]);
 
-  // Highlighted and selected areas, by tier (a Northern Irish area is in two), and in a
-  // neighbourhood or a council that is open, the small area that its card shows
+  // Highlighted and selected areas, by tier (a Northern Irish area is in two), and in a council
+  // that is open, the small area that its card shows
   const shown = part && part.of === state.map.selected ? part.code : null;
   const outlined = useMemo((): Record<MapLevel, string[]> => {
     if (!scores) return { lad: [], msoa: [], lsoa: [] };
@@ -511,7 +511,7 @@ export function LiveabilityMap() {
       map.setLayoutProperty(`${layer.id}-highlight`, "visibility", codes.length ? "visible" : "none");
     }
     // The heavier line goes all the way round: with one weight the part's border only cut the
-    // neighbourhood in two, and did not say on which side the part is
+    // council in two, and did not say on which side the part is
     // (With no part to tell apart, one width for all: a rule by area lays the tiles out again.)
     map.setPaintProperty("lsoa-highlight", "line-width", shown ? ["match", ["get", "lsoa21cd"], shown, 5, OUTLINE] : OUTLINE);
   }, [ready, styleVersion, outlined, shown]);

@@ -31,6 +31,7 @@
     "of_uk": "den RA",
     "of_I": "de dh'Èirinn",
     "of_uk_I": "den RA agus de dh'Èirinn",
+    "ofNeighbourhoods": "de nàbachdan {coverageIn}",
     "of_E_W": "de Shasainn agus a' Chuimrigh"
   },
   "Demo": {
@@ -345,7 +346,13 @@
     "themeGap": "Tha an nàisean seo a' foillseachadh ro bheag de dhàta fosgailte airson {themes} a sgòradh: air a shealltainn mar dhàta cuingealaichte agus air fhàgail a-mach às an iomlan.",
     "part": "pàirt",
     "whole": "iomlan",
-    "partAndWhole": "Pàirt: {part}, an sgìre bheag air a' chairt seo. Iomlan: {whole}."
+    "partAndWhole": "Pàirt: {part}, an sgìre bheag air a' chairt seo. Iomlan: {whole}.",
+    "neighbourhoodWith": "Tha meadhan {name} san nàbachd seo.",
+    "lookCloser": "Seall nas mionaidiche: {part}, an sgìre bheag ann am meadhan {name}{overall, select, none {} other { (sgòr {overall})}}",
+    "lookCloserMiddle": "Seall nas mionaidiche: {part}, an sgìre bheag as fhaisge air a meadhan{overall, select, none {} other { (sgòr {overall})}}",
+    "wholeOf": "Seall {name} gu h-iomlan",
+    "subtitleWhole": "{level} · {ruc} · {population, number} luchd-còmhnaidh",
+    "leftOutPart": "Air fhàgail a-mach airson {share, number}% den luchd-còmhnaidh, gun dàta an sin: {measure}"
   },
   "Poi": {
     "phases": {

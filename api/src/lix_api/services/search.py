@@ -1776,14 +1776,29 @@ def _first(store: Store, ref: str, what: str) -> Place:
 _MIDDLES = {"msoa": "msoa21cd", "lad": "lad_cd"}
 
 
+def nearest_its_middle(store: Store, msoa: str) -> tuple[str, Point]:
+    """The small area of a neighbourhood that is nearest to where its residents live on average,
+    and where its own do. The one with the most residents was called its centre: in one
+    neighbourhood of seven it was the farthest from that middle (#256)."""
+    inside = store.features.filter(pl.col("msoa21cd") == msoa)
+    people = pl.col("population").cast(pl.Float64)
+    away = sum(
+        (pl.col(c) - (pl.col(c) * people).sum() / people.sum()) ** 2 for c in ("pwc_x", "pwc_y")
+    )
+    home = inside.sort(away, "lsoa21cd").row(0, named=True)
+    return home["lsoa21cd"], Point(lat=home["pwc_lat"], lon=home["pwc_lon"])
+
+
 def middle_of(store: Store, level: str, code: str) -> tuple[str, Point]:
     """Where a council or a neighbourhood is, as a small area and a point: the place of its
-    own name inside it (York's city centre), a city or a town before a suburb or a village;
-    where it has none, its most populous small area.
+    own name inside it (York's city centre), a city or a town before a suburb or a village.
+    Where it has none, a council's most populous small area, and the one in the middle of a
+    neighbourhood.
 
-    One rule for a name and a code, for "near" and for a profile. A council was in three
-    places (#351): by its name its namesake, by its code its most populous small area (the
-    students' halls), and for "near" the middle of its bounding box."""
+    One rule for a council's name and its code, for "near" and for a profile: it was in three
+    places (#351), by its name its namesake, by its code its most populous small area (the
+    students' halls), and for "near" the middle of its bounding box. "Near" a neighbourhood goes
+    by it too; the small area that its card names is the one of `nearest_its_middle`."""
     inside = store.features.filter(pl.col(_MIDDLES[level]) == code)
     first = inside.row(0, named=True)
     # Only from inside it: there is a village called Croydon in Cambridgeshire, and it was
@@ -1800,6 +1815,8 @@ def middle_of(store: Store, level: str, code: str) -> tuple[str, Point]:
         rank = pl.col("place_type").replace_strict(KIND_PRIORITY, default=0)
         place = named.sort(rank, "place_id", descending=[True, False]).row(0, named=True)
         return place["lsoa21cd"], Point(lat=place["lat"], lon=place["lon"])
+    if level == "msoa":
+        return nearest_its_middle(store, code)
     # A real place inside it: the middle of its bounding box may be a bay or the next council
     home = inside.sort("population", "lsoa21cd", descending=[True, False]).row(0, named=True)
     return home["lsoa21cd"], Point(lat=home["pwc_lat"], lon=home["pwc_lon"])
@@ -1823,18 +1840,41 @@ def resolve_point(store: Store, ref: str) -> tuple[Point, str, str]:
 def resolve_lsoa(store: Store, ref: str) -> str:
     """An LSOA for a postcode, LSOA code or place name (see ``small_area_of``).
 
-    A council or a neighbourhood resolves through its namesake place ("Manchester" the
-    city, whose point is the city centre), see ``middle_of``.
+    A council resolves through its namesake place ("Manchester" the city, whose point is the
+    city centre), see ``middle_of``, and a neighbourhood to the small area nearest its middle.
     """
     return resolve_area(store, ref)[0]
 
 
-def resolve_area(store: Store, ref: str) -> tuple[str, Place | None]:
+def place_of_id(store: Store, place_id: str, locale: str | None = None) -> Place | None:
+    """The gazetteer's place of that id, by its name in the locale."""
+    hit = store.places.filter(pl.col("place_id") == place_id)
+    if hit.is_empty():
+        return None
+    row = hit.row(0, named=True)
+    return Place(
+        kind="place", name=localised(row, "name", locale), code=place_id,
+        lsoa21cd=row["lsoa21cd"], place_type=row["place_type"],
+        centre=Point(lat=row["lat"], lon=row["lon"]),
+    )  # fmt: skip
+
+
+def resolve_area(
+    store: Store, ref: str, place: str | None = None, locale: str | None = None
+) -> tuple[str, Place | None]:
     """The LSOA that stands for a reference (see ``resolve_lsoa``) and, when the reference
     named something larger than one small area (a neighbourhood, a council, a town, a suburb
     or a postcode district), the place it named: a profile of "Hebden Bridge" is of one small
-    area in it, and should say so (#228)."""
+    area in it, and should say so (#228). ``place``: the gazetteer's id of the place that a
+    neighbourhood was opened for. The neighbourhood by its code or its name is then resolved as
+    that place is; the id of a place in another is passed over."""
     top = _first(store, ref, "an area for ")
+    if place and top.kind == "msoa" and (found := place_of_id(store, place, locale)):
+        if council_of_city(store, found):
+            # Edinburgh means the council wherever it is asked for by its name. This is the
+            # neighbourhood at its centre, which the search box opens
+            found = found.model_copy(update={"place_type": None})
+        top = found if named_area(store, found) == ("msoa", top.code) else top
     larger = None if top.kind in ("lsoa", "postcode") else top
     if small := small_area_of(store, top):
         return small, larger
@@ -1849,7 +1889,7 @@ def as_shown(store: Store, place: Place) -> Place:
     area = named_area(store, place)
     if not place.lsoa21cd or area in (None, named_area(store, place, by_name=False)):
         return place
-    code, centre = middle_of(store, *area)
+    code, centre = nearest_its_middle(store, area[1])
     return place.model_copy(update={"lsoa21cd": code, "centre": centre, "next_door": True})
 
 
@@ -1859,7 +1899,8 @@ def small_area_of(store: Store, place: Place) -> str | None:
     if small := as_shown(store, place).lsoa21cd:
         return small
     if area := named_area(store, place):
-        return middle_of(store, *area)[0]
+        find = nearest_its_middle(store, area[1]) if area[0] == "msoa" else middle_of(store, *area)
+        return find[0]
     return nearest_lsoa(store, place.centre) if place.centre else None
 
 

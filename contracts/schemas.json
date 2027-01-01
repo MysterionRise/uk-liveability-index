@@ -77,6 +77,31 @@
         "centre": {
           "$ref": "#/$defs/Point"
         },
+        "centre_part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CentrePart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The code of the area that the figures are of (see `level`)",
+          "title": "Code"
+        },
         "compared_within": {
           "additionalProperties": {
             "$ref": "#/$defs/StrongAndWeak"
@@ -125,6 +150,16 @@
           "title": "Key Facts",
           "type": "array"
         },
+        "level": {
+          "default": "lsoa",
+          "description": "What the figures are of: one small area (lsoa), or a whole neighbourhood (msoa), where the reference named one or a town, a suburb or a village in it. A neighbourhood's are the means of its small areas by their residents, as compare_areas and rank_areas give them, and its percentiles are among the neighbourhoods",
+          "enum": [
+            "lsoa",
+            "msoa"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
         "local_authority": {
           "description": "In the locale asked for",
           "title": "Local Authority",
@@ -144,10 +179,12 @@
           "title": "Local Authority En"
         },
         "lsoa21cd": {
+          "description": "The small area of the profile, or of a neighbourhood the one in the middle",
           "title": "Lsoa21Cd",
           "type": "string"
         },
         "lsoa_name": {
+          "description": "That small area's name",
           "title": "Lsoa Name",
           "type": "string"
         },
@@ -189,6 +226,19 @@
           "default": null,
           "description": "Its English name when `neighbourhood` is another language's",
           "title": "Neighbourhood En"
+        },
+        "neighbourhood_parts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many small areas the neighbourhood has",
+          "title": "Neighbourhood Parts"
         },
         "overall": {
           "anyOf": [
@@ -308,7 +358,7 @@
             }
           ],
           "default": null,
-          "description": "Set when the reference named something larger than this small area: the profile is of one small area inside it, and this is the larger area's own score"
+          "description": "Set when the reference named something else than the area of the profile: a council or a postcode district, of which this is one small area, or a town or a village in this neighbourhood that has another name"
         },
         "strengths": {
           "description": "Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first",
@@ -373,6 +423,86 @@
         "bbox"
       ],
       "title": "AreaProfile",
+      "type": "object"
+    },
+    "AskedPlace": {
+      "description": "A place of the gazetteer that an area was asked for by.",
+      "properties": {
+        "id": {
+          "description": "For `place` of /areas, beside the neighbourhood's code",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "AskedPlace",
+      "type": "object"
+    },
+    "CentrePart": {
+      "description": "A small area in the middle of a neighbourhood, by the same weighting. It has a profile of\nits own, by its code.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "name": {
+          "description": "In the locale asked for",
+          "title": "Name",
+          "type": "string"
+        },
+        "overall": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Overall"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AskedPlace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The town, the suburb or the village asked for, which has its centre in this small area. None where the neighbourhood itself was asked for, and where the place's centre lies beside it: this is then the one nearest to where the residents live"
+        },
+        "themes": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {},
+          "description": "Theme id \u2192 0\u2013100",
+          "title": "Themes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "code",
+        "name",
+        "overall"
+      ],
+      "title": "CentrePart",
       "type": "object"
     },
     "ComparedArea": {
@@ -755,6 +885,14 @@
           "title": "Left Out",
           "type": "array"
         },
+        "left_out_in_part": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "As there",
+          "title": "Left Out In Part",
+          "type": "object"
+        },
         "score": {
           "anyOf": [
             {
@@ -888,6 +1026,31 @@
           "title": "Caveats",
           "type": "array"
         },
+        "centre_part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CentrePart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The code of the area that the figures are of (see `level`)",
+          "title": "Code"
+        },
         "contributions": {
           "items": {
             "$ref": "#/$defs/Contribution"
@@ -895,7 +1058,18 @@
           "title": "Contributions",
           "type": "array"
         },
+        "level": {
+          "default": "lsoa",
+          "description": "What the figures are of: one small area (lsoa), or a whole neighbourhood (msoa), where the reference named one or a town, a suburb or a village in it. A neighbourhood's are the means of its small areas by their residents, as compare_areas and rank_areas give them, and its percentiles are among the neighbourhoods",
+          "enum": [
+            "lsoa",
+            "msoa"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
         "lsoa21cd": {
+          "description": "The small area explained, or of a neighbourhood the one in the middle",
           "title": "Lsoa21Cd",
           "type": "string"
         },
@@ -995,7 +1169,7 @@
             }
           ],
           "default": null,
-          "description": "As on AreaProfile: the larger area the reference named, if any"
+          "description": "As on AreaProfile: what the reference named, if something else"
         },
         "sources": {
           "items": {
@@ -1421,6 +1595,18 @@
           "default": null,
           "description": "Code of the open area profile: LSOA, or MSOA or council opened as such",
           "title": "Selected"
+        },
+        "selected_for": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenedFor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The place that an open neighbourhood was asked for by, if by one"
         }
       },
       "title": "MapView",
@@ -1647,6 +1833,27 @@
         "why"
       ],
       "title": "OneSide",
+      "type": "object"
+    },
+    "OpenedFor": {
+      "description": "Which place a neighbourhood was opened for: its card then leads to the small area that has\nthe place's centre. By its code alone it named another small area than the card in the chat\n(#256).",
+      "properties": {
+        "code": {
+          "description": "Code of the neighbourhood: holds while that is `selected`",
+          "title": "Code",
+          "type": "string"
+        },
+        "place": {
+          "description": "The place's id: see `centre_part` of a profile",
+          "title": "Place Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "place"
+      ],
+      "title": "OpenedFor",
       "type": "object"
     },
     "Place": {
@@ -2675,7 +2882,7 @@
       "type": "object"
     },
     "ResolvedFrom": {
-      "description": "The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a\nnamed town or suburb, which is the one of its name or the one its point falls in, or a\npostcode district or sector) when a profile or explanation shows one small area of it. It\ngoes by its own name: asked about a city that has no council to itself, it is the one\nneighbourhood at the city's centre, not the city, and `asked_for` is the city.",
+      "description": "What a reference named, where a profile or an explanation is not simply of that: a council\nor a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a\nvillage), of which it shows the neighbourhood that is of another name. A city that has no\ncouncil to itself is such a place: the neighbourhood is the one at its centre, not the\ncity.",
       "properties": {
         "asked_for": {
           "anyOf": [
@@ -2687,11 +2894,11 @@
             }
           ],
           "default": null,
-          "description": "The city, town, suburb or village that was asked for, where this area goes by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+          "description": "Not used any more: the name of a place that was asked for is `name`",
           "title": "Asked For"
         },
         "code": {
-          "description": "The area's code; a `place` (a town in Northern Ireland, whose small areas are its neighbourhoods) has none, and this is the small area's",
+          "description": "The area's code; a `place` has none, and this is the code of the area that the figures are of",
           "title": "Code",
           "type": "string"
         },
@@ -2990,6 +3197,14 @@
           },
           "title": "Left Out",
           "type": "array"
+        },
+        "left_out_in_part": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Of a neighbourhood: those that the score is without for some of its residents (indicator id \u2192 their share, 0\u20131, whose small area has no figure); under a tenth is not said",
+          "title": "Left Out In Part",
+          "type": "object"
         },
         "local_median": {
           "anyOf": [

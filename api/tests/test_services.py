@@ -78,8 +78,9 @@ class TestSearch:
             search.search_place(store, "x" * 201)
 
     def test_a_neighbourhood_or_council_resolves_to_an_area_inside_it(self, store):
-        """A code's profile is its most populous area, not the one nearest the middle of
-        its bounding box, which may lie in the next council (#170)."""
+        """A code's profile is the area nearest to where its residents live, or a council's most
+        populous one; not the one nearest the middle of its bounding box, which may lie in the
+        next council (#170)."""
         assert search.resolve_lsoa(store, "E02000002") in ("E01000003", "E01000004")
         assert search.resolve_lsoa(store, "E02000002") == "E01000004"  # the more populous
         assert search.resolve_lsoa(store, "I06000008") == "I01000003"

@@ -58,6 +58,19 @@ const explanation = (score: number | null, indicators: object[], left_out?: stri
     } as unknown as Explanation,
   });
 
+describe("a neighbourhood of which some small areas have no figure (#256)", () => {
+  it("has the share of its residents beside the measure, in every language", () => {
+    const some = { ...theme("health", 60), left_out_in_part: { gp_distance: 0.234, gp_quality: 0.998 } };
+    expect(lines(render(profile([some])))).toEqual([
+      "Left out for 23% of residents, no data there: Distance to nearest GP practice",
+      "Left out for 99% of residents, no data there: GP practice ratings",
+    ]);
+    const said = LANGUAGES.map((l) => lines(render(profile([some]), l))[0]);
+    expect(new Set(said).size).toBe(4);
+    for (const line of said) expect(line).toMatch(/23%.*Distance to nearest GP practice$/);
+  });
+});
+
 const area = (code: string, name: string, left_out?: object) => ({
   code, name, level: "msoa", overall: 55, overall_percentile: null, themes: { safety: 20, health: 100 }, indicators: {}, left_out,
 });

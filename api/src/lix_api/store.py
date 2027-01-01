@@ -395,8 +395,33 @@ class Store:
         the pack's ranks: areas with the same wet days but for the last digits of a sum got 70 on
         their card where the map says 85 (#608). Rounded once: a card compares an area in every
         measure."""
+        return self._ranked(self.features)
+
+    def _ranked(self, features: pl.DataFrame) -> pl.DataFrame:
         scores = (pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS) for spec in self.scored)
-        return self.features.select("nation", "ruc_class", *scores)
+        return features.select("nation", "ruc_class", *scores)
+
+    @cached_property
+    def neighbourhoods(self) -> pl.DataFrame:
+        """A row per neighbourhood with the features of a small area (``services.whole``)."""
+        from lix_api.services.whole import neighbourhoods
+
+        return neighbourhoods(self.features)
+
+    @cached_property
+    def neighbourhood_index(self) -> dict[str, int]:
+        return {code: i for i, code in enumerate(self.neighbourhoods["msoa21cd"].to_list())}
+
+    @cached_property
+    def neighbourhood_of(self) -> pl.Series:
+        """The row in ``neighbourhoods`` of each small area."""
+        codes = self.features["msoa21cd"]
+        return codes.replace_strict(self.neighbourhood_index, return_dtype=pl.UInt32)
+
+    @cached_property
+    def neighbourhoods_ranked(self) -> pl.DataFrame:
+        """``ranked`` among them."""
+        return self._ranked(self.neighbourhoods)
 
     @cached_property
     def base_features(self) -> pl.DataFrame:

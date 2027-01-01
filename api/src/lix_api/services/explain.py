@@ -2,24 +2,27 @@
 
 from lix_api.models import Contribution, Explanation, SourceRef
 from lix_api.services.areas import (
+    centre_part,
     compared,
     indicator_value,
     left_out,
     ranks_of,
     resolved_from,
+    told_as_left_out,
     with_substitutes,
 )
 from lix_api.services.names import indicator_caveats, localised
 from lix_api.services.scoring import (
     ThemeWeights,
+    area_score,
     match_theme,
     percentile,
     resolve_weights,
-    scores_for,
     switched_off,
     switched_off_note,
 )
-from lix_api.services.search import resolve_area, small_area_label
+from lix_api.services.search import distinct_name, resolve_area, small_area_label
+from lix_api.services.whole import card_of
 from lix_api.store import Store
 
 
@@ -31,29 +34,28 @@ def explain_score(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
+    place: str | None = None,
 ) -> Explanation:
-    """``locale`` names the area in the interface language where the pack has it."""
-    code, named = resolve_area(store, ref)
-    i = store.lsoa_index[code]
-    row = store.features.row(i, named=True)
+    """``locale`` names the area in the interface language where the pack has it. The area is the
+    one that a profile of the same reference has (``whole.card_of``)."""
+    code, named = resolve_area(store, ref, place, locale)
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    every = scores_for(store, themes, multipliers)
-    scores = every.row(i, named=True)
+    card = card_of(store, code, named, themes, multipliers)
+    row, scores = card.row, card.scores
 
     if theme is not None:
         matched = match_theme(store, theme)
         if matched is None:
             raise LookupError(f"Unknown theme {theme!r}; themes: {', '.join(store.themes)}")
         theme = matched
-    available = {t: w for t, w in themes.items() if scores.get(f"theme__{t}") is not None}
-    total = sum(w for w in available.values() if w > 0) or 1.0
-    gaps = left_out(store, store.features[i], multipliers)
-    ranks = ranks_of(store, row)
+    shares = card.shares(themes)
+    gaps = left_out(store, card.parts, multipliers)
+    ranks = ranks_of(store, row, card.ranked)
     contributions = []
     for t, spec in store.themes.items():
         if theme and t != theme:
             continue
-        share = max(available.get(t, 0.0), 0.0) / total
+        share, gave = shares.get(t, (0.0, None))
         score = scores.get(f"theme__{t}")
         indicators = with_substitutes(
             store,
@@ -69,9 +71,9 @@ def explain_score(
                 theme=t,
                 label=spec.label,
                 weight_share=round(share, 3),
-                score=None if score is None else round(score, 1),
-                contribution=None if score is None else round(share * score, 1),
-                left_out=[] if score is None else list(gaps.get(t, [])),
+                score=area_score(store, card.code, score),
+                contribution=None if gave is None else round(gave, 1),
+                **told_as_left_out(row, None if score is None else gaps.get(t)),
                 indicators=compared(ranks, indicators),
             )  # fmt: skip
         )
@@ -120,19 +122,27 @@ def explain_score(
         for t in switched_off(store, multipliers, [row["nation"]])
         if any(c.theme == t for c in contributions)
     ]
+    neighbourhood = localised(row, "msoa_name", locale)
     return Explanation(
+        level=card.level,
+        code=card.code,
+        centre_part=centre_part(store, code, card, named, locale),
         lsoa21cd=code,
-        resolved_from=resolved_from(store, named, code, every, locale),
-        name=small_area_label(
+        resolved_from=resolved_from(store, named, code, card, locale),
+        name=distinct_name(
+            store, "msoa", neighbourhood, row.get("lad_nm"), card.code, row.get("msoa_name")
+        )
+        if card.level == "msoa"
+        else small_area_label(
             store,
             localised(row, "lsoa21nm", locale),
             row.get("lsoa21nm"),
             row.get("lad_nm"),
             code,
-            None if row["msoa21cd"] == row["lsoa21cd"] else localised(row, "msoa_name", locale),
+            None if row["msoa21cd"] == code else neighbourhood,
         ),
         preset=name,
-        overall=None if scores.get("overall") is None else round(scores["overall"], 1),
+        overall=area_score(store, card.code, scores.get("overall")),
         overall_percentile=percentile(scores.get("overall_pct")),
         percentile_within=None
         if scores.get("overall_pct") is None

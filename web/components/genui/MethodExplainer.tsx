@@ -25,11 +25,12 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
   const formatDate = (iso: string) => formatDay(iso, BCP47[locale as Locale] ?? "en-GB", months);
   const [open, setOpen] = useState<string | null>(explanation.contributions.length === 1 ? explanation.contributions[0].theme : null);
   const maxContribution = Math.max(...explanation.contributions.map((c) => c.contribution ?? 0), 1);
-  // Asked about a town or a council, the explanation is of one small area of it: the card says
-  // so, as the profile card does (#228), and first the name that was asked for (#353)
+  // Asked about a council, the explanation is of one small area of it: the card says so, as the
+  // profile card does (#228). A town's is of its neighbourhood, which can have another name (#256);
+  // one from before that is of a small area too, and has first the name that was asked for (#353)
   const named = explanation.resolved_from;
   const whole = named?.overall?.toFixed(0);
-  const partOf = named && [
+  const partOf = named && explanation.level === "msoa" ? tp("neighbourhoodWith", { name: named.name }) : named && [
     whole == null || named.asked_for
       ? tp("oneSmallAreaOnly", { name: named.asked_for ?? named.name })
       : tp("oneSmallArea", { name: named.name, overall: whole }),
@@ -67,7 +68,7 @@ export function MethodExplainer({ explanation }: { explanation: Explanation }) {
               </span>
             </button>
             {/* The nation has the measure and this area has no figure: the score is without it */}
-            <LeftOut measures={c.left_out} />
+            <LeftOut measures={c.left_out} inPart={c.left_out_in_part} />
             {open === c.theme && (
               <table className="mb-2 w-full text-xs">
                 <thead>

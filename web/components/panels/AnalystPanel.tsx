@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useData, useLiveability, useScores } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
+import { meanOverall } from "@/lib/areas";
 import { type SqlData, SqlResult } from "@/components/genui/SqlResult";
 import { CorrelationHeatmap } from "@/components/panels/CorrelationHeatmap";
 import { IndicatorHistogram } from "@/components/panels/IndicatorHistogram";
@@ -29,10 +30,13 @@ export function AnalystPanel() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Of a neighbourhood or a council that is open, the small area on its card
+  // Of a council that is open, the small area on its card
   const { selected } = state.map;
   const shown = part && part.of === selected ? part.code : selected;
   const selectedIndex = shown && scores ? scores.index.get(shown) : undefined;
+  // A neighbourhood's figure is the average of its small areas, as on its card (#256)
+  const inside = selectedIndex === undefined && values && scores ? scores.msoa.flatMap((code, i) => (code === shown ? [i] : [])) : [];
+  const average = values && scores ? meanOverall(Float64Array.from(inside, (i) => values.score[i]), inside, scores) : null;
 
   return (
     <div className="space-y-3 p-3 text-sm" data-testid="analyst">
@@ -41,7 +45,7 @@ export function AnalystPanel() {
           values={values.score}
           label={values.label}
           theme={values.theme}
-          marker={selectedIndex !== undefined ? values.score[selectedIndex] : null}
+          marker={selectedIndex !== undefined ? values.score[selectedIndex] : average}
         />
       )}
       <CorrelationHeatmap />

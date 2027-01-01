@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { boxOf, overallOf, tierOf } from "./areas";
+import { boxOf, neighbourhoodOf, overallOf, tierOf } from "./areas";
 import { withCouncil } from "./cards";
 import type { AreaProfile } from "./contracts.gen";
 import type { Manifest, ScoreData } from "./data";
@@ -35,6 +35,11 @@ describe("an area of any tier, by its code", () => {
     expect(tiers).toEqual(["lsoa", "msoa", "lad", "lsoa", "lad", undefined, undefined]);
   });
 
+  it("has a neighbourhood around it, unless it is one itself (#256)", () => {
+    expect(["E01000002", "N21000001", "E02000001", "LS6"].map((c) => neighbourhoodOf(scores, c))).toEqual(["E02000001", null, null, null]);
+    expect(neighbourhoodOf(null, "E01000002")).toBeNull();
+  });
+
   it("scores what the API gives for it, to the digits of its tier", () => {
     const overall = overallOf(["E01000001", "E02000001", "E08000001", "N21000001", "LS6"], DEFAULT_STATE, manifest, scores);
     // 70, 50 and 40 (twice the people); the fourth small area has no figure and weighs nothing
@@ -61,6 +66,11 @@ describe("what the page asks the API of an area by its code", () => {
     // Ireland has none
     const irish = { ...profile, key_facts: [], resolved_from: { ...profile.resolved_from, median_price: null } } as AreaProfile;
     expect([factsOf("E02000001", irish).price, factsOf("E01000001", irish).price]).toEqual([null, null]);
+  });
+
+  it("has the price and the name of a neighbourhood from the card of all of it (#256)", () => {
+    const whole = { ...profile, level: "msoa", code: "E02000001", resolved_from: null, key_facts: [{ id: "house_price", value: 285000 }] } as unknown as AreaProfile;
+    expect(factsOf("E02000001", whole)).toEqual({ name: "Sale, Trafford", title: "Sale, Trafford", council: "Trafford", price: 285000 });
   });
 
   it("has the area's own name, and a small area's beside its neighbourhood's, which heads its card", () => {

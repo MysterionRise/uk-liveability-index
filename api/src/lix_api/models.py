@@ -102,6 +102,12 @@ class ThemeScore(BaseModel):
         description="The scored measures of the theme that the score is without: the area has no "
         "figure for them, though its nation has the measure. The score is the mean of the others",
     )
+    left_out_in_part: dict[str, float] = Field(
+        default_factory=dict,
+        description="Of a neighbourhood: those that the score is without for some of its residents "
+        "(indicator id → their share, 0–1, whose small area has no figure); under a tenth is not "
+        "said",
+    )
     country_median: float | None = Field(None, description="Median score across the build")
     nation_median: float | None = Field(None, description="Median score across the nation")
     local_median: float | None = Field(None, description="Median score in the local authority")
@@ -156,22 +162,21 @@ class IndicatorValue(BaseModel):
 
 
 class ResolvedFrom(BaseModel):
-    """The larger area a reference led to (a neighbourhood, a council, the neighbourhood of a
-    named town or suburb, which is the one of its name or the one its point falls in, or a
-    postcode district or sector) when a profile or explanation shows one small area of it. It
-    goes by its own name: asked about a city that has no council to itself, it is the one
-    neighbourhood at the city's centre, not the city, and `asked_for` is the city."""
+    """What a reference named, where a profile or an explanation is not simply of that: a council
+    or a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a
+    village), of which it shows the neighbourhood that is of another name. A city that has no
+    council to itself is such a place: the neighbourhood is the one at its centre, not the
+    city."""
 
     kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
     code: str = Field(
-        description="The area's code; a `place` (a town in Northern Ireland, whose small areas "
-        "are its neighbourhoods) has none, and this is the small area's"
+        description="The area's code; a `place` has none, and this is the code of the area that "
+        "the figures are of"
     )
     name: str = Field(description="The area's own name, in the locale asked for")
     asked_for: str | None = Field(
         None,
-        description="The city, town, suburb or village that was asked for, where this area goes "
-        "by another name: Newport in Pembrokeshire is in the neighbourhood Fishguard",
+        description="Not used any more: the name of a place that was asked for is `name`",
     )
     overall: float | None = Field(
         None,
@@ -198,13 +203,57 @@ class StrongAndWeak(BaseModel):
     weaknesses: list[IndicatorValue]
 
 
+class AskedPlace(BaseModel):
+    """A place of the gazetteer that an area was asked for by."""
+
+    id: str = Field(description="For `place` of /areas, beside the neighbourhood's code")
+    name: str
+
+
+class CentrePart(BaseModel):
+    """A small area in the middle of a neighbourhood, by the same weighting. It has a profile of
+    its own, by its code."""
+
+    place: AskedPlace | None = Field(
+        None,
+        description="The town, the suburb or the village asked for, which has its centre in this "
+        "small area. None where the neighbourhood itself was asked for, and where the place's "
+        "centre lies beside it: this is then the one nearest to where the residents live",
+    )
+    code: str
+    name: str = Field(description="In the locale asked for")
+    overall: float | None
+    themes: dict[str, float | None] = Field({}, description="Theme id → 0–100")
+
+
+OF_LEVEL = Field(
+    "lsoa",
+    description="What the figures are of: one small area (lsoa), or a whole neighbourhood (msoa), "
+    "where the reference named one or a town, a suburb or a village in it. A neighbourhood's are "
+    "the means of its small areas by their residents, as compare_areas and rank_areas give them, "
+    "and its percentiles are among the neighbourhoods",
+)
+OF_CODE = Field(None, description="The code of the area that the figures are of (see `level`)")
+ITS_CENTRE = Field(
+    None,
+    description="Of a neighbourhood: the small area in the middle of the place asked for, or of "
+    "the neighbourhood. None where that is no larger than one small area",
+)
+
+
 class AreaProfile(BaseModel):
-    lsoa21cd: str
-    lsoa_name: str
+    level: Literal["lsoa", "msoa"] = OF_LEVEL
+    code: str | None = OF_CODE
+    centre_part: CentrePart | None = ITS_CENTRE
+    lsoa21cd: str = Field(
+        description="The small area of the profile, or of a neighbourhood the one in the middle"
+    )
+    lsoa_name: str = Field(description="That small area's name")
     resolved_from: ResolvedFrom | None = Field(
         None,
-        description="Set when the reference named something larger than this small area: "
-        "the profile is of one small area inside it, and this is the larger area's own score",
+        description="Set when the reference named something else than the area of the profile: a "
+        "council or a postcode district, of which this is one small area, or a town or a village "
+        "in this neighbourhood that has another name",
     )
     neighbourhood: str | None = Field(
         None, description="Friendly mid-area name, in the locale asked for"
@@ -213,6 +262,9 @@ class AreaProfile(BaseModel):
         None, description="Its English name when `neighbourhood` is another language's"
     )
     msoa21cd: str
+    neighbourhood_parts: int | None = Field(
+        None, description="How many small areas the neighbourhood has"
+    )
     local_authority: str = Field(description="In the locale asked for")
     local_authority_en: str | None = Field(None, description="Its English name when it differs")
     region: str
@@ -806,6 +858,7 @@ class Contribution(BaseModel):
     left_out: list[str] = Field(
         default_factory=list, description="As in ThemeScore: the measures the score is without"
     )
+    left_out_in_part: dict[str, float] = Field(default_factory=dict, description="As there")
     indicators: list[IndicatorValue]
 
 
@@ -837,10 +890,15 @@ class SourceRef(BaseModel):
 
 
 class Explanation(BaseModel):
-    lsoa21cd: str
+    level: Literal["lsoa", "msoa"] = OF_LEVEL
+    code: str | None = OF_CODE
+    centre_part: CentrePart | None = ITS_CENTRE
+    lsoa21cd: str = Field(
+        description="The small area explained, or of a neighbourhood the one in the middle"
+    )
     name: str
     resolved_from: ResolvedFrom | None = Field(
-        None, description="As on AreaProfile: the larger area the reference named, if any"
+        None, description="As on AreaProfile: what the reference named, if something else"
     )
     preset: str
     overall: float | None

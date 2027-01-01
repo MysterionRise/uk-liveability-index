@@ -31,6 +31,7 @@
     "of_uk": "of the UK",
     "of_I": "of Ireland",
     "of_uk_I": "of the UK and Ireland",
+    "ofNeighbourhoods": "of neighbourhoods {coverageIn}",
     "of_E_W": "of England and Wales"
   },
   "Demo": {
@@ -345,7 +346,13 @@
     "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall.",
     "part": "part",
     "whole": "whole",
-    "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}."
+    "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}.",
+    "neighbourhoodWith": "The centre of {name} is in this neighbourhood.",
+    "lookCloser": "Look closer: {part}, the small area at the centre of {name}{overall, select, none {} other { (scores {overall})}}",
+    "lookCloserMiddle": "Look closer: {part}, the small area nearest its middle{overall, select, none {} other { (scores {overall})}}",
+    "wholeOf": "See {name} as a whole",
+    "subtitleWhole": "{level} · {ruc} · {population, number} residents",
+    "leftOutPart": "Left out for {share, number}% of residents, no data there: {measure}"
   },
   "Poi": {
     "phases": {

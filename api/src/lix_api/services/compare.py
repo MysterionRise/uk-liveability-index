@@ -127,15 +127,13 @@ def in_one_order(store: Store, indicator_id: str, nations: list[str]) -> bool:
 
 
 class OneArea(ValueError):
-    """All that was given to compare is one area. Whoever answers a client adds what it calls
-    the small area's code, ``code_name``."""
+    """All that was given to compare is one area."""
 
-    def __init__(self, name: str, code_name: str = ""):
-        self.name = name
-        by = f" (`{code_name}`)" if code_name else ""
+    def __init__(self, name: str):
         super().__init__(
             f"Compare between 2 and 5 different areas: these are all {name}. Two places in one "
-            f"neighbourhood are compared by the codes of their small areas{by}"
+            "neighbourhood are compared by the codes of their small areas, each the `centre_part` "
+            "of a profile of the place"
         )
 
 

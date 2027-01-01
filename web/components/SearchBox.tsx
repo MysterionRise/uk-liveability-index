@@ -8,11 +8,12 @@ import { usePanel } from "@/components/PanelContext";
 import { ShortlistFull } from "@/components/SavedAreas";
 import { AreaActions, AreaActionsRoom } from "@/components/genui/AreaActions";
 import { searchPlaces } from "@/lib/api";
+import { neighbourhoodOf } from "@/lib/areas";
 import type { Place } from "@/lib/contracts.gen";
 import { withCouncil } from "@/lib/cards";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
 import { looksLikeEircode } from "@/lib/eircode";
-import { nationOf, useLevelWords } from "@/lib/levels";
+import { capitalise, nationOf, useLevelWords } from "@/lib/levels";
 import { dropNumbers } from "@/lib/rankings";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
@@ -40,10 +41,6 @@ const MARGIN = 16;
 /** What a result opens the card of: its small area, or a neighbourhood itself (#405). */
 const cardOf = (place: Place): string | null => place.lsoa21cd ?? (place.kind === "msoa" ? (place.code ?? null) : null);
 
-function capitalise(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1);
-}
-
 /** Postcode or place search: opens an area's profile without going through the chat. */
 export function SearchBox() {
   const t = useTranslations("Search");
@@ -54,7 +51,7 @@ export function SearchBox() {
   const demoCities = useDemoCityList();
   const level = useLevelWords();
   const { update } = useLiveability();
-  const { manifest } = useData();
+  const { manifest, scores } = useData();
   const { setTab, setSearched } = usePanel();
   const [query, setQuery] = useState("");
   // Results remember the query they answer, so Enter never picks a stale one
@@ -158,7 +155,11 @@ export function SearchBox() {
             place.centre.lat + 0.012,
           ] as [number, number, number, number])
         : null;
-    const card = cardOf(place);
+    // A town, a suburb or a village is opened as its neighbourhood, and not as the small area that
+    // its point is in, which can be far from it in every figure (#256)
+    const point = cardOf(place);
+    const around = place.kind === "place" && point ? neighbourhoodOf(scores, point) : null;
+    const card = around ?? point;
     // It is outlined for itself now, and not as the one row of a ranking (#602)
     if (place.code) dropNumbers([place.code]);
     update((s) => ({
@@ -170,6 +171,7 @@ export function SearchBox() {
         // must not stay beside it (#353). Nor must an outline: a county has no code that the
         // map could outline instead
         selected: card,
+        selected_for: around && place.code ? { code: around, place: place.code } : null,
         highlighted: !card && place.code ? [place.code] : [],
       },
     }));
