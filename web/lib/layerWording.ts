@@ -96,8 +96,9 @@ function told({ behind, level }: Standing): { pct: number; level: number } {
 
 /**
  * The hover's sentence (a key of the "Map" catalogue) and its two figures for an area that
- * stands at `place` on the layer. With a `level`, `levelWith` goes after the sentence. `ownHeadline`: the area's nation compares its areas among
- * themselves by default (#147); `limited`: the layer covers some of the build's nations;
+ * stands at `place` on the layer. With a `level`, `levelWith` goes after the sentence.
+ * `ownHeadline`: the area's nation compares its areas among themselves by default (#147);
+ * `limited`: the layer covers some of the build's nations;
  * `of`: a council's value is the mean of its small areas' percentiles and no rank among councils
  * (#358), and a neighbourhood's is its place among the neighbourhoods (#651).
  * The `of` keys take what the area is compared against as `of`: for a neighbourhood that is
@@ -112,9 +113,12 @@ export function hoverWording(
   const named = of === "neighbourhood";
   const ownNation = eachNation || (compare === "uk" && ownHeadline) || (compare === "nation" && named);
   const against = ownNation ? "of" : compare !== "uk" ? compare : limited && !named ? "in" : "of";
+  const middle = place.behind + place.level / 2;
   return {
     key: HOVER[`${top === "better" ? "better" : "figure"}${of === "council" ? "Average" : ""}`][against],
-    ...told(top === "lower" ? { behind: 100 - place.behind - place.level, level: place.level } : place),
+    // A measure that counts toward no score is told by its figure, and areas are level by the
+    // score, which is not on show: those with the full one have a station at 40 m, or at 800 (#680)
+    ...(top === "better" ? told(place) : { pct: pctRank(top === "lower" ? 100 - middle : middle), level: 0 }),
     ownNation,
   };
 }

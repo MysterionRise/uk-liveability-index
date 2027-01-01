@@ -609,14 +609,14 @@ test("a rent is higher or lower than in its own nation, on the legend and the ho
     await expect(legend).toContainText(/higher.*lower.*100.*0/);
     await expect(legend).not.toContainText(/better|worse|similar/);
     await expect(hint).toBeVisible();
-    await expect(await hovered()).toHaveText(new RegExp(`^Cardiff .* · Private rent.*: higher than \\d+% of ${wales}(, level with \\d+%)?$`));
+    await expect(await hovered()).toHaveText(new RegExp(`^Cardiff .* · Private rent.*: higher than \\d+% of ${wales}$`));
     shown.push(await (await hovered()).textContent());
   }
   // The same figure each time: ranked again among several nations, the rents of Wales moved
   expect(new Set(shown).size, shown.join(" | ")).toBe(1);
-  // ... and the right one: the demo's Wales is Cardiff alone, with one rent. It read "higher
-  // than 50%" of areas that all have the same (#680)
-  if (demo) expect(shown[0]).toContain(`higher than 0% of ${wales}, level with 100%`);
+  // ... and the right one: the demo's Wales is Cardiff alone, with one rent, and areas that
+  // all tie stand at the middle
+  if (demo) expect(shown[0]).toContain("higher than 50% of");
 
   // A scored measure of the same kind keeps "better", and an ordinary one its base
   await page.getByTestId("layer-select").selectOption("indicator:crime_violence");

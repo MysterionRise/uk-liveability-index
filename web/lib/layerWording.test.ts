@@ -150,10 +150,11 @@ describe("areas with the same score (#680)", () => {
     }
   });
 
-  it("are as many where the other end is named", () => {
+  it("are not told of for a measure that counts toward no score", () => {
+    // Its text speaks of the figure, and areas with one score have different ones
     const layers = Object.fromEntries(mapped.filter((i) => i.role === "context").map((i) => [layerReading(manifest, `indicator:${i.id}`).top, `indicator:${i.id}`]));
-    expect(figures(layers.higher, 0, 90)).toEqual([0, 90]);
-    expect(figures(layers.lower, 0, 90)).toEqual([10, 90]);
+    expect(figures(layers.higher, 10, 60)).toEqual([40, 0]);
+    expect(figures(layers.lower, 10, 60)).toEqual([60, 0]);
   });
 });
 

@@ -299,9 +299,11 @@ in the third decimal share their place.
 Areas with the same score share one place, the middle of theirs, and one colour on the map. In
 words that would be untrue: 67% of the neighbourhoods have the full score for nitrogen dioxide, so
 each has the percentile 66, and 33% are behind it. Where more than a tenth of the others are level,
-the map's text, the card and the assistant say both shares: "better than 33%, level with 67%". A
-measure is a strength of an area only where more than half of the areas it is compared with are
-behind it, and a weaker spot only where more than half are ahead.
+the map's text, the card and the assistant say both shares: "better than 33%, level with 67%". The
+text of a measure that counts toward no score speaks of no equals: it says how high the figure is,
+and areas with one score can have different figures. A measure is a strength of an area only where
+more than half of the areas it is compared with are behind it, and a weaker spot only where more
+than half are ahead.
 
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's
