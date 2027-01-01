@@ -300,6 +300,12 @@ def _one_value(values: pl.Series) -> bool:
     return lo is not None and hi - lo <= 1e-9 * max(1.0, abs(hi))
 
 
+def _in_the_alphabet(column: str) -> pl.Expr:
+    """A name to sort by: with its accents Áth Cliath would be after the last of them."""
+    plain = pl.col(column).str.normalize("NFD").str.replace_all(r"\p{M}", "")
+    return plain.str.to_lowercase()
+
+
 def _key(column: str) -> pl.Expr:
     """Two figures are the same if they agree to seven figures, or to three decimals from
     10,000 up. Some sources hold 32-bit floats, whose noise reaches the eighth figure (88
@@ -824,7 +830,8 @@ def rank_areas(
     # from call to call (#334)
     df = df.sort(
         *(_key(c) for c in by),
-        "name_en",
+        # By the names that are shown: a Welsh list had equals in the order of the English (#655)
+        "name_en" if lang == "en" else _in_the_alphabet("name"),
         "code",
         descending=[*descending, False, False],
         nulls_last=True,
