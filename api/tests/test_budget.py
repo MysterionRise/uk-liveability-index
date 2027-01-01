@@ -534,8 +534,6 @@ class TestThePriceOrTheRent:
             r = ranked(ctx, conditions=[asked])
             assert limits(r) == kept and not r.filters[0].or_else, asked
             assert not any(a.meets for a in r.results)
-        both = [{"measure": PRICE, "at_most": 250_000}, {"measure": RENT, "at_most": 1_150}]
-        assert not any(f.or_else for f in ranked(ctx, conditions=both).filters)
         r = ranked(ctx, conditions=[{"measure": "station_distance"}])
         assert [bool(f.or_else) for f in r.filters] == [True, True, False]
 
@@ -583,6 +581,8 @@ class TestThePriceOrTheRent:
             (250_000, 1_000, 60),
             (320_000, None, 86),
             (250_000, None, 60),  # "cheap to rent", which is what they can pay
+            (250_000, 1_100, 60),  # both are new: the two were both required
+            (250_000, 1_160, 107),
         ],
     )
     def test_another_figure_for_one_half_leaves_the_other(
@@ -618,6 +618,17 @@ class TestThePriceOrTheRent:
                 held = {f.measure: f.at_most for f in r.filters}
                 held |= {n.measure: None for n in r.not_checked}
                 assert all(held.get(c["measure"], 0) in (c["at_most"], None) for c in call), call
+
+    @pytest.mark.parametrize(
+        "budget", ["max £320,000", "max £1,000 a month to rent", "near good schools"]
+    )
+    def test_two_limits_of_a_question_are_two_without_both_halves(self, on_the_page, budget):
+        """Only who said "to buy or to rent" means one of the two."""
+        ctx = on_the_page(budget)
+        call = [{"measure": PRICE, "at_most": 250_000}, {"measure": RENT, "at_most": 1_100}]
+        r = ranked(ctx, conditions=call)
+        assert limits(r) == {PRICE: (250_000, False, False), RENT: (1_100, False, False)}
+        assert not any(f.or_else for f in r.filters) and not r.results
 
     def test_a_range_is_of_the_question_and_a_half_as_well(self, on_the_page):
         a_range = {"measure": PRICE, "at_least": 200_000, "at_most": 320_000}

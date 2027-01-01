@@ -643,7 +643,8 @@ def with_the_budget(
     budget's own figure, repeated as a condition, is the budget and nothing that was asked beside
     it: Leeds was held to the price and to the rent, and had no area left. Beside another figure
     for the other of the two it is still one of them: the price was dropped there without a word,
-    and Kent had 14 areas by the rent alone, where 87 meet one or the other (#634)."""
+    and Kent had 14 areas by the rent alone, where 87 meet one or the other (#634). So are two new
+    figures: "£250,000 or £1,200" had none of Manchester's 59, and 37 by the price alone."""
     own = read(store, budget, None)
     theirs = {(a.measure, a.at_most, a.at_least) for a in own}
     two = {a.measure for a in own}
@@ -655,7 +656,7 @@ def with_the_budget(
     if named := {a.measure for a in others} & two:
         named |= repeated
     own = [a for a in own if a.measure not in given and (not named or a.measure in named)]
-    either = len(two) == 2 and bool(own) and named in (set(), two)
+    either = len(two) == 2 and named in (set(), two)
     asked = [a for a in asked if not (a.limited and a.measure in repeated and a not in others)]
     asked = [replace(a, either=either and a.measure in two) if a.limited else a for a in asked]
     return [replace(a, from_profile=True, either=either) for a in own] + asked
