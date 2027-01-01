@@ -627,6 +627,7 @@ class Asked:
     # Without a limit: the one for the measure's other end is meant ("hills", not "flat")
     other_end: bool = False
     from_profile: bool = False  # the budget in how the user described themselves
+    either: bool = False  # one of a budget to buy or to rent, of which an area needs one
 
 
 def with_the_budget(
@@ -637,14 +638,24 @@ def with_the_budget(
     the budget; "cheap" without one means what they can pay. Who would buy or rent has two, and an
     area needs one of them (#621); a question about one of the two is about that one alone. The
     budget's own figure, repeated as a condition, is the budget and nothing that was asked beside
-    it: Leeds was held to the price and to the rent, and had no area left."""
+    it: Leeds was held to the price and to the rent, and had no area left. Beside another figure
+    for the other of the two it is still one of them: the price was dropped there without a word,
+    and Kent had 14 areas by the rent alone, where 87 meet one or the other (#634)."""
     own = read(store, budget, None)
     theirs = {(a.measure, a.at_most, a.at_least) for a in own}
-    asked = [a for a in asked if not a.limited or (a.measure, a.at_most, a.at_least) not in theirs]
-    named = {a.measure for a in asked if a.limited} & {a.measure for a in own}
-    given = {a.measure for a in asked if a.at_most is not None or a.at_least is not None}
+    two = {a.measure for a in own}
+    limited = [a for a in asked if a.limited]
+    others = [a for a in limited if (a.measure, a.at_most, a.at_least) not in theirs]
+    given = {a.measure for a in others if a.at_most is not None or a.at_least is not None}
+    # With another figure for the same measure, the two are a range, or the tighter one holds
+    repeated = {a.measure for a in limited if a not in others} - given
+    if named := {a.measure for a in others} & two:
+        named |= repeated
     own = [a for a in own if a.measure not in given and (not named or a.measure in named)]
-    return [replace(a, from_profile=True) for a in own] + list(asked)
+    either = len(two) == 2 and bool(own) and named in (set(), two)
+    asked = [a for a in asked if not (a.limited and a.measure in repeated and a not in others)]
+    asked = [replace(a, either=either and a.measure in two) if a.limited else a for a in asked]
+    return [replace(a, from_profile=True, either=either) for a in own] + asked
 
 
 def read(
@@ -777,8 +788,8 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
     filters = [_filter(store, m, conditions, nations) for m, conditions in limited.items()]
-    if len(budget := [f for f in filters if f.from_profile]) == 2:  # "to buy" and "to rent"
-        buy, rent = budget
+    if len(two := [f for f in filters if any(a.either for a in limited[f.measure])]) == 2:
+        buy, rent = two
         buy.or_else, rent.or_else = rent.measure, buy.measure
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
@@ -1087,9 +1098,15 @@ def _at_odds(checked: Checked, measures: Sequence[str]) -> str:
     )  # fmt: skip
 
 
+def _the_budget(need: list[RankFilter]) -> bool:
+    """Whether a need is what the user said of themselves that they can pay. One of the two, to
+    buy or to rent, can have another figure in the question."""
+    return any(f.from_profile for f in need)
+
+
 def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
     """How many of ``df`` would meet all but the budget of the user's profile; 0 without one."""
-    others = [f.model_copy() for f in checked.filters if not f.from_profile]
+    others = [f.model_copy() for need in checked.needs() if not _the_budget(need) for f in need]
     if len(others) == len(checked.filters):
         return 0
     return apply(replace(checked, filters=others), df).height
@@ -1098,7 +1115,7 @@ def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
 def hardest(checked: Checked, spared: int = 0) -> str | None:
     """The filter that rules out the most on its own; of two alike, the one asked first. The
     user's budget where the list is empty for that alone: ``spared`` meet all the rest."""
-    those = [need for need in checked.needs() if need[0].from_profile or not spared]
+    those = [need for need in checked.needs() if _the_budget(need) or not spared]
     if not those:
         return None
     # Of the two ends of a budget, the one that more areas meet
@@ -1197,7 +1214,7 @@ def matches_note(
     if not meeting and (said := _off_the_scale(checked)):
         return said
     if not meeting and spared:
-        own = _and([_named_in(need) for need in checked.needs() if need[0].from_profile])
+        own = _and([_named_in(need) for need in checked.needs() if _the_budget(need)])
         return (
             f"None of the {total:,} areas meets every condition, for the user's own budget "
             f"({own}): {spared:,} meet{'s' * (spared == 1)} all the rest. Say that first, and what "

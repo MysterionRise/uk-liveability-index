@@ -574,13 +574,70 @@ class TestThePriceOrTheRent:
         assert (r.sort_by, [n.reason for n in r.not_checked]) == ("overall", ["about_people"])
         assert limits(r) == {PRICE: (320_000, True, False)}
 
-    def test_another_figure_beside_one_that_is_repeated_is_the_questions(self, on_the_page):
-        both = [{"measure": PRICE, "at_most": 320_000}, {"measure": RENT, "at_most": 1_160}]
-        r = ranked(on_the_page(EITHER), conditions=both)
-        assert limits(r) == {RENT: (1_160, False, False)} and not r.filters[0].or_else
-        a_range = [{"measure": PRICE, "at_least": 200_000, "at_most": 320_000}]
-        [f] = ranked(on_the_page(EITHER), conditions=a_range).filters
+    @pytest.mark.parametrize("backwards", [False, True])
+    @pytest.mark.parametrize(
+        ("price", "rent", "met"),
+        [
+            (320_000, 1_100, 86),  # the price was dropped, and by the rent alone there was none
+            (320_000, 1_160, 107),
+            (250_000, 1_000, 60),
+            (320_000, None, 86),
+            (250_000, None, 60),  # "cheap to rent", which is what they can pay
+        ],
+    )
+    def test_another_figure_for_one_half_leaves_the_other(
+        self, cities, on_the_page, price, rent, met, backwards
+    ):
+        """A new figure takes the place of its half, and an area still needs one of the two."""
+        half = {"measure": RENT} | ({"at_most": rent} if rent else {})
+        both = [{"measure": PRICE, "at_most": price}, half]
+        r = ranked(on_the_page(EITHER), conditions=both[::-1] if backwards else both)
+        by = {f.measure: f for f in r.filters}
+        assert (by[PRICE].at_most, by[RENT].at_most) == (price, rent or 1_000)
+        assert (by[PRICE].or_else, by[RENT].or_else) == (RENT, PRICE)
+        assert (by[PRICE].from_profile, by[RENT].from_profile) == (
+            price == 320_000, rent in (None, 1_000)
+        )  # fmt: skip
+        assert r.candidates == met and not r.not_checked and all(a.meets for a in r.results)
+        assert "so one of the two is enough" in r.note
+        # And both limits are read by the model, each with whose it is
+        read = as_read("rank_areas", r, cities)["measures"]
+        assert ("the user's budget" in read["house_price"]) is (price == 320_000)
+        assert ("the user's budget" in read["private_rent"]) is (rent in (None, 1_000))
+        assert ", or else Private rent" in read["house_price"]
+
+    def test_no_limit_of_a_call_is_lost(self, on_the_page):
+        """Whatever the call names of the two is a filter, or stands with what was not checked."""
+        figures = {PRICE: (None, 250_000, 320_000), RENT: (None, 900, 1_000, 1_160)}
+        for price in figures[PRICE]:
+            for rent in figures[RENT]:
+                call = [
+                    {"measure": m, "at_most": v} for m, v in ((PRICE, price), (RENT, rent)) if v
+                ]
+                r = ranked(on_the_page(EITHER), conditions=call)
+                held = {f.measure: f.at_most for f in r.filters}
+                held |= {n.measure: None for n in r.not_checked}
+                assert all(held.get(c["measure"], 0) in (c["at_most"], None) for c in call), call
+
+    def test_a_range_is_of_the_question_and_a_half_as_well(self, on_the_page):
+        a_range = {"measure": PRICE, "at_least": 200_000, "at_most": 320_000}
+        [f] = ranked(on_the_page(EITHER), conditions=[a_range]).filters
         assert (f.at_least, f.at_most, f.from_profile) == (200_000, 320_000, False)
+        # Also where the call has its two ends apart, and one is the budget's own figure
+        ends = [{"measure": PRICE, "at_most": 320_000}, {"measure": PRICE, "at_least": 200_000}]
+        assert ranked(on_the_page(EITHER), conditions=ends).filters == [f]
+        r = ranked(on_the_page(EITHER), conditions=[a_range, {"measure": RENT, "at_most": 1_000}])
+        assert limits(r) == {RENT: (1_000, True, False), PRICE: (320_000, False, False)}
+        assert [f.or_else for f in r.filters] == [PRICE, RENT]
+
+    def test_where_it_leaves_nothing_the_budget_is_what_does(self, on_the_page):
+        """Near a station there are areas, and none for £100,000 or for £900 a month."""
+        call = [{"measure": PRICE, "at_most": 100_000}, {"measure": RENT, "at_most": 1_000}]
+        r = ranked(on_the_page(EITHER), conditions=[*call, {"measure": "station_distance"}])
+        assert not r.results and r.hardest in (PRICE, RENT)
+        assert "for the user's own budget (Private rent (council average) at most £1,000" in r.note
+        assert " or Typical house price at most £100,000): " in r.note
+        assert "meet all the rest" in r.note
 
     def test_who_is_without_a_figure_has_neither(self, on_the_page):
         """Dublin has no price and no rent; Belfast has prices, and no rent."""
