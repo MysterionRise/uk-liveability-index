@@ -28,6 +28,8 @@ export interface IndicatorMeta extends ScoredIndicator {
   benchmark: "uk" | "nation";
   /** Nation codes (E, W, S, N) the indicator is built for */
   coverage: string[];
+  /** The measures it stands in for, in the nations that lack them */
+  substitute_for?: string[];
 }
 
 export interface LevelMeta {

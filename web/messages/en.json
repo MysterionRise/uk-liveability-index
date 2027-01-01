@@ -476,6 +476,10 @@
     "overallExcludes": "{nation}: the overall leaves out {themes}.",
     "leftOut": "{area}, {theme}: left out, no data: {measure}",
     "leftOutPart": "{area}, {theme}: left out for {share, number}% of residents, no data: {measure}",
+    "moreRows": "More rows",
+    "anotherMeasure": "Another measure",
+    "add": "Add",
+    "byWeight": "First come the measures that count most in this weighting.",
     "note": "Bold marks the best score in each row. Larger areas and councils are population-weighted averages."
   },
   "Explainer": {

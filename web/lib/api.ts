@@ -73,18 +73,20 @@ export const fetchProfile = (
 /** `locale` picks the language of the names and councils in the results (#187). */
 export const searchPlaces = (q: string, locale?: string) => get<Place[]>("/search", Array.isArray, { q, limit: "6", locale });
 
+/** `measures`: up to eight that the comparison is to have besides the usual ones. */
 export const compareAreas = (
   codes: string[],
   preset?: string,
   locale?: string,
   themeWeights?: Record<string, number>,
   indicatorWeights?: Record<string, number>,
+  measures: string[] = [],
 ) =>
   get<Comparison>(
     "/compare",
     (b) => Array.isArray(b.areas),
     { preset, locale, theme_weights: weightsParam(themeWeights), indicator_weights: weightsParam(indicatorWeights) },
-    codes.map((c) => ["areas", c]),
+    [...codes.map((c): [string, string] => ["areas", c]), ...measures.map((m): [string, string] => ["measures", m])],
   );
 
 /** A named weighting from a description of the user, in the interface language

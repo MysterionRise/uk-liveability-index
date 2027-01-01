@@ -1,12 +1,14 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useId, useState } from "react";
 
 import { useData } from "@/components/AppData";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
-import { Card, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
+import { Card, Chevron, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
+import { useComparedRows } from "@/lib/comparedRows";
 import type { Comparison } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
@@ -16,9 +18,14 @@ import { themeVar } from "@/lib/palette";
 const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
 const figure = (area: Comparison["areas"][number], id: string) => (area.indicators as Record<string, number | null>)[id];
 
-export function ComparisonTable({ comparison }: { comparison: Comparison }) {
+export function ComparisonTable({ comparison: given }: { comparison: Comparison }) {
   const { manifest } = useData();
+  const { comparison, first, added, rest, choice, add, error } = useComparedRows(given);
+  const [opened, setOpened] = useState(false);
+  const [chosen, setChosen] = useState("");
+  const table = useId();
   const t = useTranslations("Comparison");
+  const ts = useTranslations("Shortlist");
   const tq = useTranslations("Quality");
   const tw = useTranslations("Weights");
   const locale = useLocale();
@@ -35,7 +42,8 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
       : a,
   );
   // The rows the areas' nations measure from different sources: marked, and said why below
-  const across = acrossNations(comparison);
+  const shown = new Set([...(comparison.measures ?? []).map((m) => m.replace("indicator:", "")), ...first, ...added, ...(opened ? rest : [])]);
+  const across = acrossNations(comparison).filter((r) => shown.has(r.id));
   const why = new Map(across.map((r) => [r.id, r.note]));
   // The scores that are without a measure the area has no figure for: likewise (#524)
   const leftOut = leftOutOf({ areas }, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
@@ -49,11 +57,8 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
   };
 
   const asked = comparison.measures ?? [];
-  const usual = [
-    "overall",
-    ...Object.keys(comparison.theme_labels).map((id) => `theme:${id}`),
-    ...Object.keys(comparison.indicator_labels).map((id) => `indicator:${id}`),
-  ];
+  const scores = ["overall", ...Object.keys(comparison.theme_labels).map((id) => `theme:${id}`)].filter((m) => !asked.includes(m));
+  const indicator = (id: string) => `indicator:${id}`;
   const row = (measure: string) => {
     const [kind, id] = measure.split(":", 2);
     if (kind === "theme") {
@@ -71,6 +76,14 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
               </span>
             </td>
           ))}
+        </tr>
+      );
+    }
+    if (kind === "indicator" && !(id in comparison.indicator_labels)) {
+      return (
+        <tr key={measure} className="border-t border-[var(--border)]" aria-busy>
+          <td className="py-1 pr-2 text-[var(--text-secondary)]">{labels.indicator(id)}</td>
+          {areas.map((a) => <td key={a.code} className="py-1 pr-2 text-[var(--text-muted)]">…</td>)}
         </tr>
       );
     }
@@ -121,7 +134,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
     >
       <NotChecked entries={comparison.not_checked} />
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table id={table} className="w-full text-xs">
           <thead>
             <tr className="text-left text-[var(--text-secondary)]">
               <th className="py-1 pr-2 font-medium" />
@@ -132,9 +145,47 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           </thead>
           {/* What the question was about, apart from the usual table under it */}
           {asked.length > 0 && <tbody className="border-b-2 border-[var(--border)] tabular-nums">{asked.map(row)}</tbody>}
-          <tbody className="tabular-nums">{usual.filter((m) => !asked.includes(m)).map(row)}</tbody>
+          <tbody className="tabular-nums">{[...scores, ...[...first, ...(opened ? rest : []), ...added].map(indicator)].map(row)}</tbody>
         </table>
       </div>
+      {(rest.length > 0 || choice.length > 0) && (
+        <button
+          type="button"
+          className="flex min-h-6 w-full items-center justify-between gap-2 border-t border-[var(--border)] py-1 text-left text-xs text-[var(--text-secondary)] pointer-coarse:min-h-11"
+          aria-expanded={opened}
+          aria-controls={table}
+          onClick={() => setOpened(!opened)}
+        >
+          {t("moreRows")}
+          <Chevron open={opened} />
+        </button>
+      )}
+      {opened && choice.length > 0 && (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!chosen) return;
+            add(chosen);
+            setChosen("");
+          }}
+        >
+          <select className="input min-w-0 flex-1 text-xs" aria-label={t("anotherMeasure")} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            <option value="">{t("anotherMeasure")}…</option>
+            {Object.keys(manifest?.themes ?? {}).map((theme) => {
+              const own = choice.filter((i) => i.theme === theme);
+              return own.length > 0 && (
+                <optgroup key={theme} label={labels.theme(theme)}>
+                  {own.map((i) => <option key={i.id} value={i.id}>{labels.indicator(i.id)}</option>)}
+                </optgroup>
+              );
+            })}
+          </select>
+          <button type="submit" className="btn shrink-0">{t("add")}</button>
+        </form>
+      )}
+      <p className="sr-only" role="status">{added.map(labels.indicator).at(-1) ?? ""}</p>
+      {error && <p className="mt-2 text-xs text-[var(--critical)]" role="alert">{ts("compareError", { error })}</p>}
       <OverallExcludes excludes={comparison.overall_excludes} />
       {leftOut.map((l) => (
         <p key={`${l.code} ${l.id}`} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="left-out">
@@ -156,7 +207,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           </ul>
         </details>
       )}
-      <Muted>{t("note")}</Muted>
+      <Muted>{t("byWeight")} {t("note")}</Muted>
     </Card>
   );
 }

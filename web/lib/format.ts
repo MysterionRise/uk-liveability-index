@@ -29,13 +29,19 @@ export function formatValue(value: number | null | undefined, unit: string, loca
   return n(value, 1);
 }
 
+/** Whether a figure of this unit is a place on a scale, of an index or a score, and nothing that
+ * can be counted or measured. */
+export function onAScale(unit: string): boolean {
+  const code = unitCode(unit);
+  return code === "index" || code === "quality" || code === "rating" || code.startsWith("score");
+}
+
 /** Whether formatValue already prints the unit (£, m/km, %, out of 10); the others are
  * appended by the caller from the catalogue in the interface language. */
 export function formatsUnit(unit: string): boolean {
   const code = unitCode(unit);
   return code === "gbp" || code === "metres" || code.startsWith("pct") || code === "rate" ||
-    code === "class4" || code === "class5" ||
-    code === "index" || code === "quality" || code === "rating" || code === "score" || code.startsWith("score");
+    code === "class4" || code === "class5" || onAScale(unit);
 }
 
 /** The unit text to show after a formatted value: "hours a year", "°C", "a year" after a

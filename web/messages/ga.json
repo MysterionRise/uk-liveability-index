@@ -476,6 +476,10 @@
     "overallExcludes": "{nation}: ní chuimsíonn an scór iomlán {themes}.",
     "leftOut": "{area}, {theme}: fágadh as an áireamh, gan sonraí: {measure}",
     "leftOutPart": "{area}, {theme}: fágadh as an áireamh do {share, number}% de na cónaitheoirí, gan sonraí: {measure}",
+    "moreRows": "Tuilleadh sraitheanna",
+    "anotherMeasure": "Beart eile",
+    "add": "Cuir leis",
+    "byWeight": "Is iad na bearta is tábhachtaí san ualú seo a thagann ar dtús.",
     "note": "Marcálann cló trom an scór is fearr i ngach sraith. Is meáin ualaithe de réir daonra iad ceantair níos mó agus comhairlí."
   },
   "Explainer": {

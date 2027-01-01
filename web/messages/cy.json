@@ -476,6 +476,10 @@
     "overallExcludes": "{nation}: nid yw'r sgôr gyffredinol yn cynnwys {themes}.",
     "leftOut": "{area}, {theme}: gadawyd allan, dim data: {measure}",
     "leftOutPart": "{area}, {theme}: gadawyd allan ar gyfer {share, number}% o'r trigolion, dim data: {measure}",
+    "moreRows": "Mwy o resi",
+    "anotherMeasure": "Mesur arall",
+    "add": "Ychwanegu",
+    "byWeight": "Y mesurau sy'n cyfrif fwyaf yn y pwysoli hwn sy'n dod gyntaf.",
     "note": "Mae print trwm yn nodi'r sgôr orau ym mhob rhes. Mae ardaloedd mwy a chynghorau yn gyfartaleddau wedi'u pwysoli yn ôl poblogaeth."
   },
   "Explainer": {
