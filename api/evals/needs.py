@@ -392,8 +392,10 @@ _LIMIT_IN_WORDS = re.compile(rf"(\bat (?:least|most) )({_ANY_NUMBER})\b", re.I)
 _AREAS = r"(?:areas?|neighbourhoods?|places?|towns?|spots?|parts?|options?|matches)"
 # "These eight" are the ones listed
 _THESE = re.compile(r"\bthese $", re.I)
+# "One of the sunniest spots" counts nothing; "only one of the eight areas" does
 _COUNT = re.compile(
-    rf"\b(\d[\d,]*|{_ANY_NUMBER})\b((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
+    rf"\b(?!(?<!\bonly )(?<!\bjust )one of\b)(\d[\d,]*|{_ANY_NUMBER})\b"
+    rf"((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
     re.I,
 )
 # What an area does that is on a list for it; "three areas stand out" is an opinion

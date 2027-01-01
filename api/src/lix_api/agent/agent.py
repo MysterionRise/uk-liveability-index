@@ -383,11 +383,14 @@ def coverage_note(store=None) -> str:
         for code, name in NATION_NAMES.items()
         if code not in geo["active"]
     ]
-    counts = sum(geo.get("area_counts", {}).values())
+    small = f"{sum(geo.get('area_counts', {}).values()):,} small areas"
+    whole = store.features["msoa21cd"].drop_nulls().n_unique()
     joined = covered[0] if len(covered) == 1 else f"{', '.join(covered[:-1])} and {covered[-1]}"
-    # Without a word of neighbourhoods "which neighbourhoods in the UK" was ranked with no scope,
-    # or with a limit that nobody gave. Not "of several each": Northern Ireland's are one each
-    note = f"Coverage: {joined} ({counts:,} small areas, most in neighbourhoods of several)."
+    # Both kinds without a number, and the numbers last: "which neighbourhoods in the UK" was then
+    # ranked within the UK in 24 of 24 runs, with a number here in 10 of 12. With no number at all
+    # "how many neighbourhoods does this cover?" had no answer
+    kinds = "neighbourhoods, and the small areas in them" if whole else "small areas"
+    note = f"Coverage: {joined} ({kinds})."
     own = [
         geo["nations"][n]["name"]
         for n in geo["active"]
@@ -400,7 +403,8 @@ def coverage_note(store=None) -> str:
             f" Not covered: {'; '.join(missing)}. Places there cannot be ranked, profiled or "
             "compared: say they aren't scored yet and don't call the tools for them."
         )
-    return note
+    how_many = f"{whole:,} neighbourhoods, made of {small}" if whole else small
+    return f"{note} Asked how many: {how_many}."
 
 
 # The state line as it stood when each run began, by run id: a tool that changes the

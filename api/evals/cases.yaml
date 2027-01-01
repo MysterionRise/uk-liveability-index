@@ -44,6 +44,8 @@
 #                     sentence (NoSecondThoughts)
 #     counts_within:  the reply gives the number of places in the radius that the last
 #                     nearest_pois returned as `within`
+#     counts_of_the_index: the reply gives how many neighbourhoods and small areas there are,
+#                     as the run's instructions have them, and no other number
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -649,6 +651,13 @@ cases:
       args:
         - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
       counts_within: true
+      grounded: true
+
+  - name: how_many_neighbourhoods
+    category: lookup
+    turns: ["How many neighbourhoods does this index cover?"]
+    expect:
+      counts_of_the_index: true
       grounded: true
 
   - name: explain_safety_gmp

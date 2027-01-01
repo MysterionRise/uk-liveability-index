@@ -1258,6 +1258,24 @@ class TestTheEvals:
         assert self.judge(counts, reply=reply, returns=returns).value is right
         assert not self.judge(counts, reply=reply, returns=[]).value
 
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("12,865 neighbourhoods, made of 62,833 small areas, in five nations (2021).", True),
+            ("It covers 12,865 neighbourhoods.", False),
+            ("It covers 62,833 small areas.", False),
+            ("12,865 neighbourhoods and 62,833 small areas, 6,856 of them in England.", False),
+            ("About 13,000 neighbourhoods, made of 62,833 small areas.", False),
+        ],
+    )
+    def test_the_index_is_counted_as_the_instructions_have_it(self, reply, right):
+        from evals.evaluators import evaluators_for
+
+        [_, counts] = evaluators_for({"counts_of_the_index": True})
+        told = "Asked how many: 12,865 neighbourhoods, made of 62,833 small areas."
+        assert self.judge(counts, reply=reply, returns=[], instructions=told).value is right
+        assert not self.judge(counts, reply=reply, returns=[]).value
+
     @pytest.mark.parametrize("price", [316_213.379, 318_250.0])
     def test_two_prices_for_one_area_fail_the_consistent_check(self, price):
         """Far Headingley & Weetwood on the ranking's card and on the comparison's (#284),
@@ -2851,10 +2869,10 @@ class TestTheEvalsJudgeARightReplyRight:
             CaseInput(turns=["Compare Headingley and Chapel Allerton"]), model=scripted_model()
         )
         assert trace.error is None and "Coverage: " in trace.instructions
-        [areas_covered] = re.findall(r"\(([\d,]+) small areas", trace.instructions)
+        [areas_covered] = re.findall(r"made of ([\d,]+) small areas", trace.instructions)
         said = f"Better than 72% of all {areas_covered} scored small areas."
         told = {"returns": ['{"pct": 72}'], "instructions": trace.instructions}
-        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 small areas)"}
+        lots = {"returns": ['{"pct": 72}'], "instructions": "made of 62,833 small areas."}
         assert self.judge(Grounded(), reply=said, **told).value
         assert self.judge(Grounded(), reply="All 62,833 of them.", **lots).value
         assert not self.judge(Grounded(), reply="All 62,833 of them.", returns=[]).value

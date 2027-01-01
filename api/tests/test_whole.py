@@ -3,6 +3,7 @@ in 42 of 186 towns the card named a strength or a weak spot that is on the other
 for the whole neighbourhood, and the comparison beside it had other figures."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -550,16 +551,29 @@ class TestANeighbourhoodIsNoSmallArea:
     def test_the_assistant_counts_small_areas(self, cities):
         from lix_api.agent.agent import INSTRUCTIONS, coverage_note
 
-        small = cities.features.height
-        assert small > cities.neighbourhoods.height
-        assert f"({small:,} small areas, most in neighbourhoods of several)." in coverage_note(
-            cities
-        )
-        # In Northern Ireland each is a neighbourhood by itself
-        sizes = cities.features.group_by("nation", "msoa21cd").agg(pl.len().alias("parts"))
-        alone = sizes.filter(pl.col("parts") == 1)
-        assert set(alone["nation"]) >= {"N"} and 2 * alone.height < small
+        small, whole = cities.features.height, cities.neighbourhoods.height
+        assert small > whole
+        first, *_, last = coverage_note(cities).split(". ")
+        # The kinds without a number, and the numbers as the last sentence
+        assert first.endswith("(neighbourhoods, and the small areas in them)")
+        assert not re.search(r"\d", first)
+        assert last == f"Asked how many: {whole:,} neighbourhoods, made of {small:,} small areas."
         assert "every scored neighbourhood" not in INSTRUCTIONS
+
+    def test_the_count_comes_last_after_what_is_not_covered(self, store):
+        from lix_api.agent.agent import coverage_note
+
+        missing, last = coverage_note(store).split(" Not covered: ")[1].rsplit(". ", 1)
+        assert "Northern Ireland" in missing and last.startswith("Asked how many: ")
+
+    def test_a_pack_without_neighbourhoods_has_one_kind(self, cities, monkeypatch):
+        from lix_api.agent.agent import coverage_note
+
+        none = cities.features.with_columns(msoa21cd=pl.lit(None, pl.String))
+        monkeypatch.setattr(cities, "features", none)
+        note = coverage_note(cities)
+        assert "neighbourhoods" not in note and "(small areas)." in note
+        assert note.endswith(f"Asked how many: {none.height:,} small areas.")
 
     def test_a_percentile_is_among_the_areas_of_its_kind(self):
         """Of a card that is a small area's or a whole neighbourhood's."""
