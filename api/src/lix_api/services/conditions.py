@@ -279,10 +279,9 @@ JUDGED_APART = frozenset(
 )
 BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
 PRICE_CHANGE = "indicator:price_change"
-# What the homes that an area has are charged, which are smaller in one than in another
-BILLS = frozenset({TYPICAL_BILL, "indicator:domestic_rates"})
-# In pounds, and nobody is the cheaper by them: those, and what people earn
-NO_PRICES = BILLS | {"indicator:household_income"}
+# In pounds, and nobody is the cheaper by them: what the homes that an area has are charged, which
+# are smaller in one than in another, and what people earn
+NO_PRICES = frozenset({TYPICAL_BILL, "indicator:domestic_rates", "indicator:household_income"})
 WITHIN_ONE = OWN_INDEXES | JUDGED_APART | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
