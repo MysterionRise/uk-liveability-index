@@ -264,9 +264,26 @@ still ranked on its own), inspection frameworks and school results, deprivation 
 nation, so a Welsh neighbourhood's crime score says where it stands among Welsh
 neighbourhoods. The profile shows which benchmark each indicator uses.
 
+A list in the order of one such measure over several nations goes by the figure where that is one
+measure, and by the score within each nation where it is not. Money is money: the house price and
+the council tax go by the pounds, though the nations publish them apart and for different years,
+which the result says. One source has the rents, and one the crime, of the nations that have them:
+police.uk is England's, Wales's and Northern Ireland's, by one set of rules. Crime beside Ireland's
+count, the share of students, the change in prices (Scotland's is of other years than England's)
+and the schools go by the score.
+
 Theme and overall percentiles are reported three ways: against every scored
 neighbourhood, within the nation and within the urban/rural class ("compare against" on
 the map and in profiles). Scores themselves do not change with the comparison.
+
+A profile and an explanation are of one small area, or of a whole neighbourhood where a town, a
+suburb or a neighbourhood was asked for. The neighbourhood's scores and figures are the averages of
+its small areas by their residents (house prices by the geometric mean), as in a ranking and a
+comparison, and its percentiles are among the neighbourhoods. An average of several areas is less
+often at either end than one small area is, so a percentile of the one is not set beside that of
+the other. What is said of a figure (an estimate, few sales) and whether the area is urban or
+rural are what holds for most of its residents. Northern Ireland's small areas are the
+neighbourhoods themselves.
 
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's
@@ -279,6 +296,22 @@ the build-wide ranking (in the first Irish pack, 622 of the 628 areas in the top
 56). An Irish card therefore reads "better than 62% of Ireland", a UK card "of the UK and
 Ireland"; `overall_pct_all` keeps the build-wide figure for every area, and the QA
 report warns when a nation that has not opted in holds more than 60% of either 1% tail.
+
+For the same reason a list without a place is of the UK alone when it is in the order of the
+overall score, or of a theme's score that Ireland does not make from the same figures as every
+nation of the UK: in one list all of the ten best neighbourhoods were Irish. The list says so, and
+"Ireland" is ranked by itself. A list by crime, which Ireland counts another way, is of the UK
+too. One by a measure that is counted alike everywhere, such as rainfall or the distance to the
+coast, has every nation. "The UK" as a place is its four nations, "Great Britain" is England,
+Scotland and Wales, and "the island of Ireland" is Ireland and Northern Ireland.
+
+A list of several nations by a theme's score says which of them have a measure in it that the
+others lack: England's health score has two figures about its doctors, and the others' have the
+four distances alone, so 398 neighbourhoods of the UK have 100 and none of them is in England.
+Areas with an equal score are listed by name there. Within one nation they are listed by the same
+measures without the cut at "good enough", the nearer doctor first. A nation's own deprivation
+index, a part of one and the community theme, which is made of them, give a list within one
+nation only: a place in one index says nothing about a place in another.
 
 Nations are offset from one another where they do not measure the same things. A theme
 built from fewer indicators is not a lower one, but it is a different one: Scotland's

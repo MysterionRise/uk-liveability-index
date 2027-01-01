@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, ValidationError
 from pydantic_core import to_json
 
 from lix_api.models import (
+    CentrePart,
     ComparedRow,
     Comparison,
     Explanation,
@@ -92,6 +93,9 @@ class BriefContribution(BaseModel):
 
 
 class BriefExplanation(BaseModel):
+    level: Literal["lsoa", "msoa"] = "lsoa"
+    code: str | None = None
+    centre_part: CentrePart | None = None
     lsoa21cd: str
     name: str
     resolved_from: ResolvedFrom | None = None
@@ -176,6 +180,9 @@ _FOR_THE_PAGE = {
     "near_misses",
     "hardest",
     "contradictory",
+    "one_nation",
+    "counted_in",
+    "published_by",
 }
 
 
@@ -1052,25 +1059,39 @@ def with_its_code(content: object) -> dict | None:
     """A profile or an explanation with one ``code`` to go on with, the one of the area that
     was asked for, and its small area's named for what it is.
 
-    The page's form begins with the small area's, and the larger area's is inside
-    ``resolved_from``. "Tell me about Headingley", then "compare it with Chapel Allerton", set
-    one small area of Headingley against the whole of Chapel Allerton North in 21 of 24 runs
-    on Haiku, told to pass on the code a tool had returned. None for anything else."""
+    The page's form has both, and "tell me about Headingley", then "compare it with Chapel
+    Allerton", set one small area of Headingley against the whole of Chapel Allerton North in 21
+    of 24 runs on Haiku, told to pass on the code a tool had returned. Of a neighbourhood the
+    small area in its middle stands last, by its name and overall alone: no other figure of it is
+    there to be taken for the neighbourhood's. None for anything else."""
     content = as_object(content)
     if content is None or not isinstance(small := content.get("lsoa21cd"), str):
         return None
+    rest = {k: v for k, v in content.items() if k not in ("lsoa21cd", "code", "centre_part")}
+    part = content.get("centre_part")
+    rest.pop("neighbourhood_parts", None)
+    if content.get("level") == "msoa":
+        rest = {k: v for k, v in rest.items() if k not in ("lsoa_name", "msoa21cd")}
+        if isinstance(part, dict):  # None of one that is no larger than a small area
+            rest["centre_part"] = {k: part.get(k) for k in ("code", "name", "overall")}
+        return {"code": content.get("code")} | rest
     named = content.get("resolved_from")
     code = named.get("code") if isinstance(named, dict) else None
-    rest = {k: v for k, v in content.items() if k != "lsoa21cd"}
     return {"code": code or small, "small_area_code": small} | rest
 
 
 def _as_returned(content: object) -> object:
     """What `with_its_code` made, back in the form the tool gave: a script that keeps the
     history (the evals do) sends an earlier turn's results as the model read them."""
-    if isinstance(content, dict) and "lsoa21cd" not in content and "small_area_code" in content:
+    if not isinstance(content, dict) or "lsoa21cd" in content:
+        return content
+    if "small_area_code" in content:
         rest = {k: v for k, v in content.items() if k not in ("code", "small_area_code")}
         return {"lsoa21cd": content["small_area_code"]} | rest
+    if content.get("level") == "msoa":
+        part = content.get("centre_part")
+        small = part if isinstance(part, dict) else content
+        return {"lsoa21cd": small.get("code")} | content
     return content
 
 
@@ -1094,6 +1115,9 @@ def what_is_left_out(content: object, specs: Mapping[str, IndicatorSpec]) -> str
     without: list[tuple[str, object, str]] = []  # whose score, the measures, for how many
     for th in dicts(content.get("themes")) + dicts(content.get("contributions")):
         without.append((str(th.get("label")), th.get("left_out"), ""))
+        some = th.get("left_out_in_part")
+        for i, share in some.items() if isinstance(some, dict) else []:
+            without.append((str(th.get("label")), [i], f" for {share:.0%} of its residents"))
     themes = content.get("theme_labels")
     for area in dicts(content.get("areas")) if isinstance(themes, dict) else []:
         shares = area.get("left_out")
@@ -1126,15 +1150,18 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     answered for Brixington, at 1.9% the driest of the town's five parts, and did not say so
     (6 of 6; the town's centre is at 22%). None for a result about anywhere else."""
     content = as_object(content)
-    if content is None or not isinstance(content.get("resolved_from"), dict):
+    if content is None:
         return None
-    named = content["resolved_from"]
-    if named.get("code") not in town_parts:
+    named = content.get("resolved_from")
+    if whole := content.get("level") == "msoa":
+        named = {"code": content.get("code"), "name": content.get("neighbourhood")}
+    if not isinstance(named, dict) or named.get("code") not in town_parts:
         return None
     town, others = town_parts[named["code"]]
     # A town in Northern Ireland is named there, and its part is the small area itself
     small = content.get("lsoa_name") or content.get("name")
-    part = small if named.get("kind") == "place" else named.get("name")
+    itself = named.get("kind") == "place" or (whole and not named["name"])
+    part = small if itself else named.get("name")
     also = ", ".join(others[:8]) + (" and more" if len(others) > 8 else "")
     return {
         "one_part_of_a_town": f"{part} is only one part of {town}, and the "
@@ -1198,8 +1225,12 @@ def _explained_on(content: dict, base: str | None, store: "Store") -> dict:
     if shown is None:
         name = "overall_percentile"
         return {f"{name}_all" if k == name else k: v for k, v in read.items()}
-    at = store.lsoa_index.get(str(content.get("lsoa21cd")))
-    row = {} if at is None else store.features.row(at, named=True)
+    areas, index, code = store.features, store.lsoa_index, content.get("lsoa21cd")
+    if content.get("level") == "msoa":
+        areas, index = store.neighbourhoods, store.neighbourhood_index
+        code = content.get("code")
+    at = index.get(str(code))
+    row = {} if at is None else areas.row(at, named=True)
     within = store.nation_names.get(row.get("nation"), "its nation")
     if base == "urban_rural":
         within = f"areas of the same type: {row.get('ruc21nm')}"

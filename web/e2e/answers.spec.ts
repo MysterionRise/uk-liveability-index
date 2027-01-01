@@ -22,7 +22,9 @@ test("a suburb in the search box opens the neighbourhood of its name", async ({ 
   const card = page.locator("#panel-area").getByTestId("area-profile");
   await expect(card).toContainText("Alwoodley, Leeds", { timeout: 30_000 });
   await expect(card).not.toContainText("Moor Allerton");
-  await expect(card.getByTestId("resolved-from")).toHaveText(/^This is one small area of Alwoodley, which scores \d+ as a whole\.$/, { timeout: 30_000 });
+  // All of it, and not one small area (#256). The suburb's own point lies beside it
+  await expect(card.getByTestId("other-level")).toContainText("the small area nearest its middle");
+  await expect(card.getByTestId("resolved-from")).toHaveCount(0);
   // The map is over the area that the card is of
   const { centre } = await (await asked).json();
   const inView = () => page.evaluate(({ lon, lat }) => Boolean((window as any).__map?.getBounds().contains([lon, lat])), centre);
@@ -31,7 +33,7 @@ test("a suburb in the search box opens the neighbourhood of its name", async ({ 
 
 test("a small place whose centre is next door is not said to have it in the card's area", async ({ page }) => {
   await choose(page, "Portslade-by-Sea", en.Search.types.other);
-  const line = page.locator("#panel-area").getByTestId("resolved-from");
-  await expect(line).toContainText("Portslade by Sea", { timeout: 30_000 });
-  await expect(line).not.toContainText("The centre of");
+  const card = page.locator("#panel-area").getByTestId("area-profile");
+  await expect(card).toContainText("Portslade by Sea", { timeout: 30_000 });
+  await expect(card).not.toContainText("The centre of");
 });

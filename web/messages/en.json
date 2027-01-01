@@ -31,6 +31,7 @@
     "of_uk": "of the UK",
     "of_I": "of Ireland",
     "of_uk_I": "of the UK and Ireland",
+    "ofNeighbourhoods": "of neighbourhoods {coverageIn}",
     "of_E_W": "of England and Wales"
   },
   "Demo": {
@@ -345,7 +346,13 @@
     "themeGap": "This nation publishes too little open data for {themes} to be scored: shown as limited data and left out of the overall.",
     "part": "part",
     "whole": "whole",
-    "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}."
+    "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}.",
+    "neighbourhoodWith": "The centre of {name} is in this neighbourhood.",
+    "lookCloser": "Look closer: {part}, the small area at the centre of {name}{overall, select, none {} other { (scores {overall})}}",
+    "lookCloserMiddle": "Look closer: {part}, the small area nearest its middle{overall, select, none {} other { (scores {overall})}}",
+    "wholeOf": "See {name} as a whole",
+    "subtitleWhole": "{level} · {ruc} · {population, number} residents",
+    "leftOutPart": "Left out for {share, number}% of residents, no data there: {measure}"
   },
   "Poi": {
     "phases": {
@@ -409,6 +416,7 @@
     "areas": "areas",
     "inPlace": "in {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "in Great Britain",
     "matched": "{count, number} matched",
     "matchedOf": "{count, number} of {total, number}",
     "subtitle": "{matched} · weighting: {preset}",
@@ -453,6 +461,17 @@
     "limitIs": "limit {value}",
     "ourChoiceNote": "“Our choice”: no limit was given, so this is the usual one. Ask for another if it does not suit you.",
     "partsNote": "“Parts” are an area's small areas: its figure is their average, and not every one of them meets the limit.",
+    "side": {
+      "uk": "Only areas in the UK are listed: Ireland counts crime another way, so the figures do not compare.",
+      "ireland": "Only areas in Ireland are listed: the UK counts crime another way, so the figures do not compare.",
+      "overall": "Only areas in the UK are listed. Ireland is ranked by itself: its overall score leaves out {themes}.",
+      "score": "Only areas in the UK are listed. Ireland is ranked by itself: its score is not made from the same figures as in every nation of the UK."
+    },
+    "oneNation": "Only areas {nationIn} are listed: each nation makes its own “{label}”, so the figures of two do not compare.",
+    "notAlike": "This score is not made from the same measures in every nation.",
+    "onlyIn": "{nations} only: {measures}.",
+    "oneAtATime": "For a fair order, ask for a list within one nation.",
+    "otherSources": "These figures come from different sources: {list}.",
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",
       "no_figure": "Not checked: no area here has a figure for “{label}”.",
@@ -460,6 +479,7 @@
       "about_people": "Places are not picked by who lives in them, so “{label}” was left aside.",
       "no_shared_scale": "Not checked: each nation scores “{label}” in its own way, so no one limit fits them all.",
       "under_every_council": "Your budget for “{label}” is under the average of every council here, so the list is not held to it.",
+      "budget_set_aside": "Your budget for “{label}” was left out of this list, because you asked for expensive places.",
       "closest": "The closest measure here: “{label}”."
     }
   },

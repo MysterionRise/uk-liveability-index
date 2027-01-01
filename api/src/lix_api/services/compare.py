@@ -78,6 +78,16 @@ def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
     ]
 
 
+def published_by(store: Store, indicator_id: str, nations: Sequence[str]) -> dict[str, list[str]]:
+    """The main source of ``indicator_id`` → the nations of ``nations`` that it is of, in their
+    order."""
+    out: dict[str, list[str]] = {}
+    for n in nations:
+        for source in _measured_by(store, indicator_id, n)[:1]:
+            out.setdefault(source, []).append(n)
+    return out
+
+
 def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
     """Why ``nations`` (those with a figure in the row) do not share one measure of
     ``indicator_id``, or None where they do. Only a measure ranked within the nation can
@@ -107,16 +117,23 @@ def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
     return " ".join(["Not one measure.", *sources, *reasons])
 
 
-class OneArea(ValueError):
-    """All that was given to compare is one area. Whoever answers a client adds what it calls
-    the small area's code, ``code_name``."""
+def in_one_order(store: Store, indicator_id: str, nations: list[str]) -> bool:
+    """Whether the figures of ``nations`` go into one order. They do where they are one measure,
+    and where they are money, whoever publishes it: among "the dearest places in the UK", each by
+    its nation's own scale, £425,000 in Holywood stood before £2.8 million in Wimbledon (#649).
+    """
+    spec = store.indicators[indicator_id]
+    return spec.unit.startswith("£") or _across(store, indicator_id, nations) is None
 
-    def __init__(self, name: str, code_name: str = ""):
-        self.name = name
-        by = f" (`{code_name}`)" if code_name else ""
+
+class OneArea(ValueError):
+    """All that was given to compare is one area."""
+
+    def __init__(self, name: str):
         super().__init__(
             f"Compare between 2 and 5 different areas: these are all {name}. Two places in one "
-            f"neighbourhood are compared by the codes of their small areas{by}"
+            "neighbourhood are compared by the codes of their small areas, each the `centre_part` "
+            "of a profile of the place"
         )
 
 

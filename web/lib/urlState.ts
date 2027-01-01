@@ -4,7 +4,7 @@
  * never enter a link: the name is enough to label the weights it carries.
  */
 import type { LiveabilityState as WireState } from "./contracts.gen";
-import { MAX_PROFILE_NAME, type LiveabilityState, cleanLayer, cleanPreset, cleanSelected, cleanWeights, oneLine } from "./state";
+import { MAX_PROFILE_NAME, type LiveabilityState, cleanLayer, cleanOpenedFor, cleanPreset, cleanSelected, cleanWeights, oneLine } from "./state";
 
 interface HashState {
   p?: string;
@@ -15,6 +15,9 @@ interface HashState {
   n?: string;
   l?: string;
   s?: string;
+  /** the place that the selected neighbourhood was opened for (its id): its card leads to the
+   * small area that has the place's centre */
+  o?: string;
   /** compare against: "nation" or "urban_rural" (1 is the old urban/rural flag) */
   c?: 1 | "nation" | "urban_rural";
   /** the interface language the link was made in (absent for English) */
@@ -32,6 +35,7 @@ export function encodeHash(state: LiveabilityState): string {
     ...(state.profile?.name ? { n: state.profile.name } : {}),
     ...(state.map.layer !== "overall" ? { l: state.map.layer } : {}),
     ...(state.map.selected ? { s: state.map.selected } : {}),
+    ...(state.map.selected && state.map.selected_for?.code === state.map.selected ? { o: state.map.selected_for.place } : {}),
     ...(state.compare_within !== "uk" ? { c: state.compare_within } : {}),
     ...(state.locale && state.locale !== "en" ? { g: state.locale } : {}),
   };
@@ -67,6 +71,7 @@ export function decodeHash(hash: string): Partial<WireState> {
         layer: cleanLayer(h.l),
         highlighted: [],
         selected: cleanSelected(h.s),
+        selected_for: cleanOpenedFor({ code: h.s, place: h.o }),
         pois: [],
       },
     };

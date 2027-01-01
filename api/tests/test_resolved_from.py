@@ -1,9 +1,8 @@
-"""#228: a reference to something larger than one small area (a neighbourhood's code, a
-town, a council) is profiled as one small area inside it, while compare_areas and
-rank_areas score the larger area itself. The profile and the explanation now say which
-was named and give its own score, the figure the other two show."""
-
-import pytest
+"""#228: a reference to something larger than one small area was profiled as one small area
+inside it, while compare_areas and rank_areas score the larger area itself. A neighbourhood, or a
+town in one, has a card of its own now (#256, `test_whole.py`). A council's is still of one small
+area, and the profile and the explanation say so and give its own score, the figure that the other
+two show."""
 
 from lix_api.services.areas import area_profile
 from lix_api.services.compare import compare_areas
@@ -12,43 +11,28 @@ from lix_api.services.ranking import rank_areas
 from lix_api.services.search import named_area, resolve_area, resolve_lsoa, search_place
 
 
-@pytest.mark.parametrize(
-    "ref, kind, code",
-    [
-        ("E02000001", "msoa", "E02000001"),  # a neighbourhood by its code
-        ("Headingley", "msoa", "E02000001"),  # a suburb means the neighbourhood it sits in
-        ("Brighton and Hove", "lad", "E06000043"),  # a council
-    ],
-)
-def test_a_larger_area_is_named_with_the_score_compare_gives_it(store, ref, kind, code):
+def test_a_council_is_named_with_the_score_compare_gives_it(store):
+    ref, code = "Brighton and Hove", "E06000043"
     profile = area_profile(store, ref)
     named = profile.resolved_from
-    assert named and (named.kind, named.code) == (kind, code)
+    assert named and (named.kind, named.code) == ("lad", code)
     # The profile itself is of one small area inside it
-    inside = store.features.filter(
-        store.features[{"msoa": "msoa21cd", "lad": "lad_cd"}[kind]] == code
-    )
+    assert (profile.level, profile.code, profile.centre_part) == ("lsoa", profile.lsoa21cd, None)
+    inside = store.features.filter(store.features["lad_cd"] == code)
     assert profile.lsoa21cd in inside["lsoa21cd"].to_list()
     # Its own score is the one a comparison shows for the same reference
-    compared = compare_areas(store, [ref, "LS6 3HN" if kind == "lad" else "Hanover"]).areas[0]
-    assert (compared.level, compared.code) == (kind, code)
+    compared = compare_areas(store, [ref, "LS6 3HN"]).areas[0]
+    assert (compared.level, compared.code) == ("lad", code)
     assert named.overall == compared.overall
     # ... and the explanation says the same
     assert explain_score(store, ref).resolved_from == named
 
 
-def test_a_neighbourhoods_score_is_the_one_a_ranking_gives_it(store):
-    named = area_profile(store, "Headingley").resolved_from
-    ranked = rank_areas(store, level="msoa", limit=50).results
-    row = next(r for r in ranked if r.code == named.code)
-    assert row.overall == named.overall
-
-
 def test_the_weighting_asked_for_is_the_weighting_of_both_scores(store):
-    plain = area_profile(store, "Headingley")
-    family = area_profile(store, "Headingley", preset="family")
+    plain = area_profile(store, "Brighton and Hove")
+    family = area_profile(store, "Brighton and Hove", preset="family")
     assert family.resolved_from.overall != plain.resolved_from.overall
-    compared = compare_areas(store, ["Headingley", "Hanover"], preset="family").areas[0]
+    compared = compare_areas(store, ["Brighton and Hove", "Hanover"], preset="family").areas[0]
     assert family.resolved_from.overall == compared.overall
 
 
@@ -77,8 +61,8 @@ def test_a_council_is_profiled_by_a_small_area_inside_it(store, monkeypatch):
     village of that name in Cambridgeshire, and the card then called it one small area of
     Croydon, with the borough's score. 24 of 481 council names on the full pack."""
     from lix_api.models import Place
-    from lix_api.services import areas, search
-    from lix_api.services.scoring import resolve_weights, scores_for
+    from lix_api.services import areas, search, whole
+    from lix_api.services.scoring import resolve_weights
 
     council = Place(kind="lad", name="Cardiff", code="W06000015")
     elsewhere = Place(kind="place", name="Cardiff", lsoa21cd="E01000007", detail="Bristol")
@@ -92,24 +76,27 @@ def test_a_council_is_profiled_by_a_small_area_inside_it(store, monkeypatch):
     assert search.resolve_area(store, "Cardiff")[0] in inside
     # And nothing says "one small area of X" about a small area that is not in X
     _, themes, multipliers = resolve_weights(store)
-    every = scores_for(store, themes, multipliers)
-    assert areas.resolved_from(store, council, "E01000007", every) is None
-    assert areas.resolved_from(store, council, "W01001880", every).code == "W06000015"
+
+    def named(code):
+        card = whole.card_of(store, code, council, themes, multipliers)
+        return areas.resolved_from(store, council, code, card)
+
+    assert named("E01000007") is None
+    assert named("W01001880").code == "W06000015"
 
 
-def test_the_larger_area_goes_by_its_own_name(store):
+def test_a_neighbourhood_goes_by_its_own_name(store):
     """ "Edinburgh as a whole scores 63" was the score of the one neighbourhood the city's
-    point falls in. The score is that neighbourhood's, so the name is too: a place name
-    is kept only where the neighbourhood bears it (Headingley)."""
-    by_code = {r["msoa21cd"]: r["msoa_name"] for r in store.features.iter_rows(named=True)}
-    for ref in ("Headingley", "Brighton", "Ranelagh", "Dalkey", "E02000002"):
-        named = area_profile(store, ref).resolved_from
-        if named is None or named.kind != "msoa":
-            continue
-        assert named.name == by_code[named.code], (ref, named)
-    # Brighton's point is in the neighbourhood Hanover: it is Hanover that scores this
-    brighton = area_profile(store, "Brighton").resolved_from
-    assert brighton and (brighton.kind, brighton.name) == ("msoa", "Hanover")
+    point falls in. The score is that neighbourhood's, so the name is too, and the city is named
+    beside it: Brighton's point is in Hanover."""
+    brighton = area_profile(store, "Brighton")
+    assert (brighton.level, brighton.neighbourhood) == ("msoa", "Hanover")
+    named = brighton.resolved_from
+    assert (named.kind, named.name, named.code) == ("place", "Brighton", brighton.code)
+    assert named.overall is None and named.themes == {}
+    # Where the neighbourhood has the name, or was asked for by its code, there is no other
+    for ref in ("Headingley", "E02000002"):
+        assert area_profile(store, ref).resolved_from is None
 
 
 def test_a_ranking_scores_a_neighbourhood_whole_whatever_the_scope_cuts(store):

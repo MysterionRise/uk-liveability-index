@@ -152,6 +152,26 @@ def test_a_county_ranking_reports_the_county_as_its_scope():
     assert not _judge(RankedWithin("Devon"), returns=other, reply="").value
 
 
+def test_the_last_list_of_a_run_is_of_the_nations_asked_for():
+    """The ten best in the UK were all in Ireland (#639)."""
+    from evals.evaluators import ListedOnlyIn
+
+    def ranking(*codes: str) -> str:
+        return json.dumps({"within": None, "results": [{"code": code} for code in codes]})
+
+    irish, mixed, british = (
+        ranking("I0001", "I0002"), ranking("E0201", "I0001"), ranking("E0201", "N2101"),
+    )  # fmt: skip
+    for returns, good in [
+        ([british], True), ([irish, british, "not json"], True),
+        ([irish], False), ([mixed], False), ([british, irish], False), ([ranking()], False),
+        ([], False),
+    ]:  # fmt: skip
+        got = _judge(ListedOnlyIn(["E", "S", "W", "N"]), returns=returns, reply="")
+        assert got.value is good, returns
+    assert not _judge(ListedOnlyIn(["E", "S", "W"]), returns=[british], reply="").value
+
+
 def test_the_cheapest_of_a_ranking_is_the_one_named():
     from evals.evaluators import CheapestNamed
 
@@ -178,6 +198,26 @@ def test_the_cheapest_of_a_ranking_is_the_one_named():
     amp = ranking.replace("Longwell Green", "Longwell Green & Oldland Common")
     spelt = "Longwell Green and Oldland Common is the most affordable."
     assert _judge(CheapestNamed(), returns=[amp], reply=spelt).value
+
+
+def test_the_dearest_is_that_of_the_last_list_whatever_its_level():
+    """ "Where in the UK are homes the most expensive?" was answered with councils, rightly, and a
+    neighbourhood was wanted first (9 of 9 replies)."""
+    from evals.evaluators import CheapestNamed
+
+    def listed(**prices):
+        rows = [{"name": n.replace("_", " "), "median_price": p} for n, p in prices.items()]
+        return json.dumps({"results": rows})
+
+    capped = listed(Kettering=249_000.0, Corby=231_000.0)
+    councils = listed(Kensington_and_Chelsea=1_007_904.0, Westminster=810_000.0, Camden=732_000.0)
+    right = "Kensington and Chelsea is the dearest, at £1.01 million; Westminster follows."
+    wrong = "Westminster is the dearest at £810,000, then Kensington and Chelsea."
+    for returns in ([councils], [capped, councils]):
+        assert _judge(CheapestNamed(dearest=True), returns=returns, reply=right).value
+        assert not _judge(CheapestNamed(dearest=True), returns=returns, reply=wrong).value
+    assert not _judge(CheapestNamed(dearest=True), returns=[councils], reply="London.").value
+    assert not _judge(CheapestNamed(), returns=[councils], reply=right).value
 
 
 def test_refused_thinking_blocks_are_counted_over_a_run(recwarn):

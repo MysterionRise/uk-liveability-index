@@ -28,7 +28,7 @@ export const DEFAULT_STATE: LiveabilityState = {
   compare_within: "uk",
   compare_within_urban_rural: false,
   mode: "consumer",
-  map: { bbox: null, layer: "overall", highlighted: [], selected: null, pois: [] },
+  map: { bbox: null, layer: "overall", highlighted: [], selected: null, selected_for: null, pois: [] },
   shortlist: [],
 };
 
@@ -120,6 +120,15 @@ export function cleanLayer(v: unknown, m?: Manifest | null): string {
   return known ? (v as string) : DEFAULT_STATE.map.layer;
 }
 
+/** A place's id in the gazetteer ("osgb4000000074574457", "osm:24905097"). */
+const PLACE_ID = /^[A-Za-z0-9:_-]{1,40}$/;
+
+/** The place that an open neighbourhood was asked for by: its code, and the place's id. */
+export const cleanOpenedFor = (v: unknown): { code: string; place: string } | null =>
+  isObject(v) && typeof v.code === "string" && SMALL_AREA.test(v.code) && typeof v.place === "string" && PLACE_ID.test(v.place)
+    ? sameOr(v, { code: v.code, place: v.place })
+    : null;
+
 export const cleanSelected = (v: unknown): string | null => (typeof v === "string" && SMALL_AREA.test(v) ? v : null);
 
 /** Saved areas: each code once, with a name to show. An area this pack does not have
@@ -204,6 +213,7 @@ function cleanMap(v: unknown, m?: Manifest | null): LiveabilityState["map"] {
     layer: cleanLayer(v.layer, m),
     highlighted: kept(items(v.highlighted), MAX_ON_MAP, (c) => typeof c === "string" && CODE.test(c)) as string[],
     selected: cleanSelected(v.selected),
+    selected_for: cleanOpenedFor(v.selected_for),
     pois: cleanMarkers(v.pois),
   });
 }

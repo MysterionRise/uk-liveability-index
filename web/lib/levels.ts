@@ -30,6 +30,9 @@ export function nationOf(code: string | null | undefined): string | undefined {
   return code ? code[0] : undefined;
 }
 
+/** A word for a tier where it stands by itself and not in a sentence. */
+export const capitalise = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
 export function levelWords(
   manifest: Manifest | null,
   locale: string,

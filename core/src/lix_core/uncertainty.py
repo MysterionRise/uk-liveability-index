@@ -81,6 +81,28 @@ def percentile_interval(
         return np.nanpercentile(pct, low, axis=1), np.nanpercentile(pct, high, axis=1)
 
 
+def interval_of(
+    theme_scores: Mapping[str, np.ndarray],
+    theme_weights: Mapping[str, float],
+    row: int,
+    low: float = 5,
+    high: float = 95,
+    n: int = DRAWS,
+) -> tuple[float | None, float | None]:
+    """``percentile_interval`` of one area, without ranking the others."""
+    rows = len(next(iter(theme_scores.values())))
+    names, draws = weight_draws(theme_weights, n=n)
+    scores = overall_draws(_matrix(theme_scores, names, rows), draws)
+    own, among = scores[row], np.sum(~np.isnan(scores), axis=0)
+    known = ~np.isnan(own)
+    if not known.any():
+        return None, None
+    with np.errstate(invalid="ignore"):
+        below, same = np.sum(scores < own, axis=0), np.sum(scores == own, axis=0)
+    pct = np.where(among > 1, (below + (same - 1) / 2) / np.maximum(among - 1, 1) * 100, 50.0)
+    return tuple(float(np.percentile(pct[known], q)) for q in (low, high))
+
+
 def top_share(
     theme_scores: Mapping[str, np.ndarray],
     theme_weights: Mapping[str, float],

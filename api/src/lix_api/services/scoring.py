@@ -155,13 +155,27 @@ def in_each_nation(store: Store, spec: IndicatorSpec) -> bool:
     return spec.benchmark == "nation" and len({*store.applicable[spec.id]} & {*built}) > 1
 
 
-def better_than(store: Store, row: dict, base: Base = "uk") -> dict[str, float]:
+def percentile_of_one(value: float, scores: pl.Expr) -> pl.Expr:
+    """`lix_core.scoring.percentile_rank` for one value of ``scores``, which are rounded to
+    ``RANKED_DIGITS``, ties averaged: without sorting forty measures of every area for each
+    card."""
+    value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
+    below, same = (scores < value).sum(), (scores == value).sum()
+    return pl.when(scores.count() > 1).then(
+        (below + (same - 1) / 2) / (scores.count() - 1) * 100
+    ).otherwise(50.0)  # fmt: skip
+
+
+def better_than(
+    store: Store, row: dict, base: Base = "uk", among: pl.DataFrame | None = None
+) -> dict[str, float]:
     """Each scored measure that a small area (``row`` of the features) has a figure for → the
     percentile that the map gives it when it is coloured by that measure ("better than 72% of
     areas"): among every area of the build, or those of its nation where the measure is ranked
     there or the nation compares its areas among themselves (``hoverWording``, #147).
     With another ``base``, among those of its nation or of its urban/rural class, as the map has
-    it then (``in_each_nation``, #579).
+    it then (``in_each_nation``, #579). ``among``: the areas of the row's level
+    (``Store.ranked``), where it is no small area.
 
     A score is on the measure's own scale. The middle of all areas has 3 of 100 for rail
     service and 97 for gigabit broadband, so a rail score of 16 was called weak where it beats
@@ -174,18 +188,13 @@ def better_than(store: Store, row: dict, base: Base = "uk") -> dict[str, float]:
         if (value := row.get(f"n__{spec.id}")) is None:
             continue
         scores = pl.col(f"n__{spec.id}")
-        value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
         if base == "urban_rural":
             scores = scores.filter(here if in_each_nation(store, spec) else alike)
         elif base == "nation" or own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
-        # `lix_core.scoring.percentile_rank` for one value, ties averaged: without sorting
-        # forty measures of every area for each card
-        below, same = (scores < value).sum(), (scores == value).sum()
-        ranks[spec.id] = pl.when(scores.count() > 1).then(
-            (below + (same - 1) / 2) / (scores.count() - 1) * 100
-        ).otherwise(50.0)  # fmt: skip
-    return store.ranked.select(**ranks).row(0, named=True) if ranks else {}
+        ranks[spec.id] = percentile_of_one(value, scores)
+    among = store.ranked if among is None else among
+    return among.select(**ranks).row(0, named=True) if ranks else {}
 
 
 def figure(v: float | None) -> float | None:

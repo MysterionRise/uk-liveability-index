@@ -9,7 +9,10 @@ describe("formatPeriod", () => {
       "August 2026",
     );
     expect(formatPeriod({ label: "12 months to September 2026", start: "2026-09-01", end: "2026-09-30", kind: "month" }, "cy-GB")).toBe(
-      "Medi 2026",
+      "Hydref 2025 – Medi 2026",
+    );
+    expect(formatPeriod({ label: "12 months to December 2026", start: "2026-12-01", end: "2026-12-31", kind: "month" })).toBe(
+      "January 2026 – December 2026",
     );
     expect(formatPeriod({ label: "11 October 2026", start: "2026-10-11", end: "2026-10-11", kind: "day" })).toBe(
       "11 October 2026",

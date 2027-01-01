@@ -534,8 +534,6 @@ class TestThePriceOrTheRent:
             r = ranked(ctx, conditions=[asked])
             assert limits(r) == kept and not r.filters[0].or_else, asked
             assert not any(a.meets for a in r.results)
-        both = [{"measure": PRICE, "at_most": 250_000}, {"measure": RENT, "at_most": 1_150}]
-        assert not any(f.or_else for f in ranked(ctx, conditions=both).filters)
         r = ranked(ctx, conditions=[{"measure": "station_distance"}])
         assert [bool(f.or_else) for f in r.filters] == [True, True, False]
 
@@ -583,6 +581,8 @@ class TestThePriceOrTheRent:
             (250_000, 1_000, 60),
             (320_000, None, 86),
             (250_000, None, 60),  # "cheap to rent", which is what they can pay
+            (250_000, 1_100, 60),  # both are new: the two were both required
+            (250_000, 1_160, 107),
         ],
     )
     def test_another_figure_for_one_half_leaves_the_other(
@@ -619,6 +619,17 @@ class TestThePriceOrTheRent:
                 held |= {n.measure: None for n in r.not_checked}
                 assert all(held.get(c["measure"], 0) in (c["at_most"], None) for c in call), call
 
+    @pytest.mark.parametrize(
+        "budget", ["max £320,000", "max £1,000 a month to rent", "near good schools"]
+    )
+    def test_two_limits_of_a_question_are_two_without_both_halves(self, on_the_page, budget):
+        """Only who said "to buy or to rent" means one of the two."""
+        ctx = on_the_page(budget)
+        call = [{"measure": PRICE, "at_most": 250_000}, {"measure": RENT, "at_most": 1_100}]
+        r = ranked(ctx, conditions=call)
+        assert limits(r) == {PRICE: (250_000, False, False), RENT: (1_100, False, False)}
+        assert not any(f.or_else for f in r.filters) and not r.results
+
     def test_a_range_is_of_the_question_and_a_half_as_well(self, on_the_page):
         a_range = {"measure": PRICE, "at_least": 200_000, "at_most": 320_000}
         [f] = ranked(on_the_page(EITHER), conditions=[a_range]).filters
@@ -638,6 +649,147 @@ class TestThePriceOrTheRent:
         assert "for the user's own budget (Private rent (council average) at most £1,000" in r.note
         assert " or Typical house price at most £100,000): " in r.note
         assert "meet all the rest" in r.note
+
+    @pytest.mark.parametrize("word", ["expensive", "pricey"])
+    @pytest.mark.parametrize("again", [[], [{"measure": PRICE, "at_most": 320_000}]])
+    def test_who_asks_for_expensive_places_gets_those(self, cities, on_the_page, word, again):
+        """ "£400,000 – £320,000" was on the card, over no area at all (#641)."""
+        call = [{"measure": word}, *again]
+        for budget, left in (
+            (FAMILY, [(PRICE, "at most £320,000")]),
+            (EITHER, [(PRICE, "at most £320,000")]),
+        ):
+            r = ranked(on_the_page(budget), conditions=call)
+            [f] = r.filters
+            assert (f.at_least, f.at_most, f.by_default, f.from_profile) == (
+                400_000,
+                None,
+                True,
+                False,
+            )
+            assert r.results and all(a.median_price >= 400_000 for a in r.results)
+            # The list that the API and MCP give, which have no budget
+            plain = ranking.rank_areas(
+                cities, "Leeds", level="msoa", limit=8, conditions=[{"measure": word}]
+            )
+            assert [a.code for a in r.results] == [a.code for a in plain.results]
+            # And it says so
+            aside = [(n.measure, n.asked) for n in r.not_checked if n.reason == "budget_set_aside"]
+            assert aside == left and len(r.not_checked) == len(left)
+            said = " or ".join(f"{n.label} {n.asked}" for n in r.not_checked)
+            assert f"The user's own budget ({said}) was left out of this list" in r.note
+            assert "every condition that could be checked" not in r.note
+            assert "Not checked" not in r.note and "contradict" not in r.note
+            read = as_read("rank_areas", r, cities)
+            assert "was left out of this list, for they ask for expensive" in read["note"]
+
+    def test_a_budget_to_buy_or_to_rent_goes_as_a_whole(self, on_the_page):
+        """With the rent repeated in the call, all of Leeds would be in by its council's rent."""
+        call = [{"measure": "expensive"}, {"measure": RENT, "at_most": 1_200}]
+        r = ranked(on_the_page("£320,000 to buy or £1,200 a month to rent"), conditions=call)
+        assert limits(r) == {PRICE: (None, False, True)} and not r.filters[0].or_else
+        assert [(n.measure, n.reason) for n in r.not_checked] == [
+            (PRICE, "budget_set_aside"), (RENT, "budget_set_aside"),
+        ]  # fmt: skip
+        assert r.results and all(a.median_price >= 400_000 for a in r.results)
+
+    def test_a_new_rent_beside_it_stays_a_limit_of_its_own(self, on_the_page):
+        """Not "or else": of Leeds, all would be in by the rent, and none of it expensive."""
+        call = [{"measure": "expensive"}, {"measure": RENT, "at_most": 1_500}]
+        r = ranked(on_the_page("£320,000 to buy or £1,200 a month to rent"), conditions=call)
+        assert limits(r) == {PRICE: (None, False, True), RENT: (1_500, False, False)}
+        assert not any(f.or_else for f in r.filters)
+        assert [(n.measure, n.reason) for n in r.not_checked] == [(PRICE, "budget_set_aside")]
+        assert r.results and all(a.median_price >= 400_000 for a in r.results)
+
+    @pytest.mark.parametrize("told", ["£250,000 to buy", "£250,000 to buy or £900 a month to rent"])
+    def test_the_dearest_places_are_not_the_dearest_within_it(self, cities, on_the_page, told):
+        """They were the dearest of those under £250,000 (#646)."""
+        by_price = {"sort_by": "indicator:house_price", "limit": 5}
+        r = ranked(on_the_page(told), direction="worst", **by_price)
+        plain = ranking.rank_areas(cities, "Leeds", level="msoa", direction="worst", **by_price)
+        assert [a.code for a in r.results] == [a.code for a in plain.results] and not r.filters
+        assert {n.measure for n in r.not_checked} == ({PRICE, RENT} if "rent" in told else {PRICE})
+        assert {n.reason for n in r.not_checked} == {"budget_set_aside"}
+        assert "was left out of this list, for they ask for expensive places" in r.note
+        # The cheapest first is within it, and so is the worst by another measure
+        for how in ({"direction": "best", **by_price}, {"direction": "worst", "sort_by": "no2"}):
+            r = ranked(on_the_page(told), **how)
+            assert r.filters and not r.not_checked
+
+    def test_a_price_that_the_question_gives_holds_for_the_dearest_too(self, on_the_page):
+        """ "The dearest that I can afford" repeats the budget, and is the budget."""
+        for most in (300_000, 250_000):
+            call = {"conditions": [{"measure": PRICE, "at_most": most}], "direction": "worst"}
+            r = ranked(on_the_page("£250,000 to buy"), sort_by="indicator:house_price", **call)
+            assert limits(r) == {PRICE: (most, most == 250_000, False)} and not r.not_checked
+            assert most - 50_000 < r.results[0].median_price <= most
+
+    @pytest.mark.parametrize("most", [10_000_000, 5_000_000])
+    def test_a_limit_above_every_price_is_none(self, cities, on_the_page, most):
+        """To lift the budget the model gave one of £10 million. All 107 neighbourhoods met it, and
+        the tenth of the list was called the cheapest of the 107 (#646)."""
+        call = {"sort_by": PRICE, "direction": "worst", "limit": 5}
+        limit = {"conditions": [{"measure": "house_price", "at_most": most}]}
+        for ctx, left_out in (
+            (on_the_page("£250,000 to buy"), ["budget_set_aside"]),
+            (on_the_page("I love trees"), []),
+        ):
+            r = ranked(ctx, **call, **limit)
+            plain = ranked(ctx, **call)
+            assert [a.code for a in r.results] == [a.code for a in plain.results]
+            assert not r.filters and [n.reason for n in r.not_checked] == left_out
+            assert "107 of the" not in r.note and "conditions" not in (plain.note or "")
+            assert f"The limit of £{most:,} was left out of the conditions" in r.note
+        r = ranking.rank_areas(cities, "Leeds", level="msoa", max_median_price=most, **call)
+        assert not r.filters and "no area costs as much" in r.note
+
+    def test_a_limit_that_some_price_reaches_holds(self, on_the_page):
+        """Nothing in Leeds costs £800,000, and "under £800,000" was asked for. Beside it a limit
+        on the rent is one too, and the cheapest first has every limit it is given."""
+        ctx = on_the_page("£250,000 to buy")
+        sham, rent = {"measure": PRICE, "at_most": 10_000_000}, {"measure": RENT, "at_most": 1_500}
+        for conditions, direction, most in (
+            ([{"measure": PRICE, "at_most": 800_000}], "worst", 800_000),
+            ([sham, rent], "worst", 10_000_000),
+            ([sham], "best", 10_000_000),
+            # A range is one, and so is a word: "expensive, and the dearest first"
+            ([{**sham, "at_least": 300_000}], "worst", 10_000_000),
+        ):
+            r = ranked(ctx, sort_by=PRICE, direction=direction, conditions=conditions)
+            assert limits(r)[PRICE] == (most, False, False) and len(r.filters) == len(conditions)
+            assert not r.not_checked and "was left out" not in r.note
+
+    def test_a_word_beside_the_dearest_is_a_limit(self, cities, on_the_page):
+        conditions = [{"measure": "expensive"}]
+        for told in ("£250,000 to buy", "I love trees"):
+            r = ranked(on_the_page(told), sort_by=PRICE, direction="worst", conditions=conditions)
+            [f] = r.filters
+            assert (
+                f.measure == PRICE and f.at_least and "was left out of the conditions" not in r.note
+            )
+
+    def test_the_assistant_is_told_that_the_dearest_need_no_limit(self, on_the_page):
+        said = " ".join(said_of(on_the_page()).split())
+        assert "A list of the highest prices first is free of it by itself: give no limit" in said
+
+    def test_expensive_is_by_the_nation_and_nothing_is_left_out_where_no_price_is(
+        self, on_the_page
+    ):
+        ctx = on_the_page("£200,000 to buy")
+        r = ranked(ctx, within="Belfast", conditions=[{"measure": "expensive"}])
+        assert r.filters[0].at_least == 230_000 and r.results
+        assert [n.reason for n in r.not_checked] == ["budget_set_aside"]
+        r = ranked(ctx, within="Dublin", conditions=[{"measure": "expensive"}])
+        assert not r.filters and [n.reason for n in r.not_checked] == ["not_in_nation"]
+
+    def test_a_figure_or_another_need_beside_it_is_as_before(self, on_the_page):
+        own_figure = [{"measure": "expensive", "at_least": 350_000}]
+        r = ranked(on_the_page(), conditions=own_figure)
+        assert r.filters[0].at_least == 350_000 and not r.not_checked
+        # "Hilly" is the other end of a measure that is no part of a budget
+        r = ranked(on_the_page(), conditions=[{"measure": "hilly"}])
+        assert limits(r)[PRICE] == (320_000, True, False) and not r.not_checked
 
     def test_who_is_without_a_figure_has_neither(self, on_the_page):
         """Dublin has no price and no rent; Belfast has prices, and no rent."""
@@ -666,7 +818,9 @@ class TestThePriceOrTheRent:
                 return min((price - 60_000) / spread_of(cities, PRICE),
                            (rents - rent) / spread_of(cities, RENT))  # fmt: skip
 
-            closest = sorted(every, key=lambda a: (round(off(a), 9), a.code))[:3]
+            closest = sorted(every, key=lambda a: (round(off(a), 9), a.name_en or a.name, a.code))[
+                :3
+            ]
             assert [n.code for n in r.near_misses] == [a.code for a in closest]
             cheapest = sorted(every, key=lambda a: a.measures[PRICE].value)[:3]
             assert ({a.code for a in closest} == {a.code for a in cheapest}) is by_price

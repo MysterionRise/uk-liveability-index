@@ -130,10 +130,16 @@ describe("the page's state", () => {
     expect(named[3]).toBe(pois[3]);
   });
 
+  it("keeps the place that a neighbourhood was opened for, by its id alone", () => {
+    const kept = (selected_for: unknown) => normaliseState(given({ map: { selected: "E02005746", selected_for } }), manifest).map.selected_for;
+    expect(kept({ code: "E02005746", place: "osm:24905097", name: "Skipton" })).toEqual({ code: "E02005746", place: "osm:24905097" });
+    for (const bad of ["osm:1", 5, [], {}, { code: "E02005746" }, { code: 5, place: "osm:1" }, { code: "E02005746", place: "Skip ton" }]) expect(kept(bad)).toBeNull();
+  });
+
   it("is the same object once it is clean, so checking it again changes nothing", () => {
     const messy = given({
       preset: "family", theme_weights: { safety: 2, nope: 1 }, profile: { name: " a  b\n" + "🌞".repeat(60), rationale: "x\ty" },
-      map: { bbox: [-1.6, 53.7, -1.4, 53.9], highlighted: ["E02000001", 5], layer: "nope", pois: [{ point: { lat: 53, lon: -1 }, name: "The Oak", category: "pub" }, {}] },
+      map: { bbox: [-1.6, 53.7, -1.4, 53.9], highlighted: ["E02000001", 5], layer: "nope", selected_for: { code: "E02000001", place: "osm:1", more: 1 }, pois: [{ point: { lat: 53, lon: -1 }, name: "The Oak", category: "pub" }, {}] },
       shortlist: [{ code: "E01011350", name: { a: 1 }, note: 5, centre: "x" }, { code: "E01011350", name: "again" }, { code: "LS6", name: "LS6", note: null, centre: null }],
     });
     for (const m of [undefined, manifest]) {

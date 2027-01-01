@@ -93,7 +93,7 @@ test("so does the star of a card", async ({ page }) => {
   await open(page, saved(100));
   await search(page, "Headingley");
   await button(page, en.Actions.openNamed, "Headingley").click();
-  const star = page.locator("#panel-area").getByRole("button", { name: words(en.Actions.saveNamed, { name: "Headingley, Leeds" }) });
+  const star = page.locator("#panel-area").getByRole("button", { name: en.Profile.addToShortlist });
   await star.click({ timeout: 30_000 });
   await expect(full(page)).toContainText(FULL);
   // Another tab is another matter

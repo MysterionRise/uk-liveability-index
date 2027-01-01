@@ -161,3 +161,55 @@ describe("a ranking of areas whose overalls rest on different themes", () => {
     expect(card(ranking({ overall_excludes: {} }))).not.toContain("overall-excludes");
   });
 });
+
+// "The best areas in the UK" was ten places in Ireland (#639)
+describe("a list of whole countries", () => {
+  const LANGUAGES = { en, cy, gd, ga };
+  const country = (nations: string[], within: string | null, locale: keyof typeof LANGUAGES, rest: Partial<RankResult> = {}) =>
+    text(card(ranking({ nations, within, place: within, ...rest }), locale, LANGUAGES[locale]));
+  const SCORE = { of: "uk", why: "score" } as const;
+
+  it.each([
+    ["en", "in the UK (England, Wales, Scotland, Northern Ireland)", "in Great Britain (England, Wales, Scotland)"],
+    ["cy", "yn y DU (Lloegr, Cymru, ", "ym Mhrydain Fawr (Lloegr, Cymru, "],
+    ["gd", "san RA (Sasainn, ", "ann am Breatainn Mhòr (Sasainn, "],
+    ["ga", "sa RA (Sasana, ", "sa Bhreatain Mhór (Sasana, "],
+  ] as const)("is called by its name in %s, with its nations after it", (locale, uk, britain) => {
+    expect(country(["E", "W", "S", "N"], "the UK (England, Scotland, Wales and Northern Ireland)", locale)).toContain(uk);
+    expect(country(["E", "W", "S"], "Great Britain (England, Scotland and Wales)", locale)).toContain(britain);
+  });
+
+  it.each([
+    ["en", "in the UK\n", "Ireland is ranked by itself: its overall score leaves out Schools", "its score is not made from the same figures as in every nation of the UK"],
+    ["cy", "yn y DU:", "nid yw ei sgôr gyffredinol yn cynnwys Schools", "nid o'r un ffigurau ag ym mhob gwlad"],
+    ["gd", "san RA:", "chan eil an sgòr iomlan aice a' gabhail a-steach Schools", "chan ann às na h-aon fhigearan"],
+    ["ga", "sa RA:", "ní chuimsíonn a scór iomlán Schools", "ní ó na figiúirí céanna"],
+  ] as const)("says in %s why Ireland is not on a list without a place", (locale, where, overall, theme) => {
+    const of = (side: RankResult["side"]) =>
+      country(["E", "W", "S", "N"], null, locale, { side }).replaceAll("&#x27;", "'");
+    expect(of({ ...SCORE, leaves_out: ["education"] })).toContain(where);
+    expect(of({ ...SCORE, leaves_out: ["education"] })).toContain(overall);
+    expect(of({ ...SCORE, leaves_out: [] })).toContain(theme);
+    expect(of(null)).not.toContain(theme);
+  });
+
+  it("is of the UK and Ireland where the measure is counted alike, and an older list as it was", () => {
+    expect(country(["E", "W", "S", "N", "I"], null, "en")).toContain("in the UK and Ireland\n");
+    expect(country([], "Leeds", "en")).toContain("in Leeds\n");
+  });
+});
+
+describe("a list of several nations by one measure", () => {
+  it("has what its order rests on, above its rows", () => {
+    const html = card(
+      ranking({
+        sort_by: "indicator:house_price", sort_label: "Typical house price", sort_unit: "£",
+        published_by: { price_paid: ["E", "W"], ros_house_prices: ["S"] },
+      }),
+    );
+    const line = html.indexOf("These figures come from different sources: England and Wales and Scotland.");
+    expect(line).toBeGreaterThan(0);
+    expect(line).toBeLessThan(html.indexOf("<ol"));
+    expect(card(ranking({}))).not.toContain("one-order");
+  });
+});

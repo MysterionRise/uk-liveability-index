@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from lix_core.uncertainty import (
+    interval_of,
     overall_draws,
     percentile_columns,
     percentile_interval,
@@ -50,3 +51,20 @@ def test_dominant_area_is_stable_and_close_calls_are_not():
     lo, hi = percentile_interval(themes, weights)
     assert lo[0] == hi[0] == 100.0
     assert lo[1] < hi[1]
+
+
+def test_the_interval_of_one_area_is_the_one_it_has_among_all():
+    """A neighbourhood's card asks for its own alone (#256)."""
+    rng = np.random.default_rng(3)
+    scores = {t: np.round(rng.uniform(0, 100, 60), 0) for t in "abcd"}
+    scores["b"][::7] = np.nan
+    for values in scores.values():
+        values[11] = np.nan  # nothing is known of it
+    weights = {"a": 1.0, "b": 2.0, "c": 0.5, "d": 1.0}
+    low, high = percentile_interval(scores, weights)
+    for i in range(60):
+        one = interval_of(scores, weights, i)
+        if i == 11:
+            assert one == (None, None) and np.isnan(low[i])
+        else:
+            assert one == pytest.approx((low[i], high[i]))

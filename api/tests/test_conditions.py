@@ -310,7 +310,8 @@ class TestWhatCannotBeChecked:
 
     def test_a_nation_that_lacks_it_is_counted_and_named(self, store):
         """In a scope of several nations the others' areas are still held against it."""
-        r = rank(store, {"measure": "house_price", "at_most": 400_000}, limit=50)
+        cap = {"measure": "house_price", "at_most": 400_000}
+        r = rank(store, cap, limit=50, within="UK and Ireland")
         [f] = r.filters
         assert (r.total, f.missing) == (7, 2) and f.met == r.candidates > 0
         assert "2 of the 7 areas (in Ireland) have no Typical house price" in r.note
@@ -623,8 +624,8 @@ class TestTheOrderIsSaid:
         alone = rank(cities, "station", within="Leeds", sort_by="indicator:station_distance")
         assert "other measures" not in alone.order
 
-    def test_across_nations_a_rate_goes_by_its_nations_score(self, cities):
-        r = rank(cities, sort_by="indicator:crime_violence")
+    def test_across_nations_a_share_counted_in_two_ways_goes_by_its_nations_score(self, cities):
+        r = rank(cities, sort_by="indicator:students_share")
         assert "within each nation" in r.order
 
 
@@ -713,7 +714,7 @@ class TestTheThreeDoors:
             Condition(measure="no2", at_least=float("nan"))
 
     def test_a_long_name_is_said_back_short(self, store):
-        r = ranking.rank_areas(store, min_theme_scores={"y" * 9_000: 1})
+        r = ranking.rank_areas(store, "Leeds", min_theme_scores={"y" * 9_000: 1})
         [left] = r.not_checked
         assert len(left.asked) == len(left.label) == 80 and len(r.note) < 500
 

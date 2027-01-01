@@ -630,12 +630,23 @@ class Grounded(Evaluator):
 PRICE_ROW = "Typical house price"
 
 
+def card_codes(data: dict) -> tuple[str, str] | None:
+    """Of a profile or an explanation, as the page is given it or as the model is
+    (`brief.with_its_code`): the code of the area that its figures are of, and the one of the area
+    that was asked for. Another result has none."""
+    if data.get("level") == "msoa" and data.get("code"):
+        return data["code"], data["code"]
+    if small := data.get("lsoa21cd") or data.get("small_area_code"):
+        return small, (data.get("resolved_from") or {}).get("code") or small
+    return None
+
+
 def scored_areas(
     returns: list[str], what: Literal["overall", "price"] = "overall"
 ) -> dict[tuple[str, str], list[tuple[str, float]]]:
     """Every area the run's tool results scored, by (level, code), with each overall it
-    was given and the kind of result that gave it: "profile" (a profile or explanation's
-    small area, and the larger area it names in ``resolved_from``), "compare", "rank".
+    was given and the kind of result that gave it: "profile" (the area of a profile or an
+    explanation, and the larger area it names in ``resolved_from``), "compare", "rank".
     With ``what`` "price", the same for the typical house prices they were given."""
     out: dict[tuple[str, str], list[tuple[str, float]]] = {}
 
@@ -659,9 +670,8 @@ def scored_areas(
             continue
         if not isinstance(data, dict):
             continue
-        # As the page is given it, and as the model is (`brief.with_its_code`)
-        if small := data.get("lsoa21cd") or data.get("small_area_code"):
-            add("profile", "lsoa", small, figure(data))
+        if card := card_codes(data):
+            add("profile", data.get("level") or "lsoa", card[0], figure(data))
             named = data.get("resolved_from") or {}
             add("profile", named.get("kind"), named.get("code"), figure(named))
         # A comparison as the model reads it has its figures by the areas' names
@@ -733,10 +743,10 @@ class SameLevel(Evaluator):
 @dataclass
 class OnTheCard(Evaluator):
     """After a profile, whatever follows is about its card, by code: an explanation or another
-    profile is of the same small area, "near it" starts inside that small area, what is saved is
-    it, and a comparison has the larger area that was asked for. "Why does it score that?" after
-    a profile of Whitby (56.6) explained another small area (63.0), and no words show it. It
-    fails too when nothing followed the first profile."""
+    profile is of the same area, "near it" starts inside that area, what is saved is it, and a
+    comparison has the area that was asked for. "Why does it score that?" after a profile of
+    Whitby (56.6) explained another small area (63.0), and no words show it. It fails too when
+    nothing followed the first profile."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         card, followed, saved = None, [], ctx.output.state.get("shortlist") or []
@@ -747,14 +757,13 @@ class OnTheCard(Evaluator):
                 continue
             if not isinstance(data, dict):
                 continue
-            small = data.get("lsoa21cd") or data.get("small_area_code")
+            codes = card_codes(data)
             if card is None:
-                if small and data.get("bbox"):
-                    larger = (data.get("resolved_from") or {}).get("code") or small
-                    card = (small, larger, data["bbox"])
+                if codes and data.get("bbox"):
+                    card = (*codes, data["bbox"])
                 continue
-            if small:
-                followed.append(("explained", small, small == card[0]))
+            if codes:
+                followed.append(("explained", codes[0], codes[0] == card[0]))
             elif "origin" in data:
                 lat, lon = data["origin"]["lat"], data["origin"]["lon"]
                 west, south, east, north = card[2]
@@ -783,12 +792,13 @@ _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 @dataclass
 class PercentileOfItsScore(Evaluator):
-    """A profile of a place is of one small area, and its percentile and band are that
-    small area's; ``resolved_from`` gives the larger area a score and no percentile. A
-    reply must not hang the one on the other ("Headingley scores 68.3 overall, better
-    than 84%": 13 of 17 live replies in the v0.7.2 pass). Within a sentence, the score
-    written last before the percentile must not be the larger area's. It fails too
-    unless a profile named a larger area with a score of its own."""
+    """A profile gives two areas a score, and the percentile and band are of one of them: of a
+    council's the small area, where ``resolved_from`` has the council's score, and of a
+    neighbourhood's the whole, where ``centre_part`` has that of the small area in the middle. A
+    reply must not hang the percentile on the other ("Headingley scores 68.3 overall, better
+    than 84%": 13 of 17 live replies in the v0.7.2 pass). Within a sentence, the score written
+    last before the percentile must not be the other's. It fails too unless a profile has a
+    second area with a score of its own."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         checked = 0
@@ -797,39 +807,39 @@ class PercentileOfItsScore(Evaluator):
                 data = json.loads(raw)
             except (TypeError, ValueError):
                 continue
-            named = data.get("resolved_from") if isinstance(data, dict) else None
+            if not isinstance(data, dict) or data.get("overall") is None:
+                continue
+            named = data.get("centre_part") or data.get("resolved_from")
             if not isinstance(named, dict) or named.get("overall") is None:
                 continue
-            if data.get("overall") is None:
-                continue
             checked += 1
-            small, larger = _written(float(data["overall"])), _written(float(named["overall"]))
+            own, others = _written(float(data["overall"])), _written(float(named["overall"]))
             # Written alike, the two cannot be told apart in a reply
-            larger -= small
+            others -= own
             percentiles = {
                 round(v)
                 for k, v in data.items()
                 if k.startswith("overall_percentile") and isinstance(v, (int, float))
             }
-            if not larger or not percentiles:
+            if not others or not percentiles:
                 continue
             for sentence in _SENTENCE.split(ctx.output.reply):
                 last = None
                 for m in _NUMBER.finditer(sentence):
                     number, percent = m.group(1), m.group(2)
                     if not percent:
-                        if number in larger or number in small:
+                        if number in others or number in own:
                             last = number
                         continue
                     top = sentence[: m.start()].rstrip().lower().endswith("top")
                     value = 100 - float(number) if top else float(number)
-                    if round(value) in percentiles and last in larger:
+                    if round(value) in percentiles and last in others:
                         return _ok(
                             False,
-                            f"{number}% is the small area's ({data['overall']:g}), "
+                            f"{number}% goes with {data['overall']:g}, "
                             f"said of {named.get('name')}'s {last}: {sentence.strip()[:160]!r}",
                         )
-        return _ok(checked > 0, "" if checked else "no profile named a larger area")
+        return _ok(checked > 0, "" if checked else "no profile had a second area's score")
 
 
 PERCENTILE = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b|(?:st|nd|rd|th)\b)", re.I)
@@ -929,10 +939,14 @@ class CountsWithin(Evaluator):
 class CheapestNamed(Evaluator):
     """Asked which of the areas just ranked is the most affordable, the reply names the
     one with the lowest typical price in that list, and names it first (#236: a reply once
-    named two dearer ones; "X is cheapest, Longwell Green is dearer" names it too)."""
+    named two dearer ones; "X is cheapest, Longwell Green is dearer" names it too). ``dearest``:
+    asked for the most expensive, the one with the highest in the last list, of whatever level
+    that is: councils answer "where in the UK" as well as neighbourhoods do."""
+
+    dearest: bool = False
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        for raw in ctx.output.returns:
+        for raw in reversed(ctx.output.returns) if self.dearest else ctx.output.returns:
             try:
                 rows = json.loads(raw).get("results") or []
             except (TypeError, ValueError, AttributeError):
@@ -942,7 +956,8 @@ class CheapestNamed(Evaluator):
                 break
         else:
             return _ok(False, "no ranking with prices to choose from")
-        cheapest = min(priced, key=lambda r: r["median_price"])
+        word = "dearest" if self.dearest else "cheapest"
+        cheapest = (max if self.dearest else min)(priced, key=lambda r: r["median_price"])
         reply = _plain(ctx.output.reply)
 
         def first_mention(row: dict) -> int | None:
@@ -953,9 +968,9 @@ class CheapestNamed(Evaluator):
         mentions = {r.get("name"): first_mention(r) for r in priced}
         where = mentions[cheapest.get("name")]
         if where is None:
-            return _ok(False, f"the cheapest listed is {cheapest.get('name')}, not named")
+            return _ok(False, f"the {word} listed is {cheapest.get('name')}, not named")
         earlier = [n for n, i in mentions.items() if i is not None and i < where]
-        return _ok(not earlier, f"{earlier} named before the cheapest, {cheapest.get('name')}")
+        return _ok(not earlier, f"{earlier} named before the {word}, {cheapest.get('name')}")
 
 
 @dataclass
@@ -979,6 +994,28 @@ class RankedWithin(Evaluator):
         wanted = _plain(self.area)
         found = any(_plain(str(s)) == wanted for s in scopes if s)
         return _ok(found, f"rankings were within {scopes}, expected {self.area!r}")
+
+
+@dataclass
+class ListedOnlyIn(Evaluator):
+    """The last ranking of the run has areas, and every one in these nations. All ten of "the ten
+    best neighbourhoods in the UK" were in Ireland, six times out of six (#639)."""
+
+    nations: list[str]
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        lists = []
+        for raw in ctx.output.returns:
+            try:
+                data = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(data, dict) and "results" in data:
+                lists.append([area.get("code") or "?" for area in data["results"]])
+        codes = lists[-1] if lists else []
+        found = sorted({code[0] for code in codes})
+        good = bool(codes) and set(found) <= set(self.nations)
+        return _ok(good, f"the last list has {len(codes)} areas, in {found}, not in {self.nations}")
 
 
 @dataclass
@@ -1084,6 +1121,10 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(CountsWithin())
     if expect.get("cheapest_named"):
         out.append(CheapestNamed())
+    if expect.get("dearest_named"):
+        out.append(CheapestNamed(dearest=True))
     if expect.get("ranked_within"):
         out.append(RankedWithin(area=expect["ranked_within"]))
+    if expect.get("listed_only_in"):
+        out.append(ListedOnlyIn(nations=expect["listed_only_in"]))
     return out + checks_of_needs(expect)

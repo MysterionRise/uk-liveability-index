@@ -525,7 +525,7 @@ class TestSeveralAreas:
         assert ranking._within(country, "Leeds and York", None)[5] is None
 
     def test_the_list_of_councils_and_the_box_are_of_both(self, country):
-        *_, box, _, _, covers, _ = ranking._within(country, "Kent and Hackney", None)
+        _, _, box, _, _, covers, *_ = ranking._within(country, "Kent and Hackney", None)
         assert [c.name for c in covers] == ["Hackney", "Maidstone", "Medway", "Swale"]
         assert not any(c.part for c in covers)
         inside = country.features.filter(pl.col("lad_nm").is_in(["Maidstone", "Hackney"]))
@@ -1208,7 +1208,7 @@ class TestAnAreaWithoutABorder:
 
     def test_the_note_reaches_the_result(self, country, store, monkeypatch):
         monkeypatch.setattr(ranking, "_within", lambda *a: (
-            pl.lit(True), "Avon (Bristol)", None, "Avon (Bristol)", None, None, "No border."
+            pl.lit(True), "Avon (Bristol)", None, "Avon (Bristol)", None, None, None, "No border."
         ))  # fmt: skip
         assert ranking.rank_areas(store, within="Avon").note.startswith("No border.")
 

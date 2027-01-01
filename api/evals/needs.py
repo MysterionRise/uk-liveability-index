@@ -201,9 +201,17 @@ _SOME_AREAS = re.compile(
     r"(?:have no|had no|lack|don't have|without)\b"
 )
 
+# "Scotland is left out because its areas have no figure for it", beside a list that keeps the limit
+_A_NATION = re.compile(r"\b(?:england|english|wales|welsh|scotland|scottish|ireland|irish)\b")
+_IS_LEFT_OUT = re.compile(
+    r"\b(?:left out|excluded|missing from|not (?:included|(?:on|in) (?:the|this) list)"
+    r"|isn't (?:included|(?:on|in) (?:the|this) list)|neither appears?|do(?:es)?n't appear)\b"
+)
+
 
 # "I did not check walking safety at night", after a limit on safety: that is more than safety
-_FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door)\b")
+# (and a distance by road is more than one in a straight line)
+_FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door|by road)\b")
 
 
 def denies(
@@ -216,6 +224,8 @@ def denies(
 
     for sentence in _SENTENCE.split(reply.lower().replace("’", "'")):
         if any(w in sentence for w in but or ()) or (applied and _SOME_AREAS.search(sentence)):
+            continue
+        if applied and _A_NATION.search(sentence) and _IS_LEFT_OUT.search(sentence):
             continue
         # "The sunshine ranking doesn't cover train times" denies the times
         said = re.sub(r"\b[\w-]+ (?:ranking|list|order|map)\b", "it", sentence)
@@ -436,6 +446,11 @@ _ALONE = {
 }  # fmt: skip
 
 
+# "The second-darkest on the list" is not called the darkest
+_NOT_THE_FIRST = "".join(
+    rf"(?<!\b{word}[- ])"
+    for word in ("next", "second", "third", "fourth", "fifth", "2nd", "3rd", "4th", "5th")
+)
 # The part of a sentence that speaks of one thing: "the cleanest air is in the villages, but the
 # best balance is New Duston East"
 _PART = re.compile(r"[.;!?\n]+\s*|,? \b(?:but|while|whereas|though|although|so|yet)\b ")
@@ -492,7 +507,7 @@ class MostOfTheList(Evaluator):
                 # "At least 50% of homes" is no end of a list
                 # and "its nearest station" no claim; "the next-darkest" is another
                 ends = (
-                    rf"(?<!\bat )(?<!\bits )(?<!\btheir )(?<!\bnext[- ])\b({'|'.join(_ENDS)})\b"
+                    rf"(?<!\bat )(?<!\bits )(?<!\btheir ){_NOT_THE_FIRST}\b({'|'.join(_ENDS)})\b"
                     r"([^,]{0,60})"
                 )
                 said = re.findall(ends, part.lower())

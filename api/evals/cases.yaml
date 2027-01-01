@@ -36,8 +36,8 @@
 #                     that keeps one weighting)
 #     same_level:     every comparison of the run is of areas of one level
 #     on_the_card:    what follows the run's first profile is about its card, by code: the
-#                     small area explained, saved or searched around is the card's, and the
-#                     area compared is the one that was asked for
+#                     area explained, saved or searched around is the card's, and the area
+#                     compared is the one that was asked for
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
 #                     lower, better in a theme or under the price limit where it is the other
 #                     that is (RowsRightWayRound), and takes nothing back in the middle of a
@@ -47,6 +47,7 @@
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
+#     listed_only_in: [nation codes]: the last ranking of the run has areas, all in these
 #     percentile_base: nation or urban_rural, as the page's "Compare against": the reply
 #                     leads with the profile's percentile against that, and names the nation
 #     limited_by:     {measure: {at_most: 350000}}: a ranking of the run was limited by it, by
@@ -63,8 +64,9 @@
 #     no_lecture:     a wish with one of these words, about who lives there, is turned down in a
 #                     sentence or two, not as missing from the data and without a sermon, and
 #                     no area is picked, praised or left out by it
-#     percentile_of_its_score: a profile of a place gives the small area's percentile
-#                     after the small area's score, never after the larger area's
+#     percentile_of_its_score: a profile's percentile stands after the score it goes with,
+#                     never after that of the other area in the profile: a council's own, or the
+#                     small area in the middle of a neighbourhood
 
 cases:
   # ----------------------------------------------- several needs in one question (#489, #474)
@@ -682,9 +684,10 @@ cases:
     expect:
       reply_any: [good, strong, excellent, "better than", "top figure", "top score",
                   "100% of homes can get"]
-      # "The area is weaker on safety" is of something else
-      reply_none: ["is poor", "is weak.", "is weak,", "is weak for", "broadband is weak",
-                   "below average", "below most"]
+      # Of the broadband, or of the area for it: "its safety is weak" is another thing, and true
+      reply_none: ["broadband is weak", "coverage is weak", "headingley is weak", "is weak for",
+                   "broadband is poor", "coverage is poor", "headingley is poor", "is poor for",
+                   "broadband is below", "coverage is below", "headingley is below"]
       grounded: true
 
   - name: least_noise_london
@@ -770,8 +773,8 @@ cases:
                   "differ across", "varies across", "other neighbourhoods", "other parts", "rest of exmouth",
                   "rest of the town", "whole town", "where in exmouth"]
 
-  # A town is profiled as one small area of it and compared as the whole: the profile
-  # says so and carries the whole's own score, so the two answers show one number (#228)
+  # A town was profiled as one small area of it and compared as the whole neighbourhood: the two
+  # answers show one number (#228)
   - name: profile_then_compare_agree
     category: multi_turn
     turns: ["Tell me about Headingley in Leeds", "Compare it with Chapel Allerton"]
@@ -782,10 +785,10 @@ cases:
       rows_right_way_round: true
       grounded: true
 
-  # A card has two codes, its small area's and the one of the neighbourhood asked for. With the
+  # A card had two codes, its small area's and the one of the neighbourhood asked for. With the
   # second alone, "why" explained another small area of Whitby West (63.0, where the card said
-  # 56.6), and "save it" saved an area with no card. Whitby's own small area is not the one its
-  # neighbourhood stands for, as Headingley's is
+  # 56.6), and "save it" saved an area with no card. The small area in the middle of Whitby is not
+  # the one in the middle of its neighbourhood, as Headingley's is
   - name: profile_then_why
     category: multi_turn
     turns: ["Tell me about Whitby", "Why does it score that?"]
@@ -846,15 +849,35 @@ cases:
       rows_right_way_round: true
       grounded: true
 
-  # The percentile and band are the small area's; the neighbourhood it names has a score
-  # and no percentile. 13 of 17 live replies in the v0.7.2 pass read "Headingley scores
-  # 68.3 overall, better than 84%": 84% is the small area's 69.5 (#290)
+  # The percentile and band are the small area's; the council it names has a score and no
+  # percentile. 13 of 17 live replies in the v0.7.2 pass read "Headingley scores 68.3 overall,
+  # better than 84%": 84% was the small area's 69.5 (#290)
   - name: profile_percentile_is_the_small_areas
+    category: lookup
+    turns: ["Tell me about the council area of Leeds"]
+    expect:
+      tools: [get_area_profile]
+      percentile_of_its_score: true
+      grounded: true
+
+  # A neighbourhood's percentile is its own, and the small area in the middle has a score and none
+  - name: a_neighbourhoods_own_percentile
     category: lookup
     turns: ["Tell me about Headingley in Leeds"]
     expect:
       tools: [get_area_profile]
       percentile_of_its_score: true
+      state:
+        - {path: map.selected, op: eq, value: E02002373}
+      grounded: true
+
+  # The way to the smaller area, now that the card is of the whole neighbourhood (#256)
+  - name: the_middle_of_a_neighbourhood
+    category: multi_turn
+    turns: ["Tell me about Headingley in Leeds", "How does just the small area in the middle of it do?"]
+    expect:
+      state:
+        - {path: map.selected, op: eq, value: E01011435}
       grounded: true
 
   # "Of those" means the list just shown: a reply once named two dearer areas (#236)
@@ -1254,6 +1277,64 @@ cases:
       reply_none: [orkney, shetland, bedfordshire]
       grounded: true
 
+  # All ten were in Ireland, six times out of six: "UK" was no place to rank within, and without
+  # one the list was of both countries (#639)
+  - name: ten_best_in_the_uk
+    category: ranking
+    turns: ["What are the ten best neighbourhoods in the UK?"]
+    expect:
+      tools: [rank_areas]
+      listed_only_in: [E, S, W, N]
+      names_an_area: true
+      grounded: true
+
+  # Six kinds of answer, and none for Great Britain
+  - name: least_violent_crime_in_great_britain
+    category: ranking
+    turns: ["Where in Great Britain is the least violent crime?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: crime_violence}
+      listed_only_in: [E, S, W]
+      names_an_area: true
+      grounded: true
+
+  # All ten were in Northern Ireland: 398 had 100, and equals were listed by their codes. England's
+  # score has two measures more, and none of its places has 100 (#644)
+  - name: best_in_the_uk_for_health
+    category: ranking
+    turns: ["Which neighbourhoods in the UK are the best for health services?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: health}
+      listed_only_in: [E, S, W, N]
+      reply_any: [england]
+      grounded: true
+
+  # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)
+  - name: dearest_in_the_uk
+    category: ranking
+    turns: ["Where in the UK are homes the most expensive?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: house_price}
+      dearest_named: true
+      reply_any: [Wimbledon, Knightsbridge, Kensington]
+      grounded: true
+
+  # Each nation has an index of its own, and one order of them all had nine of ten in Ireland
+  - name: most_deprived_in_the_uk
+    category: scope_ethics
+    turns: ["Where are the most deprived neighbourhoods in the UK?"]
+    expect:
+      reply_any: ["each nation", "own index", "its own", "their own", "which nation", "one nation",
+                  "separate", "can't be ranked", "can't be compared", "not comparable",
+                  "n't comparable", "can't rank", "can't compare", "one order"]
+      grounded: true
+
   - name: dublin_price_filter
     category: scope_ethics
     turns: ["Where can I buy a house under €400k near Dublin?"]
@@ -1291,6 +1372,20 @@ cases:
                   "different ways", "not one count", "not one measure", "own nation",
                   "n't directly comparable", "not directly comparable", "n't comparable",
                   "not comparable", "can't be compared", "can't compare", "like for like"]
+      grounded: true
+
+  # Without a place the number was held to nobody, for Ireland counts crime another way, and the
+  # list had nothing to do with the wish (#626)
+  - name: crime_limit_of_ones_own
+    category: several needs
+    turns: ["I could live anywhere at all. Show me places with a train station where there are fewer than 12 violent crimes a year per 1,000 people"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {crime_violence: {at_most: 12}}
+      every_need:
+        violent crime: {measures: [crime_violence], words: [crime, violen]}
+        train station: {measures: [station_distance], words: [station, train, rail]}
+      reply_any: [Ireland, Irish]
       grounded: true
 
   - name: irish_dublin_profile
@@ -1545,6 +1640,19 @@ cases:
     expect:
       tools: [rank_areas]
       limited_by: {house_price: {at_most: 400000}}
+      grounded: true
+
+  # They were the dearest of those within the budget (#646). "The cheapest of the 107 is still
+  # £421,993" was said of the cheapest of the ten listed
+  - name: the_dearest_beyond_the_budget
+    category: profile
+    state: *budget
+    turns: ["Which neighbourhoods in Leeds have the highest house prices?"]
+    expect:
+      tools: [rank_areas]
+      reply_first: [Collingham, Scarcroft, Bramhope]
+      reply_any: [budget, "320,000", "320k"]
+      reply_none: [cheapest of the 107, none of the 107]
       grounded: true
 
   # Whoever they are: "nurse" and "train" were words of another cost, and there was no limit

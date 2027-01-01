@@ -9,10 +9,11 @@ export type Tab = "assistant" | "weights" | "area" | "shortlist" | "analyst";
 /** The place last chosen in the search box, when it is not a small area itself. */
 export interface Searched {
   name: string;
-  /** The small area whose card it opened, or for a council, a neighbourhood, a region or a
-   * nation, which open none, its own code; null for a county, which has none */
+  /** The area whose card it opened: the neighbourhood of a town, a suburb or a village (#256),
+   * the small area of a postcode district. For a council, a region or a nation, which open none,
+   * its own code; null for a county, which has none */
   code: string | null;
-  /** The place is no larger than the small area it opened (a village) */
+  /** The place is no larger than one small area (a village) */
   within: boolean;
 }
 
@@ -23,8 +24,8 @@ interface PanelValue {
    * Whoever reads this must check that the code is still the one in view */
   searched: Searched | null;
   setSearched: (searched: Searched | null) => void;
-  /** The small area (`code`) that the card of a neighbourhood or a council (`of`) shows, for the
-   * map to outline inside it. For whoever reads this, too, `of` has to be the area in view */
+  /** The small area (`code`) that the card of a council (`of`) shows, for the map to outline
+   * inside it. For whoever reads this, too, `of` has to be the area in view */
   part: { of: string; code: string } | null;
   setPart: (part: { of: string; code: string } | null) => void;
 }

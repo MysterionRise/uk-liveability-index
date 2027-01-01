@@ -12,6 +12,7 @@ import { largeText } from "./text";
  */
 
 const HEADINGLEY = "E02002373";
+const LEEDS = "E08000035";
 // Leeds 034A, a small area of Chapel Allerton
 const LSOA = "E01011350";
 const hash = (view: object) => `/#${encodeURIComponent(JSON.stringify(view))}`;
@@ -50,7 +51,7 @@ const outlined = (page: Page, tier: string) => page.evaluate((t) => JSON.stringi
 const numbers = async (page: Page) => (await page.getByTestId("map-number").allTextContents()).map(Number).sort((a, b) => a - b);
 const saved = (page: Page) => page.getByTestId("shortlist").locator("li:not([data-removed])");
 
-test("a row of a ranking opens the card of its own area, with that area's figures beside one small area's", async ({ page }) => {
+test("a row of a ranking opens the card of its own area, and not of one small area of it", async ({ page }) => {
   await open(page);
   const row = (await ranking(page)).nth(1);
   const name = await nameOf(row);
@@ -58,56 +59,93 @@ test("a row of a ranking opens the card of its own area, with that area's figure
   const answer = page.waitForResponse((r) => /\/api\/v1\/areas\/E02/.test(r.url()) && r.ok());
   await button(row, en.Actions.openNamed, name).click();
   const profile = await (await answer).json();
-  const whole = profile.resolved_from;
+  expect(profile.code).toMatch(/^E02/);
   await expect(page.getByTestId("tab-area")).toHaveAttribute("aria-selected", "true");
   // The button went out of sight with the chat
   await expect(page.getByTestId("tab-area")).toBeFocused();
-  // It says that it is one small area of the row's, and which
-  await expect(card(page).getByTestId("resolved-from")).toContainText(`one small area of ${name}, which scores ${score} as a whole.`);
-  const beside = card(page).getByTestId("part-and-whole");
-  await expect(beside).toContainText(say(en.Profile.partAndWhole, { part: profile.lsoa_name, whole: name }));
-  await expect(beside).toContainText(new RegExp(`${en.Comparison.overall}${profile.overall.toFixed(0)}${score}$`));
-  const themes = await card(page).getByTestId("theme-bars").innerText();
-  for (const { label, score: part, theme } of profile.themes) {
-    const figures = [part, whole.themes[theme]].map((v: number | null) => (v === null ? "–" : String(Math.round(v))));
-    expect(themes.replace(/\s+/g, " ")).toContain(`${label} ${figures.join(" ")}`);
-  }
-  // The row's own code is what the page holds, and the map outlines it and the small area in it
-  expect(whole.code).toMatch(/^E02/);
-  await expect.poll(() => opened(page)).toBe(whole.code);
-  await expect.poll(() => outlined(page, "msoa")).toContain(whole.code);
-  await expect.poll(() => outlined(page, "lsoa")).toContain(profile.lsoa21cd);
-  expect(await page.evaluate(() => JSON.stringify((window as any).__map.getPaintProperty("lsoa-highlight", "line-width")))).toContain(profile.lsoa21cd);
-  // The card's own star keeps the neighbourhood too, and its link opens it
-  await button(card(page), en.Actions.saveNamed, `${name}, Leeds`).click();
-  expect((await stored(page)).map((i: { code: string }) => i.code)).toEqual([whole.code]);
-  // Among all small areas, the histogram marks the one on the card
+  // The row's figure heads it, over the themes of all of the neighbourhood (#256)
+  await expect(card(page).getByTestId("overall")).toHaveText(score);
+  const themes = (await card(page).getByTestId("theme-bars").innerText()).replace(/\s+/g, " ");
+  for (const { label, score: figure } of profile.themes) expect(themes).toContain(`${label} ${figure === null ? "–" : Math.round(figure)}`);
+  await expect(card(page).getByTestId("resolved-from")).toHaveCount(0);
+  // The row's own code is what the page holds and the map outlines
+  await expect.poll(() => opened(page)).toBe(profile.code);
+  await expect.poll(() => outlined(page, "msoa")).toContain(profile.code);
+  expect(await outlined(page, "lsoa")).not.toContain(profile.lsoa21cd);
+  // The card's own star keeps the neighbourhood too
+  await card(page).getByRole("button", { name: en.Profile.addToShortlist }).click();
+  expect((await stored(page)).map((i: { code: string }) => i.code)).toEqual([profile.code]);
+  // The small area nearest its middle is one press away, with a card that says what it is a part of
+  const part = profile.centre_part;
+  const figure = (c: Locator) => c.getByTestId("overall");
+  const other = card(page).getByTestId("other-level");
+  await expect(other).toContainText(`${part.name}, the small area nearest its middle (scores ${part.overall.toFixed(0)})`);
+  await other.click();
+  await expect(card(page).getByTestId("resolved-from")).toHaveText(`This is one small area of ${name}, which scores ${score} as a whole.`, { timeout: 30_000 });
+  await expect(card(page)).toContainText(part.name);
+  await expect(figure(card(page))).toHaveText(part.overall.toFixed(0));
+  await expect(page.getByTestId("tab-area")).toBeFocused();
+  expect(await opened(page)).toBe(part.code);
+  // And so is the way back
+  await other.click();
+  await expect(figure(card(page))).toHaveText(score, { timeout: 30_000 });
+  await expect.poll(() => opened(page)).toBe(profile.code);
+  // Among all small areas, the histogram marks the neighbourhood's figure
   await page.getByTestId("analyst-toggle").check();
   await page.getByTestId("tab-analyst").click();
   await expect(page.getByTestId("histogram")).toContainText(say(en.Histogram.selected, { value: String(Math.round(profile.overall)) }));
 });
 
+test("a place has one card: in the chat, in the Area tab, and for whoever gets the link", async ({ page }) => {
+  // Kirkstall's centre is not in the small area in the middle of its neighbourhood. The page holds
+  // the neighbourhood's code, and by that alone it named another one (#256)
+  await open(page);
+  await ask(page, "Tell me about Kirkstall");
+  const chat = page.getByTestId("chat").getByTestId("area-profile").last();
+  await expect(chat).toContainText("Kirkstall, Leeds", { timeout: 30_000 });
+  const way = async (where: Locator) => where.getByTestId("other-level").innerText();
+  const said = await way(chat);
+  expect(said).toContain("the small area at the centre of Kirkstall (scores ");
+  await page.getByTestId("tab-area").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 30_000 });
+  // There and back again
+  await card(page).getByTestId("other-level").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText("See Kirkstall as a whole", { timeout: 30_000 });
+  await card(page).getByTestId("other-level").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 30_000 });
+  // The address is the link
+  const code = await opened(page);
+  await expect.poll(() => page.url()).toContain("osgb");
+  await page.reload();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 60_000 });
+  // By the neighbourhood's code it is another one, and the words are others
+  await page.evaluate((h) => void (location.hash = h), hash({ s: code }).slice(2));
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
+  expect((await way(card(page))).split(",")[0]).not.toBe(said.split(",")[0]);
+});
+
 test("an opened neighbourhood is still open after the assistant's next answer", async ({ page }) => {
   await open(page, { path: hash({ s: HEADINGLEY }) });
-  await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   // A link to one takes the map there
   await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 15_000 }).toBeGreaterThan(10);
   await page.getByTestId("tab-assistant").click();
   await ranking(page);
   await expect.poll(async () => (await numbers(page)).length).toBeGreaterThan(1);
   await page.getByTestId("tab-area").click();
-  await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   expect(await opened(page)).toBe(HEADINGLEY);
 });
 
 test("an area opened since does not make way for the one that was to be shown on the map", async ({ page }) => {
-  await open(page, { path: hash({ s: HEADINGLEY }) });
-  await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
-  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 15_000 }).toBeGreaterThan(10);
+  // A council's card is of one small area of it, and its button shows the council
+  await open(page, { path: hash({ s: LEEDS }) });
+  await expect(card(page).getByTestId("resolved-from")).toContainText("one small area of Leeds", { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 15_000 }).toBeGreaterThan(8);
   // Where it lies is asked for on the press, and the answer is slow
   const late = gate();
   let asked = 0;
-  await page.route(new RegExp(`q=${HEADINGLEY}`), async (route) => {
+  await page.route(new RegExp(`q=${LEEDS}`), async (route) => {
     asked++;
     await late.passed;
     await route.continue();
@@ -116,7 +154,7 @@ test("an area opened since does not make way for the one that was to be shown on
   await expect.poll(() => asked).toBe(1);
   await page.evaluate((h) => void (location.hash = h), hash({ s: LSOA }).slice(2));
   await expect(card(page)).toContainText("Leeds 034A", { timeout: 15_000 });
-  const answer = page.waitForResponse((r) => r.url().includes(`q=${HEADINGLEY}`));
+  const answer = page.waitForResponse((r) => r.url().includes(`q=${LEEDS}`));
   late.open();
   await (await answer).finished();
   await page.waitForTimeout(500);
@@ -179,7 +217,8 @@ test("a saved row has its score, price and level in the Shortlist, and its own c
   await expect(line.getByTestId("saved-facts")).toContainText(price);
   // Pressed, it opens as the row does
   await line.getByRole("button").first().click();
-  await expect(card(page).getByTestId("resolved-from")).toContainText(`one small area of ${name}`, { timeout: 30_000 });
+  await expect(card(page)).toContainText(`${name}, Leeds`, { timeout: 30_000 });
+  await expect(card(page).getByTestId("overall")).toHaveText(score);
   expect(await opened(page)).toBe(code);
 });
 
@@ -205,7 +244,7 @@ test("the Shortlist's scores are those of the weights on the page", async ({ pag
   const api = async (theme_weights: object) => {
     const url = (code: string) => `${apiUrl}/api/v1/areas/${code}?preset=balanced&theme_weights=${encodeURIComponent(JSON.stringify(theme_weights))}`;
     const [s, l] = await Promise.all([LSOA, HEADINGLEY].map(async (code) => (await page.request.get(url(code))).json()));
-    return [s.overall.toFixed(0), l.resolved_from.overall.toFixed(0)];
+    return [s.overall.toFixed(0), l.overall.toFixed(0)];
   };
   const apiUrl = await page.evaluate(() => performance.getEntriesByType("resource").map((e) => e.name).find((n) => n.includes("/api/v1/areas/"))!.split("/api/v1/")[0]);
   const before = await api({});
@@ -340,12 +379,12 @@ test("a neighbourhood in the search list can be opened and saved", async ({ page
   await expect(option).toBeVisible({ timeout: 15_000 });
   await button(search, en.Actions.openNamed, "Headingley").focus();
   await page.keyboard.press("Enter");
-  await expect(card(page).getByTestId("resolved-from")).toContainText(/one small area of Headingley, which scores \d+ as a whole\./, { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   await expect(page.getByTestId("tab-area")).toBeFocused();
   expect(await opened(page)).toBe(HEADINGLEY);
   await input.fill("Chapel Allerton");
   await page.getByRole("option").filter({ hasText: "Neighbourhood" }).first().click({ timeout: 15_000 });
-  await expect(card(page).getByTestId("resolved-from")).toContainText(/one small area of Chapel Allerton/, { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   expect(await opened(page)).toMatch(/^E02/);
 });
 
@@ -402,7 +441,9 @@ test.describe("on a phone", () => {
       await expect(found.first()).toBeVisible({ timeout: 15_000 });
       expect(Math.min(...(await sizes(found.getByRole("button"))))).toBeGreaterThanOrEqual(44);
       await button(page.getByTestId("search"), gd.Actions.openNamed, "Headingley").tap();
-      await expect(card(page).getByTestId("part-and-whole")).toBeVisible({ timeout: 30_000 });
+      const other = card(page).getByTestId("other-level");
+      await expect(other).toBeVisible({ timeout: 30_000 });
+      expect(Math.min(...(await sizes(other)))).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     });
   }

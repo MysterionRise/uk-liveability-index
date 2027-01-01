@@ -34,6 +34,8 @@ _BREAKS = re.compile("[\t\n\v\f\r\x85\u2028\u2029]")
 _UNSEEN = {"Cc", "Cf", "Cs"}
 # An area's code: a small area ("E01011350"), a council, or a postcode district ("LS6")
 _CODE = re.compile(r"[A-Z0-9]{1,12}")
+# A place's id in the gazetteer ("osgb4000000074574457", "osm:24905097")
+_PLACE_ID = re.compile(r"[A-Za-z0-9:_-]{1,40}")
 
 
 def one_line(value, limit: int) -> str:
@@ -84,6 +86,18 @@ class _Kept(BaseModel):
     model_config = ConfigDict(validate_assignment=True)
 
 
+class OpenedFor(_Kept):
+    """Which place a neighbourhood was opened for: its card then leads to the small area that has
+    the place's centre. By its code alone it named another small area than the card in the chat
+    (#256)."""
+
+    code: str = Field(description="Code of the neighbourhood: holds while that is `selected`")
+    place: str = Field(
+        title="Place Id",  # the page's types are named by it, and "Place" is a search result's
+        description="The place's id: see `centre_part` of a profile",
+    )
+
+
 class MapView(_Kept):
     bbox: tuple[float, float, float, float] | None = Field(
         None, description="west, south, east, north"
@@ -92,6 +106,9 @@ class MapView(_Kept):
     highlighted: list[str] = Field(default_factory=list, description="LSOA/MSOA codes to outline")
     selected: str | None = Field(
         None, description="Code of the open area profile: LSOA, or MSOA or council opened as such"
+    )
+    selected_for: OpenedFor | None = Field(
+        None, description="The place that an open neighbourhood was asked for by, if by one"
     )
     pois: list[Poi] = Field(default_factory=list, description="Markers to show")
 
@@ -122,6 +139,14 @@ class MapView(_Kept):
         store = get_store()
         known = isinstance(value, str) and (value in store.lsoa_index or value in store.wider_areas)
         return value if known else None
+
+    @field_validator("selected_for", mode="before")
+    @classmethod
+    def _by_a_place(cls, value):
+        given = _as_dict(value)
+        code, place = given.get("code"), given.get("place")
+        known = _code(code) and isinstance(place, str) and _PLACE_ID.fullmatch(place)
+        return {"code": code, "place": place} if known else None
 
     @field_validator("pois", mode="before")
     @classmethod

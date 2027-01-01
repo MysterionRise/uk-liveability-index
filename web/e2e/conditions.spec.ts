@@ -94,7 +94,7 @@ test("an area that only just misses can be saved and opened, and the map goes th
   const zoom = () => page.evaluate(() => (window as any).__map.getZoom());
   const before = await zoom();
   await row.getByRole("button", { name: en.Actions.openNamed.replace("{name}", "Headingley") }).click();
-  await expect(page.locator("#panel-area").getByTestId("resolved-from")).toContainText("one small area of Headingley", { timeout: 30_000 });
+  await expect(page.locator("#panel-area").getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   // The result has no place for it: the page looks that up
   await expect.poll(zoom, { timeout: 15_000 }).toBeGreaterThan(before + 2);
 });

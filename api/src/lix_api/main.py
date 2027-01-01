@@ -303,6 +303,13 @@ def area_profile(
     locale: QueryLocale = None,
     theme_weights: str | None = Query(None, description=WEIGHTS_DOC),
     indicator_weights: str | None = Query(None, description=MULTIPLIERS_DOC),
+    place: str | None = Query(
+        None,
+        max_length=MAX_REF,
+        description="Of a neighbourhood: the id of the town, the suburb or the village that it was "
+        "asked for by (see `centre_part`): the profile is then the one that the place has. The id "
+        "of a place somewhere else is passed over",
+    ),
 ) -> AreaProfile:
     """``locale`` (en, cy, gd, ga) picks the language of the area names; ``theme_weights``
     and ``indicator_weights`` re-score the area with the user's sliders and profile (the
@@ -314,11 +321,12 @@ def area_profile(
         theme_weights=_weights_json("theme_weights", theme_weights),
         indicator_weights=_weights_json("indicator_weights", indicator_weights),
         locale=locale,
+        place=place,
     )
 
 
 class RankRequest(BaseModel):
-    within: str | None = Field(None, max_length=MAX_REF)
+    within: str | None = Field(None, max_length=MAX_REF, description=ranking.WITHIN_DOC)
     radius_km: float | None = Field(None, gt=0, le=200)
     level: Level = "msoa"
     preset: str | None = Field(None, max_length=MAX_REF)

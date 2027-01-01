@@ -1,5 +1,6 @@
 """A range that a ranking is held to, and whose its two ends are (#616)."""
 
+import polars as pl
 import pytest
 
 from lix_api.agent.brief import brief_ranking
@@ -118,10 +119,10 @@ class TestLimitsThatContradictEachOther:
         assert "each other: only urban areas and only rural ones. Say that first" in r.note
 
     def test_a_budget_and_a_word_that_is_over_it(self, cities):
+        """The word holds for that list, and the budget is said to be left out of it (#641)."""
         r = rank(cities, "expensive", budget=[{"measure": "house_price", "at_most": 200_000}])
-        assert r.contradictory == ["indicator:house_price"]
-        said = "at least £300,000 (your own choice) and at most £200,000 (the user's budget)"
-        assert said in r.note and "all the rest" not in r.note
+        assert r.contradictory == [] and [n.reason for n in r.not_checked] == ["budget_set_aside"]
+        assert r.filters[0].at_most is None and r.results
 
     def test_a_range_with_something_in_it_is_none(self, cities):
         for asked in (HILLS, [{"measure": "hilliness", "at_least": 5, "at_most": 5}], ["flat"]):
@@ -148,3 +149,48 @@ class TestLimitsThatContradictEachOther:
             set_store(None)
         assert got.json()["contradictory"] == told.contradictory == ["indicator:hilliness"]
         assert got.json()["note"] == told.note and "contradict each other" in told.note
+
+
+class TestTheOrderIsNoLimit:
+    """ "594 areas have both a station and fewer than 12 crimes", said of a list with a limit on
+    crime that was in the order of the distance to a station (#489)."""
+
+    LIMIT = {"measure": "gp_distance", "at_most": 1_000}
+
+    def test_the_note_says_what_the_order_is(self, cities):
+        r = rank(cities, self.LIMIT, sort_by="indicator:station_distance")
+        assert r.candidates > len(r.results)
+        assert (
+            f"Only the first 5 of the {r.candidates} are listed, in the order of Distance to "
+            f"nearest station. That is no condition: the {r.candidates} were not chosen by it"
+        ) in r.note
+        assert r.note in brief_ranking(r, cities)["note"]
+
+    def test_and_who_was_left_out_for_it(self, cities):
+        """ "1,560 were not chosen by it", and 490 had been left out for having no such figure."""
+        gone = pl.when(pl.col("lsoa21cd").str.ends_with("1").not_())
+        store = Store(serve_dir=cities.serve_dir)
+        store.__dict__["features"] = cities.features.with_columns(
+            gone.then(pl.col(c)).alias(c) for c in ("raw__station_distance", "n__station_distance")
+        )
+        r = rank(store, self.LIMIT, sort_by="indicator:station_distance", level="lsoa")
+        met = rank(store, self.LIMIT, level="lsoa").candidates
+        assert r.candidates < met and r.sort_missing
+        assert (
+            f"and {r.candidates} of those have a figure for what the list is sorted by. Only the "
+            f"first 5 of the {r.candidates} are listed, in the order of Distance to nearest "
+            f"station. That is no condition: none was left out for it but the "
+            f"{met - r.candidates} without a figure"
+        ) in r.note
+        assert "not chosen by it" not in r.note
+
+    @pytest.mark.parametrize("by", ["overall", "indicator:gp_distance"])
+    def test_by_a_limit_or_the_overall_there_is_nothing_to_say(self, cities, by):
+        r = rank(cities, self.LIMIT, sort_by=by)
+        assert f"Only the first 5 of the {r.candidates} are listed. " in r.note
+        assert "no condition" not in r.note
+
+    def test_nor_where_all_are_listed(self, cities):
+        near = {"measure": "gp_distance", "at_most": 300}
+        r = rank(cities, near, sort_by="indicator:station_distance", limit=50)
+        assert 5 < r.candidates == len(r.results) and "no condition" not in r.note

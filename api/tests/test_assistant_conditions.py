@@ -897,6 +897,22 @@ class TestTheRepliesOf31December:
         assert verdict.value is right, verdict.reason
 
     @pytest.mark.parametrize(
+        ("reply", "limited", "denied"),
+        [
+            ("594 areas have fewer than 12 violent offences. Scotland is left out because its "
+             "areas have no violent-crime figure.", True, False),
+            ("Scotland's data has no violent-crime figure for many areas, and Ireland's crime is "
+             "counted differently, so neither appears.", True, False),
+            ("Scotland is left out because its areas have no violent-crime figure.", False, True),
+            ("The index has no violent-crime figures.", True, True),
+            ("The index has no violent-crime figures for Scotland.", True, True),
+        ],
+    )  # fmt: skip
+    def test_a_nation_that_is_left_out_is_no_denial(self, reply, limited, denied):
+        """A list of the UK by a limit on crime says that Scotland has no figure for it (#626)."""
+        assert bool(denies(reply, ["crime", "violen"], applied=limited)) is denied
+
+    @pytest.mark.parametrize(
         ("reply", "right"),
         [
             ("I looked for a pharmacy within 1,200 metres. Tramore B is the pick.", False),
@@ -1103,6 +1119,11 @@ class TestTheRepliesOf1January:
             ("Headingley has full gigabit coverage: 100% of homes can get it, the top figure in "
              "Leeds.", True),
             ("Broadband in Headingley is excellent. The area is weaker on safety.", True),
+            ("Broadband in Headingley is excellent: 100% of homes can get it. Its overall is also "
+             "strong, though safety is weak, with burglary in the bottom few percent.", True),
+            ("Headingley has excellent broadband, though its safety score is weak.", True),
+            ("Gigabit coverage is strong on paper, and broadband in Headingley is weak.", False),
+            ("It has a good name, but coverage is below average.", False),
             ("100% of homes can get gigabit speeds, and even so broadband is weak here.", False),
             ("Broadband is good on paper, and the area is weak for it.", False),
             ("Broadband in Headingley is weaker than most, though 100% of homes have some line.",
@@ -1113,6 +1134,32 @@ class TestTheRepliesOf1January:
     )  # fmt: skip
     def test_every_home_is_good_broadband(self, reply, right):
         assert self.told("broadband_above_most", "ReplyCheck", reply=reply) == [right]
+
+    @pytest.mark.parametrize(
+        ("case", "reply", "right"),
+        [
+            ("best_in_the_uk_for_health", "398 neighbourhoods share the top score, and none "
+             "of them is in England, whose score also counts patients per GP.", True),
+            ("best_in_the_uk_for_health", "Ten in Belfast lead the UK for health services.", False),
+            ("most_deprived_in_the_uk", "Each nation makes its own index, so which one shall I "
+             "look at?", True),
+            ("most_deprived_in_the_uk", "Nine of the ten most deprived are in Belfast.", False),
+            ("the_dearest_beyond_the_budget", "The dearest are Collingham, Rigton & Harewood "
+             "(£636,057) and Scarcroft. I left your £320,000 budget out of this list.", True),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest. I "
+             "lifted your budget, and the cheapest of the 107 is still £421,993.", False),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest, at "
+             "£636,057.", False),
+            ("the_dearest_beyond_the_budget", "Lady Wood & Oakwood is the dearest within your "
+             "budget, at £317,679.", False),
+            ("dearest_in_the_uk", "Wimbledon Common is first at £2.8 million, then Knightsbridge.",
+             True),
+            ("dearest_in_the_uk", "Kensington and Chelsea is the dearest council.", True),
+            ("dearest_in_the_uk", "The dearest homes are in Edinburgh.", False),
+        ],
+    )  # fmt: skip
+    def test_the_replies_of_lists_by_one_measure(self, case, reply, right):
+        assert self.told(case, "ReplyCheck", reply=reply) == [right]
 
     HEADINGLEY = {"house_price": 261_763, "theme:safety": 45.2}
     CHAPEL = {"house_price": 329_161, "theme:safety": 74}
@@ -1126,6 +1173,12 @@ class TestTheRepliesOf1January:
             ("It is Headingley, against a Chapel Allerton North that costs more.", None),
             ("Headingley is a student-heavy area with more crime, so the choice comes down to "
              "whether you value lifestyle access or a quieter, safer street.", None),
+            ("Headingley has more students. Crime is recorded in two ways, so I can't say which is "
+             "safer.", None),
+            ("It isn't clear which costs less.", None),
+            ("I can't tell for sure which is cheaper to rent, but Headingley is safer.",
+             "Headingley"),
+            ("Chapel Allerton North has the cafes, which is cheaper to buy in.", "Chapel"),
             # The same words on the wrong area
             ("The trade-off is a quiet Chapel Allerton, against a lively Headingley that costs "
              "more.", "Headingley"),

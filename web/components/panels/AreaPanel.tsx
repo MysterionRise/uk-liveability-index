@@ -41,7 +41,10 @@ export function AreaPanel() {
   const code = state.map.selected;
   const weightsKey = JSON.stringify(state.theme_weights ?? {});
   const multipliersKey = JSON.stringify(state.indicator_weights ?? {});
-  const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}`;
+  const found = searched?.code === code ? searched : null;
+  // By the place that a neighbourhood was opened for, its card is the one the place has in the chat
+  const place = state.map.selected_for?.code === code ? state.map.selected_for.place : undefined;
+  const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}|${place ?? ""}`;
 
   // The weights are the manifest's themes and measures once it is here, and the API refuses
   // any other
@@ -51,11 +54,13 @@ export function AreaPanel() {
     let cancelled = false;
     const themeWeights = JSON.parse(weightsKey) as Record<string, number>;
     const indicatorWeights = JSON.parse(multipliersKey) as Record<string, number>;
-    fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights)
+    fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights, place)
       .then((profile) => {
         if (cancelled) return;
         setLoaded({ key, profile });
-        setPart(profile.lsoa21cd === code ? null : { of: code, code: profile.lsoa21cd });
+        // The card of a neighbourhood is of all of it (#256)
+        const whole = profile.level === "msoa" || profile.lsoa21cd === code;
+        setPart(whole ? null : { of: code, code: profile.lsoa21cd });
       })
       .catch(
         (e) =>
@@ -66,7 +71,7 @@ export function AreaPanel() {
     return () => {
       cancelled = true;
     };
-  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, asked, setPart]);
+  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, place, asked, setPart]);
 
   if (!code) {
     // The search box outlines what it found; once something else is, this is no longer about it
@@ -98,7 +103,7 @@ export function AreaPanel() {
     );
   return (
     <div className="p-2">
-      <AreaProfileCard profile={loaded.profile!} opened={code} searched={searched?.code === code ? searched : null} />
+      <AreaProfileCard profile={loaded.profile!} opened={code} searched={found} />
     </div>
   );
 }

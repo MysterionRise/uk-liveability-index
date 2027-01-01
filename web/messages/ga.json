@@ -31,6 +31,7 @@
     "of_uk": "den RA",
     "of_I": "d'Éirinn",
     "of_uk_I": "den RA agus d'Éirinn",
+    "ofNeighbourhoods": "de chomharsanachtaí {coverageIn}",
     "of_E_W": "de Shasana agus den Bhreatain Bheag"
   },
   "Demo": {
@@ -345,7 +346,13 @@
     "themeGap": "Foilsíonn an náisiún seo róbheagán sonraí oscailte chun {themes} a scóráil: taispeántar “sonraí teoranta” ina leith, gan aon scór a chur san iomlán.",
     "part": "cuid",
     "whole": "iomlán",
-    "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}."
+    "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}.",
+    "neighbourhoodWith": "Tá lár {name} sa chomharsanacht seo.",
+    "lookCloser": "Féach níos grinne: {part}, an ceantar beag i lár {name}{overall, select, none {} other { (scór {overall})}}",
+    "lookCloserMiddle": "Féach níos grinne: {part}, an ceantar beag is gaire dá lár{overall, select, none {} other { (scór {overall})}}",
+    "wholeOf": "Féach ar {name} ina iomláine",
+    "subtitleWhole": "{level} · {ruc} · {population, number} cónaitheoir",
+    "leftOutPart": "Fágadh as an áireamh do {share, number}% de na cónaitheoirí, gan sonraí ansin: {measure}"
   },
   "Poi": {
     "phases": {
@@ -409,6 +416,7 @@
     "areas": "ceantair",
     "inPlace": "i {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "sa Bhreatain Mhór",
     "matched": "{count, number} ag meaitseáil",
     "matchedOf": "{count, number} as {total, number}",
     "subtitle": "{matched} · ualú: {preset}",
@@ -453,6 +461,17 @@
     "limitIs": "teorainn {value}",
     "ourChoiceNote": "“Ár rogha féin”: níor tugadh teorainn, mar sin seo an ceann is gnách. Iarr ceann eile mura n-oireann sé duit.",
     "partsNote": "Is iad “codanna” na ceantair bheaga i gceantar: is é a meán an figiúr, agus ní chomhlíonann gach ceann acu an teorainn.",
+    "side": {
+      "uk": "Níl ar an liosta ach ceantair sa RA: áiríonn Éire coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
+      "ireland": "Níl ar an liosta ach ceantair in Éirinn: áiríonn an RA coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
+      "overall": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní chuimsíonn a scór iomlán {themes}.",
+      "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní ó na figiúirí céanna is atá i ngach náisiún den RA a dhéantar a scór."
+    },
+    "oneNation": "Níl ar an liosta ach ceantair {nationIn}: tá a “{label}” féin ag gach náisiún, mar sin ní féidir figiúirí dhá náisiún a chur i gcomparáid.",
+    "notAlike": "Ní ó na bearta céanna a dhéantar an scór seo i ngach náisiún.",
+    "onlyIn": "{nations} amháin: {measures}.",
+    "oneAtATime": "Le hord cothrom a fháil, iarr liosta laistigh de náisiún amháin.",
+    "otherSources": "Tagann na figiúirí seo ó fhoinsí éagsúla: {list}.",
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
       "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",
@@ -460,6 +479,7 @@
       "about_people": "Ní roghnaítear áiteanna de réir cé atá ina gcónaí iontu, mar sin fágadh “{label}” ar leataobh.",
       "no_shared_scale": "Níor seiceáladh é: tugann gach náisiún scór do “{label}” ar a bhealach féin, mar sin níl aon teorainn amháin a oireann dóibh uile.",
       "under_every_council": "Tá do bhuiséad do “{label}” faoi bhun mheán gach comhairle anseo, agus mar sin níl an liosta teoranta aige.",
+      "budget_set_aside": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’iarr tú áiteanna daora.",
       "closest": "An tomhas is gaire anseo: “{label}”."
     }
   },

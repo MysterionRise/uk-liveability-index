@@ -527,7 +527,6 @@ class TestAScopeThatNamesNothing:
             "County Down",
             "County Tyrone",
             "County Londonderry",
-            "Great Britain",
             "Outer Hebrides",
             "Isle of Skye",
         ],
