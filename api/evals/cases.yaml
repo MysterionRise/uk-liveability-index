@@ -428,6 +428,7 @@ cases:
                   "counts differ between the two countries",
                   "measured differently", "defined differently", "not the same measure",
                   "not like for like", "isn't like for like", "different definition",
+                  "different census definition", "different census sources and definition",
                   "school pupils", "aged 15", "main status", "not directly comparable",
                   "aren't directly comparable", "can't be compared directly"]
       grounded: true

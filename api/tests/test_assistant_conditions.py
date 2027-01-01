@@ -1147,6 +1147,9 @@ class TestTheRepliesOf1January:
         [
             ("The two figures come from different censuses with different counting rules, so they "
              "shouldn't be read as a true comparison.", True),
+            ("The figures come from different census sources and definitions.", True),
+            ("The Irish and English figures come from different census definitions.", True),
+            ("The two figures come from different census years.", False),
             ("Hyde Park has the bigger share, 72.5% against 72.4%.", False),
             ("The two figures make a true comparison: 72.5% against 72.4%.", False),
         ],
