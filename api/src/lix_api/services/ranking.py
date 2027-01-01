@@ -560,6 +560,7 @@ def rank_areas(
     conditions: Sequence[Condition | dict] | None = None,
     also_show: Sequence[str] | None = None,
     budget: Sequence[Condition] = (),
+    any_price: bool = False,
 ) -> RankResult:
     """Best areas first (or worst, with ``direction="worst"``). Above the small areas
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
@@ -575,7 +576,8 @@ def rank_areas(
     Ireland does not make from the figures of every nation of the UK, the overall one too, is of
     the UK alone (``side`` in the result). ``budget``: what the user's profile says that they can
     pay, a condition of every list that has no figure of its own for it and is not
-    in the order of a figure about residents.
+    in the order of a figure about residents. ``any_price`` holds no area to it, and the result
+    names it as left out.
     """
     if level not in RANK_LEVELS:
         raise ValueError(
@@ -588,7 +590,8 @@ def rank_areas(
     if direction == "worst" and conds.match_measure(store, sort_by) not in conds.NOT_CONDITIONS:
         given = conds.worst_of_all(given, sort_measure(store, sort_by).sort_by)
     call, no_budget = conds.the_dearest(store, given, sort_by, direction)
-    asked, in_order = conds.with_the_order(store, call, () if no_budget else budget, sort_by)
+    held_to = () if no_budget or any_price else budget
+    asked, in_order = conds.with_the_order(store, call, held_to, sort_by)
     dear = conds.asks_for_dear(store, given, sort_by, direction)
     if not in_order:
         sort_by, direction = "overall", "best"
@@ -926,7 +929,7 @@ def rank_areas(
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
-    numbers = conds.account(store, checked, given, budget, dear)
+    numbers = conds.account(store, checked, given, budget, dear, any_price)
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
         of_one,

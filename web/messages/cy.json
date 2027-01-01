@@ -489,6 +489,7 @@
       "under_every_council": "Mae eich cyllideb ar gyfer “{label}” yn is na chyfartaledd pob cyngor yma, felly nid yw’r rhestr yn cael ei chyfyngu ganddi.",
       "budget_set_aside": "Ni chafodd eich cyllideb ar gyfer “{label}” ei defnyddio ar gyfer y rhestr hon, oherwydd i chi ofyn am leoedd drud.",
       "budget_not_asked": "Ni chafodd eich cyllideb ar gyfer “{label}” ei defnyddio ar gyfer y rhestr hon, oherwydd i chi ofyn am rywbeth arall.",
+      "budget_any_price": "Ni chafodd eich cyllideb ar gyfer “{label}” ei defnyddio ar gyfer y rhestr hon: mae ynddi leoedd am unrhyw bris.",
       "closest": "Y mesur agosaf yma: “{label}”."
     }
   },

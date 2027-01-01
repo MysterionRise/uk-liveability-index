@@ -411,8 +411,31 @@ class TestARanking:
         r = ranked(on_the_page(), conditions=[{"measure": "house_price"}])
         assert limits(r) == {PRICE: (320_000, True, False)}
 
-    def test_a_question_may_leave_it_out(self, on_the_page):
-        assert ranked(on_the_page(), any_price=True).filters == []
+    @pytest.mark.parametrize(
+        ("how", "reason", "said"),
+        [
+            ({}, "budget_any_price", "for it has places at any price: say so"),
+            ({"sort_by": "no2"}, "budget_any_price", "for it has places at any price: say so"),
+            ({"sort_by": PRICE, "direction": "worst"}, "budget_set_aside", "expensive places"),
+        ],
+    )
+    def test_a_question_may_leave_it_out_and_the_list_says_so(
+        self, cities, on_the_page, how, reason, said
+    ):
+        """The assistant sent any_price for "the highest house prices" without being asked to, and
+        neither the card nor the answer spoke of the £320,000 (#689)."""
+        r = ranked(on_the_page(), any_price=True, **how)
+        plain = ranked(on_the_page("Two kids"), **how)
+        assert r.filters == [] and [a.code for a in r.results] == [a.code for a in plain.results]
+        assert [(n.measure, n.asked, n.reason) for n in r.not_checked] == [
+            (PRICE, "at most £320,000", reason)
+        ]
+        assert "The user's own budget (Typical house price at most £320,000) was left" in r.note
+        assert said in r.note and not plain.not_checked
+        # A limit within it holds it, and nobody without a budget is told of one
+        cheaper = [{"measure": PRICE, "at_most": 300_000}]
+        assert not ranked(on_the_page(), any_price=True, conditions=cheaper, **how).not_checked
+        assert not ranked(on_the_page("Two kids"), any_price=True, **how).not_checked
 
     def test_taken_off_the_page_it_holds_no_list(self, on_the_page):
         """The words stay in the description, and the model went by them half of the time."""

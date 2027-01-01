@@ -489,6 +489,7 @@
       "under_every_council": "Tá do bhuiséad do “{label}” faoi bhun mheán gach comhairle anseo, agus mar sin níl an liosta teoranta aige.",
       "budget_set_aside": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’iarr tú áiteanna daora.",
       "budget_not_asked": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’fhiafraigh tú faoi rud éigin eile.",
+      "budget_any_price": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo: tá áiteanna ar aon phraghas uirthi.",
       "closest": "An tomhas is gaire anseo: “{label}”."
     }
   },

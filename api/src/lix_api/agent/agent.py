@@ -772,10 +772,10 @@ def rank_areas(
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
     shown = not_to_pick_by(get_store(), conditions or (), also_show, sort_by)
-    told = None if any_price else _told_profile(ctx.deps.state)
+    told = _told_profile(ctx.deps.state)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, budget=told.budget if told else (),
+        conditions=conditions, budget=told.budget if told else (), any_price=any_price,
         limit=max(1, min(limit, MAX_LISTED)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:

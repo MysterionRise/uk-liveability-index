@@ -281,10 +281,11 @@ BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typi
 PRICE_CHANGE = "indicator:price_change"
 # What a budget is for, to buy or to rent
 PRICES = ("indicator:house_price", PRIVATE_RENT)
-# Why a list goes without the budget of the user's profile, or a part of it → what they ask for
+# Why a list goes without the budget of the user's profile, or a part of it
 OF_THE_BUDGET = {
-    "budget_set_aside": "expensive places",
-    "budget_not_asked": "something else",
+    "budget_set_aside": "they ask for expensive places",
+    "budget_not_asked": "they ask for something else",
+    "budget_any_price": "it has places at any price",
 }
 # In pounds, and nobody is the cheaper by them: what the homes that an area has are charged, which
 # are smaller in one than in another, and what people earn
@@ -1781,6 +1782,7 @@ def account(
     given: Sequence[Asked],
     budget: Iterable[Condition | dict],
     dear: bool,
+    any_price: bool = False,
 ) -> list[str]:
     """What became of every number that a ranking was given, told once, at its end, whatever its
     order and its conditions. The user's budget, which may be to buy or to rent, is held where every
@@ -1789,7 +1791,9 @@ def account(
     with what holds instead. So is each limit of the call that no filter has. Each way to lose a
     budget had a sentence of its own, and the next way had none (#641, #655, #673, #678). That there
     is no figure comes before what was asked: the rent was left out in Belfast "because you asked
-    about something else" (#685). ``dear``: as ``asks_for_dear`` says."""
+    about something else" (#685). ``dear``: as ``asks_for_dear`` says. ``any_price``: the call left
+    the budget out by itself, which the model does without being asked to, and nothing said so
+    (#689). The reason is true of both."""
 
     def alone(a: Asked) -> RankFilter:
         ends = {"at_most": a.at_most, "at_least": a.at_least}
@@ -1819,7 +1823,8 @@ def account(
         if (f := held.get(b.measure)) and not f.by_default:
             replaced.append((words(f), words(b)))
         else:
-            reason = "budget_set_aside" if dear else "budget_not_asked"
+            reason = "budget_any_price" if any_price else "budget_not_asked"
+            reason = "budget_set_aside" if dear else reason
             reason = checked.blank.get(b.measure, reason)
             checked.apart.add(b.measure)
             checked.not_checked.append(NotChecked(
@@ -1933,7 +1938,7 @@ def not_checked_note(
     if aside:
         budget = " or ".join(f"{n.label} {n.asked}" for n in aside)
         said.append(
-            f"The user's own budget ({budget}) was left out of this list, for they ask for "
+            f"The user's own budget ({budget}) was left out of this list, for "
             f"{OF_THE_BUDGET[aside[0].reason]}: say so in one sentence"
         )
     for n in left:

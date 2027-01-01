@@ -53,7 +53,9 @@ ORDERS = list(product(
 # Two councils with a rent each, either of them alone, no prices, no rents, and all of it
 SCOPES = ["England", "Brighton", "Dublin", "Edinburgh", "Belfast", "Leeds", None]
 NO_FIGURE = {"Dublin": {PRICE: "I", RENT: "I"}, "Edinburgh": {RENT: "S"}, "Belfast": {RENT: "N"}}
-OF_THE_BUDGET = ("budget_set_aside", "budget_not_asked", "under_every_council")
+OF_THE_BUDGET = (
+    "budget_set_aside", "budget_not_asked", "budget_any_price", "under_every_council",
+)  # fmt: skip
 
 
 @pytest.fixture(scope="module")
@@ -97,7 +99,7 @@ def is_within(r, budget) -> bool:
 @pytest.fixture(scope="module")
 def every_call(cities):
     """Each budget meets each kind of condition in each order, in a scope that changes from one to
-    the next."""
+    the next. Every fifth call has ``any_price``."""
     calls = []
     every = product(BUDGETS, CONDITIONS, ORDERS)
     for i, (budget, conditions, (by, direction)) in enumerate(every):
@@ -105,12 +107,14 @@ def every_call(cities):
         place = SCOPES[i % len(SCOPES)]
         try:
             r = ranking.rank_areas(
-                cities, place, level="msoa", limit=3, **call,
+                cities, place, level="msoa", limit=3, any_price=i % 5 == 0, **call,
                 budget=[Condition.model_validate(b) for b in budget],
             )  # fmt: skip
         except ValueError:  # no order of this place: one rent for all of it, or none
             continue
-        calls.append((r, budget, conditions, (place, budget, conditions, by, direction)))
+        calls.append(
+            (r, budget, conditions, (place, budget, conditions, i % 5 == 0, by, direction))
+        )
     return calls
 
 
@@ -144,7 +148,7 @@ def test_no_reason_is_given_that_is_untrue(every_call):
     """ "Because you asked for expensive places" was said of the dearest areas under £200,000, to
     somebody who can pay £250,000. And the rent was left out in Belfast "because you asked about
     something else", where no rent is measured: that comes before any other reason (#685)."""
-    given, blank = 0, 0
+    given, blank, seen = 0, 0, set()
     for r, budget, conditions, call in every_call:
         parts = {measure for measure, *_ in numbers(budget)}
         none = NO_FIGURE.get(call[0], {})
@@ -153,15 +157,17 @@ def test_no_reason_is_given_that_is_untrue(every_call):
                 assert (n.reason == "not_in_nation") is (n.measure in none), (call, n)
                 assert n.nations == ([none[n.measure]] if n.measure in none else []), (call, n)
                 blank += n.measure in none
-        reasons = {n.reason for n in r.not_checked} & {"budget_set_aside", "budget_not_asked"}
+        reasons = {n.reason for n in r.not_checked if n.reason.startswith("budget_")}
         if not reasons:
             continue
         given += 1
-        *_, by, direction = call
+        *_, any_price, by, direction = call
         dear = (by in (PRICE, RENT) and direction == "worst") or c("expensive") in conditions
-        assert reasons == {"budget_set_aside" if dear else "budget_not_asked"}, call
+        other = "budget_any_price" if any_price else "budget_not_asked"
+        assert reasons == {"budget_set_aside" if dear else other}, call
+        seen |= reasons
         assert not is_within(r, budget), call
-    assert given > 100 and blank > 200
+    assert given > 100 and blank > 200 and len(seen) == 3
 
 
 def test_where_nothing_is_said_of_the_budget_each_area_is_within_it(every_call):
