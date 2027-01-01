@@ -202,7 +202,7 @@ describe("the card of all of a neighbourhood (#256)", () => {
 
 it("a note beside a figure has a space before it, also for who copies the card or hears it read", () => {
   const fact = { id: "rent", label: "Rent", theme: "affordability", unit: "£ a month", role: "scored", quality: "broadcast_lad", value: 1154, score: 50, stands_in_for: "house_price" };
-  const text = card({ key_facts: [fact] } as unknown as Partial<AreaProfile>).replace(/<[^>]+>/g, "");
+  const text = card({ key_facts: [fact] } as unknown as Partial<AreaProfile>).split(/<[^>]+>/).join("");
   expect(text).toMatch(/[^ ] · stands in for/);
   expect(text).toMatch(/[^ ] \([^)]*council/);
 });
