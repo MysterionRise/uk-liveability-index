@@ -12,15 +12,18 @@ import gd from "@/messages/gd.json";
 import { RankedList } from "./RankedList";
 
 // The labels as config/ and config/i18n have them
-const words = (house_price: string, price_to_income: string, iod_crime: string, safety: string) => ({
-  indicators: { house_price: { label: house_price }, price_to_income: { label: price_to_income }, iod_crime: { label: iod_crime } },
+const words = (house_price: string, price_to_income: string, iod_crime: string, safety: string, private_rent: string) => ({
+  indicators: {
+    house_price: { label: house_price }, price_to_income: { label: price_to_income }, iod_crime: { label: iod_crime },
+    private_rent: { label: private_rent },
+  },
   themes: { safety: { label: safety } },
 });
-const ENGLISH = words("Typical house price", "Price to local income", "Deprivation index crime domain", "Safety");
+const ENGLISH = words("Typical house price", "Price to local income", "Deprivation index crime domain", "Safety", "Private rent (council average)");
 const I18N = {
-  cy: words("Pris tŷ arferol", "Pris o'i gymharu ag incwm lleol", "Parth troseddu'r mynegai amddifadedd", "Diogelwch"),
-  gd: words("Prìs taighe àbhaisteach", "Prìs an coimeas ri teachd-a-steach ionadail", "Raon eucoir a' chlàr-amais bochdainn", "Sàbhailteachd"),
-  ga: words("Praghas tí tipiciúil", "Praghas i gcomparáid le hioncam áitiúil", "Fearann coireachta an innéacs díothachta", "Sábháilteacht"),
+  cy: words("Pris tŷ arferol", "Pris o'i gymharu ag incwm lleol", "Parth troseddu'r mynegai amddifadedd", "Diogelwch", "Rhent preifat (cyfartaledd y cyngor)"),
+  gd: words("Prìs taighe àbhaisteach", "Prìs an coimeas ri teachd-a-steach ionadail", "Raon eucoir a' chlàr-amais bochdainn", "Sàbhailteachd", "Màl prìobhaideach (cuibheas na comhairle)"),
+  ga: words("Praghas tí tipiciúil", "Praghas i gcomparáid le hioncam áitiúil", "Fearann coireachta an innéacs díothachta", "Sábháilteacht", "Cíos príobháideach (meán na comhairle)"),
 };
 vi.mock("@/components/AppData", () => ({
   useData: () => ({
@@ -51,6 +54,9 @@ const BY_REASON: Record<NotChecked["reason"], NotChecked> = {
     asked: "iod_crime", measure: "indicator:iod_crime", label: "Deprivation index crime domain", reason: "no_shared_scale",
     instead: { measure: "theme:safety", label: "Safety", unit: "score" },
   },
+  under_every_council: {
+    asked: "at most £900 a month", measure: "indicator:private_rent", label: "Private rent (council average)", reason: "under_every_council",
+  },
 };
 const ALL = Object.values(BY_REASON);
 
@@ -79,6 +85,7 @@ describe("what a ranking could not check (#489)", () => {
       "Not checked: the index has no measure called “padel padel”.",
       "Places are not picked by who lives in them, so “Price to local income” was left aside. The closest measure here: “Typical house price”.",
       "Not checked: each nation scores “Deprivation index crime domain” in its own way, so no one limit fits them all. The closest measure here: “Safety”.",
+      "Your budget for “Private rent (council average)” is under the average of every council here, so the list is not held to it.",
     ]);
     expect(html.lastIndexOf('data-testid="not-checked"')).toBeLessThan(html.indexOf("<ol"));
   });

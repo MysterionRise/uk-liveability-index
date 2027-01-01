@@ -12,7 +12,7 @@ the object holds each area's figures apart, without units or which way is better
 
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -273,7 +273,8 @@ def brief_ranking(
             facts = measured(content.sort_by, store.indicators, {}) if store else {}
             facts |= {"measure": content.sort_by, "label": label, "unit": unit}
             shown = [*shown, Measured(**facts)]
-    rows = [_ranked_row(a, shown, content.sort_by) for a in content.results]
+    either = {f.measure for f in content.filters if f.or_else}
+    rows = [_ranked_row(a, shown, content.sort_by, either) for a in content.results]
     if content.covers:
         said["covers"] = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
     said = {k: v for k, v in said.items() if v not in (None, [], {}) and k != "results"}
@@ -310,6 +311,9 @@ def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None")
     for m in shown:
         if f := limits.get(m.measure):
             words = f"{m.label}: {limit_in_words(f, whose=True)}"
+            if f.or_else:
+                other = next((o.label for o in r.filters if o.measure == f.or_else), f.or_else)
+                words += f", or else {other}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
@@ -374,11 +378,14 @@ def _ends_of_the_list(
 AN_ESTIMATE = ", an estimate"  # after a figure that is no count
 
 
-def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
+def _ranked_row(
+    a: RankedArea, shown: list[Measured], sort_by: str, either: Collection[str] = ()
+) -> dict:
     """An area of a ranking. A theme without a score and an area without a price keep their
     null: that is a gap in the data. Where not every small area of it meets a limit, the figure
-    says how many do."""
-    for_the_page = {"centre", "measures", "sort_value", "sort_score", "estimated"}
+    says how many do. ``either``: the price and the rent of somebody who would buy or rent, of
+    which a row says which one is within the budget."""
+    for_the_page = {"centre", "measures", "sort_value", "sort_score", "estimated", "meets"}
     row = a.model_dump(mode="json", exclude=for_the_page)
     row = {k: v for k, v in row.items() if v not in (None, {}) or k == "median_price"}
     units = {m.measure: m.unit for m in shown}
@@ -386,6 +393,8 @@ def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
     for measure, f in a.measures.items():
         words = "no figure" if f.value is None else _figure(f.value, units.get(measure, ""))
         words += AN_ESTIMATE * (measure in a.estimated)
+        if measure in either and f.value is not None:
+            words += ", within the budget" if measure in a.meets else ", over the budget"
         if f.parts_met is not None and f.parts_met < f.parts:
             words += f"; {f.parts_met} of {f.parts} parts meet it"
         figures[_short_id(measure)] = words

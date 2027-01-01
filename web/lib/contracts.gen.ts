@@ -278,9 +278,10 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area
  */
-export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
+export type Reason =
+  "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure" | "under_every_council";
 /**
  * What was asked about and has no row: no area here has a figure for it, or no measure has that name
  */
@@ -444,7 +445,7 @@ export type Selected = string | null;
 export type Mode = "consumer" | "analyst";
 export type Preset3 = string;
 /**
- * The user's budget, which every ranking is held to: at most a home's price and a month's rent. An empty list: they took it off. None: they gave none
+ * The user's budget, which every ranking is held to: at most a home's price, or a month's rent. An area meets a budget of both with one of them. An empty list: they took it off. None: they gave none
  */
 export type Conditions = Condition[] | null;
 /**
@@ -580,9 +581,13 @@ export type Measure5 = string;
  */
 export type Met = number | null;
 /**
- * Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two
+ * Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two. Of two that have `or_else`, those without a figure for either
  */
 export type Missing = number;
+/**
+ * The measure of the one other filter that will do in place of this one. Each of the two names the other, and a listed area meets at least one of them: who would pay £320,000 to buy or £1,000 a month to rent needs no area that has both
+ */
+export type OrElse = string | null;
 /**
  * The unit of its figures; "score" for a 0–100 score
  */
@@ -605,7 +610,7 @@ export type Covers = CoveredCouncil[] | null;
  */
 export type Direction1 = "best" | "worst";
 /**
- * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them
+ * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one
  */
 export type Filters = RankFilter[];
 /**
@@ -649,6 +654,10 @@ export type LocalAuthority2 = string;
  * Typical house price: a small area's is the median of its sales, a larger area's their geometric mean by residents, as a comparison gives it
  */
 export type MedianPrice1 = number | null;
+/**
+ * Of two filters that will do in place of each other (`or_else`), the measures of those that this area meets: one or both. Empty where there are no such two
+ */
+export type Meets = string[];
 /**
  * In the locale asked for
  */
@@ -715,7 +724,7 @@ export type Total = number;
  */
 export type Within1 = string | null;
 /**
- * The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent
+ * The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent, or one of the two where it has both
  */
 export type Conditions1 = Condition[];
 /**
@@ -1298,6 +1307,7 @@ export interface RankFilter {
   measure: Measure5;
   met?: Met;
   missing: Missing;
+  or_else?: OrElse;
   unit: Unit4;
 }
 /**
@@ -1358,6 +1368,7 @@ export interface RankedArea {
   local_authority: LocalAuthority2;
   measures?: Measures1;
   median_price?: MedianPrice1;
+  meets?: Meets;
   name: Name9;
   name_en?: NameEn2;
   overall: Overall4;

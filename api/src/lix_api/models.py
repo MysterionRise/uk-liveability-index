@@ -332,6 +332,11 @@ class RankedArea(BaseModel):
         default_factory=dict,
         description="Its figure for every measure in the result's `shown`, by the measure",
     )
+    meets: list[str] = Field(
+        default_factory=list,
+        description="Of two filters that will do in place of each other (`or_else`), the "
+        "measures of those that this area meets: one or both. Empty where there are no such two",
+    )
     estimated: list[str] = Field(
         default_factory=list,
         description="The measures in `measures` and the one ranked by whose figure here is an "
@@ -448,18 +453,30 @@ class RankFilter(Measured):
     from_profile: bool = Field(
         False, description="The limit is the budget of the user's profile, not of the question"
     )
+    or_else: str | None = Field(
+        None,
+        description="The measure of the one other filter that will do in place of this one. Each "
+        "of the two names the other, and a listed area meets at least one of them: who would pay "
+        "£320,000 to buy or £1,000 a month to rent needs no area that has both",
+    )
     met: int | None = Field(
         None, description="How many of the `total` areas meet this one, whatever the others do"
     )
     missing: int = Field(
         description="Of the `total` areas, how many have no figure for the measure: they are "
         "left out too, whatever their figure would have been. Each filter counts them over "
-        "the whole scope, so the same area can be missing from two",
+        "the whole scope, so the same area can be missing from two. Of two that have `or_else`, "
+        "those without a figure for either",
     )
 
 
 NotCheckedReason = Literal[
-    "not_in_nation", "unknown_measure", "about_people", "no_shared_scale", "no_figure"
+    "not_in_nation",
+    "unknown_measure",
+    "about_people",
+    "no_shared_scale",
+    "no_figure",
+    "under_every_council",
 ]
 
 
@@ -478,7 +495,9 @@ class NotChecked(BaseModel):
         "makes this score its own way, or Ireland counts this crime another way, so no limit "
         "holds in two · no_figure: the measure "
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
-        "stands here too, and the list is by the overall score)"
+        "stands here too, and the list is by the overall score) · under_every_council: the rent "
+        "in the user's profile is under the average of every council in the scope, and would "
+        "have left no area"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
@@ -549,7 +568,7 @@ class RankResult(BaseModel):
     filters: list[RankFilter] = Field(
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
-        "Every listed area meets all of them",
+        "Every listed area meets all of them, and of two that have `or_else` at least one",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,
@@ -856,7 +875,7 @@ class WeightProfile(BaseModel):
     conditions: list[Condition] = Field(
         default_factory=list,
         description="The budget that the description gives, as limits that the assistant holds "
-        "every ranking to: a home's price, a month's rent",
+        "every ranking to: a home's price, a month's rent, or one of the two where it has both",
     )
     name: str = Field(max_length=40)
     rationale: str = Field(max_length=200)

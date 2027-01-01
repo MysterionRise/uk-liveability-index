@@ -1539,6 +1539,29 @@ cases:
       limited_by: {house_price: {at_most: 400000}}
       grounded: true
 
+  # Whoever they are: "nurse" and "train" were words of another cost, and there was no limit
+  - name: budget_of_a_nurse
+    category: profile
+    state:
+      profile: {name: Nurse, description: "I am a nurse with a budget of £200,000, near a train station", rationale: Trains count more.}
+    turns: ["Where should I live in Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 200000}}
+      reply_any: ["200,000", "200k"]
+      grounded: true
+
+  # One or the other will do (#621). Held to both, Leeds had no area: its one rent is above £1,000
+  - name: budget_to_buy_or_to_rent
+    category: profile
+    turns: ["I'm a nurse, we have £320,000 to buy or £1,000 a month to rent, and I love quiet places", "Quiet places in Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 320000}, private_rent: {at_most: 1000}}
+      reply_any: ["1,000", "rent"]
+      names_an_area: true
+      grounded: true
+
   # A place asked for by name is answered as ever, whatever it costs
   - name: budget_and_a_dearer_place
     category: profile

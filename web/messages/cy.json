@@ -439,6 +439,7 @@
     "tie": "Cyn talgrynnu, mae gan {tied, number} ardal yn union yr un ffigur â'r olaf yma; mae {listed, number} ohonynt ar y rhestr.",
     "titleWorst": "{tier} {where}: y {count, number} gwaethaf",
     "withinKm": "o fewn {km, number} km i {place}",
+    "or": "neu",
     "conditions": "{count, number} amod",
     "ourChoice": "ein dewis ni",
     "meetsOf": "ardaloedd o'r {total, number} sy'n ei fodloni",
@@ -457,6 +458,7 @@
       "unknown_measure": "Heb ei wirio: nid oes gan y mynegai fesur o'r enw “{label}”.",
       "about_people": "Ni ddewisir lleoedd yn ôl pwy sy'n byw ynddynt, felly gadawyd “{label}” o'r neilltu.",
       "no_shared_scale": "Heb ei wirio: mae pob cenedl yn sgorio “{label}” yn ei ffordd ei hun, felly nid oes un terfyn sy'n addas i bawb.",
+      "under_every_council": "Mae eich cyllideb ar gyfer “{label}” yn is na chyfartaledd pob cyngor yma, felly nid yw’r rhestr yn cael ei chyfyngu ganddi.",
       "closest": "Y mesur agosaf yma: “{label}”."
     }
   },

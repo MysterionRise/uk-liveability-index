@@ -27,6 +27,7 @@ from lix_api.models import (
     NotCheckedReason,
     RankFilter,
 )
+from lix_api.services.budget import PRIVATE_RENT
 from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
     ESTIMATED_NOTE,
@@ -633,9 +634,12 @@ def with_the_budget(
 ) -> list[Asked]:
     """``asked`` with the budget of the user's profile before it, so that every part of the answer
     names it first. A figure for the same measure in the question holds for that list, in place of
-    the budget; "cheap" without one means what they can pay."""
+    the budget; "cheap" without one means what they can pay. Who would buy or rent has two, and an
+    area needs one of them (#621); a question about one of the two is about that one alone."""
+    own = read(store, budget, None)
+    named = {a.measure for a in asked if a.limited} & {a.measure for a in own}
     given = {a.measure for a in asked if a.at_most is not None or a.at_least is not None}
-    own = [a for a in read(store, budget, None) if a.measure not in given]
+    own = [a for a in own if a.measure not in given and (not named or a.measure in named)]
     return [replace(a, from_profile=True) for a in own] + list(asked)
 
 
@@ -712,6 +716,19 @@ class Checked:
     nations: set[str]  # of the areas in the scope
     # For a usual limit that no area meets, the figure that comes closest to it
     closest: dict[str, float] = field(default_factory=dict)
+    either: int = 0  # the areas that meet one of the two filters that have `or_else`
+
+    def needs(self) -> list[list[RankFilter]]:
+        """The filters by need: each is one by itself, but for the two that will do in place of
+        each other."""
+        out: dict[str, list[RankFilter]] = {}
+        for f in self.filters:
+            out.setdefault(min(f.measure, f.or_else or f.measure), []).append(f)
+        return list(out.values())
+
+    def met(self, need: list[RankFilter]) -> int:
+        """How many areas meet a need, whatever the others do."""
+        return self.either if need[1:] else need[0].met or 0
 
 
 def _why_not(
@@ -756,6 +773,9 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
     filters = [_filter(store, m, conditions, nations) for m, conditions in limited.items()]
+    if len(budget := [f for f in filters if f.from_profile]) == 2:  # "to buy" and "to rent"
+        buy, rent = budget
+        buy.or_else, rent.or_else = rent.measure, buy.measure
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
@@ -861,8 +881,9 @@ def of_the_parts(checked: Checked) -> list[pl.Expr]:
 
 
 def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
-    """The areas of ``df`` that meet every filter. Each filter counts, over all of them, those
-    that meet it and those without a figure, so what it says does not depend on the others."""
+    """The areas of ``df`` that meet every filter, or one of the two that have `or_else`. Each
+    filter counts, over all of them, those that meet it and those without a figure, so what it
+    says does not depend on the others."""
     if not checked.filters:
         return df
     tests = df.select(
@@ -876,7 +897,49 @@ def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
             figures = df.select(seen(f.measure, pl.col("small"))).to_series()
             closest = figures.max() if f.at_most is None else figures.min()
             checked.closest |= {} if closest is None else {f.measure: closest}
-    return df.filter(tests.select(pl.all_horizontal(pl.all())).to_series())
+    needs = [pl.any_horizontal(f.measure for f in need) for need in checked.needs()]
+    for need, one_of_them in zip(checked.needs(), needs, strict=True):
+        if need[1:]:
+            checked.either = int(tests.select(one_of_them).to_series().sum())
+            for f in need:
+                f.missing = df.filter(no_figure(need)).height
+    if left := [f for f in checked.filters if df.height and _under_every_council(f)]:
+        # Every neighbourhood of Leeds has the council's rent, and none was left (#621)
+        checked.filters = [f for f in checked.filters if f not in left]
+        checked.not_checked += [
+            NotChecked(
+                asked=limit_in_words(f), measure=f.measure, label=f.label,
+                reason="under_every_council",
+            )
+            for f in left
+        ]  # fmt: skip
+        return apply(checked, df)
+    return df.filter(tests.select(pl.all_horizontal(needs)).to_series())
+
+
+def _under_every_council(f: RankFilter) -> bool:
+    """Whether a filter is what the user can pay as rent, and no council of the scope has an
+    average within it. One in the question empties the list, as any other limit there."""
+    return f.measure == PRIVATE_RENT and f.from_profile and not f.or_else and not f.met
+
+
+def no_figure(need: list[RankFilter]) -> pl.Expr:
+    """Whether an area has no figure for a need, and is left out for that."""
+    return pl.all_horizontal(pl.col(column_of(f.measure)).is_null() for f in need)
+
+
+def one_of(row: dict, checked: Checked) -> list[str]:
+    """Which of the two filters that will do in place of each other a listed area meets."""
+    return [f.measure for f in checked.filters if f.or_else and row[f"meets__{f.measure}"]]
+
+
+def which_it_meets(checked: Checked) -> list[pl.Expr]:
+    """A column for each of those two, for ``one_of``."""
+    return [
+        _meets(f, seen(f.measure, pl.col("small"))).alias(f"meets__{f.measure}")
+        for f in checked.filters
+        if f.or_else
+    ]
 
 
 def _spread(store: Store, scores: pl.DataFrame, measure: str) -> float:
@@ -944,23 +1007,32 @@ def near_misses(
     ``name_of``: a row's name."""
     filters = checked.filters
     areas = df.with_columns(seen(f.measure, pl.col("small")).alias(f.measure) for f in filters)
-    areas = areas.drop_nulls([f.measure for f in filters])
-    gaps = [_gap(f, _spread(store, scores, f.measure)) for f in filters]
+    missed, gaps = [], []
+    for need in checked.needs():
+        areas = areas.filter(pl.any_horizontal(pl.col(f.measure).is_not_null() for f in need))
+        missed.append(~pl.any_horizontal(_meets(f, pl.col(f.measure)) for f in need))
+        # Of two that will do in place of each other, the one that it is closer to
+        gaps.append(
+            pl.min_horizontal(
+                pl.when(pl.col(f.measure).is_not_null()).then(
+                    _gap(f, _spread(store, scores, f.measure))
+                )
+                for f in need
+            )
+        )
     areas = areas.with_columns(
-        pl.sum_horizontal(~_meets(f, pl.col(f.measure)) for f in filters).alias("missed"),
+        pl.sum_horizontal(missed).alias("missed"),
         pl.sum_horizontal(gaps).round(9).alias("gap"),
     ).filter(pl.col("missed") > 0)
     closest = areas.sort("missed", "gap", "code").head(FEW)
     out = []
     for r in closest.iter_rows(named=True):
+        beyond = {f.measure for f in filters if _is_beyond(f, r[f.measure], r["nation"])}
         misses = [
             Miss(measure=f.measure, value=value_in(store, f.measure, r))
             for f in filters
-            if (
-                f.at_most is not None
-                and r[f.measure] > f.at_most_by_nation.get(r["nation"], f.at_most)
-            )
-            or (f.at_least is not None and r[f.measure] < f.at_least)
+            if f.measure in beyond
+            and (not f.or_else or f.or_else in beyond or r[f.or_else] is None)
         ]
         out.append(NearMiss(
             code=r["code"], name=name_of(r), local_authority=r["lad_nm"], misses=misses,
@@ -968,6 +1040,14 @@ def near_misses(
             estimated=estimated_of(r, [m.measure for m in misses]),
         ))  # fmt: skip
     return out
+
+
+def _is_beyond(f: RankFilter, value: float | None, nation: str) -> bool:
+    """Whether one area's figure is outside a filter's limits."""
+    if value is None:
+        return False
+    most = f.at_most_by_nation.get(nation, f.at_most)
+    return (most is not None and value > most) or (f.at_least is not None and value < f.at_least)
 
 
 def contradictory(checked: Checked) -> list[str]:
@@ -1005,12 +1085,20 @@ def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
 def hardest(checked: Checked, spared: int = 0) -> str | None:
     """The filter that rules out the most on its own; of two alike, the one asked first. The
     user's budget where the list is empty for that alone: ``spared`` meet all the rest."""
-    those = [f for f in checked.filters if f.from_profile or not spared]
-    return min(those, key=lambda f: f.met).measure if those else None
+    those = [need for need in checked.needs() if need[0].from_profile or not spared]
+    if not those:
+        return None
+    # Of the two ends of a budget, the one that more areas meet
+    return max(min(those, key=checked.met), key=lambda f: f.met).measure
 
 
 def _and(names: Sequence[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]] if names[1:] else names)
+
+
+def _named_in(need: list[RankFilter]) -> str:
+    """A need with its limit: "Typical house price at most £320,000"."""
+    return " or ".join(f"{f.label} {limit_in_words(f)}" for f in need)
 
 
 def limit_in_words(f: RankFilter, whose: bool = False) -> str:
@@ -1096,15 +1184,16 @@ def matches_note(
     if not meeting and (said := _off_the_scale(checked)):
         return said
     if not meeting and spared:
-        own = _and([f"{f.label} {limit_in_words(f)}" for f in checked.filters if f.from_profile])
+        own = _and([_named_in(need) for need in checked.needs() if need[0].from_profile])
         return (
             f"None of the {total:,} areas meets every condition, for the user's own budget "
             f"({own}): {spared:,} meet{'s' * (spared == 1)} all the rest. Say that first, and what "
             "the near misses miss"
         )
     if not meeting:
-        hard = min(checked.filters, key=lambda f: f.met)
-        do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
+        need = min(checked.needs(), key=checked.met)
+        met, hard = checked.met(need), need[0]
+        do = "none does" if not met else f"{met:,} do{'es' * (met == 1)}"
         if (figure := checked.closest.get(hard.measure)) is not None:
             word = ends_of(hard.measure, hard.unit)[hard.at_most is None]
             short = round(figure) if abs(figure) >= 1_000 else float(f"{figure:.3g}")
@@ -1112,7 +1201,8 @@ def matches_note(
             do += f", the {word} is {in_unit(figure if level else short, hard.unit)}"
         return (
             f"None of the {total:,} areas meets every condition. The hardest to meet is "
-            f"{hard.label}, {limit_in_words(hard)}: {do}. Say so, and what the near misses miss"
+            f"{_named_in(need) if need[1:] else f'{hard.label}, {limit_in_words(hard)}'}: {do}. "
+            "Say so, and what the near misses miss"
         )
     said = f"{meeting:,} of the {total:,} areas meet{'s' * (meeting == 1)} every condition"
     if any(n.reason != "about_people" for n in checked.not_checked):
@@ -1127,10 +1217,32 @@ def matches_note(
     return f"{said}, and {'it is' if meeting == 1 else 'all are'} listed"
 
 
+def either_note(checked: Checked, total: int, level: str) -> str | None:
+    """That a list is held to the price or to the rent, and what each of the two let in: with a
+    rent that is the council's average, all of Sheffield (#621)."""
+    need = next((need for need in checked.needs() if need[1:]), None)
+    if not need or not checked.either:
+        return None
+    each = " or ".join(f"{_named_in([f])} ({f.met:,} of the {total:,} areas)" for f in need)
+    said = (
+        f"The user would buy or rent, so one of the two is enough: {each}. Say of each area that "
+        "you name which of the two it meets"
+    )
+    rent = next(f for f in need if f.measure == PRIVATE_RENT)
+    if not rent.met:
+        return f"{said}. No council here has an average rent within that: say so"
+    if level == "lad":
+        return said
+    return (
+        f"{said}. The rent is the average of a whole council, and lets in all of it, whatever "
+        "homes cost there: say that too"
+    )
+
+
 def idle_note(checked: Checked, total: int) -> str | None:
     """The conditions that every area of the scope meets: "within 15 km of a hospital" was given
     as a reason for the ones listed, and all 39 neighbourhoods of the town are."""
-    idle = [f for f in checked.filters if f.met == total > 1]
+    idle = [f for f in checked.filters if f.met == total > 1 and not f.or_else]
     if not idle:
         return None
     which = _and([f"{f.label} ({limit_in_words(f)})" for f in idle])
@@ -1220,6 +1332,8 @@ def not_checked_note(
         why = {
             "not_in_nation": f"{n.label} is not measured in {where}",
             "no_figure": f"{n.label} has no figure in any of the areas listed",
+            "under_every_council": f"the user's budget for rent ({n.asked}) is under the average "
+            "rent of every council here, so the list is not held to it. Single homes can cost less",
             "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
             "limit holds (a list can be sorted by it, or show it)"
             if n.measure not in COUNTED_APART

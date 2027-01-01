@@ -42,7 +42,9 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
   const [opened, setOpened] = useState(false);
   const folded = tall && !opened;
   const ours = filters.filter(isOurs).length;
-  const count = `${t("conditions", { count: filters.length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
+  // A price and a rent that will do in place of each other are one, the second behind an "or"
+  const isOther = (f: RankFilter) => filters.slice(0, filters.indexOf(f)).some(({ measure }) => measure === f.or_else);
+  const count = `${t("conditions", { count: filters.filter((f) => !isOther(f)).length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
   return (
     <div className="mb-2 text-xs text-[var(--text-secondary)]" data-testid="conditions">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-1 text-[var(--text-muted)]">
@@ -67,6 +69,7 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
           {filters.map((f) => (
             <li key={f.measure} className="flex items-baseline justify-between gap-3 pt-1">
               <span className="min-w-0 wrap-anywhere">
+                {isOther(f) && <span className="text-[var(--text-muted)]">{t("or")} </span>}
                 {words.condition(f)}
                 {/* Of a range with one end that was asked for, the other one: "8% – 15% · our choice: 8%" */}
                 {isOurs(f) && (
@@ -96,10 +99,18 @@ export const inPart = (measure: string, r: Pick<RankedArea, "measures">): boolea
   return met != null && parts != null && met < parts;
 };
 
+/** Of a price and a rent of which one is enough, whether this is the one that the area is over */
+const isOver = (f: RankFilter | undefined, r: Pick<RankedArea, "meets">): boolean =>
+  !!f?.or_else && !r.meets?.includes(f.measure);
+
 /** What a row says of an area under its name. The score and the measure that the list is ranked
- * by stand at its right already: they are only here where they hold for a part of the area. */
-export const figuresOf = (shown: Measured[], sortBy: string, area: RankedArea): Measured[] =>
-  shown.filter(({ measure }) => (measure !== sortBy && measure !== "overall") || inPart(measure, area));
+ * by stand at its right already: they are only here where they hold for a part of the area, or
+ * where it is on the list for another reason. */
+export const figuresOf = (shown: Measured[], sortBy: string, area: RankedArea, filters: RankFilter[] = []): Measured[] =>
+  shown.filter(
+    ({ measure }) =>
+      (measure !== sortBy && measure !== "overall") || inPart(measure, area) || isOver(filters.find((f) => f.measure === measure), area),
+  );
 
 /** A listed area's figures for what was asked of it. */
 export function Figures({ id, figures, filters, area }: {
@@ -120,15 +131,17 @@ export function Figures({ id, figures, filters, area }: {
         const { value, parts, parts_met: met } = area.measures?.[m.measure] ?? {};
         const condition = filters.find((f) => f.measure === m.measure);
         const limits = condition && heldTo(condition, area.code);
+        const over = isOver(limits, area);
         // The unit of a condition is in its line above
         const unit = limits ? "" : words.unit(m);
         return (
           <div key={m.measure} className="flex items-baseline justify-between gap-2">
             <dt className="min-w-0 wrap-anywhere">{words.name(m.measure, m.label)}</dt>
             <dd className="max-w-[60%] shrink-0 text-right tabular-nums">
-              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits)}</span>
+              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits, over)}</span>
               {value != null && unit && ` ${unit}`}
               {inPart(m.measure, area) && <span className="block text-[10px]">{t("parts", { met: met!, parts: parts! })}</span>}
+              {limits && value != null && over && <span className="block text-[10px]">{words.missed(limits, value)}</span>}
             </dd>
           </div>
         );

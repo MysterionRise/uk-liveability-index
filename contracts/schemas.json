@@ -1576,13 +1576,14 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area",
           "enum": [
             "not_in_nation",
             "unknown_measure",
             "about_people",
             "no_shared_scale",
-            "no_figure"
+            "no_figure",
+            "under_every_council"
           ],
           "title": "Reason",
           "type": "string"
@@ -1896,7 +1897,7 @@
             }
           ],
           "default": null,
-          "description": "The user's budget, which every ranking is held to: at most a home's price and a month's rent. An empty list: they took it off. None: they gave none",
+          "description": "The user's budget, which every ranking is held to: at most a home's price, or a month's rent. An area meets a budget of both with one of them. An empty list: they took it off. None: they gave none",
           "title": "Conditions"
         },
         "description": {
@@ -2031,9 +2032,22 @@
           "title": "Met"
         },
         "missing": {
-          "description": "Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two",
+          "description": "Of the `total` areas, how many have no figure for the measure: they are left out too, whatever their figure would have been. Each filter counts them over the whole scope, so the same area can be missing from two. Of two that have `or_else`, those without a figure for either",
           "title": "Missing",
           "type": "integer"
+        },
+        "or_else": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The measure of the one other filter that will do in place of this one. Each of the two names the other, and a listed area meets at least one of them: who would pay \u00a3320,000 to buy or \u00a31,000 a month to rent needs no area that has both",
+          "title": "Or Else"
         },
         "unit": {
           "description": "The unit of its figures; \"score\" for a 0\u2013100 score",
@@ -2120,7 +2134,7 @@
           "type": "string"
         },
         "filters": {
-          "description": "What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them",
+          "description": "What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one",
           "items": {
             "$ref": "#/$defs/RankFilter"
           },
@@ -2410,6 +2424,14 @@
           "default": null,
           "description": "Typical house price: a small area's is the median of its sales, a larger area's their geometric mean by residents, as a comparison gives it",
           "title": "Median Price"
+        },
+        "meets": {
+          "description": "Of two filters that will do in place of each other (`or_else`), the measures of those that this area meets: one or both. Empty where there are no such two",
+          "items": {
+            "type": "string"
+          },
+          "title": "Meets",
+          "type": "array"
         },
         "name": {
           "description": "In the locale asked for",
@@ -2969,7 +2991,7 @@
       "description": "A named weighting built from a description of the user: a base preset plus\noverrides, never a new preset of its own.",
       "properties": {
         "conditions": {
-          "description": "The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent",
+          "description": "The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent, or one of the two where it has both",
           "items": {
             "$ref": "#/$defs/Condition"
           },

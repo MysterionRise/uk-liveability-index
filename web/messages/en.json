@@ -439,6 +439,7 @@
     "tie": "Before rounding, {tied, number} areas have exactly the same figure as the last one here; {listed, number} of them {listed, plural, one {is} other {are}} listed.",
     "titleWorst": "Bottom {count, number} {tier} {where}",
     "withinKm": "within {km, number} km of {place}",
+    "or": "or",
     "conditions": "{count, plural, one {# condition} other {# conditions}}",
     "ourChoice": "our choice",
     "meetsOf": "areas of {total, number} that meet it",
@@ -457,6 +458,7 @@
       "unknown_measure": "Not checked: the index has no measure called “{label}”.",
       "about_people": "Places are not picked by who lives in them, so “{label}” was left aside.",
       "no_shared_scale": "Not checked: each nation scores “{label}” in its own way, so no one limit fits them all.",
+      "under_every_council": "Your budget for “{label}” is under the average of every council here, so the list is not held to it.",
       "closest": "The closest measure here: “{label}”."
     }
   },

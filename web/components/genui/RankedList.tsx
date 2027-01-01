@@ -80,7 +80,7 @@ export function RankedList({ result }: { result: RankResult }) {
   const more = (of: string, value: number | null | undefined, unit = "") =>
     value == null ? 0 : words.more({ measure: of, unit }, value, conditions.find((f) => f.measure === of));
   const overall = (r: RankedArea) => r.overall?.toFixed(more("overall", r.overall)) ?? "–";
-  const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r) }));
+  const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r, filters) }));
   const hardest = filters.find((f) => f.measure === result.hardest);
   // "Flat" and "hilly": each limit as a condition of its own (#614)
   const apart = filters.filter((f) => result.contradictory?.includes(f.measure)).map((f) =>
