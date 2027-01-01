@@ -52,7 +52,9 @@ export function OneOrder({ result }: { result: RankResult }) {
   if (own && known(own)) {
     const id = (by ?? "").replace(/^(indicator|theme):/, "");
     const measure = by?.startsWith("theme:") ? labels.theme(id) : labels.indicator(id);
-    lines.push(t("oneNation", { nationIn: nations(`in_${own as Nation}`), label: measure || (label ?? id) }));
+    // One measure, and Scotland's is of another year than England's (#673)
+    const why = by === "indicator:price_change" ? "oneNationYears" : "oneNation";
+    lines.push(t(why, { nationIn: nations(`in_${own as Nation}`), label: measure || (label ?? id) }));
   }
   // The measures that the same nations have, in one sentence
   const groups = new Map<string, string[]>();

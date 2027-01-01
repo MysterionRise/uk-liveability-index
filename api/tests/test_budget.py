@@ -731,6 +731,16 @@ class TestThePriceOrTheRent:
             # Of those up to £1,000,000, and nothing said that a budget had been told (#655)
             place = "The limit of £300,000 took the place of the user's budget of £250,000 in this"
             assert (place in r.note) == (most == 300_000)
+        # And of those from £300,000 on, or from £200,000, which has no end either (#673)
+        for least in (300_000, 200_000):
+            call = {"conditions": [{"measure": PRICE, "at_least": least}], "direction": "worst"}
+            r = ranked(on_the_page("£250,000 to buy"), sort_by=PRICE, **call)
+            place = f"The limit of at least £{least:,} took the place of the user's budget of £250"
+            assert place in r.note and r.results[0].median_price > 400_000
+        within_it = [{"measure": PRICE, "at_least": 100_000, "at_most": 200_000}]
+        for conditions in (within_it, [{"measure": "expensive"}]):  # that says it another way
+            call = {"conditions": conditions, "direction": "worst", "sort_by": PRICE}
+            assert "took the place of" not in ranked(on_the_page("£250,000 to buy"), **call).note
         for ctx, how in (
             (on_the_page("I love trees"), {}),
             (on_the_page("£250,000 to buy"), {"direction": "best"}),

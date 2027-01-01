@@ -530,8 +530,9 @@ class TestAnIndexOfEachNation:
     def test_the_refusal_says_what_to_ask_for(self, cities):
         with pytest.raises(
             ValueError, match="of England, Wales, Scotland and Northern Ireland.*one"
-        ):
+        ) as refused:
             rank(cities, "UK", sort_by="imd")
+        assert "England and Wales as one" not in str(refused.value)  # as for the price change
         for nation in ("England", "Wales", "Scotland", "Northern Ireland", "Ireland"):
             assert rank(cities, nation, sort_by="imd", limit=3).results
 
@@ -648,6 +649,10 @@ class TestAPriceIsAPrice:
         assert "£91,001 to £123,000 in 2003 in Wales. Say so" in around.note  # and no Scotland
         assert "each nation makes its own" not in around.note
         assert way_out in around.note
+        # There is none to offer where one of the two is not in it
+        for within in ("Leeds and Edinburgh", "Cardiff and Edinburgh"):
+            with pytest.raises(ValueError, match="keep the lists apart$"):
+                rank(cities, within, **by)
         # From Scotland there is no such bill to offer
         around = rank(cities, "Edinburgh", radius_km=600, **by)
         assert nations(around) == {"S"} and "council_tax_typical" not in around.note
@@ -670,10 +675,28 @@ class TestAPriceIsAPrice:
     def test_how_prices_have_changed_is_over_other_years_in_scotland(self, cities):
         """Both ends of the UK's list were ten of ten in Northern Ireland (#655)."""
         by = {"sort_by": "indicator:price_change"}
-        for within in ("UK", "Great Britain", "Belfast and Edinburgh"):
-            with pytest.raises(ValueError, match="in England and Wales it is over the last twelve"
-                               " months, and in Scotland.*Rank within one of them"):  # fmt: skip
+        label = {
+            nation: cities.manifest["sources"][source]["period"]["label"]
+            for nation, source in (
+                ("E", "price_paid"), ("S", "ros_house_prices"), ("N", "lps_house_prices_ward"),
+            )
+        }  # fmt: skip
+        assert len({*label.values()}) == 3
+        # England with Wales is one list, and Scotland's year is not Northern Ireland's (#673)
+        for within, both_named in (("UK", True), ("Great Britain", True),
+                                   ("Belfast and Edinburgh", False), ("Leeds and Belfast", False),
+                                   ("Leeds and Edinburgh", False)):  # fmt: skip
+            with pytest.raises(ValueError, match="Rank within one of them at a time") as refused:
                 rank(cities, within, **by)
+            said = str(refused.value)
+            assert ("at a time, England and Wales as one, and keep" in said) == both_named
+            assert ("at a time, and keep the lists apart" in said) != both_named
+            names = {"E": "England and Wales" if both_named else "England", "S": "Scotland",
+                     "N": "Northern Ireland"}  # fmt: skip
+            named = {n for n, name in names.items() if f"{label[n]} in {name}" in said}
+            there = {"UK": "ESN", "Great Britain": "ES", "Belfast and Edinburgh": "SN",
+                     "Leeds and Belfast": "EN", "Leeds and Edinburgh": "ES"}  # fmt: skip
+            assert named == {*there[within]}, said
         both = rank(cities, "England and Wales", limit=300, **by)
         assert nations(both) == {"E", "W"} and both.one_nation is None
         assert self.figures(both) == sorted(self.figures(both), reverse=True)
