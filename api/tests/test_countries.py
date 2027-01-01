@@ -467,7 +467,7 @@ class TestTheNationsOfTheUK:
         """Housing over Great Britain is made alike, and of three indexes of the homes (#655)."""
         r = rank(cities, "Great Britain", sort_by="theme:housing", limit=5)
         assert r.counted_in == {} and r.own_in_each == ["indicator:housing_condition"]
-        assert "each nation has its own index of Housing condition. Say so in one line" in r.note
+        assert "each nation has its own measure of Housing condition. Say so in one line" in r.note
         assert "measured by fewer" not in r.note
         assert "own_in_each" not in as_read("rank_areas", r, cities)
         more = rank(cities, "UK", sort_by="theme:housing", limit=5)
@@ -484,7 +484,25 @@ class TestTheNationsOfTheUK:
             {"within": "Great Britain", "sort_by": "theme:housing", "indicator_weights": off},
         ):  # fmt: skip
             r = rank(cities, **how)
-            assert r.own_in_each == [] and "its own index of" not in (r.note or ""), how
+            assert r.own_in_each == [] and "its own measure of" not in (r.note or ""), how
+
+    def test_schools_that_each_nation_judges_apart_are_named(self, cities):
+        """A list by the schools' score said only that England alone counts primary schools, and the
+        ten best of England and Wales were in England and the ten worst in Wales (#672)."""
+        theirs = ["secondary_school_quality", "school_choice", "nursery_access"]
+        for within in ("Great Britain", "UK", "England and Wales", "Wales and Scotland"):
+            r = rank(cities, within, sort_by="theme:education", limit=5)
+            assert r.own_in_each == [f"indicator:{i}" for i in theirs], within
+            labels = "Good secondary schools nearby, Choice of good schools and Good nurseries"
+            assert f"each nation has its own measure of {labels} nearby. " in r.note, within
+            assert ("only in England does it count" in r.note) == ("Wales and" not in within)
+        # Northern Ireland has no score for its schools
+        for within in ("England", "Wales", "Scotland and Northern Ireland"):
+            r = rank(cities, within, sort_by="theme:education", limit=5)
+            assert r.own_in_each == [] and "its own measure of" not in (r.note or ""), within
+        off = {"school_choice": 0, "nursery_access": 0}
+        r = rank(cities, "UK", sort_by="theme:education", indicator_weights=off)
+        assert r.own_in_each == ["indicator:secondary_school_quality"]
 
     def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
         no_doctors = {"patients_per_gp": 0, "gp_quality": 0}
@@ -512,8 +530,9 @@ class TestAnIndexOfEachNation:
     def test_the_refusal_says_what_to_ask_for(self, cities):
         with pytest.raises(
             ValueError, match="of England, Wales, Scotland and Northern Ireland.*one"
-        ):
+        ) as refused:
             rank(cities, "UK", sort_by="imd")
+        assert "England and Wales as one" not in str(refused.value)  # as for the price change
         for nation in ("England", "Wales", "Scotland", "Northern Ireland", "Ireland"):
             assert rank(cities, nation, sort_by="imd", limit=3).results
 
@@ -630,6 +649,10 @@ class TestAPriceIsAPrice:
         assert "£91,001 to £123,000 in 2003 in Wales. Say so" in around.note  # and no Scotland
         assert "each nation makes its own" not in around.note
         assert way_out in around.note
+        # There is none to offer where one of the two is not in it
+        for within in ("Leeds and Edinburgh", "Cardiff and Edinburgh"):
+            with pytest.raises(ValueError, match="keep the lists apart$"):
+                rank(cities, within, **by)
         # From Scotland there is no such bill to offer
         around = rank(cities, "Edinburgh", radius_km=600, **by)
         assert nations(around) == {"S"} and "council_tax_typical" not in around.note
@@ -652,10 +675,28 @@ class TestAPriceIsAPrice:
     def test_how_prices_have_changed_is_over_other_years_in_scotland(self, cities):
         """Both ends of the UK's list were ten of ten in Northern Ireland (#655)."""
         by = {"sort_by": "indicator:price_change"}
-        for within in ("UK", "Great Britain", "Belfast and Edinburgh"):
-            with pytest.raises(ValueError, match="in England and Wales it is over the last twelve"
-                               " months, and in Scotland.*Rank within one of them"):  # fmt: skip
+        label = {
+            nation: cities.manifest["sources"][source]["period"]["label"]
+            for nation, source in (
+                ("E", "price_paid"), ("S", "ros_house_prices"), ("N", "lps_house_prices_ward"),
+            )
+        }  # fmt: skip
+        assert len({*label.values()}) == 3
+        # England with Wales is one list, and Scotland's year is not Northern Ireland's (#673)
+        for within, both_named in (("UK", True), ("Great Britain", True),
+                                   ("Belfast and Edinburgh", False), ("Leeds and Belfast", False),
+                                   ("Leeds and Edinburgh", False)):  # fmt: skip
+            with pytest.raises(ValueError, match="Rank within one of them at a time") as refused:
                 rank(cities, within, **by)
+            said = str(refused.value)
+            assert ("at a time, England and Wales as one, and keep" in said) == both_named
+            assert ("at a time, and keep the lists apart" in said) != both_named
+            names = {"E": "England and Wales" if both_named else "England", "S": "Scotland",
+                     "N": "Northern Ireland"}  # fmt: skip
+            named = {n for n, name in names.items() if f"{label[n]} in {name}" in said}
+            there = {"UK": "ESN", "Great Britain": "ES", "Belfast and Edinburgh": "SN",
+                     "Leeds and Belfast": "EN", "Leeds and Edinburgh": "ES"}  # fmt: skip
+            assert named == {*there[within]}, said
         both = rank(cities, "England and Wales", limit=300, **by)
         assert nations(both) == {"E", "W"} and both.one_nation is None
         assert self.figures(both) == sorted(self.figures(both), reverse=True)

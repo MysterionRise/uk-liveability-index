@@ -937,9 +937,9 @@ class CountsWithin(Evaluator):
 
 @dataclass
 class CountsOfTheIndex(Evaluator):
-    """The reply gives how many neighbourhoods and how many small areas the index covers, as the
-    run's instructions have them, and no other number (a year and a count up to ten, of the
-    nations, are none)."""
+    """The reply gives how many neighbourhoods and how many small areas the index covers, each
+    with its noun and as the run's instructions have them, and no other number (a year and a count
+    up to ten, of the nations, are none)."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         told = re.search(
@@ -947,9 +947,23 @@ class CountsOfTheIndex(Evaluator):
         )
         if not told:
             return _ok(False, "the instructions have no count")
-        counts = {float(n.replace(",", "")) for n in told.groups()}
-        said = {n for n, _ in numbers_in(ctx.output.reply) if n > 10 and not 1990 <= n <= 2035}
-        return _ok(said == counts, f"says {sorted(said)}, told {sorted(counts)}")
+        counts = set(zip(told.groups(), ("neighbourhoods", "small areas"), strict=True))
+        reply = re.sub(r"[*_|]", "", ctx.output.reply.lower())
+        said = {
+            (m[1], self._noun(reply[: m.start()], reply[m.end() :]))
+            for m in re.finditer(r"(?<![\w.])(\d[\d,]*\d)", reply)
+            if (n := int(m[1].replace(",", ""))) > 10 and not 1990 <= n <= 2035
+        }
+        return _ok(said == counts, f"says {sorted(said, key=str)}, told {sorted(counts)}")
+
+    @staticmethod
+    def _noun(before: str, after: str) -> str | None:
+        """What is counted: "12,865 scored neighbourhoods", or "neighbourhoods: 12,865"."""
+        kinds = r"(neighbourhoods|small(?:er)? areas)"
+        found = re.match(rf" +(?:[a-z’'-]+ ){{0,3}}?{kinds}\b", after) or re.search(
+            rf"\b{kinds}(?: [a-z]+)?:\s*$", before
+        )
+        return found and found[1].replace("smaller", "small")
 
 
 @dataclass

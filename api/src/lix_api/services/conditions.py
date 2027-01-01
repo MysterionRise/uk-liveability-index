@@ -279,9 +279,10 @@ JUDGED_APART = frozenset(
 )
 BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
 PRICE_CHANGE = "indicator:price_change"
-# In pounds, and nobody is the cheaper by them: what they earn, and the council tax of the homes
-# that an area has, which are smaller in one than in another
-NO_PRICES = frozenset({"indicator:household_income", TYPICAL_BILL})
+# What the homes that an area has are charged, which are smaller in one than in another
+BILLS = frozenset({TYPICAL_BILL, "indicator:domestic_rates"})
+# In pounds, and nobody is the cheaper by them: those, and what people earn
+NO_PRICES = BILLS | {"indicator:household_income"}
 WITHIN_ONE = OWN_INDEXES | JUDGED_APART | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
@@ -509,6 +510,12 @@ def match_measure(store: Store, asked: str) -> str | None:
             if word not in _ENDED and _singular(word) == one and found in known:
                 return found
     return None
+
+
+def _names_an_end(asked: str) -> bool:
+    """Whether a condition is a word for one end of a measure, "cheap" or "hilly", and not a
+    name of the measure."""
+    return _fold(_kind_and_name(asked)[1]) in _ENDED
 
 
 def _means_the_other_end(asked: str, measure: str | None) -> bool:
@@ -871,9 +878,10 @@ def not_in_every_nation(
 def own_in_each(
     store: Store, sort_by: str, nations: Iterable[str], multipliers: dict[str, float]
 ) -> list[str]:
-    """Of such a list: the measures that every one of them has in the score, each by an index of
-    its own. Housing over Great Britain has three of the condition of the homes, and nothing said
-    so (#655)."""
+    """Of such a list: the measures that every one of them has in the score, each made or judged
+    in its own way. Housing over Great Britain has three indexes of the condition of the homes, and
+    nothing said so (#655). Nor was it said of the schools: of England and Wales the ten best by
+    that score were in England, and the ten worst in Wales (#672)."""
     kind, _, theme = sort_by.partition(":")
     if kind != "theme":
         return []
@@ -881,7 +889,9 @@ def own_in_each(
     return [
         f"indicator:{i.id}"
         for i in store.scored
-        if len(made) > 1 and f"indicator:{i.id}" in OWN_INDEXES and all(i.id in of for of in made)
+        if len(made) > 1
+        and f"indicator:{i.id}" in OWN_INDEXES | JUDGED_APART
+        and all(i.id in of for of in made)
     ]
 
 
@@ -900,7 +910,7 @@ def not_alike_note(
     ]
     if own:
         labels = _and([_facts(store, m)["label"] for m in own])
-        said.append(f"each nation has its own index of {labels}")
+        said.append(f"each nation has its own measure of {labels}")
     fewer = "A nation that is measured by fewer can come first for that: say" if counted else "Say"
     return (
         f"The {label} score is not made from the same measures in every nation here: "
@@ -984,8 +994,8 @@ def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list
         return f"{label} makes no one order of several nations. {band_d_homes(store, nations)}"
     if sort_by == PRICE_CHANGE:
         return (
-            f"{label} makes no one order of several nations: in England and Wales it is over the "
-            "last twelve months, and in Scotland and Northern Ireland between two calendar years"
+            f"{label} makes no one order of several nations: it is one year against the year "
+            f"before, and the years differ: {_years_of(store, sort_by, nations)}"
         )
     if sort_by in JUDGED_APART:
         return (
@@ -996,6 +1006,18 @@ def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list
         f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
         "about a place in another"
     )
+
+
+def _years_of(store: Store, sort_by: str, nations: list[str]) -> str:
+    """ "12 months to October 2026 in England and Wales, 2024 in Northern Ireland"."""
+    from lix_api.services.compare import published_by
+
+    said = []
+    for source, its in published_by(store, sort_by.partition(":")[2], nations).items():
+        period = store.manifest["sources"][source].get("period") or {}
+        names = _and([store.nation_names[n] for n in its])
+        said.append(f"{period.get('label', 'its own')} in {names}")
+    return ", ".join(said)
 
 
 def _by_the_bill(store: Store, sort_by: str, nations: Iterable[str]) -> str:
@@ -1021,10 +1043,12 @@ def of_one_nation(
     if home in its:
         return home
     its = [n for n in store.nation_names if n in its]
+    both = sort_by == PRICE_CHANGE and {"E", "W"} < {*its}
+    as_one = ", England and Wales as one," if both else ","
     raise ValueError(
         f"{_why_within_one(store, sort_by, label, its)}. This list would be of "
-        f"{_and([store.nation_names[n] for n in its])}. Rank within one of them at a time, and "
-        f"keep the lists apart{_by_the_bill(store, sort_by, its)}"
+        f"{_and([store.nation_names[n] for n in its])}. Rank within one of them at a time"
+        f"{as_one} and keep the lists apart{_by_the_bill(store, sort_by, its)}"
     )
 
 
@@ -1142,6 +1166,18 @@ def check(
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
+
+
+def worst_of_all(given: list[Asked], by: str) -> list[Asked]:
+    """``given`` for a list with the worst first ``by`` a measure: without a condition on that one
+    that has no limit. "The furthest from a GP" came with one, and was the furthest of those that
+    have a GP within our own usual 1,200 m (#671). A word is one that they said: "the dearest of
+    the cheap"."""
+
+    def empty(a: Asked) -> bool:
+        return a.limited and a.at_most is None and a.at_least is None
+
+    return [a for a in given if a.measure != by or not empty(a) or _names_an_end(a.asked)]
 
 
 def the_dearest(
@@ -1709,14 +1745,16 @@ def over_the_budget_note(
     store: Store, checked: Checked, budget: Iterable[Condition | dict], sort_by: str
 ) -> str | None:
     """That a list of the dearest goes above the budget of the user's profile, by a limit of the
-    call: of those up to £1,000,000, and nothing said that £250,000 had been told (#655)."""
+    call: of those up to £1,000,000, or from £300,000 on, and nothing said that £250,000 had been
+    told (#655, #673). For a word, "expensive", it is named with what was not checked."""
     f = next((f for f in checked.filters if f.measure == sort_by and not f.from_profile), None)
     told = next((a.at_most for a in read(store, budget, None) if a.measure == sort_by), None)
-    if not f or f.at_most is None or told is None or f.at_most <= told:
+    if not f or f.by_default or told is None or (f.at_most is not None and f.at_most <= told):
         return None
+    limit = f"£{f.at_most:,.0f}" if f.at_most is not None else limit_in_words(f)
     return (
-        f"The limit of £{f.at_most:,.0f} took the place of the user's budget of £{told:,.0f} in "
-        "this list: say so in one line"
+        f"The limit of {limit} took the place of the user's budget of £{told:,.0f} in this list: "
+        "say so in one line"
     )
 
 

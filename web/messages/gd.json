@@ -469,6 +469,7 @@
       "score": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan ann às na h-aon fhigearan 's a tha anns gach dùthaich san RA a tha an sgòr aice air a dhèanamh."
     },
     "oneNation": "Chan eil air an liosta ach sgìrean {nationIn}: tha “{label}” dhi fhèin aig gach dùthaich, agus mar sin cha ghabh figearan dà dhùthaich coimeas ri chèile.",
+    "oneNationYears": "Chan eil air an liosta ach sgìrean {nationIn}: chan eil “{label}” thar nan aon bhliadhnaichean anns gach dùthaich, agus mar sin cha ghabh na figearan cur ann an aon òrdugh.",
     "notAlike": "Chan ann às na h-aon thomhasan a tha an sgòr seo air a dhèanamh anns gach dùthaich.",
     "onlyIn": "{nations} a-mhàin: {measures}.",
     "ownInEach": "Tha a tomhas fhèin aig gach dùthaich air seo: {measures}.",

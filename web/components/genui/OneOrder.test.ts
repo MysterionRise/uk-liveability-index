@@ -14,6 +14,7 @@ import { OneOrder } from "./OneOrder";
 const LABELS = {
   patients_per_gp: "Patients per GP", gp_quality: "GP practice ratings", imd: "Index of multiple deprivation",
   recorded_crime: "Recorded crime (SIMD)", crime_violence: "Violent and sexual offences", flood_risk: "Homes at risk of flooding",
+  price_change: "House price change",
 };
 const PERIODS = {
   price_paid: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" },
@@ -109,6 +110,17 @@ describe("a list by an index that each nation makes for itself", () => {
     ["ga", "Níl ar an liosta ach ceantair i dTuaisceart Éireann"],
   ] as const)("does so in %s", (locale, says) => {
     expect(lines({ one_nation: "N", sort_by: "indicator:imd" }, locale)[0]).toContain(says);
+  });
+
+  // It said that "each nation makes its own House price change" (#673)
+  it.each([
+    ["en", "are listed: “House price change” is not over the same years in every nation, so "],
+    ["cy", " nid yw “House price change” yn ymwneud â'r un blynyddoedd ym mhob gwlad, "],
+    ["gd", " chan eil “House price change” thar nan aon bhliadhnaichean anns gach dùthaich, "],
+    ["ga", " ní bhaineann “House price change” leis na blianta céanna i ngach náisiún, "],
+  ] as const)("says of the price change that it is over other years, in %s", (locale, says) => {
+    const [line] = lines({ one_nation: "S", sort_by: "indicator:price_change" }, locale);
+    expect(line).toContain(says);
   });
 
   it("does not fail on a nation that this page does not know", () => {

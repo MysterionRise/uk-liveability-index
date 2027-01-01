@@ -469,6 +469,7 @@
       "score": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid o'r un ffigurau ag ym mhob gwlad o'r DU y daw ei sgôr."
     },
     "oneNation": "Dim ond ardaloedd {nationIn} sydd ar y rhestr: mae gan bob gwlad ei “{label}” ei hun, felly ni ellir cymharu ffigurau dwy wlad.",
+    "oneNationYears": "Dim ond ardaloedd {nationIn} sydd ar y rhestr: nid yw “{label}” yn ymwneud â'r un blynyddoedd ym mhob gwlad, felly ni ellir rhoi'r ffigurau mewn un drefn.",
     "notAlike": "Nid o'r un mesurau y daw'r sgôr hon ym mhob gwlad.",
     "onlyIn": "{nations} yn unig: {measures}.",
     "ownInEach": "Mae gan bob gwlad ei mesur ei hun o hyn: {measures}.",

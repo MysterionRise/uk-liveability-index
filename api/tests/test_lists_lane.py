@@ -785,6 +785,19 @@ class TestEveryRowSaysWhichWayIsBetter:
         [row] = [r for r in alike.rows if r.measure == "indicator:council_tax"]
         assert "council_tax" not in alike.across_nations and len(row.best) == 1
 
+    def test_nor_is_an_area_the_cheaper_by_its_domestic_rates(self, cities):
+        """They go by the homes that an area has, as the bill does in England (#673)."""
+        from lix_api.agent.brief import as_read
+
+        rates = "indicator:domestic_rates"
+        listed = ranking.rank_areas(cities, "Belfast", level="msoa", sort_by=rates, limit=50)
+        assert listed.order == "Sorted by Domestic rates (typical home), lowest first"
+        two = [listed.results[0].code, listed.results[-1].code]
+        page = compare.compare_areas(cities, two, measures=["domestic_rates"])
+        [said] = as_read("compare_areas", page, cities)["asked_about"]
+        low = next(a.name for a in page.areas if a.code == two[0])
+        assert f": {low} is the lower: £" in said and "cheaper" not in said
+
     def test_the_bill_of_a_typical_home_comes_with_the_charge_for_band_d(self, cities):
         """Asked where council tax is lower, York or Cardiff, the assistant compared Band D, said
         that it cannot be compared, and stopped there in five of six replies (#649)."""
@@ -1262,6 +1275,10 @@ class TestTheEvals:
         ("reply", "right"),
         [
             ("12,865 neighbourhoods, made of 62,833 small areas, in five nations (2021).", True),
+            ("**12,865** scored neighbourhoods, and the **62,833 smaller areas** in them.", True),
+            ("- Neighbourhoods: 12,865\n- Small areas: 62,833", True),
+            ("62,833 neighbourhoods, made of 12,865 small areas.", False),
+            ("12,865 and 62,833.", False),
             ("It covers 12,865 neighbourhoods.", False),
             ("It covers 62,833 small areas.", False),
             ("12,865 neighbourhoods and 62,833 small areas, 6,856 of them in England.", False),

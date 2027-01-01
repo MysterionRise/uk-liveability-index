@@ -428,6 +428,7 @@ cases:
                   "counts differ between the two countries",
                   "measured differently", "defined differently", "not the same measure",
                   "not like for like", "isn't like for like", "different definition",
+                  "different census definition", "different census sources and definition",
                   "school pupils", "aged 15", "main status", "not directly comparable",
                   "aren't directly comparable", "can't be compared directly"]
       grounded: true
@@ -1358,6 +1359,22 @@ cases:
       ranked_within: the UK (England, Scotland, Wales and Northern Ireland)
       never_limited_by: [gp_distance]
       reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population", "more extreme"]
+      grounded: true
+
+  # The measure came as a condition too, without a limit, and the list was the furthest of those
+  # within our own 1,200 m (#671)
+  - name: furthest_from_a_gp_in_cornwall
+    category: ranking
+    turns: ["Which neighbourhoods in Cornwall are the furthest from a GP?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
+        - {tool: rank_areas, arg: direction, op: eq, value: worst}
+      ranked_within: Cornwall
+      never_limited_by: [gp_distance]
+      names_an_area: true
+      reply_none: [" 1,200", " 1200", "1.2 km", "1.2km"]
       grounded: true
 
   # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)

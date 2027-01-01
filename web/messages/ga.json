@@ -469,6 +469,7 @@
       "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní ó na figiúirí céanna is atá i ngach náisiún den RA a dhéantar a scór."
     },
     "oneNation": "Níl ar an liosta ach ceantair {nationIn}: tá a “{label}” féin ag gach náisiún, mar sin ní féidir figiúirí dhá náisiún a chur i gcomparáid.",
+    "oneNationYears": "Níl ar an liosta ach ceantair {nationIn}: ní bhaineann “{label}” leis na blianta céanna i ngach náisiún, mar sin ní féidir na figiúirí a chur in aon ord amháin.",
     "notAlike": "Ní ó na bearta céanna a dhéantar an scór seo i ngach náisiún.",
     "onlyIn": "{nations} amháin: {measures}.",
     "ownInEach": "Tá a bheart féin ag gach náisiún dó seo: {measures}.",

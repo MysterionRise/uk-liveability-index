@@ -629,6 +629,63 @@ class TestTheOrderIsSaid:
         assert "within each nation" in r.order
 
 
+class TestTheWorstOfAllNeedNoLimit:
+    """ "The furthest from a GP" with a condition on the GP that has no limit was the furthest of
+    those within our own usual 1,200 m (#671)."""
+
+    @pytest.fixture
+    def worst(self, cities):
+        def of(by, *conditions, **how):
+            how = {"within": "Leeds", "direction": "worst", "sort_by": by, **how}
+            return rank(cities, *conditions, **how)
+
+        return of
+
+    def test_the_list_is_the_one_without_the_condition(self, worst):
+        same = 0
+        for by in conds.DEFAULTS.keys() - {conds.URBAN}:
+            try:
+                plain = worst(by)
+            except ValueError:  # no order of Leeds: no ferries, and one river for all of it
+                continue
+            assert worst(by, by) == plain and not plain.filters, by
+            same += 1
+        assert same > 60
+        far = worst("indicator:gp_distance", "gp")
+        assert far.results[0].sort_value > 3_900 and "1,200" not in (far.note or "")
+
+    def test_what_somebody_said_holds(self, worst):
+        """A number, and a word for one end: "the dearest of the cheap". With the best first our own
+        limit says how many areas are near enough."""
+        gp, price, slope = (f"indicator:{i}" for i in ("gp_distance", "house_price", "hilliness"))
+        for by, condition, limit in (
+            (gp, {"measure": "gp_distance", "at_most": 2_000}, (2_000, None)),
+            (price, "cheap", (250_000, None)),
+            (slope, "flat", (5, None)),
+            (slope, "hilly", (None, 8)),
+        ):
+            [f] = worst(by, condition).filters
+            assert (f.at_most, f.at_least) == limit, condition
+        both = worst(gp, "gp_distance", {"measure": "gp_distance", "at_least": 1_500})
+        assert [(f.at_most, f.at_least) for f in both.filters] == [(None, 1_500)]
+        assert worst(gp, "gp_distance", direction="best").filters[0].at_most == 1_200
+
+    def test_another_measure_than_the_orders_is_still_a_condition(self, worst):
+        """To sort by "gp" is to sort by the health services' score."""
+        for by, condition in (("gp", "gp"), ("indicator:gp_distance", "station")):
+            r = worst(by, condition)
+            assert [f.by_default for f in r.filters] == [True] and r.sort_by != r.filters[0].measure
+
+    def test_what_is_no_condition_is_still_named(self, worst):
+        for by, reason in (("indicator:imd", "about_people"), ("iod_crime", "no_shared_scale")):
+            assert [n.reason for n in worst(by, by).not_checked] == [reason]
+        [unknown] = worst("indicator:gp_distance", "a good feeling").not_checked
+        assert unknown.reason == "unknown_measure"
+        # "Wealthy" is no measure's name, and with a condition the list is by the overall score
+        r = worst("wealthy", "station")
+        assert r.sort_by == "overall" and [n.reason for n in r.not_checked] == ["about_people"]
+
+
 class TestTheThreeDoors:
     ASKED = {
         "within": "Leeds",

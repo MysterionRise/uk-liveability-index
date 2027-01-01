@@ -32,10 +32,10 @@ from lix_api.models import (
     ResolvedFrom,
 )
 from lix_api.services.conditions import (
+    BILLS,
     FEW,
     NO_PRICES,
     NOT_CONDITIONS,
-    TYPICAL_BILL,
     end_wanted,
     ends_of,
     limit_in_words,
@@ -529,7 +529,7 @@ def _in_words(
         return None
     low, high = _comparatives(row)
     # What nobody judges goes from the highest: the oldest residents, the most rain. A bill does not
-    plain = low == PLAIN_WORDS[0] and row.measure != TYPICAL_BILL
+    plain = low == PLAIN_WORDS[0] and row.measure not in BILLS
     down = row.better == "higher" or (row.better is None and plain)
     order = sorted(figures, key=figures.get, reverse=down)
     word = high if down else low

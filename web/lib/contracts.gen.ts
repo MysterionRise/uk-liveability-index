@@ -718,7 +718,7 @@ export type Covers = CoveredCouncil[] | null;
  */
 export type Direction1 = "best" | "worst";
 /**
- * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one
+ * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one. With the worst first, a condition without a number on the measure of the order is none
  */
 export type Filters = RankFilter[];
 /**
@@ -751,7 +751,7 @@ export type OneNation = string | null;
  */
 export type Order = string | null;
 /**
- * Of a list of several nations by a theme's score: the measures in it that are each nation's own index, which says nothing of one area beside another's
+ * Of a list of several nations by a theme's score: the measures in it that each nation makes or judges in its own way, such as an index of deprivation or its schools
  */
 export type OwnInEach = string[];
 /**

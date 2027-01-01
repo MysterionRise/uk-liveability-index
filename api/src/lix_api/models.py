@@ -653,7 +653,8 @@ class RankResult(BaseModel):
     filters: list[RankFilter] = Field(
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
-        "Every listed area meets all of them, and of two that have `or_else` at least one",
+        "Every listed area meets all of them, and of two that have `or_else` at least one. With "
+        "the worst first, a condition without a number on the measure of the order is none",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,
@@ -687,8 +688,8 @@ class RankResult(BaseModel):
     )
     own_in_each: list[str] = Field(
         default_factory=list,
-        description="Of a list of several nations by a theme's score: the measures in it that are "
-        "each nation's own index, which says nothing of one area beside another's",
+        description="Of a list of several nations by a theme's score: the measures in it that each "
+        "nation makes or judges in its own way, such as an index of deprivation or its schools",
     )
     published_by: dict[str, list[str]] = Field(
         default_factory=dict,
