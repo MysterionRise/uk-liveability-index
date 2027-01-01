@@ -66,6 +66,16 @@ ACROSS_NOTE = (
     "as its own nation's, and do not say which area has more or less of it, or is higher, "
     "lower, cheaper or safer by it."
 )
+# Of a row in pounds the cheaper one may be named, or that two are level, as the row has it
+PUBLISHED_NOTE = (
+    "{row} is in pounds in every nation, so the figures go into one order: say which area has the "
+    "lower one, or that they are about level. They come from different sources: {sources}."
+)
+# Scotland's prices are of 2023
+OF_OTHER_YEARS = (
+    " Say in one line of when each is: a small difference can be that of the years, and not of "
+    "the places."
+)
 
 
 def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
@@ -109,6 +119,8 @@ def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
         f"{' and '.join([', '.join(names[:-1]), names[-1]] if names[1:] else names)}: {title}."
         for title, names in named.items()
     ]
+    if indicator_id == "council_tax":
+        sources.append(f"{conds.band_d_homes(store, nations)}.")
     # Of the measure's caveat, what is about these nations: the rest says nothing of why
     # they differ
     spoken = [rf"(?<!Northern ){store.nation_names.get(n, n)}\b" for n in nations]
@@ -119,11 +131,33 @@ def _across(store: Store, indicator_id: str, nations: list[str]) -> str | None:
 
 def in_one_order(store: Store, indicator_id: str, nations: list[str]) -> bool:
     """Whether the figures of ``nations`` go into one order. They do where they are one measure,
-    and where they are money, whoever publishes it: among "the dearest places in the UK", each by
-    its nation's own scale, £425,000 in Holywood stood before £2.8 million in Wimbledon (#649).
-    """
-    spec = store.indicators[indicator_id]
-    return spec.unit.startswith("£") or _across(store, indicator_id, nations) is None
+    and where they are money for one thing, whoever publishes it: among "the dearest places in the
+    UK", each by its nation's own scale, £425,000 in Holywood stood before £2.8 million in Wimbledon
+    (#649). The charge for a Band D home is no such thing, and what the homes of an area are charged
+    is."""
+    money = store.indicators[indicator_id].unit.startswith("£") and indicator_id != "council_tax"
+    return money or _across(store, indicator_id, nations) is None
+
+
+def other_years(store: Store, published: dict[str, list[str]]) -> bool:
+    """Whether the sources of ``published_by`` are not all of one time."""
+    periods = [store.manifest["sources"][source].get("period") or {} for source in published]
+    return len({(p.get("start"), p.get("end")) for p in periods}) > 1
+
+
+def whose_figures(store: Store, published: dict[str, list[str]]) -> str:
+    """ "England and Wales: HM Land Registry Price Paid Data (12 months to October 2026);
+    Scotland: …": whose figures they are, and of when, as ``published_by`` has them. Scotland's
+    prices are two years older than England's."""
+    said = []
+    for source, nations in published.items():
+        known = store.manifest["sources"][source]
+        period = (known.get("period") or {}).get("label")
+        said.append(
+            f"{' and '.join(store.nation_names[n] for n in nations)}: "
+            f"{known['title'].partition(' (')[0]}{f' ({period})' if period else ''}"
+        )
+    return "; ".join(said)
 
 
 class OneArea(ValueError):
@@ -326,11 +360,18 @@ def compare_areas(
         )
     # Areas in two nations: a row the two measure from different sources is not one
     # measure in both (Ireland's students are everyone aged 15 and over whose main status
-    # is student; "Belfield has the bigger share: 92% against 77%" was said 3 times of 3)
-    across = {}
+    # is student; "Belfield has the bigger share: 92% against 77%" was said 3 times of 3).
+    # Pounds are pounds: of York's price and Edinburgh's one is the lower, whoever publishes it,
+    # unless they are for two things (`conds.BAND_D`)
+    across, published = {}, {}
     for i in rows_shown:
         nations = list(dict.fromkeys(a.code[:1] for a in areas if a.indicators[i] is not None))
-        if why := _across(store, i, nations):
+        if not (why := _across(store, i, nations)):
+            continue
+        by = published_by(store, i, nations)
+        if in_one_order(store, i, nations) and len(by) > 1:
+            published[i] = by
+        else:
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
     called = told_apart(areas, store.geography["nations"])
@@ -343,6 +384,11 @@ def compare_areas(
     excludes = overall_excludes(store, themes, multipliers, nations)
     notes = [
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        *(
+            PUBLISHED_NOTE.format(row=labels[i], sources=whose_figures(store, by))
+            + (OF_OTHER_YEARS if other_years(store, by) else "")
+            for i, by in published.items()
+        ),
         f"{ESTIMATED_NOTE.format(rows=not_counted)}." if estimates else None,
         excludes_note(store, excludes),
         switched_off_note(store, switched_off(store, multipliers, nations)),
@@ -386,6 +432,7 @@ def compare_areas(
         theme_labels=theme_labels,
         stand_ins=stand_ins,
         across_nations=across,
+        published_by=published,
         estimated=estimates,
         overall_excludes=excludes,
         measures=found,

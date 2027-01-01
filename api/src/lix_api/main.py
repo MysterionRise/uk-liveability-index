@@ -48,12 +48,12 @@ from lix_api.models import (
     Comparison,
     Condition,
     Explanation,
+    FoundPlace,
     IndicatorInfo,
     IndicatorWeightMap,
     Level,
     Locale,
     MeasureName,
-    Place,
     PoiResult,
     RankResult,
     ThemeWeightMap,
@@ -260,10 +260,10 @@ ThemeScore = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
 @app.get(f"{api}/search")
 def search_place(
     q: Ref, limit: Annotated[int, Query(ge=1, le=20)] = 8, locale: QueryLocale = None
-) -> list[Place]:
+) -> list[FoundPlace]:
     store = get_store()
     found = search.search_place(store, q, limit=limit, locale=locale)
-    return areas.told_apart(store, [search.as_shown(store, place) for place in found])
+    return areas.told_apart(store, [search.as_found(store, place) for place in found])
 
 
 _WEIGHTS = {

@@ -11,6 +11,7 @@ import functools
 import inspect
 import logging
 import math
+import re
 from collections import Counter
 from typing import Annotated, Literal, NamedTuple
 
@@ -69,7 +70,7 @@ from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
 from lix_api.services.text import fold
 from lix_api.services.whole import neighbourhood_meant
-from lix_api.store import get_store
+from lix_api.store import get_store, names_in
 from lix_core.config import NATION_NAMES
 
 Deps = StateDeps[LiveabilityState]
@@ -657,8 +658,11 @@ def _open(ctx: RunContext[Deps], card: AreaProfile | Explanation) -> None:
     view, asked = ctx.deps.state.map, card.resolved_from
     if not asked or asked.code != view.selected:
         view.selected = card.code
-    if card.centre_part and card.centre_part.place:
-        view.selected_for = OpenedFor(code=card.code, place=card.centre_part.place.id)
+    if card.level == "msoa":
+        # After Whitemoor, a card of Old Basford, the neighbourhood that it lies in: the Area tab
+        # still led to the centre of Whitemoor (#661)
+        its = card.centre_part and card.centre_part.place
+        view.selected_for = OpenedFor(code=card.code, place=its.id) if its else None
 
 
 def _opened_for(ctx: RunContext[Deps]) -> dict:
@@ -1033,6 +1037,33 @@ def show_on_map(
     )
 
 
+def _is_called(place: Place, saved: str) -> bool:
+    """Whether what the shortlist has as "Headingley, Leeds" is called by the place's name."""
+    first, *names = (fold(n.partition(",")[0]) for n in (saved, place.name, place.name_en) if n)
+    return first in names
+
+
+def _is_town(place: Place) -> bool:
+    """A city, a town, or the centre of one (``search._at_the_centre``), which has no type."""
+    return place.kind == "place" and place.place_type in ("City", "Town", None)
+
+
+def _no_such_area(store, place: Place, locale: str) -> bool:
+    """Whether the area that stands for a city or a town is not called after it: London's is
+    Strand, St James & Mayfair, and Otley's is Otley South. That of St Davids, which is St Davids &
+    Letterston, is."""
+    if not _is_town(place) or place.lsoa21cd not in store.lsoa_index:
+        return False
+    row = store.features.row(store.lsoa_index[place.lsoa21cd], named=True)
+    its = {row["msoa_name"], localised(row, "msoa_name", locale)} - {None}
+
+    def plain(name: str) -> str:  # Brynmawr is in Bryn-mawr
+        return re.sub(r"[\s-]", "", search.ARTICLE.sub("", fold(name)))
+
+    called = {plain(name) for own in its for name in names_in(own)}
+    return not called & {plain(n) for n in (place.name, place.name_en) if n}
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -1050,6 +1081,11 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     if place.kind == "county":
         raise LookupError(f"{place.name} is a county, and a shortlist is of areas: name one in it")
     search.refuse_shared(store, area, place)
+    if council := search.council_of_city(store, place):
+        # York was saved as the council, and Edinburgh, whose council has a longer name, as one
+        # small area at its centre: of 1,500 residents (#662)
+        place = search.lookup_code(store, council)
+        place.name = council_name(store, place.name, s.locale)
     if card and (card.old or place.kind != "place"):
         # The area that the card is of, as the button on a card of the chat saves it
         place = search.lookup_code(store, card.small_area)
@@ -1062,13 +1098,34 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     code = search.small_area_of(store, place) if place.kind in small else place.code
     if place.kind == "place":  # the neighbourhood that its card would be of
         code = neighbourhood_meant(store, code, place) or code
-    already = any(i.code == code for i in s.shortlist)
+    saved = next((i for i in s.shortlist if i.code == code), None)
+    already, asked = saved is not None, place
+    if _no_such_area(store, place, s.locale):
+        # "London" stood in the list beside the score of 8,000 residents (#662). (A copy: the
+        # search keeps what it has found)
+        place = place.model_copy(update={"name": _title(store, place.lsoa21cd, s.locale)})
     if not already:
         if len(s.shortlist) >= MAX_SHORTLIST:
             raise ValueError(f"The shortlist is full ({MAX_SHORTLIST} areas): remove one first")
-        saved = ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
-        s.shortlist = [*s.shortlist, saved]
-    # Say what happened, so the reply does not call a fresh addition "already there"
+        item = ShortlistItem(code=code, name=place.name, note=note, centre=place.centre)
+        s.shortlist = [*s.shortlist, item]
+    # Say what happened, so the reply does not call a fresh addition "already there". Heptonstall
+    # was, after Hebden Bridge had been saved: the two are in one neighbourhood (#653)
+    other = {}
+    if place.kind == "lad":  # whatever it was called when it was saved
+        other["note"] = f"What is on the shortlist is the whole council, {place.name}"
+    elif saved and not _is_called(asked, saved.name):
+        # London is not in Strand, St James & Mayfair, and its centre is
+        what = f"The centre of {asked.name}" if _is_town(asked) else asked.name
+        other["note"] = (
+            f"{what} lies in the area that was saved as {saved.name}. Say that, and not that "
+            f"{asked.name} itself was there already"
+        )
+    elif asked.place_type and place.name != asked.name:
+        other["note"] = (
+            f"{asked.name} has no area of its own in the data, so it cannot be saved as a whole. "
+            f"What is on the shortlist is the area that its centre is in, {place.name}. Say so"
+        )
     return _with_state(
         ctx,
         {
@@ -1076,7 +1133,8 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
             "already_there": already,
             "area": place.name,
             "shortlist": [i.model_dump(mode="json") for i in s.shortlist],
-        },
+        }
+        | other,
     )
 
 

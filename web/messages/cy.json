@@ -347,6 +347,7 @@
     "part": "rhan",
     "whole": "cyfan",
     "partAndWhole": "Rhan: {part}, yr ardal fach ar y cerdyn hwn. Cyfan: {whole}.",
+    "neighbourhoodAndWhole": "Rhan: {part}, y gymdogaeth ar y cerdyn hwn. Cyfan: {whole}.",
     "neighbourhoodWith": "Mae canol {name} yn y gymdogaeth hon.",
     "lookCloser": "Edrych yn agosach: {part}, yr ardal fach yng nghanol {name}{overall, select, none {} other { (sgôr {overall})}}",
     "lookCloserMiddle": "Edrych yn agosach: {part}, yr ardal fach agosaf at ei chanol{overall, select, none {} other { (sgôr {overall})}}",
@@ -472,6 +473,7 @@
     "onlyIn": "{nations} yn unig: {measures}.",
     "oneAtATime": "I gael trefn deg, gofynnwch am restr o fewn un wlad.",
     "otherSources": "Daw'r ffigurau hyn o wahanol ffynonellau: {list}.",
+    "fewerResidents": "Mae llai o breswylwyr yn {level, select, lsoa {yr ardaloedd bach} other {y cymdogaethau}} {nationsIn}, felly mae gan fwy ohonynt ffigurau isel iawn neu uchel iawn.",
     "notChecked": {
       "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",
       "no_figure": "Heb ei wirio: nid oes gan yr un ardal yma ffigur ar gyfer “{label}”.",

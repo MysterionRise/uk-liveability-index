@@ -97,6 +97,7 @@ class Card:
     ranked: pl.DataFrame  # and what `better_than` ranks a measure in
     parts: pl.DataFrame  # the features of its small areas
     part_scores: pl.DataFrame  # and their scores
+    small: pl.DataFrame  # the scores of every small area
 
     def range_by(self, preset: str, themes: ThemeWeights) -> tuple[float | None, float | None]:
         """How far its percentile goes when the weights of a preset are nudged. The pack has that
@@ -202,7 +203,7 @@ def card_of(
         i = store.lsoa_index[code]
         return Card(
             "lsoa", code, i, store.features.row(i, named=True), small.row(i, named=True),
-            store.features, small, store.ranked, store.features[i], small[i],
+            store.features, small, store.ranked, store.features[i], small[i], small,
         )  # fmt: skip
     areas, i = store.neighbourhoods, store.neighbourhood_index[whole]
     scored = ["overall", "coverage", *(f"theme__{t}" for t in store.themes)]
@@ -214,5 +215,5 @@ def card_of(
     return Card(
         "msoa", whole, i, areas.row(i, named=True),
         _standing(store, row.row(0, named=True), areas, every, i), areas, every,
-        store.neighbourhoods_ranked, parts, part_scores,
+        store.neighbourhoods_ranked, parts, part_scores, small,
     )  # fmt: skip

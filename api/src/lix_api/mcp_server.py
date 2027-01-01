@@ -105,11 +105,17 @@ class BesideAnExplanation(Codes):
     on_crime: OnCrime = None
 
 
-def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
+def _codes(result: AreaProfile | Explanation, area: str) -> dict[str, str]:
     """Asked by the small area's own code after a profile, the code to compare is the first
-    profile's, and one of the small area would take its place."""
-    named = result.resolved_from
-    codes = {"code_to_explain": result.code, "code_to_look_around": result.lsoa21cd}
+    profile's, and one of the small area would take its place. ``area``: the reference. A place
+    that lies next door to the neighbourhood of its name has its centre outside the card (#661)."""
+    store, named = get_store(), result.resolved_from
+    place = search.resolve_area(store, area)[1]
+    its_own = place.lsoa21cd if place and place.kind == "place" else None
+    codes = {
+        "code_to_explain": result.code,
+        "code_to_look_around": its_own if its_own in store.lsoa_index else result.lsoa21cd,
+    }
     if result.level == "msoa":
         return codes | {"code_to_compare": result.code}
     return codes | ({"code_to_compare": named.code} if named else {})
@@ -130,7 +136,9 @@ def get_area_profile(area: Ref, preset: Preset = None) -> ProfileWithCodes:
     """
     profile = areas.area_profile(get_store(), area, preset=preset)
     profile.compared_within = {}  # for a page that is set to it; each measure has its percentiles
-    return ProfileWithCodes(**dict(profile), **_codes(profile), on_crime=estimated_crime(profile))
+    return ProfileWithCodes(
+        **dict(profile), **_codes(profile, area), on_crime=estimated_crime(profile)
+    )
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -221,7 +229,7 @@ def explain_score(
     brief = brief_explanation(explanation, one_theme=False, sources=True)
     said = estimated_crime(explanation)
     return (
-        _codes(explanation)
+        _codes(explanation, area)
         | (brief or explanation.model_dump(mode="json"))
         | ({"on_crime": said} if said else {})
     )

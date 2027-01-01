@@ -479,7 +479,9 @@ class TestAnIndexOfEachNation:
                 r = rank(cities, within, sort_by=measure, direction="worst")
             except ValueError as e:
                 said = str(e)
-                assert "each nation makes its own" in said or "not available in" in said, said
+                refused = ("each nation makes its own", "another home in each nation",
+                           "not available in", "has the same")  # fmt: skip
+                assert any(why in said for why in refused), said
             else:
                 assert len(nations(r)) == 1, within
 
@@ -567,12 +569,12 @@ class TestAPriceIsAPrice:
 
     @pytest.mark.parametrize(
         "measure",
-        ["private_rent", "council_tax", "council_tax_typical", "price_to_income", "rent_to_income",
+        ["private_rent", "council_tax_typical", "price_to_income", "rent_to_income",
          "crime_violence", "crime_burglary", "crime_asb", "crime_theft", "crime_damage_disorder"],
     )  # fmt: skip
     def test_what_is_one_measure_goes_by_its_figure(self, cities, measure):
         """One source has the three nations' crime, by one set of rules, and a comparison calls
-        it one measure; the council's charge is money."""
+        it one measure; what the homes of an area are charged is money."""
         for direction in ("best", "worst"):
             r = rank(cities, "UK", sort_by=f"indicator:{measure}", direction=direction)
             assert self.figures(r) == sorted(self.figures(r), reverse=direction == "worst")
@@ -586,6 +588,27 @@ class TestAPriceIsAPrice:
         scores = [a.sort_score for a in r.results]
         assert scores == sorted(scores, reverse=True) and "within each nation" in r.order
         assert r.published_by == {}
+
+    def test_a_band_d_home_is_another_home_in_each_nation(self, cities):
+        """Cardiff's rate is below York's, and a typical home there is charged more."""
+        by = {"sort_by": "indicator:council_tax", "level": "lad"}
+        for within, named in (("UK", "WS"), ("Great Britain", "WS"), ("Leeds and Cardiff", "W")):
+            with pytest.raises(ValueError, match="one that was worth £68,001 to £88,000 in 1991 in"
+                               " England") as refused:  # fmt: skip
+                rank(cities, within, **by)
+            said = str(refused.value)
+            assert ("£91,001 to £123,000 in 2003 in Wales" in said) == ("W" in named)
+            assert ("£45,001 to £58,000 in 1991 in Scotland" in said) == ("S" in named)
+            assert "indicator:council_tax_typical" in said
+        assert rank(cities, "England", **by).results
+        around = rank(cities, "Cardiff", radius_km=300, **by)
+        assert nations(around) == {"W"} and around.one_nation == "W"
+        assert "Only areas in Wales are on this list: by Council tax" in around.note
+        assert "£91,001 to £123,000 in 2003 in Wales, £45,001 to" in around.note
+        assert "each nation makes its own" not in around.note
+        # Nobody has a limit in pounds taken away, on either side of a border
+        limit = [{"measure": "council_tax", "at_most": 2_200}]
+        assert len(nations(rank(cities, "UK", conditions=limit))) > 1
 
     def test_one_price_in_two_nations_is_a_tie(self, cities):
         """It has two scores, and the one with the higher was first."""

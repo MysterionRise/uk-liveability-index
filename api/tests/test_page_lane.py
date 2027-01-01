@@ -136,6 +136,19 @@ def saved_after(client, selected: str, asked: str, ref: str) -> list[tuple[str, 
     return [(item["code"], item["name"]) for item in last["shortlist"]]
 
 
+def test_a_search_names_the_neighbourhood_that_a_place_is_opened_as(client, store):
+    """The page worked it out from the scores: a town searched before they had loaded was opened
+    as one small area, and stayed so (#653)."""
+    found = client.get("/api/v1/search", params={"q": "Headingley", "limit": 20}).json()
+    places = [p for p in found if p["kind"] == "place"]
+    assert places
+    for p in places:
+        assert p["neighbourhood"] == store.features["msoa21cd"][store.lsoa_index[p["lsoa21cd"]]]
+    others = client.get("/api/v1/search", params={"q": "LS6 3HN"}).json()
+    others += [p for p in found if p["kind"] != "place"]
+    assert others and all(p["neighbourhood"] is None for p in others)
+
+
 @pytest.mark.parametrize("code, name", [("E02000001", "Headingley"), ("E08000035", "Leeds")])
 def test_what_is_open_is_what_the_assistant_saves(client, code, name):
     """With York open and a card of it, "save this one" saved York City Centre, a small area, and

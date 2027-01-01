@@ -22,13 +22,6 @@ export function tierOf(scores: ScoreData, code: string): MapLevel | undefined {
   return tiers.get(code);
 }
 
-/** The neighbourhood that a small area is in, or null where it is one itself (Northern Ireland)
- * and until the scores are here. */
-export function neighbourhoodOf(scores: ScoreData | null, code: string): string | null {
-  const around = scores?.msoa[scores.index.get(code) ?? -1];
-  return around && around !== code ? around : null;
-}
-
 /** The overall of each of these small areas (rows of the scores file) under a weighting. */
 export function overallsOf(rows: number[], weighting: Weighting, manifest: Manifest, scores: ScoreData): Float64Array {
   const weights = effectiveWeights(manifest, { ...DEFAULT_STATE, ...weighting });

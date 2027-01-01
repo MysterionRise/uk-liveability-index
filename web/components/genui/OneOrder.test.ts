@@ -100,6 +100,28 @@ describe("a list by an index that each nation makes for itself", () => {
   });
 });
 
+// Eight of the ten neighbourhoods nearest to a GP were in Scotland and Northern Ireland (#654)
+describe("a list of extremes that is mostly of nations whose areas have few residents", () => {
+  const few = { level: "msoa" as const, smaller_in: ["S", "N"] };
+
+  it("says why there are so many of them", () => {
+    expect(lines(few)).toEqual([
+      "Neighbourhoods in Scotland and in Northern Ireland have fewer residents, so more of them have very low or very high figures.",
+    ]);
+    expect(lines({ level: "lsoa", smaller_in: ["S"] })[0]).toMatch(/^Small areas in Scotland have fewer residents, /);
+    for (const smaller_in of [undefined, [], ["X"]]) expect(lines({ level: "msoa", smaller_in })).toEqual([]);
+  });
+
+  it.each([
+    ["cy", "Mae llai o breswylwyr yn y cymdogaethau yn yr Alban a", "yn yr ardaloedd bach yn yr Alban"],
+    ["gd", "Tha nas lugha de luchd-còmhnaidh anns na nàbachdan ann an Alba agus ", "anns na sgìrean beaga ann an Alba"],
+    ["ga", "Tá níos lú cónaitheoirí sna comharsanachtaí in Albain agus ", "sna ceantair bheaga in Albain"],
+  ] as const)("does so in %s", (locale, whole, small) => {
+    expect(lines(few, locale)[0]).toContain(whole);
+    expect(lines({ level: "lsoa", smaller_in: ["S"] }, locale)[0]).toContain(small);
+  });
+});
+
 // £425,000 in Holywood stood before £2.8 million in Wimbledon (#649)
 describe("a list by a price that the nations publish apart", () => {
   const published_by = { price_paid: ["E", "W"], ros_house_prices: ["S"], lps_house_prices_ward: ["N"] };

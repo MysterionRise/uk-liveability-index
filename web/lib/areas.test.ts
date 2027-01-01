@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { boxOf, neighbourhoodOf, overallOf, tierOf } from "./areas";
+import { boxOf, overallOf, tierOf } from "./areas";
 import { withCouncil } from "./cards";
 import type { AreaProfile } from "./contracts.gen";
 import type { Manifest, ScoreData } from "./data";
@@ -33,11 +33,6 @@ describe("an area of any tier, by its code", () => {
   it("has the tier that the build gives it", () => {
     const tiers = ["E01000001", "E02000001", "E08000001", "N21000001", "N09000001", "E02999999", "LS6"].map((c) => tierOf(scores, c));
     expect(tiers).toEqual(["lsoa", "msoa", "lad", "lsoa", "lad", undefined, undefined]);
-  });
-
-  it("has a neighbourhood around it, unless it is one itself (#256)", () => {
-    expect(["E01000002", "N21000001", "E02000001", "LS6"].map((c) => neighbourhoodOf(scores, c))).toEqual(["E02000001", null, null, null]);
-    expect(neighbourhoodOf(null, "E01000002")).toBeNull();
   });
 
   it("scores what the API gives for it, to the digits of its tier", () => {

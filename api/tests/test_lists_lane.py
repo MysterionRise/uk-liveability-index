@@ -15,11 +15,12 @@ from pydantic_ai.ui import StateDeps
 from pydantic_core import to_json
 
 from lix_api.agent import agent as assistant
+from lix_api.agent.brief import brief_ranking
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import Place
-from lix_api.services import areas, compare, explain, pois, ranking, scoring, search
+from lix_api.services import areas, compare, conditions, explain, pois, ranking, scoring, search
 from lix_api.services.scoring import figure
-from lix_api.store import to_bng
+from lix_api.store import Store, to_bng
 from lix_core.paths import get_project_root
 
 ROOT = get_project_root()
@@ -188,8 +189,6 @@ class TestWhatARankingWasFilteredBy:
 
     def test_the_model_reads_the_filters_beside_a_countys_councils(self, store):
         """The model's copy of a county's ranking is written out again, without nulls."""
-        from lix_api.agent.brief import brief_ranking
-
         r = ranking.rank_areas(store, within="West Yorkshire", max_median_price=350_000)
         read = brief_ranking(r.model_dump_json())
         assert "at most £350,000" in read["measures"]["house_price"] and read["total"] == 4
@@ -731,12 +730,79 @@ class TestEveryRowSaysWhichWayIsBetter:
         assert f"Typical house price (dearest), {missing}" in chapel_allerton["worst_on"]
         assert missing not in " ".join(dublin["best_on"] + dublin["worst_on"])
 
-    def test_nothing_is_dearer_where_prices_are_level_missing_or_not_one_measure(self, cities):
+    def test_nothing_is_dearer_where_prices_are_level_or_missing(self, cities):
         for prices in ((300_000.2, 300_000.1), (300_000, None), (None, None)):
             assert "to_buy" not in self.reread(cities, *self.TWO, house_price=prices), prices
-        across = compare.compare_areas(cities, ["Headingley, Leeds", "Morningside, Edinburgh"])
-        assert "house_price" in across.across_nations
-        assert "to_buy" not in self.read(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+
+    def test_of_two_nations_one_is_the_cheaper_and_it_says_whose_prices_they_are(self, cities):
+        """A list had York's prices and Edinburgh's in one order, and a comparison of the two said
+        not to say which is cheaper."""
+        refs = ["Headingley, Leeds", "Morningside, Edinburgh"]
+        page = compare.compare_areas(cities, refs)
+        assert "house_price" not in page.across_nations
+        assert page.published_by == {
+            "house_price": {"price_paid": ["E"], "ros_house_prices": ["S"]}
+        }
+        # The deprivation of each is its own nation's, as before
+        across = page.note.partition("Give each area's figure")[0]
+        assert "Income deprivation" in across and "Typical house price" not in across
+        [price] = [r for r in page.rows if r.measure == "indicator:house_price"]
+        cheaper = min(page.areas, key=lambda a: a.indicators["house_price"])
+        assert price.best == [cheaper.code]
+        for source, nation in (("price_paid", "England"), ("ros_house_prices", "Scotland")):
+            known = cities.manifest["sources"][source]
+            title, period = known["title"].partition(" (")[0], known["period"]["label"]
+            assert f"{nation}: {title} ({period})" in page.note
+        assert "say which area has the lower one" in page.note
+        assert "Say in one line of when each is" in page.note
+        read = self.read(cities, *refs)
+        assert read["note"] == page.note and "not_one_measure" not in str(read.get("to_buy"))
+        assert read["to_buy"].startswith("Morningside West and Craighouse is the dearer to buy (")
+        assert "Typical house price" not in read["rows"]  # said under each area, as of one nation
+
+    def test_neither_nation_is_the_cheaper_by_what_a_band_d_home_is_charged(self, cities):
+        """Cardiff was "the cheaper" on Band D, in bold, in an answer that had York cheaper for a
+        typical home. The two are not one home, and both are of 2026/27."""
+        refs = ["Headingley, Leeds", "Cardiff"]
+        charges = ["council_tax", "council_tax_typical"]
+        page = compare.compare_areas(cities, refs, measures=charges)
+        best = {r.measure: r.best for r in page.rows}
+        why = page.across_nations["council_tax"]
+        assert why.endswith(
+            "A Band D home is another home in each nation: one that was worth £68,001 to £88,000 "
+            "in 1991 in England, £91,001 to £123,000 in 2003 in Wales."
+        )
+        assert best["indicator:council_tax"] == [] and "council_tax" not in page.published_by
+        # The bill of the area's own homes is made in one way, from the bands that they are in
+        from lix_api.agent.brief import as_read
+
+        said = as_read("compare_areas", page, cities)["asked_about"]
+        assert "none has more or less of it" in said[0]
+        assert "(typical home here), £ a year: Headingley is the cheaper: £" in said[1]
+        assert "council_tax_typical" not in page.across_nations
+        # Within a nation a Band D home is one home
+        alike = compare.compare_areas(cities, ["Leeds", "Brighton"], measures=charges)
+        [row] = [r for r in alike.rows if r.measure == "indicator:council_tax"]
+        assert "council_tax" not in alike.across_nations and len(row.best) == 1
+
+    def test_level_stays_level_and_the_years_are_named_where_they_differ(self, cities):
+        """The note said to name the lower one of £145,693 and £145,829, which the same text calls
+        level; and that a difference "can be that of the years" of two bills of 2026/27."""
+        store = Store(serve_dir=cities.serve_dir)
+        refs = ["Headingley, Leeds", "Morningside, Edinburgh"]
+        level, years = "the lower one, or that they are about level", "can be that of the years"
+        note = compare.compare_areas(store, refs).note
+        assert level in note and years in note
+        sources = {k: dict(v) for k, v in store.manifest["sources"].items()}
+        sources["ros_house_prices"]["period"] = sources["price_paid"]["period"]
+        store.__dict__["manifest"] = store.manifest | {"sources": sources}
+        note = compare.compare_areas(store, refs).note
+        assert level in note and years not in note and "when each is" not in note
+
+    def test_prices_of_one_nation_need_no_word_on_their_sources(self, cities):
+        for refs in (self.TWO, ("Headingley, Leeds", "Cardiff")):  # one Land Registry
+            page = compare.compare_areas(cities, list(refs))
+            assert page.published_by == {} and "different sources" not in (page.note or "")
 
     def test_a_better_housing_score_makes_no_dearer_area_more_affordable(self, cities):
         """Garforth East is dearer than Far Headingley and has the better score on "Housing &
@@ -1756,6 +1822,10 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
             return math.dist(*(search.to_bng(p.lon, p.lat) for p in points))
 
         assert away(card["code_to_look_around"]) < 1_000 and away(card["code"]) > 4_000
+        # Alwoodley lies next door to the neighbourhood of its name, whose card this is
+        card = asyncio.run(ask(tool, area="Alwoodley"))
+        assert (card["code"], card["code_to_look_around"]) == ("E02002341", "E01011558")
+        assert cities.features["msoa21cd"][cities.lsoa_index["E01011558"]] != card["code"]
         for ref in ("Leeds", "LS6 3HN"):  # of one small area anyway
             card = asyncio.run(ask(tool, area=ref))
             assert card["code_to_look_around"] == card["code_to_explain"] == card["lsoa21cd"]
@@ -1906,6 +1976,138 @@ class TestWhatFollowsACard:
         name = {self.LARGER: "The Calders", self.REF: "Wester Hailes"}[code]
         assert (saved.code, saved.name) == (self.LARGER, name)
 
+    def test_a_place_in_a_neighbourhood_that_is_saved_is_saved_with_it(self, cities):
+        """After Hebden Bridge was saved Heptonstall was "already there": one neighbourhood."""
+        ctx = self.after(says="Save The Calders, then Wester Hailes")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        assert "note" not in fn(ctx, area="The Calders, Edinburgh").return_value
+        got = fn(ctx, area="Wester Hailes, Edinburgh").return_value
+        assert (got["added"], got["already_there"], len(got["shortlist"])) == (False, True, 1)
+        assert got["note"] == (
+            "Wester Hailes lies in the area that was saved as The Calders. Say that, and not that "
+            "Wester Hailes itself was there already"
+        )
+        # Its own name, from the page with the council behind it, is no other place's
+        ctx.deps.state.shortlist[0].name = "The Calders, City of Edinburgh"
+        again = fn(ctx, area="The Calders, Edinburgh").return_value
+        assert again["already_there"] and "note" not in again
+
+    @pytest.mark.parametrize(
+        ("name", "code", "called"),
+        [
+            ("Edinburgh", "S12000036", "City of Edinburgh"),
+            ("Dublin", "I06000007", "Dublin City"),
+            ("Belfast", "N09000003", "Belfast"),
+            ("Brighton and Hove", "E06000043", "Brighton and Hove"),
+            ("Cardiff", "W06000015", "Cardiff"),
+            ("Leeds", "E08000035", "Leeds"),
+        ],
+    )
+    def test_a_city_is_saved_as_its_council(self, cities, name, code, called):
+        """ "Save Edinburgh" put one small area of 1,500 residents on the Shortlist, and York was
+        the council (#662)."""
+        ctx = self.after(says=f"Save {name}")
+        got = self.call(ctx, "add_to_shortlist", area=name)
+        [saved] = ctx.deps.state.shortlist
+        assert (saved.code, saved.name, got["area"]) == (code, called, called) and saved.centre
+        assert got["note"] == f"What is on the shortlist is the whole council, {called}"
+        assert compare.compare_areas(cities, [name, "Otley"]).areas[0].code == code
+        again = self.call(ctx, "add_to_shortlist", area=called)
+        assert again["already_there"] and len(ctx.deps.state.shortlist) == 1
+        # Its centre, asked for as that, is the neighbourhood there, under the name of that
+        centre = self.call(ctx, "add_to_shortlist", area=f"{name} city centre")
+        row = ctx.deps.state.shortlist[1]
+        assert centre["added"] and row.code[:3] != code[:3]
+        assert row.name not in (name, called) and called in row.name
+
+    @pytest.mark.parametrize(
+        ("name", "saved_as", "no_council"),
+        [
+            ("Otley", "Otley South, Leeds", False),
+            ("Edinburgh", "Old Town, Princes Street and Leith Street, City of Edinburgh", True),
+        ],
+    )
+    def test_a_town_without_an_area_of_its_own_is_saved_under_the_name_of_what_it_is(
+        self, cities, monkeypatch, name, saved_as, no_council
+    ):
+        """ "Save London" put "London" on the Shortlist, and the score beside it was of Strand, St
+        James & Mayfair (#662). Nobody's council is London's."""
+        if no_council:
+            monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
+        ctx = self.after(says=f"Save {name}")
+        got = self.call(ctx, "add_to_shortlist", area=name)
+        [saved] = ctx.deps.state.shortlist
+        assert saved.name == got["area"] == saved_as and saved.code[1:3] == "02"
+        assert got["note"] == (
+            f"{name} has no area of its own in the data, so it cannot be saved as a whole. What is "
+            f"on the shortlist is the area that its centre is in, {saved_as}. Say so"
+        )
+        # What the search keeps for the next who asks is as it was
+        assert search.one_area(cities, name).name == name
+        again = self.call(ctx, "add_to_shortlist", area=name)
+        assert again["already_there"] and again["note"].startswith(
+            f"The centre of {name} lies in the area that was saved as {saved_as}. "
+        )
+
+    def test_a_town_that_its_neighbourhood_is_called_after_keeps_its_name(self, cities):
+        """St Davids is in St Davids & Letterston, and Brynmawr in Bryn-mawr."""
+        store = Store(serve_dir=cities.serve_dir)
+        town = Place(kind="place", name="Otley", place_type="Town", lsoa21cd="E01011569")
+        for own, other in (
+            ("Otley & Pool", False), ("Pool, Ot-ley and Arthington", False),
+            ("Otley South", True), ("Wharfe Valley", True),
+        ):  # fmt: skip
+            here = pl.col("msoa21cd") == "E02002333"
+            store.__dict__["features"] = cities.features.with_columns(
+                pl.when(here).then(pl.lit(own)).otherwise("msoa_name").alias("msoa_name")
+            )
+            assert assistant._no_such_area(store, town, "en") == other, own
+            # A suburb or a village in a larger neighbourhood has its own name in the list
+            suburb = town.model_copy(update={"place_type": "Suburban Area"})
+            assert not assistant._no_such_area(store, suburb, "en")
+        # Nor is anything said of a town that lies in no area of the pack
+        for where in (None, "E01999999"):
+            nowhere = town.model_copy(update={"lsoa21cd": where})
+            assert not assistant._no_such_area(store, nowhere, "en")
+
+    def test_the_council_of_a_city_has_its_name_in_the_language_of_the_page(self, cities):
+        ctx = self.after(says="Sàbhail Dùn Èideann")
+        ctx.deps.state.locale = "gd"
+        self.call(ctx, "add_to_shortlist", area="Dùn Èideann")
+        [saved] = ctx.deps.state.shortlist
+        assert (saved.code, saved.name) == ("S12000036", "Baile Dhùn Èideann")
+
+    def test_the_centre_of_a_city_lies_in_an_area_and_the_city_does_not(self, cities, monkeypatch):
+        """ "London lies in the area that was saved as Strand, St James & Mayfair"."""
+        ctx = self.after(says="Save it")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        # (no council is London's)
+        monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
+        for name, what in (
+            ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
+            ("Brighton", "Brighton"),
+        ):  # fmt: skip
+            ctx.deps.state.shortlist = []
+            fn(ctx, area=name)
+            ctx.deps.state.shortlist[0].name = "Elsewhere"
+            said = fn(ctx, area=name).return_value["note"]
+            assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
+        monkeypatch.undo()
+        # A council is the one that was saved, by whatever name
+        ctx.deps.state.shortlist = []
+        fn(ctx, area="Cardiff")
+        ctx.deps.state.shortlist[0].name = "Dinas Caerdydd"
+        again = fn(ctx, area="Cardiff").return_value
+        assert again["already_there"] and again["note"].endswith("is the whole council, Cardiff")
+
+    def test_a_place_that_was_saved_in_english_is_the_same_in_welsh(self, cities):
+        ctx = self.after(says="Save it")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        fn(ctx, area="Llandaff")
+        ctx.deps.state.shortlist[0].name = "Llandaff, Cardiff"
+        got = fn(ctx, area="Llandâf").return_value
+        assert got["area"] == "Llandâf" and got["already_there"] and "note" not in got
+
     def test_a_council_is_saved_as_the_small_area_on_its_card(self, cities):
         ctx = self.after(("get_area_profile", {"area": "Leeds"}))
         small = ctx.deps.state.map.selected
@@ -1916,6 +2118,14 @@ class TestWhatFollowsACard:
         ctx = self.after(("get_area_profile", {"area": "Leeds"}), says="Save Leeds for me")
         self.call(ctx, "add_to_shortlist", area="Leeds")
         assert [i.code for i in ctx.deps.state.shortlist] == ["E08000035"]
+        # So with a city whose council has another name: its card's small area was "Edinburgh"
+        for says, level in (("Save it", "lsoa"), ("Save Edinburgh for me", "lad")):
+            ctx = self.after(("get_area_profile", {"area": "Edinburgh"}), says=says)
+            small = ctx.deps.state.map.selected
+            self.call(ctx, "add_to_shortlist", area="Edinburgh")
+            [saved] = ctx.deps.state.shortlist
+            assert saved.code == (small if level == "lsoa" else "S12000036")
+            assert saved.name.endswith("City of Edinburgh")
 
     def test_a_comparison_is_of_the_area_asked_for(self, card, council):
         found = self.call(card, "compare_areas", areas=[self.LARGER, "Leith"]).areas
@@ -1927,6 +2137,26 @@ class TestWhatFollowsACard:
     def test_a_ranking_around_it_is_the_one_around_the_place(self, card):
         found = self.call(card, "rank_areas", within=self.LARGER)
         assert found.within == "within 10 km of Wester Hailes"
+
+    @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])
+    def test_the_next_card_of_the_neighbourhood_is_not_for_the_place_before(self, cities, tool):
+        """After Whitemoor came Old Basford, the neighbourhood that it lies in: the card in the chat
+        led to the small area nearest its middle, and the Area tab to Whitemoor's (#661)."""
+        ctx = self.after((tool, {"area": "Black Moor, Leeds"}))
+        view = ctx.deps.state.map
+        assert view.selected == view.selected_for.code == "E02002341"
+        shown = self.call(ctx, tool, area="Alwoodley")
+        assert (shown.code, shown.centre_part.place) == (view.selected, None)
+        tab = areas.area_profile(
+            cities, view.selected, place=view.selected_for and view.selected_for.place
+        )
+        assert tab.centre_part.code == shown.centre_part.code
+        # The small area on the way keeps it: from there the page leads back to the neighbourhood
+        ctx = self.after((tool, {"area": "Black Moor, Leeds"}))
+        before = ctx.deps.state.map.selected_for
+        part = self.call(ctx, tool, area="E02002341").centre_part.code
+        self.call(ctx, tool, area=part)
+        assert ctx.deps.state.map.selected == part and ctx.deps.state.map.selected_for == before
 
     def test_the_words_are_found_behind_an_explanation_by_code(self):
         ctx = self.after(
@@ -2249,7 +2479,13 @@ class TestACityIsItsCouncil:
 
     @pytest.mark.parametrize(
         "name, kind, whole",
-        [("Edinburgh", "City", True), ("Bath", "City", False), ("Edinburgh", "Town", False)],
+        [
+            ("Edinburgh", "City", True),
+            ("Bath", "City", False),
+            ("Edinburgh", "Town", False),
+            # As the City of Westminster is, whose council is Westminster
+            ("City of Edinburgh", "City", True),
+        ],
     )
     def test_a_city_in_a_wider_council_and_a_town_are_not(self, cities, name, kind, whole):
         """Bath and North East Somerset, County Durham: a circle is right for their cities."""
@@ -2794,6 +3030,70 @@ class TestWhatWasAskedFor:
             assert "Hanover" in (read.get("neighbourhood") or read["name"])
             district = as_read(tool, ask(cities, "LS7"), cities, earlier=False)
             assert district["code"] == "LS7" and district["small_area_code"][0] == "E"
+
+
+class TestExtremesWhereFewLive:
+    """Eight of the UK's ten neighbourhoods nearest to a GP were in Scotland and Northern Ireland:
+    with fewer residents in each, more of them have very low or very high figures (#654)."""
+
+    def listed(self, cities, by, within="UK", level="msoa", **asked):
+        return ranking.rank_areas(cities, within, sort_by=by, level=level, limit=10, **asked)
+
+    @pytest.mark.parametrize(
+        "by, level, nations, said",
+        [
+            ("crime_violence", "msoa", ["N"], "Neighbourhoods in Northern Ireland"),
+            # Northern Ireland's small areas have more residents than England's
+            ("gp_distance", "lsoa", ["S"], "Small areas in Scotland"),
+        ],
+    )
+    def test_a_list_that_is_mostly_of_them_says_so(self, cities, by, level, nations, said):
+        r = self.listed(cities, f"indicator:{by}", level=level)
+        assert r.smaller_in == nations
+        assert f"{said} have fewer residents than elsewhere on this scope" in r.note
+        assert sum(a.code[0] in nations for a in r.results) > 5
+        # The model has the sentence, and the page the codes
+        read = brief_ranking(r.model_dump_json())
+        assert said in read["note"] and "smaller_in" not in read
+
+    @pytest.mark.parametrize(
+        "why, by, asked",
+        [
+            ("four of the ten", "indicator:gp_distance", {"direction": "worst"}),
+            ("one nation", "indicator:gp_distance", {"within": "Scotland"}),
+            ("two with areas alike", "indicator:gp_distance", {"within": "England and Wales"}),
+            ("councils", "indicator:gp_distance", {"level": "lad"}),
+            ("the overall", "overall", {}),
+            ("a theme", "theme:health", {}),
+            # It is colder in Scotland, however few live in a neighbourhood
+            ("the weather", "indicator:winter_mildness", {"direction": "worst"}),
+            ("the air", "indicator:no2", {"within": "England and Scotland"}),
+            ("the air", "indicator:pm25", {"within": "England and Scotland"}),
+            # Most of the areas to choose from are theirs, whatever the order
+            ("their own number", "indicator:gp_distance", {"within": "Cardiff and Edinburgh"}),
+            # Northern Ireland's prices are of a wider area than the neighbourhood
+            ("a figure they share", "indicator:house_price", {}),
+        ],
+    )
+    def test_another_list_does_not(self, cities, why, by, asked):
+        r = self.listed(cities, by, **asked)
+        assert r.results and r.smaller_in == [], why
+        assert "fewer residents" not in (r.note or ""), why
+
+    def test_half_of_a_list_is_not_most_of_it_and_half_of_the_areas_are_too_many(self, cities):
+        by = ("indicator:gp_distance", "msoa", cities.features)
+        codes = [a.code for a in self.listed(cities, "indicator:gp_distance").results]
+        english = self.listed(cities, "indicator:gp_distance", "England").results
+        small = [c for c in codes if c[0] in "SN"]
+
+        def of(n: int, share: int = 40) -> list[str]:
+            mixed = small[:n] + [a.code for a in english][: 10 - n]
+            ranked = pl.Series(["S"] * (share // 2) + ["N"] * (share // 2) + ["E"] * (100 - share))
+            return conditions.smaller_in(cities, *by, ranked, mixed)
+
+        assert of(5) == [] and of(6) == ["S", "N"]
+        assert of(6, share=48) == ["S", "N"] and of(6, share=50) == [] == of(10, share=80)
+        assert conditions.smaller_in(cities, *by, pl.Series(["E"]), []) == []
 
 
 class TestASectorSpeltLikeADistrict:

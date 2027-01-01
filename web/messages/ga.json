@@ -347,6 +347,7 @@
     "part": "cuid",
     "whole": "iomlán",
     "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}.",
+    "neighbourhoodAndWhole": "Cuid: {part}, an chomharsanacht ar an gcárta seo. Iomlán: {whole}.",
     "neighbourhoodWith": "Tá lár {name} sa chomharsanacht seo.",
     "lookCloser": "Féach níos grinne: {part}, an ceantar beag i lár {name}{overall, select, none {} other { (scór {overall})}}",
     "lookCloserMiddle": "Féach níos grinne: {part}, an ceantar beag is gaire dá lár{overall, select, none {} other { (scór {overall})}}",
@@ -472,6 +473,7 @@
     "onlyIn": "{nations} amháin: {measures}.",
     "oneAtATime": "Le hord cothrom a fháil, iarr liosta laistigh de náisiún amháin.",
     "otherSources": "Tagann na figiúirí seo ó fhoinsí éagsúla: {list}.",
+    "fewerResidents": "Tá níos lú cónaitheoirí sna {level, select, lsoa {ceantair bheaga} other {comharsanachtaí}} {nationsIn}, agus mar sin tá figiúirí an-íseal nó an-ard ag níos mó díobh.",
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
       "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",

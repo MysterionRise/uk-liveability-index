@@ -13,7 +13,7 @@ import polars as pl
 from rapidfuzz import fuzz, process
 
 from lix_api.agent.messages import message
-from lix_api.models import Place, Point
+from lix_api.models import FoundPlace, Place, Point
 from lix_api.services.names import base_locale, council_name, localised
 from lix_api.services.text import fold
 from lix_api.store import Store, to_bng
@@ -1867,8 +1867,14 @@ def resolve_area(
     or a postcode district), the place it named: a profile of "Hebden Bridge" is of one small
     area in it, and should say so (#228). ``place``: the gazetteer's id of the place that a
     neighbourhood was opened for. The neighbourhood by its code or its name is then resolved as
-    that place is; the id of a place in another is passed over."""
+    that place is; the id of a place in another is passed over. So is a small area of Northern
+    Ireland, which is its own neighbourhood, for the city whose centre it has: the search box
+    opens Belfast there, and the card had nothing of Belfast's own scores (#653)."""
     top = _first(store, ref, "an area for ")
+    if place and top.kind == "lsoa" and top.code in store.neighbourhood_index:
+        city = place_of_id(store, place, locale)
+        if city and council_of_city(store, city) and small_area_of(store, city) == top.code:
+            return top.code, city
     if place and top.kind == "msoa" and (found := place_of_id(store, place, locale)):
         if council_of_city(store, found):
             # Edinburgh means the council wherever it is asked for by its name. This is the
@@ -1893,6 +1899,18 @@ def as_shown(store: Store, place: Place) -> Place:
     return place.model_copy(update={"lsoa21cd": code, "centre": centre, "next_door": True})
 
 
+def as_found(store: Store, place: Place) -> FoundPlace:
+    """`as_shown` with the neighbourhood that the page opens a place as. The page worked it out
+    from the scores, and a town that was searched before they had loaded was opened as one small
+    area of it, and stayed so (#653)."""
+    shown = as_shown(store, place)
+    around = None
+    if place.kind == "place" and shown.lsoa21cd in store.lsoa_index:
+        code = store.features["msoa21cd"][store.lsoa_index[shown.lsoa21cd]]
+        around = None if code == shown.lsoa21cd else code
+    return FoundPlace(**shown.model_dump(), neighbourhood=around)
+
+
 def small_area_of(store: Store, place: Place) -> str | None:
     """The small area that a search result is shown as: the one it is, or that its point is in;
     of a council, a neighbourhood and a place that means the one next door, the middle of it."""
@@ -1906,13 +1924,15 @@ def small_area_of(store: Store, place: Place) -> str | None:
 
 def council_of_city(store: Store, place: Place) -> str | None:
     """The code of the council that is the city a result names, under a longer name:
-    Edinburgh's is City of Edinburgh. None for a city inside a council that is named for more
-    (Bath, Durham) and for anything but a city."""
+    Edinburgh's is City of Edinburgh, and the City of Westminster's is Westminster. None for a city
+    inside a council that is named for more (Bath, Durham) and for anything but a city."""
     if place.place_type != "City" or place.lsoa21cd not in store.lsoa_index:
         return None
     row = store.lsoa_index[place.lsoa21cd]
     named_for = town_of(store.features["lad_nm"][row])
-    return store.features["lad_cd"][row] if _is_whole(place, named_for) else None
+    its = place.model_copy(update={"name": town_of(place.name)})
+    its_name = _is_whole(place, named_for) or _is_whole(its, named_for)
+    return store.features["lad_cd"][row] if its_name else None
 
 
 def named_area(store: Store, place: Place, by_name: bool = True) -> tuple[str, str] | None:

@@ -1152,6 +1152,10 @@ class TestTheRepliesOf1January:
              "£636,057.", False),
             ("the_dearest_beyond_the_budget", "Lady Wood & Oakwood is the dearest within your "
              "budget, at £317,679.", False),
+            ("nearest_to_a_gp_in_the_uk", "Eight of the ten are in Scotland and Northern Ireland, "
+             "where few residents live in each, so extremes are more common.", True),
+            ("nearest_to_a_gp_in_the_uk", "Eight of the ten are in Scotland and Northern Ireland.",
+             False),
             ("dearest_in_the_uk", "Wimbledon Common is first at £2.8 million, then Knightsbridge.",
              True),
             ("dearest_in_the_uk", "Kensington and Chelsea is the dearest council.", True),
