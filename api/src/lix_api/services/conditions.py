@@ -1793,7 +1793,7 @@ def account(
     is no figure comes before what was asked: the rent was left out in Belfast "because you asked
     about something else" (#685). ``dear``: as ``asks_for_dear`` says. ``any_price``: the call left
     the budget out by itself, which the model does without being asked to, and nothing said so
-    (#689). The reason is true of both."""
+    (#689). The reason is true of both, but not of a list that a price or a rent limits."""
 
     def alone(a: Asked) -> RankFilter:
         ends = {"at_most": a.at_most, "at_least": a.at_least}
@@ -1823,7 +1823,8 @@ def account(
         if (f := held.get(b.measure)) and not f.by_default:
             replaced.append((words(f), words(b)))
         else:
-            reason = "budget_any_price" if any_price else "budget_not_asked"
+            at_any = any_price and not any(m in PRICES for m in held)
+            reason = "budget_any_price" if at_any else "budget_not_asked"
             reason = "budget_set_aside" if dear else reason
             reason = checked.blank.get(b.measure, reason)
             checked.apart.add(b.measure)

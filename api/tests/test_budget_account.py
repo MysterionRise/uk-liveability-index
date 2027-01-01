@@ -163,7 +163,10 @@ def test_no_reason_is_given_that_is_untrue(every_call):
         given += 1
         *_, any_price, by, direction = call
         dear = (by in (PRICE, RENT) and direction == "worst") or c("expensive") in conditions
-        other = "budget_any_price" if any_price else "budget_not_asked"
+        # "It has places at any price" was said of the rent in a list up to £400,000
+        limited = any(f.measure in (PRICE, RENT) for f in r.filters)
+        other = "budget_any_price" if any_price and not limited else "budget_not_asked"
+        assert not (limited and "budget_any_price" in reasons), (call, r.filters)
         assert reasons == {"budget_set_aside" if dear else other}, call
         seen |= reasons
         assert not is_within(r, budget), call
