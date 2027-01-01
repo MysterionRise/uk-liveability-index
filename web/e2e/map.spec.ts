@@ -427,6 +427,40 @@ test("a neighbourhood has the place on a measure's map that the explanation of i
   }
 });
 
+test("the text of a neighbourhood says among which areas its place is", async ({ page }) => {
+  // The demo's text speaks of "the demo's areas" for all of them: as on a full build here
+  await page.route("**/manifest.json*", async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...(await reply.json()), demo: undefined } });
+  });
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  const hover = page.getByTestId("map-hover");
+  const layer = (id: string) => page.getByTestId("layer-select").selectOption(id);
+  const against = (base: string) => page.getByTestId("compare-within").selectOption(base);
+  await look(page, LEEDS, 9);
+  await pointAtCentre(page);
+  await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in the UK and Ireland$/);
+  // A measure that three of the nations have
+  await layer("indicator:rail_service");
+  await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in England, Wales and Scotland$/);
+  // And one that is ranked within each nation, on every setting
+  await layer("indicator:crime_violence");
+  for (const base of ["nation", "urban_rural", "uk"]) {
+    await against(base);
+    await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in England$/);
+  }
+
+  // Northern Ireland's are its small areas, and have the place of those
+  await layer("overall");
+  await look(page, BELFAST, 9);
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of the UK and Ireland$/);
+  await against("nation");
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of its nation$/);
+  await layer("indicator:crime_violence");
+  await expect(hover).toHaveText(/: better than \d+% of Northern Ireland$/);
+});
+
 test("the text of a neighbourhood and its card say the same of it", async ({ page }) => {
   await open(page);
   await page.getByTestId("tab-weights").click();

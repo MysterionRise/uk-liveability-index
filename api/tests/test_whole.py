@@ -538,6 +538,16 @@ class TestWhatItSaysOfItsFigures:
         )  # fmt: skip
         assert [rows["M1"][c] for c in ("ruc_class", "ruc21nm")] == ["rural", "Smaller, nearer"]
 
+    @pytest.mark.parametrize("kinds", [["rural", "urban"], ["urban", "rural"]])
+    def test_of_two_equal_halves_it_is_the_first_by_its_letters(self, kinds):
+        """Whichever small area comes first: the page, which colours by the class, has it so
+        (``neighbourhoodsIn``)."""
+        rows = self.tier(
+            population=[1_500, 1_500, 2_000], ruc_class=[*kinds, "urban"],
+            urban=[k == "urban" for k in [*kinds, "urban"]],
+        )  # fmt: skip
+        assert (rows["M1"]["ruc_class"], rows["M1"]["urban"]) == ("rural", False)
+
 
 class TestTheModelReadsIt:
     @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])
