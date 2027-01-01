@@ -28,6 +28,17 @@ async function describeYourself(page: Page, text = FAMILY) {
   await expect(page.getByTestId("profile-card")).toBeVisible({ timeout: 15_000 });
 }
 
+/** A browser that saved its profile before v0.8.0, with the budget in its words alone. It is there
+ * before any page is: stored from one that was still opening, that one could read it too. */
+const savedEarlier = (page: Page, description = FAMILY) =>
+  page.addInitScript((words) => {
+    if (localStorage.getItem("lix.profile")) return;
+    localStorage.setItem("lix.welcomed", "1");
+    localStorage.setItem("lix.profile", JSON.stringify({
+      name: "Family of four", description: words, rationale: "Schools count more.", engine: "rules", preset: "family", theme_weights: { education: 3 }, indicator_weights: {},
+    }));
+  }, description);
+
 /** Asks for a list and gives the last one's card. */
 async function ask(page: Page, question: string, lists: number) {
   await page.getByTestId("tab-assistant").click();
@@ -64,13 +75,7 @@ test("a budget in the description limits every list until it is taken off", asyn
 test("the budget of a profile that was saved before there was one is there when the page opens", async ({ page }) => {
   const asked: string[] = [];
   page.on("request", (r) => r.url().endsWith("/profile/budget") && asked.push(r.postData()!));
-  await page.goto("/");
-  await page.evaluate((description) => {
-    localStorage.setItem("lix.welcomed", "1");
-    localStorage.setItem("lix.profile", JSON.stringify({
-      name: "Family of four", description, rationale: "Schools count more.", engine: "rules", preset: "family", theme_weights: { education: 3 }, indicator_weights: {},
-    }));
-  }, FAMILY);
+  await savedEarlier(page);
   await open(page);
   await page.getByTestId("tab-weights").click();
   const budget = page.getByTestId("budget");
