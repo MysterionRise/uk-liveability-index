@@ -778,12 +778,43 @@ class TestEveryRowSaysWhichWayIsBetter:
 
         said = as_read("compare_areas", page, cities)["asked_about"]
         assert "none has more or less of it" in said[0]
-        assert "(typical home here), £ a year: Headingley is the cheaper: £" in said[1]
+        assert "(typical home here), £ a year: Headingley is the lower: £" in said[1]
         assert "council_tax_typical" not in page.across_nations
         # Within a nation a Band D home is one home
         alike = compare.compare_areas(cities, ["Leeds", "Brighton"], measures=charges)
         [row] = [r for r in alike.rows if r.measure == "indicator:council_tax"]
         assert "council_tax" not in alike.across_nations and len(row.best) == 1
+
+    def test_the_bill_of_a_typical_home_comes_with_the_charge_for_band_d(self, cities):
+        """Asked where council tax is lower, York or Cardiff, the assistant compared Band D, said
+        that it cannot be compared, and stopped there in five of six replies (#649)."""
+        from lix_api.agent.brief import as_read
+
+        rate, bill = "indicator:council_tax", "indicator:council_tax_typical"
+        two = ["Headingley, Leeds", "Cardiff"]
+        for refs in (two, [*two, "Morningside, Edinburgh"]):
+            page = compare.compare_areas(cities, refs, measures=["council_tax", "no2"])
+            assert page.measures == [rate, bill, "indicator:no2"]
+            assert page.areas[0].indicators["council_tax_typical"] and not page.not_checked
+            read = as_read("compare_areas", page, cities)
+            assert read["asked_about"][1].startswith("Council tax (typical home here), £ a year: ")
+            assert "is the lower: £" in read["asked_about"][1]
+            # It goes by the homes that an area has, and nobody is the cheaper by that
+            assert "say where a typical home pays less" in read["note"]
+            assert "call no council the cheaper" in read["note"]
+            for area in read["areas"] if len(refs) == 2 else ():
+                [row] = [x for x in area["neither_better_nor_worse"] if "typical home here" in x]
+                assert re.search(r": (lower|higher), £[\d,]+ against £[\d,]+ a year$", row), row
+        # One row of it where it was asked for as well, and none where it does not answer
+        both = compare.compare_areas(cities, two, measures=["council_tax_typical", "council_tax"])
+        assert both.measures == [bill, rate] and "a typical home pays less" in both.note
+        for refs in (["Leeds", "Brighton"], ["Leeds", "Edinburgh"]):
+            page = compare.compare_areas(cities, refs, measures=["council_tax"])
+            assert page.measures == [rate]
+            assert "council_tax_typical" not in page.areas[0].indicators
+            assert "a typical home pays less" not in (page.note or "")
+        plain = compare.compare_areas(cities, two)
+        assert "council_tax_typical" not in plain.areas[0].indicators
 
     def test_level_stays_level_and_the_years_are_named_where_they_differ(self, cities):
         """The note said to name the lower one of £145,693 and £145,829, which the same text calls
@@ -1225,6 +1256,24 @@ class TestTheEvals:
         [_, counts] = evaluators_for({"counts_within": True})
         returns = [json.dumps({"pois": [{}] * 8, "within": 39}), json.dumps({"status": "ok"})]
         assert self.judge(counts, reply=reply, returns=returns).value is right
+        assert not self.judge(counts, reply=reply, returns=[]).value
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("12,865 neighbourhoods, made of 62,833 small areas, in five nations (2021).", True),
+            ("It covers 12,865 neighbourhoods.", False),
+            ("It covers 62,833 small areas.", False),
+            ("12,865 neighbourhoods and 62,833 small areas, 6,856 of them in England.", False),
+            ("About 13,000 neighbourhoods, made of 62,833 small areas.", False),
+        ],
+    )
+    def test_the_index_is_counted_as_the_instructions_have_it(self, reply, right):
+        from evals.evaluators import evaluators_for
+
+        [_, counts] = evaluators_for({"counts_of_the_index": True})
+        told = "Asked how many: 12,865 neighbourhoods, made of 62,833 small areas."
+        assert self.judge(counts, reply=reply, returns=[], instructions=told).value is right
         assert not self.judge(counts, reply=reply, returns=[]).value
 
     @pytest.mark.parametrize("price", [316_213.379, 318_250.0])
@@ -2061,14 +2110,29 @@ class TestWhatFollowsACard:
             store.__dict__["features"] = cities.features.with_columns(
                 pl.when(here).then(pl.lit(own)).otherwise("msoa_name").alias("msoa_name")
             )
-            assert assistant._no_such_area(store, town, "en") == other, own
+            assert assistant._no_such_area(store, town) == other, own
             # A suburb or a village in a larger neighbourhood has its own name in the list
             suburb = town.model_copy(update={"place_type": "Suburban Area"})
-            assert not assistant._no_such_area(store, suburb, "en")
+            assert not assistant._no_such_area(store, suburb)
         # Nor is anything said of a town that lies in no area of the pack
         for where in (None, "E01999999"):
             nowhere = town.model_copy(update={"lsoa21cd": where})
-            assert not assistant._no_such_area(store, nowhere, "en")
+            assert not assistant._no_such_area(store, nowhere)
+
+    @pytest.mark.parametrize("language", ["msoa_name", "msoa_name_cy"])
+    def test_its_name_in_the_other_language_is_its_name(self, cities, language):
+        """ "Save Bargod": "has no area of its own", and the area is Bargoed (#662)."""
+        store = Store(serve_dir=cities.serve_dir)
+        here, other = pl.col("lsoa21cd") == "W01001896", {"msoa_name", "msoa_name_cy"} - {language}
+        store.__dict__["features"] = cities.features.with_columns(
+            pl.when(~here).then(pl.col(c)).alias(c) for c in other
+        )
+        for name in ("Whitchurch, Cardiff", "Yr Eglwys Newydd"):
+            town = search.one_area(cities, name).model_copy(update={"place_type": "Town"})
+            assert town.lsoa21cd == "W01001896" and not assistant._no_such_area(store, town)
+            for saved in ("Whitchurch, Cardiff", "Yr Eglwys Newydd, Caerdydd"):
+                assert assistant._is_called(store, town, saved)
+            assert not assistant._is_called(store, town, "Llandaff, Cardiff")
 
     def test_the_council_of_a_city_has_its_name_in_the_language_of_the_page(self, cities):
         ctx = self.after(says="Sàbhail Dùn Èideann")
@@ -2082,17 +2146,17 @@ class TestWhatFollowsACard:
         ctx = self.after(says="Save it")
         fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
         # (no council is London's)
-        monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
-        for name, what in (
-            ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
-            ("Brighton", "Brighton"),
-        ):  # fmt: skip
-            ctx.deps.state.shortlist = []
-            fn(ctx, area=name)
-            ctx.deps.state.shortlist[0].name = "Elsewhere"
-            said = fn(ctx, area=name).return_value["note"]
-            assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
-        monkeypatch.undo()
+        with monkeypatch.context() as patch:
+            patch.setattr(search, "council_of_city", lambda store, place: None)
+            for name, what in (
+                ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
+                ("Brighton", "Brighton"),
+            ):  # fmt: skip
+                ctx.deps.state.shortlist = []
+                fn(ctx, area=name)
+                ctx.deps.state.shortlist[0].name = "Elsewhere"
+                said = fn(ctx, area=name).return_value["note"]
+                assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
         # A council is the one that was saved, by whatever name
         ctx.deps.state.shortlist = []
         fn(ctx, area="Cardiff")
@@ -2794,7 +2858,7 @@ class TestTheEvalsJudgeARightReplyRight:
         assert self.judge(Grounded(), reply=reply, returns=[self.PROFILE]).value is right, reply
 
     async def test_a_figure_of_the_runs_own_instructions_is_grounded(self, store):
-        """ "Better than 72% of all 62,833 scored neighbourhoods": the coverage line is added
+        """ "Better than 72% of all 62,833 scored small areas": the coverage line is added
         to the instructions as the run begins, and the check read the fixed text alone."""
         from evals.evaluators import Grounded
         from evals.harness import CaseInput, run_case
@@ -2805,10 +2869,10 @@ class TestTheEvalsJudgeARightReplyRight:
             CaseInput(turns=["Compare Headingley and Chapel Allerton"]), model=scripted_model()
         )
         assert trace.error is None and "Coverage: " in trace.instructions
-        [areas_covered] = re.findall(r"\(([\d,]+) neighbourhoods", trace.instructions)
-        said = f"Better than 72% of all {areas_covered} scored neighbourhoods."
+        [areas_covered] = re.findall(r"made of ([\d,]+) small areas", trace.instructions)
+        said = f"Better than 72% of all {areas_covered} scored small areas."
         told = {"returns": ['{"pct": 72}'], "instructions": trace.instructions}
-        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 neighbourhoods)"}
+        lots = {"returns": ['{"pct": 72}'], "instructions": "made of 62,833 small areas."}
         assert self.judge(Grounded(), reply=said, **told).value
         assert self.judge(Grounded(), reply="All 62,833 of them.", **lots).value
         assert not self.judge(Grounded(), reply="All 62,833 of them.", returns=[]).value
@@ -3088,12 +3152,27 @@ class TestExtremesWhereFewLive:
 
         def of(n: int, share: int = 40) -> list[str]:
             mixed = small[:n] + [a.code for a in english][: 10 - n]
-            ranked = pl.Series(["S"] * (share // 2) + ["N"] * (share // 2) + ["E"] * (100 - share))
+            lived_in = {"S": share / 2, "N": share / 2, "E": 100 - share}
+            ranked = pl.DataFrame({"nation": [*lived_in], "population": [*lived_in.values()]})
             return conditions.smaller_in(cities, *by, ranked, mixed)
 
         assert of(5) == [] and of(6) == ["S", "N"]
         assert of(6, share=48) == ["S", "N"] and of(6, share=50) == [] == of(10, share=80)
-        assert conditions.smaller_in(cities, *by, pl.Series(["E"]), []) == []
+        assert conditions.smaller_in(cities, *by, cities.features.head(1), []) == []
+
+    def test_it_goes_by_how_many_live_there_and_not_by_the_number_of_areas(self, cities):
+        """Within 50 km of Gretna 32 of the 61 neighbourhoods are Scottish, with one resident in
+        three, and the line was gone from the lists that it explains. So it is here: more of the
+        neighbourhoods are Edinburgh's, and more of the people live in Leeds."""
+        both = cities.neighbourhoods.filter(pl.col("lad_nm").is_in(["Leeds", "City of Edinburgh"]))
+        scottish = both.filter(pl.col("nation") == "S")
+        assert 2 * scottish.height > both.height
+        assert 2 * scottish["population"].sum() < both["population"].sum()
+        here = ("indicator:gp_distance", "Leeds and Edinburgh")
+        assert self.listed(cities, *here).smaller_in == ["S"]
+        # Of the areas that meet the conditions: by the sea there are Edinburgh's alone
+        by_the_sea = self.listed(cities, *here, conditions=[{"measure": "coast_distance"}])
+        assert by_the_sea.results and by_the_sea.smaller_in == []
 
 
 class TestASectorSpeltLikeADistrict:

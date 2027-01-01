@@ -93,18 +93,19 @@ class ThemeScore(BaseModel):
     score: float | None = Field(None, description="0–100, higher is better")
     percentile: float | None = Field(
         None,
-        description="Better than this % of the neighbourhoods the headline compares against "
-        "(see percentile_within)",
+        description="Better than this % of the areas of its kind (small areas, or neighbourhoods) "
+        "that the headline compares against (see percentile_within)",
     )
     percentile_nation: float | None = Field(
-        None, description="Better than this % of the neighbourhoods in the same nation"
+        None, description="Better than this % of the areas of its kind in the same nation"
     )
     percentile_urban_rural: float | None = Field(
-        None, description="Better than this % of the neighbourhoods of the same urban/rural class"
+        None,
+        description="Better than this % of the areas of its kind in the same urban/rural class",
     )
     percentile_all: float | None = Field(
         None,
-        description="Better than this % of every neighbourhood in the build, whatever the "
+        description="Better than this % of the areas of its kind in the build, whatever the "
         "nation's headline rule (equals `percentile` unless the nation compares within itself)",
     )
     left_out: list[str] = Field(
@@ -289,22 +290,23 @@ class AreaProfile(BaseModel):
     overall: float | None
     overall_percentile: float | None
     overall_percentile_nation: float | None = Field(
-        None, description="Percentile among the neighbourhoods of the same nation"
+        None, description="Percentile among the areas of its kind in the same nation"
     )
     overall_percentile_urban_rural: float | None = Field(
-        None, description="Percentile among the neighbourhoods of the same urban/rural class"
+        None, description="Percentile among the areas of its kind in the same urban/rural class"
     )
     band: int | None = Field(
         None, description="1 (bottom fifth of the headline's base, see percentile_within) … 5 (top)"
     )
     percentile_within: Literal["all", "nation"] | None = Field(
         None,
-        description="What overall_percentile and band compare against: every neighbourhood in "
-        "the build, or the area's own nation where that nation's data is thinner "
-        "(headline_within in the manifest); None with no percentile",
+        description="What overall_percentile and band compare against: every area of its kind "
+        "(small areas, or neighbourhoods: `level`) in the build, or the area's own "
+        "nation where that nation's data is thinner (headline_within in the manifest); None with "
+        "no percentile",
     )
     overall_percentile_all: float | None = Field(
-        None, description="Percentile among every neighbourhood in the build, whatever the rule"
+        None, description="Percentile among the areas of its kind in the build, whatever the rule"
     )
     overall_percentile_range: list[float] | None = Field(
         None,
@@ -682,6 +684,11 @@ class RankResult(BaseModel):
         default_factory=dict,
         description="Of a list of several nations by a theme's score: each measure that not all of "
         "them have in it → the nations that do. Who is measured by fewer can come first for that",
+    )
+    own_in_each: list[str] = Field(
+        default_factory=list,
+        description="Of a list of several nations by a theme's score: the measures in it that are "
+        "each nation's own index, which says nothing of one area beside another's",
     )
     published_by: dict[str, list[str]] = Field(
         default_factory=dict,

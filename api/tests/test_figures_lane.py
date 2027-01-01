@@ -4,6 +4,7 @@ ranking and an explanation (v0.7.3)."""
 import json
 import math
 import sys
+import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import groupby
 from types import SimpleNamespace
@@ -603,6 +604,22 @@ class TestTies:
         assert max(len(t) for t in ties) >= 4
         assert all(t == sorted(t) for t in ties)
         assert {tuple(names(3)) for _ in range(5)} == {tuple(everything[:3])}
+
+    @pytest.mark.parametrize("locale", ["en", "cy", "gd", "ga"])
+    @pytest.mark.parametrize("level", ["msoa", "lsoa"])
+    def test_they_follow_the_names_that_are_shown(self, upside_down, level, locale):
+        """Ynys Môn stood where Anglesey would, in the Welsh list (#655)."""
+
+        def spelt(name: str) -> str:  # with its accent Áth Cliath would come after the last
+            marks = unicodedata.normalize("NFD", name.lower())
+            return "".join(c for c in marks if not unicodedata.combining(c))
+
+        by = {"sort_by": "indicator:no2", "limit": 9999, "level": level, "locale": locale}
+        r = ranking.rank_areas(upside_down, **by)
+        for _, equals in groupby(r.results, key=lambda a: a.sort_value):
+            names = [a.name for a in equals]
+            assert len(names) > 200
+            assert names == sorted(names, key=str if locale == "en" else spelt)
 
     @pytest.mark.parametrize(
         ("within", "indicator"),

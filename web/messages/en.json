@@ -471,6 +471,7 @@
     "oneNation": "Only areas {nationIn} are listed: each nation makes its own “{label}”, so the figures of two do not compare.",
     "notAlike": "This score is not made from the same measures in every nation.",
     "onlyIn": "{nations} only: {measures}.",
+    "ownInEach": "Each nation has its own measure of this: {measures}.",
     "oneAtATime": "For a fair order, ask for a list within one nation.",
     "otherSources": "These figures come from different sources: {list}.",
     "fewerResidents": "{level, select, lsoa {Small areas} other {Neighbourhoods}} {nationsIn} have fewer residents, so more of them have very low or very high figures.",

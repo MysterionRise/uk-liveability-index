@@ -471,6 +471,7 @@
     "oneNation": "Chan eil air an liosta ach sgìrean {nationIn}: tha “{label}” dhi fhèin aig gach dùthaich, agus mar sin cha ghabh figearan dà dhùthaich coimeas ri chèile.",
     "notAlike": "Chan ann às na h-aon thomhasan a tha an sgòr seo air a dhèanamh anns gach dùthaich.",
     "onlyIn": "{nations} a-mhàin: {measures}.",
+    "ownInEach": "Tha a tomhas fhèin aig gach dùthaich air seo: {measures}.",
     "oneAtATime": "Airson òrdugh cothromach, iarr liosta taobh a-staigh aon dùthcha.",
     "otherSources": "Tha na figearan seo a' tighinn bho dhiofar thùsan: {list}.",
     "fewerResidents": "Tha nas lugha de luchd-còmhnaidh anns {level, select, lsoa {na sgìrean beaga} other {na nàbachdan}} {nationsIn}, agus mar sin tha figearan glè ìosal no glè àrd aig barrachd dhiubh.",

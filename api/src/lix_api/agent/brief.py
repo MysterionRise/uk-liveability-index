@@ -33,7 +33,9 @@ from lix_api.models import (
 )
 from lix_api.services.conditions import (
     FEW,
+    NO_PRICES,
     NOT_CONDITIONS,
+    TYPICAL_BILL,
     end_wanted,
     ends_of,
     limit_in_words,
@@ -182,6 +184,7 @@ _FOR_THE_PAGE = {
     "contradictory",
     "one_nation",
     "counted_in",
+    "own_in_each",
     "published_by",
     "smaller_in",
 }
@@ -470,10 +473,11 @@ def _rest_of(unit: str) -> str:
 
 def _comparatives(row: ComparedRow) -> tuple[str, str]:
     """The height above the sea is in metres and is no way to go, and an income in pounds is
-    nothing to buy: both came into a comparison with ``Comparison.measures``."""
+    nothing to buy: both came into a comparison with ``Comparison.measures``. Nor is an area the
+    cheaper where a typical home pays less council tax: it can have the smaller homes (#649)."""
     if row.measure.endswith("_distance"):
         return NEARER
-    bought = row.unit.startswith("£") and row.measure != "indicator:household_income"
+    bought = row.unit.startswith("£") and row.measure not in NO_PRICES
     return CHEAPER if bought else PLAIN_WORDS
 
 
@@ -524,8 +528,9 @@ def _in_words(
     if len(figures) < 2 or len(set(figures.values())) < 2:
         return None
     low, high = _comparatives(row)
-    # What nobody judges goes from the highest: the oldest residents, the most rain
-    down = row.better == "higher" or (row.better is None and low == PLAIN_WORDS[0])
+    # What nobody judges goes from the highest: the oldest residents, the most rain. A bill does not
+    plain = low == PLAIN_WORDS[0] and row.measure != TYPICAL_BILL
+    down = row.better == "higher" or (row.better is None and plain)
     order = sorted(figures, key=figures.get, reverse=down)
     word = high if down else low
     said = {name: _said(figures[name], row.unit) for name in order}

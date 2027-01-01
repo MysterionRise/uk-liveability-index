@@ -259,10 +259,9 @@ NOT_CONDITIONS: dict[str, NotCheckedReason] = {
 }
 
 # The nations' deprivation indexes and their parts: each ranks or scores its own areas, and a place
-# in one says nothing about a place in another (#644). The community score is made of them. So it is
-# with the charge for a Band D home, which is another home in each (``BAND_D``)
+# in one says nothing about a place in another (#644). The community score is made of them
 OWN_INDEXES = frozenset(
-    {"theme:community", "indicator:council_tax"}
+    {"theme:community"}
     | {
         f"indicator:{of}"
         for of in (
@@ -271,6 +270,19 @@ OWN_INDEXES = frozenset(
         )
     }
 )  # fmt: skip
+# Nor does a list put two nations into one order by the charge for a Band D home, which is another
+# home in each (``BAND_D``), nor by how prices have changed, which is over other years (#655), nor
+# by what each judges by itself: the UK's ten best for secondary schools were all in Wales, and so
+# were its ten worst, for every school of a council has one figure there (#666)
+JUDGED_APART = frozenset(
+    {"indicator:secondary_school_quality", "indicator:school_choice", "indicator:nursery_access"}
+)
+BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
+PRICE_CHANGE = "indicator:price_change"
+# In pounds, and nobody is the cheaper by them: what they earn, and the council tax of the homes
+# that an area has, which are smaller in one than in another
+NO_PRICES = frozenset({"indicator:household_income", TYPICAL_BILL})
+WITHIN_ONE = OWN_INDEXES | JUDGED_APART | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
 # calls a substitute comes after these
@@ -516,8 +528,8 @@ def end_wanted(measure: str) -> Literal["low", "high"] | None:
 
 def ends_of(measure: str, unit: str) -> tuple[str, str]:
     """How the lowest and the highest of a list of its figures are said."""
-    if unit.startswith("£") and NOT_CONDITIONS.get(_named(measure)) != "about_people":
-        return "cheapest", "dearest"  # an income is no price
+    if unit.startswith("£") and _named(measure) not in NO_PRICES:
+        return "cheapest", "dearest"
     # A height is in metres too, and is no distance
     return ("nearest", "furthest") if measure.endswith("_distance") else ("lowest", "highest")
 
@@ -856,9 +868,28 @@ def not_in_every_nation(
     return {f"indicator:{i}": counted[i] for i in ids if len(counted[i]) < len(made)}
 
 
-def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]]) -> str | None:
-    """``not_in_every_nation`` in a sentence."""
-    if not counted:
+def own_in_each(
+    store: Store, sort_by: str, nations: Iterable[str], multipliers: dict[str, float]
+) -> list[str]:
+    """Of such a list: the measures that every one of them has in the score, each by an index of
+    its own. Housing over Great Britain has three of the condition of the homes, and nothing said
+    so (#655)."""
+    kind, _, theme = sort_by.partition(":")
+    if kind != "theme":
+        return []
+    made = [of for n in nations if (of := _made_of(store, theme, n, multipliers))]
+    return [
+        f"indicator:{i.id}"
+        for i in store.scored
+        if len(made) > 1 and f"indicator:{i.id}" in OWN_INDEXES and all(i.id in of for of in made)
+    ]
+
+
+def not_alike_note(
+    store: Store, label: str | None, counted: dict[str, list[str]], own: list[str]
+) -> str | None:
+    """``not_in_every_nation`` and ``own_in_each`` in a sentence."""
+    if not counted and not own:
         return None
     groups: dict[tuple[str, ...], list[str]] = {}
     for measure, its in counted.items():
@@ -867,10 +898,13 @@ def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]
         f"only in {_and([store.nation_names[n] for n in its])} does it count {_and(labels)}"
         for its, labels in groups.items()
     ]
+    if own:
+        labels = _and([_facts(store, m)["label"] for m in own])
+        said.append(f"each nation has its own index of {labels}")
+    fewer = "A nation that is measured by fewer can come first for that: say" if counted else "Say"
     return (
         f"The {label} score is not made from the same measures in every nation here: "
-        f"{'; '.join(said)}. A nation that is measured by fewer can come first for that: say so in "
-        "one line, and offer the list within one nation"
+        f"{'; '.join(said)}. {fewer} so in one line, and offer the list within one nation"
     )
 
 
@@ -885,15 +919,16 @@ _OF_THE_AIR = frozenset({"no2", "pm25"})
 
 
 def smaller_in(
-    store: Store, sort_by: str, level: str, df: pl.DataFrame, ranked: pl.Series, codes: list[str]
+    store: Store, sort_by: str, level: str, df: pl.DataFrame, ranked: pl.DataFrame, codes: list[str]
 ) -> list[str]:
     """The nations whose areas have far fewer residents than another's in the scope, where most of
     a list by one measure is of them. Eight of the UK's ten neighbourhoods nearest to a GP were in
     Scotland and Northern Ireland, and with neighbourhoods of England's size none would be (#654).
-    Empty for the weather and the air, and for a figure that the areas share; and where half of the
-    areas that the list is chosen from are of those nations: within 60 km of Berwick 33 of 40 are
-    Scottish, in whatever order. ``df``: the small areas of the scope; ``ranked``: the nation of
-    each area in the running."""
+    Empty for the weather and the air, and for a figure that the areas share; and where half of
+    those who live in the areas to choose from live in those nations: two in three within 60 km of
+    Berwick are in Scotland, whatever the order. One in three are within 50 km of Gretna, in 32 of
+    the 61 neighbourhoods (#654). ``df``: the small areas of the scope; ``ranked``: the areas in
+    the running."""
     kind, _, ident = sort_by.partition(":")
     column = {"msoa": "msoa21cd", "lsoa": "lsoa21cd"}.get(level)
     if kind != "indicator" or not column or ident in _OF_THE_AIR:
@@ -911,7 +946,8 @@ def smaller_in(
     if 2 * listed[column].n_unique() <= len(codes):
         return []
     its = [n for n in store.nation_names if n in set(listed["nation"].unique())]
-    return its if 2 * ranked.is_in(its).sum() < ranked.len() else []
+    theirs = ranked.filter(pl.col("nation").is_in(its))["population"].sum()
+    return its if 2 * theirs < ranked["population"].sum() else []
 
 
 def smaller_note(store: Store, level: str, nations: list[str]) -> str | None:
@@ -942,43 +978,68 @@ def band_d_homes(store: Store, nations: Iterable[str]) -> str:
     return f"A Band D home is another home in each nation: one that was worth {', '.join(worth)}"
 
 
-def of_one_nation(
-    store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
-) -> str | None:
-    """The nation that a list by one of ``OWN_INDEXES`` is of, where its scope takes in several that
-    have one: that of the place which a circle is drawn around (``home``). Without a place, nine
-    of the first ten by employment deprivation were in Ireland, by an index of its own (#644)."""
-    if sort_by not in OWN_INDEXES:
-        return None
-    its = df.filter(pl.col(column).is_not_null())["nation"].unique().to_list()
-    if len(its) < 2:
-        return None
-    if home in its:
-        return home
-    names = [store.nation_names[n] for n in store.nation_names if n in its]
-    if sort_by == "indicator:council_tax":
-        raise ValueError(
-            f"{label} makes no one order of several nations. {band_d_homes(store, its)}. Rank "
-            "within one of them at a time, and keep the lists apart. What a typical home is "
-            "charged is indicator:council_tax_typical, which England and Wales have in one order"
+def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list[str]) -> str:
+    """Why a list by one of ``WITHIN_ONE`` is of one nation."""
+    if sort_by == BAND_D_RATE:
+        return f"{label} makes no one order of several nations. {band_d_homes(store, nations)}"
+    if sort_by == PRICE_CHANGE:
+        return (
+            f"{label} makes no one order of several nations: in England and Wales it is over the "
+            "last twelve months, and in Scotland and Northern Ireland between two calendar years"
         )
-    raise ValueError(
+    if sort_by in JUDGED_APART:
+        return (
+            f"{label} makes no one order of several nations: each judges its schools and nurseries "
+            "in its own way, or publishes no grades of them"
+        )
+    return (
         f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
-        f"about a place in another. This list would be of {_and(names)}. Rank within one of them "
-        "at a time, and keep the lists apart"
+        "about a place in another"
     )
 
 
-def own_index_note(store: Store, sort_by: str, label: str | None, nation: str | None) -> str | None:
-    """That a circle's list is of one nation."""
+def _by_the_bill(store: Store, sort_by: str, nations: Iterable[str]) -> str:
+    """The list to offer in place of one by the charge for a Band D home."""
+    if sort_by != BAND_D_RATE or not {"E", "W"} <= {*nations}:
+        return ""
+    bill = f"{TYPICAL_BILL} ({_facts(store, TYPICAL_BILL)['label']})"
+    return f". England and Wales are in one order by {bill}: answer with that list"
+
+
+def of_one_nation(
+    store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
+) -> str | None:
+    """The nation that a list by one of ``WITHIN_ONE`` is of, where its scope takes in several that
+    have one: that of the place which a circle is drawn around (``home``). Without a place, nine
+    of the first ten by employment deprivation were in Ireland, by an index of its own (#644)."""
+    if sort_by not in WITHIN_ONE:
+        return None
+    its = df.filter(pl.col(column).is_not_null())["nation"].unique().to_list()
+    # One Land Registry has the prices of England and Wales
+    if len(its) < 2 or (sort_by == PRICE_CHANGE and {*its} == {"E", "W"}):
+        return None
+    if home in its:
+        return home
+    its = [n for n in store.nation_names if n in its]
+    raise ValueError(
+        f"{_why_within_one(store, sort_by, label, its)}. This list would be of "
+        f"{_and([store.nation_names[n] for n in its])}. Rank within one of them at a time, and "
+        f"keep the lists apart{_by_the_bill(store, sort_by, its)}"
+    )
+
+
+def own_index_note(
+    store: Store, sort_by: str, label: str | None, nation: str | None, there: list[str]
+) -> str | None:
+    """That a circle's list is of one nation, of those that it has areas in (``there``)."""
     if not nation:
         return None
-    why = f"each nation makes its own {label}, and a place in one says nothing about one in another"
-    if sort_by == "indicator:council_tax":
-        why = f"by {label} there is no order of several nations. {band_d_homes(store, BAND_D)}"
+    # There is no bill of a typical home in Scotland
+    bill = _by_the_bill(store, sort_by, there) if nation != "S" else ""
     return (
-        f"Only areas in {store.nation_names[nation]} are on this list: {why}. Say so in one line. "
-        "For the other side of the border, rank again within that nation"
+        f"Only areas in {store.nation_names[nation]} are on this list. "
+        f"{_why_within_one(store, sort_by, label, there)}. Say so in one line. "
+        f"For the other side of the border, rank again within that nation{bill}"
     )
 
 
@@ -1641,6 +1702,21 @@ def dearest_within_note(checked: Checked, call: Sequence[Asked], sort_by: str) -
         "This list is of the dearest within the user's own budget, for the call gave that as a "
         "limit. If they asked for the dearest places without a word of what they can pay, it is "
         "the wrong one: rank again without the limit before you answer"
+    )
+
+
+def over_the_budget_note(
+    store: Store, checked: Checked, budget: Iterable[Condition | dict], sort_by: str
+) -> str | None:
+    """That a list of the dearest goes above the budget of the user's profile, by a limit of the
+    call: of those up to £1,000,000, and nothing said that £250,000 had been told (#655)."""
+    f = next((f for f in checked.filters if f.measure == sort_by and not f.from_profile), None)
+    told = next((a.at_most for a in read(store, budget, None) if a.measure == sort_by), None)
+    if not f or f.at_most is None or told is None or f.at_most <= told:
+        return None
+    return (
+        f"The limit of £{f.at_most:,.0f} took the place of the user's budget of £{told:,.0f} in "
+        "this list: say so in one line"
     )
 
 

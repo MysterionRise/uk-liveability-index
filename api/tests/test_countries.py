@@ -5,6 +5,7 @@
 leaves out schools and housing in Ireland."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import polars as pl
@@ -462,6 +463,29 @@ class TestTheNationsOfTheUK:
             r = rank(cities, **how)
             assert r.counted_in == {} and "the same measures" not in (r.note or ""), how
 
+    def test_an_index_that_each_nation_makes_is_named(self, cities):
+        """Housing over Great Britain is made alike, and of three indexes of the homes (#655)."""
+        r = rank(cities, "Great Britain", sort_by="theme:housing", limit=5)
+        assert r.counted_in == {} and r.own_in_each == ["indicator:housing_condition"]
+        assert "each nation has its own index of Housing condition. Say so in one line" in r.note
+        assert "measured by fewer" not in r.note
+        assert "own_in_each" not in as_read("rank_areas", r, cities)
+        more = rank(cities, "UK", sort_by="theme:housing", limit=5)
+        assert more.counted_in and more.own_in_each == r.own_in_each
+        assert "measured by fewer can come first for that: say so" in more.note
+        off = {"housing_condition": 0}
+        # Only Scotland and Northern Ireland have the index of access, and by themselves it is said
+        assert rank(cities, "UK", sort_by="theme:transport").own_in_each == []
+        both = rank(cities, "Scotland and Northern Ireland", sort_by="theme:transport")
+        assert both.own_in_each == ["indicator:access_deprivation"]
+        for how in (
+            {"within": "England", "sort_by": "theme:housing"},
+            {"within": "UK", "sort_by": "theme:amenities"}, {"within": "UK"},
+            {"within": "Great Britain", "sort_by": "theme:housing", "indicator_weights": off},
+        ):  # fmt: skip
+            r = rank(cities, **how)
+            assert r.own_in_each == [] and "its own index of" not in (r.note or ""), how
+
     def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
         no_doctors = {"patients_per_gp": 0, "gp_quality": 0}
         r = rank(cities, "UK", sort_by="theme:health", indicator_weights=no_doctors)
@@ -472,14 +496,14 @@ class TestAnIndexOfEachNation:
     """Six of the ten most deprived places "anywhere" were in Ireland, by an index of its own, and
     the others by four more (#644)."""
 
-    @pytest.mark.parametrize("measure", sorted(conds.OWN_INDEXES))
+    @pytest.mark.parametrize("measure", sorted(conds.WITHIN_ONE - {conds.PRICE_CHANGE}))
     def test_no_list_puts_two_into_one_order(self, cities, measure):
         for within in (None, "UK", "Leeds and Cardiff", "Belfast and Edinburgh"):
             try:
                 r = rank(cities, within, sort_by=measure, direction="worst")
             except ValueError as e:
                 said = str(e)
-                refused = ("each nation makes its own", "another home in each nation",
+                refused = ("each nation makes its own", "no one order of several nations",
                            "not available in", "has the same")  # fmt: skip
                 assert any(why in said for why in refused), said
             else:
@@ -500,7 +524,8 @@ class TestAnIndexOfEachNation:
         ):
             r = rank(cities, place, sort_by="imd", direction="worst", radius_km=200)
             assert nations(r) == {nation} and r.one_nation == nation
-            assert f"Only areas in {name} are on this list: each nation makes its own" in r.note
+            assert f"Only areas in {name} are on this list. Index of multiple deprivation" in r.note
+            assert "each nation makes its own, and a place in one says nothing" in r.note
         assert rank(cities, "Belfast", sort_by="imd", radius_km=10).one_nation is None
         assert rank(cities, "Belfast", sort_by="no2", radius_km=200).one_nation is None
 
@@ -580,11 +605,8 @@ class TestAPriceIsAPrice:
             assert self.figures(r) == sorted(self.figures(r), reverse=direction == "worst")
             assert len(nations(r)) >= 2 and "within each nation" not in r.order
 
-    @pytest.mark.parametrize(
-        "measure", ["students_share", "price_change", "school_choice", "secondary_school_quality"]
-    )
-    def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities, measure):
-        r = rank(cities, "UK", sort_by=f"indicator:{measure}")
+    def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities):
+        r = rank(cities, "UK", sort_by="indicator:students_share")
         scores = [a.sort_score for a in r.results]
         assert scores == sorted(scores, reverse=True) and "within each nation" in r.order
         assert r.published_by == {}
@@ -599,16 +621,73 @@ class TestAPriceIsAPrice:
             said = str(refused.value)
             assert ("£91,001 to £123,000 in 2003 in Wales" in said) == ("W" in named)
             assert ("£45,001 to £58,000 in 1991 in Scotland" in said) == ("S" in named)
-            assert "indicator:council_tax_typical" in said
+            way_out = "by indicator:council_tax_typical (Council tax (typical home here)): answer"
+            assert way_out in said
         assert rank(cities, "England", **by).results
         around = rank(cities, "Cardiff", radius_km=300, **by)
         assert nations(around) == {"W"} and around.one_nation == "W"
-        assert "Only areas in Wales are on this list: by Council tax" in around.note
-        assert "£91,001 to £123,000 in 2003 in Wales, £45,001 to" in around.note
+        assert "Only areas in Wales are on this list. Council tax" in around.note
+        assert "£91,001 to £123,000 in 2003 in Wales. Say so" in around.note  # and no Scotland
         assert "each nation makes its own" not in around.note
+        assert way_out in around.note
+        # From Scotland there is no such bill to offer
+        around = rank(cities, "Edinburgh", radius_km=600, **by)
+        assert nations(around) == {"S"} and "council_tax_typical" not in around.note
+        # One council's areas have one rate, and the list was "of every one of the 8 areas in within
+        # 60 km of Berwick", with no word of the 36 in Scotland
+        with pytest.raises(ValueError) as refused:
+            rank(cities, "Cardiff", radius_km=300, sort_by="indicator:council_tax", level="msoa")
+        said = str(refused.value)
+        assert re.match(r"Every one of the \d+ areas within 300 km of Cardiff that are in Wales"
+                        r" has the same Council tax", said)  # fmt: skip
+        assert ". Only areas in Wales are on this list. Council tax" in said and way_out in said
+        with pytest.raises(ValueError) as refused:
+            rank(cities, "Leeds and Edinburgh", sort_by="indicator:private_rent", level="msoa")
+        assert "107 areas in Leeds and Edinburgh that are in England has" in str(refused.value)
+        assert "117 of the 224 areas (in Scotland) have no Private rent" in str(refused.value)
         # Nobody has a limit in pounds taken away, on either side of a border
         limit = [{"measure": "council_tax", "at_most": 2_200}]
         assert len(nations(rank(cities, "UK", conditions=limit))) > 1
+
+    def test_how_prices_have_changed_is_over_other_years_in_scotland(self, cities):
+        """Both ends of the UK's list were ten of ten in Northern Ireland (#655)."""
+        by = {"sort_by": "indicator:price_change"}
+        for within in ("UK", "Great Britain", "Belfast and Edinburgh"):
+            with pytest.raises(ValueError, match="in England and Wales it is over the last twelve"
+                               " months, and in Scotland.*Rank within one of them"):  # fmt: skip
+                rank(cities, within, **by)
+        both = rank(cities, "England and Wales", limit=300, **by)
+        assert nations(both) == {"E", "W"} and both.one_nation is None
+        assert self.figures(both) == sorted(self.figures(both), reverse=True)
+        assert nations(rank(cities, "Scotland", **by)) == {"S"}
+        around = rank(cities, "Edinburgh", radius_km=600, **by)
+        assert nations(around) == {"S"} and around.one_nation == "S"
+        assert "on this list. House price change makes no one order" in around.note
+
+    def test_each_nation_judges_its_schools_and_nurseries_by_itself(self, cities):
+        """The UK's ten best for secondary schools were in Wales, and so were its ten worst, and the
+        ten worst for nurseries in Northern Ireland, which grades none (#666)."""
+        # Every measure of the theme that more than one nation has
+        judged = {i.id for i in cities.scored if i.theme == "education"}
+        judged = {i for i in judged if len(set(cities.applicable[i])) > 1}
+        assert judged == {"secondary_school_quality", "school_choice", "nursery_access"}
+        for measure in sorted(judged):
+            by = {"sort_by": f"indicator:{measure}"}
+            for within in ("UK", "Great Britain", "Leeds and Cardiff", None):
+                for direction in ("best", "worst"):
+                    with pytest.raises(ValueError, match="each judges its schools and nurseries in"
+                                       " its own way.*Rank within one of them"):  # fmt: skip
+                        rank(cities, within, direction=direction, **by)
+            assert nations(rank(cities, "Scotland", **by)) == {"S"}
+            around = rank(cities, "Leeds", radius_km=400, **by)
+            assert nations(around) == {"E"} and around.one_nation == "E"
+            assert "Only areas in England are on this list. " in around.note
+            # A limit is held to each nation's own figure, as before
+            limit = rank(cities, "UK", conditions=[{"measure": measure}])
+            assert [f.measure for f in limit.filters] == [f"indicator:{measure}"]
+            assert len(nations(limit)) > 1
+        # England alone has the results of its schools, and their list is of England
+        assert nations(rank(cities, "UK", sort_by="indicator:primary_school_quality")) == {"E"}
 
     def test_one_price_in_two_nations_is_a_tie(self, cities):
         """It has two scores, and the one with the higher was first."""

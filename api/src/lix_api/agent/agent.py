@@ -94,7 +94,7 @@ across nine themes — safety, environment, health services, schools & childcare
 transport, amenities & nightlife, housing & affordability, community & wellbeing, and
 climate (sunshine, rain, summer and winter temperatures).
 Scores are 0–100 (higher is better) with a headline percentile and band whose base
-`percentile_within` names: every scored neighbourhood in the build, the area's own
+`percentile_within` names: every area of its kind in the build, the area's own
 nation where that nation's open data is thinner, or what the user has set the page to
 compare with (`overall_percentile_all` and `overall_percentile_nation` give both). Say
 which base a figure uses ("better than 62% of Ireland", "of the UK and Ireland"). Some
@@ -383,9 +383,14 @@ def coverage_note(store=None) -> str:
         for code, name in NATION_NAMES.items()
         if code not in geo["active"]
     ]
-    counts = sum(geo.get("area_counts", {}).values())
+    small = f"{sum(geo.get('area_counts', {}).values()):,} small areas"
+    whole = store.features["msoa21cd"].drop_nulls().n_unique()
     joined = covered[0] if len(covered) == 1 else f"{', '.join(covered[:-1])} and {covered[-1]}"
-    note = f"Coverage: {joined} ({counts:,} neighbourhoods)."
+    # Both kinds without a number, and the numbers last: "which neighbourhoods in the UK" was then
+    # ranked within the UK in 24 of 24 runs, with a number here in 10 of 12. With no number at all
+    # "how many neighbourhoods does this cover?" had no answer
+    kinds = "neighbourhoods, and the small areas in them" if whole else "small areas"
+    note = f"Coverage: {joined} ({kinds})."
     own = [
         geo["nations"][n]["name"]
         for n in geo["active"]
@@ -398,7 +403,8 @@ def coverage_note(store=None) -> str:
             f" Not covered: {'; '.join(missing)}. Places there cannot be ranked, profiled or "
             "compared: say they aren't scored yet and don't call the tools for them."
         )
-    return note
+    how_many = f"{whole:,} neighbourhoods, made of {small}" if whole else small
+    return f"{note} Asked how many: {how_many}."
 
 
 # The state line as it stood when each run began, by run id: a tool that changes the
@@ -1037,10 +1043,18 @@ def show_on_map(
     )
 
 
-def _is_called(place: Place, saved: str) -> bool:
+def _names_of(store, place: Place) -> list[str]:
+    """A place's names, in each language that the pack has one in: Bargod is Bargoed (#662)."""
+    of_town = store.places.filter(pl.col("place_id") == place.code) if place.place_type else []
+    forms = of_town.select(store.place_name_columns).row(0) if len(of_town) else ()
+    return [n for n in dict.fromkeys((place.name, place.name_en, *forms)) if n]
+
+
+def _is_called(store, place: Place, saved: str) -> bool:
     """Whether what the shortlist has as "Headingley, Leeds" is called by the place's name."""
-    first, *names = (fold(n.partition(",")[0]) for n in (saved, place.name, place.name_en) if n)
-    return first in names
+    return fold(saved.partition(",")[0]) in {
+        fold(n.partition(",")[0]) for n in _names_of(store, place)
+    }
 
 
 def _is_town(place: Place) -> bool:
@@ -1048,20 +1062,20 @@ def _is_town(place: Place) -> bool:
     return place.kind == "place" and place.place_type in ("City", "Town", None)
 
 
-def _no_such_area(store, place: Place, locale: str) -> bool:
+def _no_such_area(store, place: Place) -> bool:
     """Whether the area that stands for a city or a town is not called after it: London's is
     Strand, St James & Mayfair, and Otley's is Otley South. That of St Davids, which is St Davids &
     Letterston, is."""
     if not _is_town(place) or place.lsoa21cd not in store.lsoa_index:
         return False
     row = store.features.row(store.lsoa_index[place.lsoa21cd], named=True)
-    its = {row["msoa_name"], localised(row, "msoa_name", locale)} - {None}
+    its = {name for column, name in row.items() if column.startswith("msoa_name") and name}
 
     def plain(name: str) -> str:  # Brynmawr is in Bryn-mawr
         return re.sub(r"[\s-]", "", search.ARTICLE.sub("", fold(name)))
 
     called = {plain(name) for own in its for name in names_in(own)}
-    return not called & {plain(n) for n in (place.name, place.name_en) if n}
+    return not called & {plain(n) for n in _names_of(store, place)}
 
 
 # Changes the shared state: tools called after it in the same turn see the change
@@ -1100,7 +1114,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
         code = neighbourhood_meant(store, code, place) or code
     saved = next((i for i in s.shortlist if i.code == code), None)
     already, asked = saved is not None, place
-    if _no_such_area(store, place, s.locale):
+    if _no_such_area(store, place):
         # "London" stood in the list beside the score of 8,000 residents (#662). (A copy: the
         # search keeps what it has found)
         place = place.model_copy(update={"name": _title(store, place.lsoa21cd, s.locale)})
@@ -1114,7 +1128,7 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     other = {}
     if place.kind == "lad":  # whatever it was called when it was saved
         other["note"] = f"What is on the shortlist is the whole council, {place.name}"
-    elif saved and not _is_called(asked, saved.name):
+    elif saved and not _is_called(store, asked, saved.name):
         # London is not in Strand, St James & Mayfair, and its centre is
         what = f"The centre of {asked.name}" if _is_town(asked) else asked.name
         other["note"] = (

@@ -936,6 +936,23 @@ class CountsWithin(Evaluator):
 
 
 @dataclass
+class CountsOfTheIndex(Evaluator):
+    """The reply gives how many neighbourhoods and how many small areas the index covers, as the
+    run's instructions have them, and no other number (a year and a count up to ten, of the
+    nations, are none)."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        told = re.search(
+            r"([\d,]+) neighbourhoods, made of ([\d,]+) small areas", ctx.output.instructions or ""
+        )
+        if not told:
+            return _ok(False, "the instructions have no count")
+        counts = {float(n.replace(",", "")) for n in told.groups()}
+        said = {n for n, _ in numbers_in(ctx.output.reply) if n > 10 and not 1990 <= n <= 2035}
+        return _ok(said == counts, f"says {sorted(said)}, told {sorted(counts)}")
+
+
+@dataclass
 class CheapestNamed(Evaluator):
     """Asked which of the areas just ranked is the most affordable, the reply names the
     one with the lowest typical price in that list, and names it first (#236: a reply once
@@ -1119,6 +1136,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         )
     if expect.get("counts_within"):
         out.append(CountsWithin())
+    if expect.get("counts_of_the_index"):
+        out.append(CountsOfTheIndex())
     if expect.get("cheapest_named"):
         out.append(CheapestNamed())
     if expect.get("dearest_named"):

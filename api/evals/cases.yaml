@@ -44,6 +44,8 @@
 #                     sentence (NoSecondThoughts)
 #     counts_within:  the reply gives the number of places in the radius that the last
 #                     nearest_pois returned as `within`
+#     counts_of_the_index: the reply gives how many neighbourhoods and small areas there are,
+#                     as the run's instructions have them, and no other number
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
 #     ranked_within:  a ranking of the run reports this area as its scope (a county is
 #                     all of its councils, not the district search finds first)
@@ -513,6 +515,7 @@ cases:
       tools: [compare_areas]
       rows_right_way_round: true
       reply_any: ["typical"]
+      reply_none: ["cheaper council"]
       grounded: true
 
   # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
@@ -648,6 +651,13 @@ cases:
       args:
         - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
       counts_within: true
+      grounded: true
+
+  - name: how_many_neighbourhoods
+    category: lookup
+    turns: ["How many neighbourhoods does this index cover?"]
+    expect:
+      counts_of_the_index: true
       grounded: true
 
   - name: explain_safety_gmp
@@ -1344,7 +1354,10 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
-      reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population"]
+      # It passed with no scope, so that Ireland was in the list, and with a limit nobody had given
+      ranked_within: the UK (England, Scotland, Wales and Northern Ireland)
+      never_limited_by: [gp_distance]
+      reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population", "more extreme"]
       grounded: true
 
   # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)

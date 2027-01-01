@@ -88,6 +88,14 @@ def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
     ]
 
 
+# "Is council tax lower in York or in Cardiff?" had the two Band D rates, and "I can't say"
+BILL_NOTE = (
+    "{bill} is one measure in England and Wales, and the one to go by for council tax: say where a "
+    "typical home pays less, and what it pays in each. It goes by the homes of an area as well, so "
+    "call no council the cheaper."
+)
+
+
 def published_by(store: Store, indicator_id: str, nations: Sequence[str]) -> dict[str, list[str]]:
     """The main source of ``indicator_id`` → the nations of ``nations`` that it is of, in their
     order."""
@@ -220,6 +228,10 @@ def compare_areas(
     usual = [i for i in COMPARE_INDICATORS if i in store.indicators]
     wanted = [a.measure for a in asked if (a.measure or "").startswith("indicator:")]
     requested = list(dict.fromkeys([*(m.partition(":")[2] for m in wanted), *usual]))
+    # Read with the charge for a Band D home, which does not answer across a border
+    bill = conds.TYPICAL_BILL.partition(":")[2]
+    beside = conds.BAND_D_RATE in wanted and bill in store.indicators and bill not in requested
+    requested += [bill] * beside
     picked: list[
         tuple[
             str,
@@ -304,6 +316,14 @@ def compare_areas(
 
     if len(picked) < 2:
         raise OneArea(f"{picked[0][1]} ({picked[0][0]})")
+    # Of areas in the two nations that have both, where Band D was asked about
+    billed = {code[:1] for code, *_, shown, _ in picked if shown.get(bill, (None, None))[1]}
+    by_the_bill = conds.BAND_D_RATE in wanted and len(billed) > 1
+    if beside and by_the_bill:
+        at = [a.measure for a in asked].index(conds.BAND_D_RATE) + 1
+        asked.insert(at, conds.Asked(bill, conds.TYPICAL_BILL, False))
+    elif beside:
+        requested.remove(bill)
     # Ten electoral divisions and neighbourhoods are called Newtown, each in another council. An
     # area in the council of its own name is told from that by its level (`told_apart`)
     council = {code: rows["lad_nm"][0] for code, rows in small_areas.items()}
@@ -384,6 +404,7 @@ def compare_areas(
     excludes = overall_excludes(store, themes, multipliers, nations)
     notes = [
         ACROSS_NOTE.format(rows="; ".join(labels[i] for i in across)) if across else None,
+        BILL_NOTE.format(bill=labels[bill]) if by_the_bill else None,
         *(
             PUBLISHED_NOTE.format(row=labels[i], sources=whose_figures(store, by))
             + (OF_OTHER_YEARS if other_years(store, by) else "")

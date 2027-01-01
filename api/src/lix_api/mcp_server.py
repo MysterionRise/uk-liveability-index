@@ -169,10 +169,10 @@ def rank_areas(
     house price; a county as ``within`` ("Devon", "Yorkshire") covers every council in it
     and the result's ``within`` names what was used. ``sort_by`` ("theme:<id>" or
     "indicator:<id>") ranks by one measure instead: deprivation is "indicator:imd", one
-    nation at a time, and not a low overall score. ``level``: lsoa (neighbourhood), msoa
-    (the default), lad (council), region or nation. ``theme_weights``: theme id → 0–3,
-    over the preset. A question with several needs ("near the sea, no flooding, a doctor
-    without the car") is one call with ``conditions``; the result's ``not_checked`` names
+    nation at a time, and not a low overall score. ``level``: lsoa (small area), msoa
+    (neighbourhood, the default), lad (council), region or nation. ``theme_weights``: theme
+    id → 0–3, over the preset. A question with several needs ("near the sea, no flooding, a
+    doctor without the car") is one call with ``conditions``; the result's ``not_checked`` names
     what could not be applied, and ``candidates`` is how many areas meet all the others."""
     return ranking.rank_areas(
         get_store(), within=within, radius_km=radius_km, level=level, preset=preset,

@@ -274,8 +274,11 @@ worth £68,001 to £88,000 in 1991 in England, £45,001 to £58,000 in 1991 in S
 ([Scottish Government](https://www.gov.scot/publications/council-tax-rates-comparing-scotland-to-other-uk-nations/),
 table 3). One source has the rents, and one the crime, of the nations that have them:
 police.uk is England's, Wales's and Northern Ireland's, by one set of rules. Crime beside Ireland's
-count, the share of students, the change in prices (Scotland's is of other years than England's)
-and the schools go by the score.
+count and the share of students go by the score. The change in prices is over other years in
+Scotland and Northern Ireland than in England and Wales, so a list by it is of those two together,
+or of one nation. Each nation judges its schools and nurseries in its own way, or publishes no
+grades of them, so a list by the good secondary schools, the choice of good schools or the good
+nurseries nearby is of one nation too.
 
 Theme and overall percentiles are reported three ways: against every scored
 small area, within the nation and within the urban/rural class ("compare against" on
@@ -317,7 +320,8 @@ four distances alone, so 398 neighbourhoods of the UK have 100 and none of them 
 Areas with an equal score are listed by name there. Within one nation they are listed by the same
 measures without the cut at "good enough", the nearer doctor first. A nation's own deprivation
 index, a part of one and the community theme, which is made of them, give a list within one
-nation only: a place in one index says nothing about a place in another.
+nation only: a place in one index says nothing about a place in another. The housing score has such
+an index in it, of the condition of the homes, and a list by it over several nations says so.
 
 Nations are offset from one another where they do not measure the same things. A theme
 built from fewer indicators is not a lower one, but it is a different one: Scotland's

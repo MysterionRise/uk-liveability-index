@@ -679,6 +679,10 @@ class TestTheChecksOfTheEvals:
             ("Of the 79 neighbourhoods that meet your limit, the first eight are listed.", True),
             ("Eight of them are on the map; Guiseley and Otley South stand out.", True),
             ("Three areas stand out for schools.", True),
+            ("Area C is one of the sunniest spots that meet both limits.", True),
+            ("It is one of 79 areas that meet both limits.", True),
+            ("It is one of 12 areas that meet both limits.", False),
+            ("Only one of the eight areas meets both limits.", False),
         ],
     )
     def test_a_lists_length_is_no_count(self, reply, right):

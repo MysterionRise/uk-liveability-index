@@ -3,12 +3,15 @@ in 42 of 186 towns the card named a strength or a weak spot that is on the other
 for the whole neighbourhood, and the comparison beside it had other figures."""
 
 import json
+import re
+import sys
 from pathlib import Path
 
 import polars as pl
 import pytest
 
 from lix_api.agent.brief import as_read
+from lix_api.models import AreaProfile, ThemeScore
 from lix_api.services import areas, compare, explain, ranking, search
 from lix_api.services.scoring import percentile, resolve_weights, scores_for
 from lix_api.services.whole import neighbourhoods
@@ -16,6 +19,7 @@ from lix_api.store import Store
 from lix_core.scoring import percentile_rank
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "api"))  # for evals
 
 # A suburb, a place in a neighbourhood of another name, and one by its code
 REFS = ["Headingley, Leeds", "Wester Hailes, Edinburgh", "S02002685", "Rathmines, Dublin"]
@@ -359,6 +363,25 @@ class TestTheWayToTheSmallerArea:
         card = areas.area_profile(store, centre, place=leeds.code)
         assert card.level == "msoa" and card.resolved_from is None
 
+    def test_a_city_has_its_own_scores_beside_a_neighbourhood_of_its_name(self, cities):
+        """Lancaster's centre could be called Lancaster: the city is the council all the same."""
+        [leeds] = [p for p in search.search_place(cities, "Leeds") if p.place_type == "City"]
+        centre = search.as_found(cities, leeds).neighbourhood
+        store = Store(serve_dir=cities.serve_dir)
+        here = pl.col("msoa21cd") == centre
+        store.__dict__["features"] = cities.features.with_columns(
+            pl.when(here).then(pl.lit("Leeds")).otherwise("msoa_name").alias("msoa_name")
+        )
+        card = areas.area_profile(store, centre, place=leeds.code)
+        assert card.neighbourhood == "Leeds" and card.resolved_from.kind == "lad"
+        assert card.resolved_from.overall is not None
+
+    def test_the_search_names_no_neighbourhood_that_is_the_small_area_itself(self, cities):
+        """In Northern Ireland the two are one, by one code: the page opens the small area."""
+        [suburb] = [p for p in search.search_place(cities, "Finaghy") if p.kind == "place"]
+        assert suburb.lsoa21cd in set(cities.neighbourhoods["msoa21cd"])
+        assert search.as_found(cities, suburb).neighbourhood is None
+
     def test_its_own_name_in_another_language_is_no_other_name(self, cities):
         """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""
         card = areas.area_profile(cities, "Whitchurch, Cardiff")
@@ -532,6 +555,54 @@ class TestWhatItSaysOfItsFigures:
             ruc_class=["town", "rural", "rural"], **finer,
         )  # fmt: skip
         assert [rows["M1"][c] for c in ("ruc_class", "ruc21nm")] == ["rural", "Smaller, nearer"]
+
+
+class TestANeighbourhoodIsNoSmallArea:
+    """The index has 62,833 small areas, and the assistant and the API called them neighbourhoods,
+    which are the larger areas that they lie in (#651)."""
+
+    def test_the_assistant_counts_small_areas(self, cities):
+        from lix_api.agent.agent import INSTRUCTIONS, coverage_note
+
+        small, whole = cities.features.height, cities.neighbourhoods.height
+        assert small > whole
+        first, *_, last = coverage_note(cities).split(". ")
+        # The kinds without a number, and the numbers as the last sentence
+        assert first.endswith("(neighbourhoods, and the small areas in them)")
+        assert not re.search(r"\d", first)
+        assert last == f"Asked how many: {whole:,} neighbourhoods, made of {small:,} small areas."
+        assert "every scored neighbourhood" not in INSTRUCTIONS
+
+    def test_the_count_comes_last_after_what_is_not_covered(self, store):
+        from lix_api.agent.agent import coverage_note
+
+        missing, last = coverage_note(store).split(" Not covered: ")[1].rsplit(". ", 1)
+        assert "Northern Ireland" in missing and last.startswith("Asked how many: ")
+
+    def test_a_pack_without_neighbourhoods_has_one_kind(self, cities, monkeypatch):
+        from lix_api.agent.agent import coverage_note
+
+        none = cities.features.with_columns(msoa21cd=pl.lit(None, pl.String))
+        monkeypatch.setattr(cities, "features", none)
+        note = coverage_note(cities)
+        assert "neighbourhoods" not in note and "(small areas)." in note
+        assert note.endswith(f"Asked how many: {none.height:,} small areas.")
+
+    def test_a_percentile_is_among_the_areas_of_its_kind(self):
+        """Of a card that is a small area's or a whole neighbourhood's."""
+        for model in (AreaProfile, ThemeScore):
+            for name, field in model.model_fields.items():
+                if "percentile" in name and (says := field.description):
+                    among = says.replace("(small areas, or neighbourhoods", "")
+                    assert "neighbourhood" not in among, name
+        for name in ("overall_percentile_all", "overall_percentile_nation"):
+            assert "areas of its kind" in AreaProfile.model_fields[name].description
+
+    def test_a_level_has_one_name_in_every_tool(self):
+        from lix_api.mcp_server import rank_areas
+
+        says = " ".join(rank_areas.__doc__.split())
+        assert "lsoa (small area), msoa (neighbourhood, the default)" in says
 
 
 class TestTheModelReadsIt:

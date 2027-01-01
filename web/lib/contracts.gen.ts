@@ -138,11 +138,11 @@ export type NeighbourhoodParts = number | null;
 export type Overall1 = number | null;
 export type OverallPercentile = number | null;
 /**
- * Percentile among every neighbourhood in the build, whatever the rule
+ * Percentile among the areas of its kind in the build, whatever the rule
  */
 export type OverallPercentileAll = number | null;
 /**
- * Percentile among the neighbourhoods of the same nation
+ * Percentile among the areas of its kind in the same nation
  */
 export type OverallPercentileNation = number | null;
 /**
@@ -150,11 +150,11 @@ export type OverallPercentileNation = number | null;
  */
 export type OverallPercentileRange = [number, number] | null;
 /**
- * Percentile among the neighbourhoods of the same urban/rural class
+ * Percentile among the areas of its kind in the same urban/rural class
  */
 export type OverallPercentileUrbanRural = number | null;
 /**
- * What overall_percentile and band compare against: every neighbourhood in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest); None with no percentile
+ * What overall_percentile and band compare against: every area of its kind (small areas, or neighbourhoods: `level`) in the build, or the area's own nation where that nation's data is thinner (headline_within in the manifest); None with no percentile
  */
 export type PercentileWithin = ("all" | "nation") | null;
 export type Population = number;
@@ -203,19 +203,19 @@ export type LocalMedian = number | null;
  */
 export type NationMedian = number | null;
 /**
- * Better than this % of the neighbourhoods the headline compares against (see percentile_within)
+ * Better than this % of the areas of its kind (small areas, or neighbourhoods) that the headline compares against (see percentile_within)
  */
 export type Percentile1 = number | null;
 /**
- * Better than this % of every neighbourhood in the build, whatever the nation's headline rule (equals `percentile` unless the nation compares within itself)
+ * Better than this % of the areas of its kind in the build, whatever the nation's headline rule (equals `percentile` unless the nation compares within itself)
  */
 export type PercentileAll = number | null;
 /**
- * Better than this % of the neighbourhoods in the same nation
+ * Better than this % of the areas of its kind in the same nation
  */
 export type PercentileNation1 = number | null;
 /**
- * Better than this % of the neighbourhoods of the same urban/rural class
+ * Better than this % of the areas of its kind in the same urban/rural class
  */
 export type PercentileUrbanRural1 = number | null;
 /**
@@ -750,6 +750,10 @@ export type OneNation = string | null;
  * What the list is sorted by and which end is first (English)
  */
 export type Order = string | null;
+/**
+ * Of a list of several nations by a theme's score: the measures in it that are each nation's own index, which says nothing of one area beside another's
+ */
+export type OwnInEach = string[];
 /**
  * The area or place the ranking was limited to, named on its own
  */
@@ -1586,6 +1590,7 @@ export interface RankResult {
   one_nation?: OneNation;
   order?: Order;
   overall_excludes?: OverallExcludes1;
+  own_in_each?: OwnInEach;
   place?: Place1;
   preset: Preset4;
   published_by?: PublishedBy1;

@@ -72,7 +72,23 @@ describe("a list of nations whose scores are not made alike", () => {
     for (const words of [why, england, scotland]) expect(line).toContain(words);
   });
 
+  // Housing over Great Britain: three indexes of the condition of the homes, and no word of it (#655)
+  it.each([
+    ["en", "Each nation has its own measure of this: "],
+    ["cy", "Mae gan bob gwlad ei mesur ei hun o hyn: "],
+    ["gd", "Tha a tomhas fhèin aig gach dùthaich air seo: "],
+    ["ga", "Tá a bheart féin ag gach náisiún dó seo: "],
+  ] as const)("names the index that each nation makes for itself, in %s", (locale, says) => {
+    const own_in_each = ["indicator:patients_per_gp"];
+    const [alone] = lines({ own_in_each }, locale);
+    const [both] = lines({ ...HEALTH, own_in_each }, locale);
+    expect(alone).toContain(says);
+    expect(both).toContain(says);
+    expect(both.indexOf(says)).toBeGreaterThan(alone.indexOf(says)); // after those that only some have
+  });
+
   it("says nothing of a list that is made alike, and of one from an older answer", () => {
+    expect(lines({ own_in_each: [] })).toEqual([]);
     expect(lines({ counted_in: {} })).toEqual([]);
     expect(lines({})).toEqual([]);
   });
