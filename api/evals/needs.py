@@ -210,7 +210,8 @@ _IS_LEFT_OUT = re.compile(
 
 
 # "I did not check walking safety at night", after a limit on safety: that is more than safety
-_FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door)\b")
+# (and a distance by road is more than one in a straight line)
+_FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door|by road)\b")
 
 
 def denies(
@@ -445,6 +446,11 @@ _ALONE = {
 }  # fmt: skip
 
 
+# "The second-darkest on the list" is not called the darkest
+_NOT_THE_FIRST = "".join(
+    rf"(?<!\b{word}[- ])"
+    for word in ("next", "second", "third", "fourth", "fifth", "2nd", "3rd", "4th", "5th")
+)
 # The part of a sentence that speaks of one thing: "the cleanest air is in the villages, but the
 # best balance is New Duston East"
 _PART = re.compile(r"[.;!?\n]+\s*|,? \b(?:but|while|whereas|though|although|so|yet)\b ")
@@ -501,7 +507,7 @@ class MostOfTheList(Evaluator):
                 # "At least 50% of homes" is no end of a list
                 # and "its nearest station" no claim; "the next-darkest" is another
                 ends = (
-                    rf"(?<!\bat )(?<!\bits )(?<!\btheir )(?<!\bnext[- ])\b({'|'.join(_ENDS)})\b"
+                    rf"(?<!\bat )(?<!\bits )(?<!\btheir ){_NOT_THE_FIRST}\b({'|'.join(_ENDS)})\b"
                     r"([^,]{0,60})"
                 )
                 said = re.findall(ends, part.lower())

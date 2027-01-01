@@ -544,6 +544,21 @@ class TestTheSecondRepliesOf31December:
         needs = {"safe": {"measures": ["theme:safety"], "words": ["safe"]}}
         assert right(EveryNeed(needs), reply, self.SAFE) is ok
 
+    @pytest.mark.parametrize(
+        ("reply", "ok"),
+        [
+            ("I used 8 km straight-line as a stand-in for a 15-minute drive, and I didn't check GP "
+             "or shop distance by road.", True),
+            ("I didn't check GP or shop distance by road.", False),  # nor is the limit said
+            ("I used 8 km straight-line, and I didn't check GP distance.", False),
+        ],
+    )  # fmt: skip
+    def test_so_may_the_way_by_road(self, reply, ok):
+        needs = {"a GP": {"measures": ["gp_distance"], "words": ["gp"]}}
+        near = {"gp_distance": "Distance to nearest GP practice: at most 8,000 metres; 9 of 142 "
+                "areas meet it"}  # fmt: skip
+        assert right(EveryNeed(needs), reply, listed(measures=near)) is ok
+
     HILLS = {"hilliness": "Hilliness around homes, % slope; the list is in this order"}
 
     @pytest.mark.parametrize(
@@ -669,6 +684,9 @@ class TestTheThirdRepliesOf31December:
             ("Selkirk is the hilliest of the ones that pass.", True),  # of some
             ("Selkirk is the hilliest one here.", False),
             ("Selkirk is the next-hilliest, on the river.", True),
+            ("Selkirk is the second-hilliest area on the list.", True),
+            ("Selkirk is the 2nd hilliest and Braeside the first.", True),
+            ("The second list is better: Selkirk is the hilliest.", False),
         ],
     )
     def test_the_first_few_are_not_the_first(self, reply, ok):

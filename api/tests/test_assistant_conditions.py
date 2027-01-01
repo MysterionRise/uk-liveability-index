@@ -1149,7 +1149,8 @@ class TestTheRepliesOf1January:
              "budget, at £317,679.", False),
             ("dearest_in_the_uk", "Wimbledon Common is first at £2.8 million, then Knightsbridge.",
              True),
-            ("dearest_in_the_uk", "Knightsbridge comes first, before Holywood.", False),
+            ("dearest_in_the_uk", "Kensington and Chelsea is the dearest council.", True),
+            ("dearest_in_the_uk", "The dearest homes are in Edinburgh.", False),
         ],
     )  # fmt: skip
     def test_the_replies_of_lists_by_one_measure(self, case, reply, right):

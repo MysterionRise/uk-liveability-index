@@ -1299,7 +1299,8 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: house_price}
-      reply_first: [Wimbledon, Knightsbridge, Kensington, Holywood]
+      dearest_named: true
+      reply_any: [Wimbledon, Knightsbridge, Kensington]
       grounded: true
 
   # Each nation has an index of its own, and one order of them all had nine of ten in Ireland
