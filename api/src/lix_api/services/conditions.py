@@ -635,8 +635,12 @@ def with_the_budget(
     """``asked`` with the budget of the user's profile before it, so that every part of the answer
     names it first. A figure for the same measure in the question holds for that list, in place of
     the budget; "cheap" without one means what they can pay. Who would buy or rent has two, and an
-    area needs one of them (#621); a question about one of the two is about that one alone."""
+    area needs one of them (#621); a question about one of the two is about that one alone. The
+    budget's own figure, repeated as a condition, is the budget and nothing that was asked beside
+    it: Leeds was held to the price and to the rent, and had no area left."""
     own = read(store, budget, None)
+    theirs = {(a.measure, a.at_most, a.at_least) for a in own}
+    asked = [a for a in asked if not a.limited or (a.measure, a.at_most, a.at_least) not in theirs]
     named = {a.measure for a in asked if a.limited} & {a.measure for a in own}
     given = {a.measure for a in asked if a.at_most is not None or a.at_least is not None}
     own = [a for a in own if a.measure not in given and (not named or a.measure in named)]
@@ -677,7 +681,7 @@ def with_the_order(
     store: Store, asked: list[Asked], budget: Iterable[Condition | dict], sort_by: str
 ) -> tuple[list[Asked], bool]:
     """``asked`` with the budget of the user's profile, and whether the list is to be in the order
-    of ``sort_by``. By who lives there it is only where the question has no condition: "where do
+    of ``sort_by``. By who lives there it is only where the call has no condition: "where do
     most students live?" is about the figure, and what the user can pay has no part in it. With
     one it is a choice of places. "Near a station, under £250,000, without too many students" was
     in the order of the fewest students, who were no condition and so were not refused: the order

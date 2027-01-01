@@ -22,6 +22,7 @@ from lix_api.agent.models import scripted_model
 from lix_api.agent.state import LiveabilityState, ProfileRef
 from lix_api.services import profiles, ranking
 from lix_api.services.budget import budget_in
+from lix_api.services.conditions import spread_of
 from lix_api.store import Store, set_store
 from lix_core.paths import get_project_root
 
@@ -448,7 +449,7 @@ class TestARanking:
         """A limit of the question may have been in euros; an amount in euros is no budget."""
         everywhere = {"within": None, "limit": 20}
         assert "read as pounds" not in ranked(on_the_page(), **everywhere).note
-        asked = [{"measure": PRICE, "at_most": 320_000}]
+        asked = [{"measure": PRICE, "at_most": 300_000}]
         assert "read as pounds" in ranked(on_the_page(), conditions=asked, **everywhere).note
 
     def test_the_service_and_the_api_have_none_of_it(self, cities):
@@ -537,6 +538,90 @@ class TestThePriceOrTheRent:
         assert not any(f.or_else for f in ranked(ctx, conditions=both).filters)
         r = ranked(ctx, conditions=[{"measure": "station_distance"}])
         assert [bool(f.or_else) for f in r.filters] == [True, True, False]
+
+    @pytest.mark.parametrize(
+        ("budget", "repeated"),
+        [
+            (EITHER, {PRICE: 320_000, RENT: 1_000}),  # Leeds had none of its 86 (#634)
+            (EITHER, {"house_price": 320_000}),
+            ("£250,000 to buy or £1,200 a month to rent", {PRICE: 250_000}),
+            ("£250,000 to buy or £1,200 a month to rent", {"rent": 1_200}),
+            ("max £900 a month to rent", {RENT: 900}),  # under every council
+            (FAMILY, {PRICE: 320_000}),
+        ],
+    )
+    def test_the_budget_repeated_as_a_condition_is_the_budget(
+        self, cities, on_the_page, budget, repeated
+    ):
+        """The model does so in some runs, and it was held to as one more limit."""
+        ctx = on_the_page(budget)
+        again = [{"measure": m, "at_most": v} for m, v in repeated.items()]
+        near = {"measure": "station_distance"}
+        for conditions in (again, [*again, near], [near, *again]):
+            plain = ranked(ctx, conditions=[c for c in conditions if c not in again])
+            assert ranked(ctx, conditions=conditions) == plain and plain.results
+        # As the older way to limit the price, too
+        if price := repeated.get(PRICE):
+            set_by = ranking.rank_areas(
+                cities, "Leeds", max_median_price=price, budget=budget_in(budget)
+            )
+            assert limits(set_by) == limits(ranked(ctx, level="lsoa"))
+
+    def test_repeated_it_is_still_a_choice_of_places(self, on_the_page):
+        """So nobody who lives there puts the list in order, as with any other condition."""
+        again = [{"measure": PRICE, "at_most": 320_000}]
+        r = ranked(on_the_page(), conditions=again, sort_by="indicator:students_share")
+        assert (r.sort_by, [n.reason for n in r.not_checked]) == ("overall", ["about_people"])
+        assert limits(r) == {PRICE: (320_000, True, False)}
+
+    def test_another_figure_beside_one_that_is_repeated_is_the_questions(self, on_the_page):
+        both = [{"measure": PRICE, "at_most": 320_000}, {"measure": RENT, "at_most": 1_160}]
+        r = ranked(on_the_page(EITHER), conditions=both)
+        assert limits(r) == {RENT: (1_160, False, False)} and not r.filters[0].or_else
+        a_range = [{"measure": PRICE, "at_least": 200_000, "at_most": 320_000}]
+        [f] = ranked(on_the_page(EITHER), conditions=a_range).filters
+        assert (f.at_least, f.at_most, f.from_profile) == (200_000, 320_000, False)
+
+    def test_who_is_without_a_figure_has_neither(self, on_the_page):
+        """Dublin has no price and no rent; Belfast has prices, and no rent."""
+        ctx = on_the_page("£320,000 to buy or £1,200 a month to rent")
+        r = ranked(ctx, within="Leeds and Dublin")
+        assert [f.missing for f in r.filters] == [162, 162] == [r.total - 107] * 2
+        said = "162 of the 269 areas (in Ireland) have no Typical house price or Private rent"
+        assert said in r.note and r.note.count("162 of the 269") == 1
+        r = ranked(ctx, within="Leeds and Cardiff and Belfast")
+        assert [f.missing for f in r.filters] == [0, 0] and "are left out" not in r.note
+        # In the order of the rent, Belfast's that are in by their price have no place
+        r = ranked(ctx, within="Leeds and Cardiff and Belfast", sort_by=RENT)
+        assert (r.sort_missing, r.candidates) == (175, 155)
+        assert "175 of the 330 areas (in Northern Ireland) have no Private rent" in r.note
+
+    def test_how_near_a_miss_is_goes_by_the_closer_of_the_two(self, cities):
+        """£54 a month over, and £60,000 is far from what any home costs."""
+        where = {"within": "Leeds and Cardiff", "level": "msoa", "limit": 500}
+        every = ranking.rank_areas(cities, also_show=[PRICE, RENT], **where).results
+        for rent, by_price in ((1_100, False), (100, True)):
+            budget = budget_in(f"£60,000 to buy or £{rent:,} a month to rent")
+            r = ranking.rank_areas(cities, budget=budget, **where)
+
+            def off(a, rent=rent):
+                price, rents = (a.measures[m].value for m in (PRICE, RENT))
+                return min((price - 60_000) / spread_of(cities, PRICE),
+                           (rents - rent) / spread_of(cities, RENT))  # fmt: skip
+
+            closest = sorted(every, key=lambda a: (round(off(a), 9), a.code))[:3]
+            assert [n.code for n in r.near_misses] == [a.code for a in closest]
+            cheapest = sorted(every, key=lambda a: a.measures[PRICE].value)[:3]
+            assert ({a.code for a in closest} == {a.code for a in cheapest}) is by_price
+
+    def test_the_hardest_is_the_one_that_more_areas_meet(self, on_the_page):
+        """By the sea is Edinburgh alone, which has no rents and no home for £130,000."""
+        sea = [{"measure": "coast_distance", "at_most": 2}]
+        ctx = on_the_page("£130,000 to buy or £1,160 a month to rent")
+        r = ranked(ctx, within="Leeds and Edinburgh", conditions=sea)
+        price, rent, _ = r.filters
+        assert not r.results and 0 < price.met < rent.met
+        assert r.hardest == RENT and "for the user's own budget" in r.note
 
     def test_a_near_miss_misses_both(self, on_the_page):
         """By the one that it is closer to, and never for a rent that it meets."""
