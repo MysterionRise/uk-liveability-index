@@ -405,13 +405,19 @@ _COUNT = re.compile(
 # meet both is Hove", "One of 79 areas that meet both, Hove …", which says 79
 _IS_ONE = re.compile(
     r"(?:(?<!\bthere )\b(?:is|was|(?:would|could|might|may|must|to) be|remains|stays"
-    r"|(?:looks|seems|feels) like)|(?<!\bthere)['’]s|(?<!\bfew )\bas)(?: also| still| easily)? $",
+    r"|(?:looks|seems|feels) like)|(?<!\bthere)['’]s|(?<!\bfew )\bas)"
+    r"(?: (?!only|just|not|exactly|barely|hardly|but)\w+)? $",
     re.I,
 )
 # "It looks like one of the areas meets both"
 _ONE_DOES = re.compile(
-    rf"^ of (?:[\w'’-]+ )*?{_AREAS} (?:meets|matches|passes|fits|qualifies|satisfies|has|is)\b",
+    rf"^ of (?:[\w'’-]+ )*?{_AREAS} "
+    r"(?:meets|matches|passes|fits|qualifies|satisfies|has|is|does|would|could)\b",
     re.I,
+)
+# "That makes it one of the best areas that meet both"
+_OF_THE_BEST = re.compile(
+    r"^ of (?:the|its|our|your) (?:\w+ )?(?:best|most|least|few|\w+est)\b", re.I
 )
 _BEGINS = re.compile(r"(?:^|[.;:!?,]\s+|\n)[\s-]*$")
 _ONE_OF_SOME = re.compile(
@@ -434,7 +440,8 @@ def _counts(reply: str) -> Iterator[tuple[str, str, str]]:
     for m in _COUNT.finditer(reply):
         before, number, said = reply[: m.start()], m[1].lower(), m[2]
         if number == "one" and said.startswith(" of "):
-            its = _IS_ONE.search(before) and not _ONE_DOES.search(said)
+            its = _IS_ONE.search(before) or _OF_THE_BEST.search(said)
+            its = its and not _ONE_DOES.search(said)
             if its or (_BEGINS.search(before) and _ONE_OF_SOME.search(said)):
                 yield from _counts(said)
                 continue
