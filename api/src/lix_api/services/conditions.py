@@ -980,9 +980,8 @@ def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
 def hardest(checked: Checked, spared: int = 0) -> str | None:
     """The filter that rules out the most on its own; of two alike, the one asked first. The
     user's budget where the list is empty for that alone: ``spared`` meet all the rest."""
-    if spared:
-        return next(f.measure for f in checked.filters if f.from_profile)
-    return min(checked.filters, key=lambda f: f.met).measure if checked.filters else None
+    those = [f for f in checked.filters if f.from_profile or not spared]
+    return min(those, key=lambda f: f.met).measure if those else None
 
 
 def _and(names: Sequence[str]) -> str:

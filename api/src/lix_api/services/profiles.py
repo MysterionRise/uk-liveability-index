@@ -54,8 +54,14 @@ logger = setup_logging("profiles")
 NAME_MAX, RATIONALE_MAX = 40, 200
 # "Family of 4 on £320,000": the name of a profile is for anybody to read, and says no amount
 _MONEY = re.compile(
-    r"[£€$]|\d[\d.,\s]*(?:k|m|mil|pounds?|quid|euros?|gbp|eur)\b|\d{1,3}(?:[,.\s]\d{3})+|\d{5,}"
-    r"|\b(?:thousand|grand|million|mil|miliwn|mh?[iìí]le|millean|muillean|m?h?illi[uú]n)\b",
+    r"[£€$]|\d\s?(?:mil|pounds?|quid|euros?|gbp|eur)\b|\d{1,3}(?:[,.\s]\d{3})+|\d{5,}"
+    r"|\b(?:thousand|grand|million|mil|miliwn|mh?[iìí]le|millean|muillean|m?h?illi[uú]n)\b"
+    # "320k", "1.2m", and not "5k runner" or "800 m from the sea"
+    r"|\d\s?k\b(?!\s(?:run|rac|ultra|walk|jog|swim|cycl|ride|park|steps?|from|to|away))"
+    r"|\b\d{1,2}(?:\.\d+)?\s?m\b"
+    # "Renting at 900pcm", "Renters on 900 a month", "Rent under 900"
+    r"|\d{3,}\s?(?:pcm|pm|p/m|/|(?:a|per|each|every)\s(?:calendar\s)?month|monthly|y mis|sa mh[iì])"
+    r"|\b(?:rent\w*|rhent\w*|budget\w*|max\w*|under|up to|hyd at)\b[^\d]{0,12}\d{3,}",
     re.IGNORECASE,
 )
 # Output tokens for the profile call, reasoning included. Not every model keeps to the

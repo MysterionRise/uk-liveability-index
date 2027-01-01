@@ -182,7 +182,16 @@ class TestWhatIsABudget:
             "My department's budget is £2m", "I run a charity with a £500,000 budget",
             "prices around here are up to £800,000", "a flat in Bath costs up to £600,000",
             "rent now £1,200 a month, sick of it", "my rent just went up to £1,200 a month",
+            "Flats near me go for £400,000", "the house next door went for £510,000",
+            "prices start at £400,000 in our town", "we were outbid at £315,000",
+            # Of something else, in the words of a budget
+            "I want to buy a cafe for £180,000 by the sea", "want to buy land for £120,000",
+            "£60,000 to spend on a loft conversion", "I coach a team on a budget of £150,000",
+            "we can afford a mortgage of £1,100 a month", "My parents can spend £500,000",
+            "the council's housing budget is £2,500,000", "£200 a month to spend on swimming",
+            "near a £3m sports centre", "rent a desk for £200 a month",
             # Not wanted, or no most
+            "We had £350,000 to spend but lost it", "I won't pay £400,000",
             "we can't spend £400,000", "£400k+ houses only", "Budget from £400,000",
             "House with £100,000 less than London prices", "₹300,000 budget", "CHF 900,000 to buy",
         ],
@@ -192,11 +201,65 @@ class TestWhatIsABudget:
         town (under 50,000)", which was a price of £50,000."""
         assert budget_in(words) == []
 
-    def test_who_can_buy_or_rent_is_not_held_to_both(self):
-        """Every neighbourhood of Leeds has the council's rent, and none was left."""
-        for words in ("£320,000 to buy or £1,000 a month to rent",
-                      "we rent for £900 a month and want to buy up to £320,000"):  # fmt: skip
-            assert [(c.measure, c.at_most) for c in budget_in(words)] == [(PRICE, 320_000)]
+    @pytest.mark.parametrize(
+        ("words", "price", "rent"),
+        [
+            ("£320,000 to buy or £1,000 a month to rent", 320_000, 1_000),
+            ("£1200pcm max rent, or we'd buy something small for £260,000", 260_000, 1_200),
+            ("Renting for up to £900 a month or buying up to £190,000", 190_000, 900),
+            # What they pay now is none
+            ("we rent for £900 a month and want to buy up to £320,000", 320_000, None),
+            ("We pay £1,100 a month rent at the moment, budget £275,000", 275_000, None),
+        ],
+    )
+    def test_who_can_buy_or_rent_has_both(self, words, price, rent):
+        got = {c.measure: c.at_most for c in budget_in(words)}
+        assert got == {PRICE: price} | ({RENT: rent} if rent else {})
+
+    @pytest.mark.parametrize(
+        ("words", "measure", "amount"),
+        [
+            # Whoever the person is, and whatever else the sentence names
+            ("I am a nurse with a budget of £200,000", PRICE, 200_000),
+            ("Single mum with a budget of £200,000", PRICE, 200_000),
+            ("Young family with £300,000 to spend", PRICE, 300_000),
+            ("Bus driver, can afford £650 a month, no car of my own", RENT, 650),
+            ("Lorry driver, need parking for the van, budget of £185,000", PRICE, 185_000),
+            ("Chef and dental nurse, max price £240k, near a hospital please", PRICE, 240_000),
+            ("PhD student with a budget of £550 a month, cheap food nearby", RENT, 550),
+            ("We foster children and need space, top budget £330,000", PRICE, 330_000),
+            ("Pensioner couple, no stairs, £160,000 budget, near a chemist", PRICE, 160_000),
+            ("We run a small farm shop and our house budget is £390,000", PRICE, 390_000),
+            ("Cook in a care home, can pay £620 a month", RENT, 620),
+            ("Childminder, can go to £330,000, needs a garden", PRICE, 330_000),
+            ("My husband's a surgeon and I'm a barrister, budget £900,000", PRICE, 900_000),
+            ("I teach piano from home so I need a house, up to £345,000", PRICE, 345_000),
+            ("Accountant at a charity with a budget of £275,000", PRICE, 275_000),
+            ("Want to rent, max £900 a month, near a train station", RENT, 900),
+            ("max £900 a month, near a gym and a bus stop", RENT, 900),
+            ("Three friends sharing, max rent £1,500 a month between us", RENT, 1_500),
+            ("Cleaner, one child, £575 a month is the most I can pay", RENT, 575),
+            # With no £ beside a word of a price
+            ("max price 300k", PRICE, 300_000), ("houses up to 300k", PRICE, 300_000),
+            ("first time buyers, 300k", PRICE, 300_000), ("max rent 850", RENT, 850),
+            # A correction, and what others pay
+            ("Budget £400k, scrap that, £375k", PRICE, 375_000),
+            ("Our budget was £400k, £375k now", PRICE, 375_000),
+            ("houses near us go for £600k, our budget is half that, £300k", PRICE, 300_000),
+            ("Our rent went up to £1,300 and we can afford £1,000 a month", RENT, 1_000),
+            # A cost that merely stands in the same sentence
+            ("£320,000 budget, and the car costs £200 a month", PRICE, 320_000),
+            ("Budget £280,000 for a flat and a garage", PRICE, 280_000),
+            ("Gym £40, food £300, rent up to £700 a month", RENT, 700),
+            ("Nyrs gyda chyllideb o £200,000, ger ysgol", PRICE, 200_000),
+            ("Tidsear le buidseat de £210,000, faisg air sgoil", PRICE, 210_000),
+            ("Múinteoir, buiséad £240,000, in aice na farraige", PRICE, 240_000),
+        ],
+    )  # fmt: skip
+    def test_a_word_of_a_budget_settles_it(self, words, measure, amount):
+        """A nurse, a single mum and who wants a station near had none: words that were on no list
+        took their budget away."""
+        assert [(c.measure, c.at_most) for c in budget_in(words)] == [(measure, amount)]
 
     def test_no_text_is_too_much(self):
         bits = ["£", "1,000", " ", "k", "budget", "rent", "a month", ",", "-", "to", "9" * 30,
@@ -205,7 +268,7 @@ class TestWhatIsABudget:
         texts = ["".join(pick.choices(bits, k=pick.randint(1, 400))) for _ in range(300)]
         texts += [w * (100_000 // len(w)) for w in ("1 ", "£1,000 to ", " ", "9", "more than ")]
         started = time.process_time()
-        assert all(len(budget_in(t)) <= 1 for t in texts)
+        assert all(len(budget_in(t)) <= 2 for t in texts)
         assert time.process_time() - started < 20
 
 
@@ -310,6 +373,13 @@ class TestARanking:
         assert "their budget" not in said_of(ctx)
         assert "limit" not in said_of(on_the_page("Two kids", conditions=[]))
 
+    def test_of_two_limits_the_harder_is_named(self, on_the_page):
+        """A rent is the council's, and the same in all of Leeds."""
+        r = ranked(on_the_page("£320,000 to buy or £500 a month to rent"))
+        assert {m: kept[0] for m, kept in limits(r).items()} == {PRICE: 320_000, RENT: 500}
+        met = {f.measure: f.met for f in r.filters}
+        assert not r.results and met[RENT] == 0 < met[PRICE] and r.hardest == RENT
+
     def test_an_empty_list_names_it_first(self, cities, on_the_page):
         ctx = on_the_page("Two kids, about £90,000 to buy")
         r = ranked(ctx, conditions=[{"measure": "station_distance"}])
@@ -387,7 +457,12 @@ class TestBuildingAProfile:
         [
             ("Family of 4 on £320,000", False), ("Budget 320k family", False),
             ("First home, 320 000 pounds", False), ("Half a million by the sea", False),
-            ("Teulu, 320 mil", False), ("Family of 4", True), ("Quiet life in 2027", True),
+            ("Teulu, 320 mil", False), ("Renting at 900pcm", False), ("Rhent 800 y mis", False),
+            ("Renters on 900 a month", False), ("Nurse, rent under 900", False),
+            ("Nurse on 33k", False), ("A 1.2m home", False),
+            ("5k runner by the sea", True), ("10k runs and hills", True), ("Budget living", True),
+            ("800 m from the sea", True), ("Home by 9 pm", True),
+            ("Family of 4", True), ("Quiet life in 2027", True),
             ("Under-30s on a budget", True), ("Milton family", True),
         ],
     )  # fmt: skip
