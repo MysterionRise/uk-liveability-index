@@ -571,7 +571,9 @@ def rank_areas(
     side = None
     if not within:
         side = conds.side_of_the_order(store, measure.sort_by, here, themes, multipliers)
+    turned = False
     if side := side or conds.one_side(store, asked, here, nation):
+        side, turned = conds.side_with(side, df, measure.score_column)
         df = df.filter(conds.on_side(side))
     countries = []
     called = scopes.nations_called(store, within) if within else []
@@ -797,7 +799,8 @@ def rank_areas(
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, conds.side_note(store, checked, side), COVERS_NOTE if covers else None,
+        unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
+        COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,

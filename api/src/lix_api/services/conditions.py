@@ -826,8 +826,21 @@ def on_side(side: OneSide) -> pl.Expr:
     return (pl.col("nation") == "I") == (side.of == "ireland")
 
 
-def side_note(store: Store, checked: Checked, side: OneSide | None) -> str | None:
-    """Why the areas of the other side are not in a list."""
+def side_with(side: OneSide, df: pl.DataFrame, column: str) -> tuple[OneSide, bool]:
+    """The side of a list whose order is by ``column``, and whether it is the other one. A list
+    by price of 40 km around Dundalk, with a number for a crime, was an error: the number was read
+    in Ireland's terms, which has no prices, and Newry has both (#645)."""
+    its, other = df.filter(on_side(side)), df.filter(~on_side(side))
+    if its[column].count() or not other[column].count():
+        return side, False
+    return OneSide(of="uk" if side.of == "ireland" else "ireland", why=side.why), True
+
+
+def side_note(
+    store: Store, checked: Checked, side: OneSide | None, lacking: str | None = None
+) -> str | None:
+    """Why the areas of the other side are not in a list. ``lacking``: they have no such figure,
+    which the list is in the order of."""
     if not side:
         return None
     here, there, again = "the UK", "Ireland", "within Ireland"
@@ -852,6 +865,11 @@ def side_note(store: Store, checked: Checked, side: OneSide | None) -> str | Non
     counted = f"No area in {there} is on this list: crime is counted another way there"
     if not own:
         return f"{counted}. Say that first. For areas in {there}, rank again {again}"
+    if lacking:
+        return (
+            f"{counted}, and {there} has no {lacking}, which the list is in the order of. So "
+            f"{number}. Say that first. For areas in {there}, rank again {again} in another order"
+        )
     return (
         f"{counted}, and {number}. Say that first. For areas in "
         f"{there}, rank again {again}, or without the number: each side is then held to "

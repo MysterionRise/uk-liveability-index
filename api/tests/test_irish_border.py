@@ -170,6 +170,29 @@ class TestANumberThatIsGiven:
         [f] = rank(cities, "Dublin", given, radius_km=200).filters
         assert (f.at_most, f.at_most_by_nation) == (8, {})
 
+    def test_the_side_has_the_figure_that_the_list_is_in_the_order_of(self, cities):
+        """40 km around Dundalk, by the house price: Ireland has none, and the call failed."""
+        given = {"measure": "crime_violence", "at_most": 30}
+        price = {"sort_by": "indicator:house_price", "radius_km": 200}
+        for place in ("Dublin", "Belfast"):
+            r = rank(cities, place, given, **price)
+            assert (r.side.of, r.side.why, r.sort_by) == ("uk", "crime", "indicator:house_price")
+            assert r.results and {c[0] for c in codes(r)} == {"N"}
+            assert r.sort_missing == 0 and all(a.sort_value for a in r.results)
+            turned = (
+                "Ireland has no Typical house price, which the list is in the order of. So the "
+                "user's number (Violent and sexual offences at most 30 per 1,000 residents a year) "
+                "was read in the terms of the UK. Say that first. For areas in Ireland, rank again "
+                "within Ireland in another order"
+            )
+            assert (turned in r.note) is (place == "Dublin")
+        # The other way round: a measure that only Ireland has
+        r = rank(cities, "Belfast", given, sort_by="indicator:bus_access", radius_km=200)
+        assert r.side.of == "ireland" and {c[0] for c in codes(r)} == {"I"}
+        # With nothing on the other side it is said as before
+        with pytest.raises(ValueError, match="Typical house price is not available in Ireland"):
+            rank(cities, "Dublin", given, sort_by="indicator:house_price", radius_km=10)
+
     def test_near_misses_are_of_the_same_side(self, cities):
         r = rank(cities, BOTH, {"measure": "crime_violence", "at_most": 0.01})
         assert not r.results and len(r.near_misses) == 3
