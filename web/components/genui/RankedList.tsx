@@ -146,6 +146,7 @@ export function RankedList({ result }: { result: RankResult }) {
             ` ${t("hardest", { label: words.name(hardest.measure, hardest.label), count: hardest.met, total: result.total })}`}
         </p>
       )}
+      {result.side && <p className="mb-1 text-xs text-[var(--text-secondary)]">{t(`side.${result.side}`)}</p>}
       <NotChecked entries={result.not_checked} />
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {rows.map(({ r, figures }, i) => (

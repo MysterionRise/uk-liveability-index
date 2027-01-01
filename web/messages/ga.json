@@ -453,6 +453,10 @@
     "limitIs": "teorainn {value}",
     "ourChoiceNote": "“Ár rogha féin”: níor tugadh teorainn, mar sin seo an ceann is gnách. Iarr ceann eile mura n-oireann sé duit.",
     "partsNote": "Is iad “codanna” na ceantair bheaga i gceantar: is é a meán an figiúr, agus ní chomhlíonann gach ceann acu an teorainn.",
+    "side": {
+      "uk": "Níl ar an liosta ach ceantair sa RA: áiríonn Éire coireanna ar bhealach eile, mar sin ní oireann uimhir amháin don dá cheann.",
+      "ireland": "Níl ar an liosta ach ceantair in Éirinn: áiríonn an RA coireanna ar bhealach eile, mar sin ní oireann uimhir amháin don dá cheann."
+    },
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
       "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",

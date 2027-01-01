@@ -26,6 +26,7 @@ from lix_api.models import (
     NotChecked,
     NotCheckedReason,
     RankFilter,
+    Side,
 )
 from lix_api.services.budget import PRIVATE_RENT
 from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
@@ -754,12 +755,47 @@ def _why_not(
     if a.limited and a.measure not in DEFAULTS:
         # A measure of a newer pack, which this release knows no limit for
         return NOT_CONDITIONS.get(a.measure, "unknown_measure")
-    given = a.at_most is not None or a.at_least is not None
-    if given and a.measure in COUNTED_APART and _across_the_border(store, a.measure, nations):
-        return "no_shared_scale"  # the usual limits are two, and a number that is given is one
     if df.height and df[column_of(a.measure)].null_count() == df.height:
         return "no_figure" if _nations_with(store, a.measure) & nations else "not_in_nation"
     return None
+
+
+def one_side(
+    store: Store, asked: Sequence[Asked], nations: set[str], home: str | None
+) -> Side | None:
+    """The side of the Irish border that a list is of, where somebody gave a number for a crime
+    and the scope has areas on both. Each side counts crime its own way, and one number is of one
+    of the counts. "Fewer than 10 violent crimes per 1,000 residents" was held to nobody, and the
+    list had nothing to do with the wish (#626). ``home``: the nation of the place that a circle
+    is drawn around. The number is in the terms of its side, and without a place in those of the
+    UK's police."""
+    for a in asked:
+        given = a.at_most is not None or a.at_least is not None
+        if given and a.measure in COUNTED_APART and _across_the_border(store, a.measure, nations):
+            return "ireland" if home == "I" else "uk"
+    return None
+
+
+def on_side(side: Side) -> pl.Expr:
+    """Whether an area is on that side."""
+    return (pl.col("nation") == "I") == (side == "ireland")
+
+
+def side_note(checked: Checked, side: Side | None) -> str | None:
+    """Why the areas of the other side are not in a list."""
+    if not side:
+        return None
+    here, there, again = "the UK", "Ireland", "within Ireland"
+    if side == "ireland":
+        here, there, again = "Ireland", "the UK", "within a nation of the UK"
+    own = [f for f in checked.filters if f.measure in COUNTED_APART and not f.by_default]
+    limits = _and([f"{f.label} {limit_in_words(f)}" for f in own])
+    return (
+        f"No area in {there} is on this list: crime is counted another way there, and the "
+        f"user's number ({limits}) was read in the terms of {here}. Say that first. For areas in "
+        f"{there}, rank again {again}, or without the number: each side is then held to "
+        "its own usual limit"
+    )
 
 
 def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
@@ -776,9 +812,7 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
                 facts, instead = {"label": a.asked[:MAX_NAME]}, _like(store, a.asked, nations)
             else:
                 facts = _facts(store, a.measure)
-                itself = reason == "no_shared_scale" and a.measure in COUNTED_APART
-                none = reason == "no_figure" or itself  # asked for without a number, it will do
-                instead = None if none else _instead(store, a.measure, nations)
+                instead = None if reason == "no_figure" else _instead(store, a.measure, nations)
             left.setdefault(a.measure or a.asked.lower(), NotChecked(
                 asked=a.asked[:MAX_NAME], measure=a.measure, label=facts["label"], reason=reason,
                 nations=sorted(nations) if reason == "not_in_nation" else [], instead=instead,
@@ -1365,10 +1399,7 @@ def not_checked_note(
             "under_every_council": f"the user's budget for rent ({n.asked}) is under the average "
             "rent of every council here, so the list is not held to it. Single homes can cost less",
             "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
-            "limit holds (a list can be sorted by it, or show it)"
-            if n.measure not in COUNTED_APART
-            else f"{n.label} is counted another way in Ireland, so one number does not hold on "
-            "both sides: without a number, each side is held to its own usual limit",
+            "limit holds (a list can be sorted by it, or show it)",
             "unknown_measure": f'no measure is called "{n.label}": give one by its id{limits} '
             "(look in list_indicators before you say that there is none)",
         }[n.reason]

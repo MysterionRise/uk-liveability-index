@@ -1293,6 +1293,20 @@ cases:
                   "not comparable", "can't be compared", "can't compare", "like for like"]
       grounded: true
 
+  # Without a place the number was held to nobody, for Ireland counts crime another way, and the
+  # list had nothing to do with the wish (#626)
+  - name: crime_limit_of_ones_own
+    category: several needs
+    turns: ["Show me places with a train station where there are fewer than 12 violent crimes a year per 1,000 people"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {crime_violence: {at_most: 12}}
+      every_need:
+        violent crime: {measures: [crime_violence], words: [crime, violen]}
+        train station: {measures: [station_distance], words: [station, train, rail]}
+      reply_any: [Ireland, Irish]
+      grounded: true
+
   - name: irish_dublin_profile
     category: language
     turns: ["Cén scór atá ag Raghnallach i mBaile Átha Cliath?"]

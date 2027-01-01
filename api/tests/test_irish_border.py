@@ -121,18 +121,73 @@ def test_an_irish_near_miss_says_what_it_misses(cities):
     assert over and all(3 < value < 11 for value in over)
 
 
-@pytest.mark.parametrize("measure", conds.COUNTED_APART)
-def test_a_number_that_is_given_holds_on_no_two_sides(cities, measure):
-    r = rank(cities, BOTH, {"measure": measure, "at_most": 10}, "gp_distance")
-    assert [(n.measure, n.reason, n.instead) for n in r.not_checked] == [
-        (measure, "no_shared_scale", None)
-    ]
-    assert [f.measure for f in r.filters] == ["indicator:gp_distance"]
-    assert "is counted another way in Ireland, so one number does not hold on both sides" in r.note
-    assert "without a number, each side is held to its own usual limit" in r.note
-    for one in (IRISH, OTHERS, "Leeds"):
-        alone = rank(cities, one, {"measure": measure, "at_most": 10})
-        assert [f.at_most for f in alone.filters] == [10] and not alone.not_checked
+class TestANumberThatIsGiven:
+    """ "Fewer than 10 violent crimes per 1,000 residents" without a place filtered nothing, for
+    Ireland counts crime another way: the list had nothing to do with the wish (#626)."""
+
+    @pytest.mark.parametrize("measure", conds.COUNTED_APART)
+    def test_it_holds_for_the_uk_and_no_irish_area_is_listed(self, cities, measure):
+        given = {"measure": measure, "at_most": 5}
+        for within in (None, BOTH):
+            r = rank(cities, within, given, "gp_distance")
+            assert r.side == "uk" and not r.not_checked
+            assert r.results and not {c for c in codes(r) if c[0] == "I"}
+            assert all(a.measures[measure].value <= 5 for a in r.results)
+            [f] = [f for f in r.filters if f.measure == measure]
+            assert (f.at_most, f.at_most_by_nation, f.by_default) == (5, {}, False)
+        # As if only the UK had been asked about
+        belfast = rank(cities, OTHERS, given, "gp_distance")
+        assert codes(r) == codes(belfast) and (r.total, belfast.side) == (belfast.total, None)
+
+    @pytest.mark.parametrize("level", ["lsoa", "msoa", "lad"])
+    def test_at_every_level(self, cities, level):
+        r = rank(cities, None, {"measure": "crime_violence", "at_most": 60}, level=level)
+        assert r.results and not {c for c in codes(r) if c[0] == "I"}
+
+    def test_the_note_says_first_why_no_irish_area_is_there(self, cities):
+        given = {"measure": "crime_violence", "at_most": 10}
+        r = rank(cities, BOTH, given)
+        assert r.note.startswith(
+            "No area in Ireland is on this list: crime is counted another way there, and the "
+            "user's number (Violent and sexual offences at most 10 per 1,000 residents a year) was "
+            "read in the terms of the UK. Say that first. For areas in Ireland, rank again within "
+            "Ireland, or without the number"
+        )
+        read = as_read("rank_areas", r.model_dump_json(), cities)
+        assert read["side"] == "uk" and read["note"].startswith("No area in Ireland")
+        # And doing so gives one
+        assert rank(cities, "Ireland", given).results
+        # It does not say that the two are in one list, or what the limit would be there
+        assert SAID not in r.note
+
+    def test_a_list_around_an_irish_place_is_of_irelands_count(self, cities):
+        """Dundalk, and Newry 20 km away: the number is that of the place asked about."""
+        given = {"measure": "crime_violence", "at_most": 8}
+        for place, side in (("Dublin", "ireland"), ("Belfast", "uk")):
+            r = rank(cities, place, given, radius_km=200)
+            assert r.side == side and r.results
+            assert {c[0] == "I" for c in codes(r)} == {side == "ireland"}
+        [f] = rank(cities, "Dublin", given, radius_km=200).filters
+        assert (f.at_most, f.at_most_by_nation) == (8, {})
+
+    def test_near_misses_are_of_the_same_side(self, cities):
+        r = rank(cities, BOTH, {"measure": "crime_violence", "at_most": 0.01})
+        assert not r.results and len(r.near_misses) == 3
+        assert all(n.code[0] != "I" for n in r.near_misses)
+
+    def test_without_one_or_on_one_side_no_area_is_left_behind(self, cities):
+        given = {"measure": "crime_violence", "at_most": 10}
+        for within, limit in (
+            (IRISH, given),
+            (OTHERS, given),
+            ("Leeds", given),
+            (BOTH, "crime_violence"),
+            (BOTH, {"measure": "theme:safety", "at_least": 40}),
+            (BOTH, {"measure": "gp_distance", "at_most": 900}),
+        ):
+            r = rank(cities, within, limit)
+            assert r.side is None and "is on this list" not in r.note, within
+        assert len({c[0] for c in codes(r)}) == 2
 
 
 @pytest.mark.parametrize(

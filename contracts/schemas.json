@@ -1576,7 +1576,7 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area",
           "enum": [
             "not_in_nation",
             "unknown_measure",
@@ -2262,6 +2262,23 @@
           },
           "title": "Shown",
           "type": "array"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "enum": [
+                "uk",
+                "ireland"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where somebody gave a number for a crime and the scope has areas on both sides of the Irish border: the side that the list is of. Each counts crime its own way, so the number is of one count: that of the place a circle is drawn around, else the UK's. Areas on the other side are neither listed nor in `total`",
+          "title": "Side"
         },
         "sort_by": {
           "default": "overall",

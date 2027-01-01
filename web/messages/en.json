@@ -453,6 +453,10 @@
     "limitIs": "limit {value}",
     "ourChoiceNote": "“Our choice”: no limit was given, so this is the usual one. Ask for another if it does not suit you.",
     "partsNote": "“Parts” are an area's small areas: its figure is their average, and not every one of them meets the limit.",
+    "side": {
+      "uk": "Only areas in the UK are listed: Ireland counts crime another way, so one number does not fit both.",
+      "ireland": "Only areas in Ireland are listed: the UK counts crime another way, so one number does not fit both."
+    },
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",
       "no_figure": "Not checked: no area here has a figure for “{label}”.",

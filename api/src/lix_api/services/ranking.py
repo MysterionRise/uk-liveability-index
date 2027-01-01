@@ -118,15 +118,15 @@ def _whole(store: Store, area: scopes.Area, lang: str) -> tuple:
     )  # fmt: skip
     few = len(area.councils) <= MAX_COVERED
     covers = _covered(store, area.inside, area.councils, lang) if few else None
-    return area.inside, area.label, bbox, area.label, None, covers, area.note
+    return area.inside, area.label, bbox, area.label, None, covers, None, area.note
 
 
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):
-    """Filter expression and label for "within" (an area or a place + radius), with a note where
-    a part of the words has no answer; the label names an area in the locale asked for where
-    the pack has that form."""
+    """Filter expression and label for "within" (an area or a place + radius), with the nation of
+    a place that a circle is drawn around, and a note where a part of the words has no answer; the
+    label names an area in the locale asked for where the pack has that form."""
     if not within:
-        return pl.lit(True), None, None, None, None, None, None
+        return pl.lit(True), None, None, None, None, None, None, None
     asked, itself, area = within, scopes.printed(store, within), None
     if not itself:
         within = bare_scope(store, within)
@@ -203,7 +203,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                     label = row[f"name_{lang}"][0]
         note = None if itself else scopes.note(store, asked, within, left, place, label)
         note = note or scopes.shared_name(store, within, place)
-        return pl.col(column) == place.code, label, place.bbox, label, None, None, note
+        return pl.col(column) == place.code, label, place.bbox, label, None, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
     dlat = km / 111.0
@@ -216,7 +216,8 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     label = f"within {km:g} km of {place.name}"
     note = None if itself else scopes.note(store, asked, within, left, place, label)
     note = note or scopes.shared_name(store, within, place)
-    return dist_km <= km, label, bbox, place.name, km, None, note
+    nation = (place.lsoa21cd or place.code or "")[:1] or None
+    return dist_km <= km, label, bbox, place.name, km, None, nation, note
 
 
 @lru_cache(maxsize=256)
@@ -526,7 +527,7 @@ def rank_areas(
         [store.features.select(columns), scores.drop("lsoa21cd")],
         how="horizontal",
     )
-    where, label, bbox, place_name, radius, covers, unanswered = _within(
+    where, label, bbox, place_name, radius, covers, nation, unanswered = _within(
         store, within, radius_km, lang
     )
     if level in AGGREGATE_LEVELS:
@@ -538,6 +539,8 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    if side := conds.one_side(store, asked, set(df["nation"].unique()), nation):
+        df = df.filter(conds.on_side(side))
     small_areas = df = df.with_columns(conds.URBAN_COLUMN)
     checked = conds.check(store, asked, df)
 
@@ -757,7 +760,7 @@ def rank_areas(
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, COVERS_NOTE if covers else None,
+        unanswered, conds.side_note(checked, side), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,
@@ -779,7 +782,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
-        contradictory=apart,
+        contradictory=apart, side=side,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

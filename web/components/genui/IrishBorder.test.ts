@@ -26,12 +26,12 @@ const near = (code: string, name: string, value: number) => ({
   code, name, local_authority: name, misses: [{ measure: VIOLENCE.measure, value }],
 });
 /** "Safe places within 30 km of Newry": 20 is no limit for the Irish side, where the middle is 4 */
-const card = (own: object, locale: "en" | "cy" | "gd" | "ga" = "en") => {
+const card = (own: object, locale: "en" | "cy" | "gd" | "ga" = "en", rest: object = {}) => {
   const result = {
     level: "msoa", within: "within 30 km of Newry", place: "Newry", radius_km: 30, preset: "balanced", theme_weights: {}, sort_by: "overall",
     direction: "best", filters: [{ ...VIOLENCE, at_most: 20, at_least: null, by_default: true, met: 95, missing: 0, ...own }], shown: [VIOLENCE],
     not_checked: [], hardest: null, total: 153, candidates: 0, results: [],
-    near_misses: [near("I0001", "Dundalk", 3.04), near("N0001", "Newry", 20.04)],
+    near_misses: [near("I0001", "Dundalk", 3.04), near("N0001", "Newry", 20.04)], ...rest,
   } as unknown as RankResult;
   const messages = { en, cy, gd, ga }[locale];
   const html = renderToStaticMarkup(
@@ -56,6 +56,19 @@ describe("crime on both sides of the Irish border (#612)", () => {
 
   it.each([["cy", "(Iwerddon: 3)"], ["gd", "(Èirinn: 3)"], ["ga", "(Éire: 3)"]] as const)("is said in %s", (locale, words) => {
     expect(card({ at_most_by_nation: { I: 3 } }, locale)).toContain(words);
+  });
+
+  // A number that somebody gave is of one count, and the list of that side (#626)
+  it.each([
+    ["en", "Only areas in the UK are listed: Ireland counts", "Only areas in Ireland are listed: the UK counts"],
+    ["cy", "ardaloedd yn y DU sydd", "ardaloedd yn Iwerddon sydd"],
+    ["gd", "ach sgìrean san RA", "ach sgìrean ann an Èirinn"],
+    ["ga", "ach ceantair sa RA", "ach ceantair in Éirinn"],
+  ] as const)("says in %s which side a list is of", (locale, uk, ireland) => {
+    const given = { at_most: 10, by_default: false };
+    expect(card(given, locale, { side: "uk" })).toContain(uk);
+    expect(card(given, locale, { side: "ireland" })).toContain(ireland);
+    for (const words of [uk, ireland]) expect(card(given, locale)).not.toContain(words);
   });
 
   it.each([{}, { at_most_by_nation: {} }])("has one limit where it is one count: %o", (own) => {

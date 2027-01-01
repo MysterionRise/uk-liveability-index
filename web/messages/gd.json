@@ -453,6 +453,10 @@
     "limitIs": "crìoch {value}",
     "ourChoiceNote": "“Ar roghainn-ne”: cha deach crìoch a thoirt seachad, agus mar sin seo an tè àbhaisteach. Iarr tè eile mura freagair i ort.",
     "partsNote": "'S e “pàirtean” na sgìrean beaga ann an sgìre: 's e an cuibheas aca am figear, agus chan eil a h-uile tè dhiubh a' coileanadh na crìche.",
+    "side": {
+      "uk": "Chan eil air an liosta ach sgìrean san RA: tha Èirinn a' cunntadh eucoirean ann an dòigh eile, agus mar sin chan fhreagair aon àireamh air an dà chuid.",
+      "ireland": "Chan eil air an liosta ach sgìrean ann an Èirinn: tha an RA a' cunntadh eucoirean ann an dòigh eile, agus mar sin chan fhreagair aon àireamh air an dà chuid."
+    },
     "notChecked": {
       "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",
       "no_figure": "Cha deach a sgrùdadh: chan eil figear aig sgìre sam bith an seo airson “{label}”.",

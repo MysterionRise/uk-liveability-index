@@ -278,7 +278,7 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area
  */
 export type Reason =
   "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure" | "under_every_council";
@@ -691,6 +691,10 @@ export type Results = RankedArea[];
  * The measures whose figures stand beside each area (its `measures`): the filters', then the others asked for
  */
 export type Shown = Measured[];
+/**
+ * Where somebody gave a number for a crime and the scope has areas on both sides of the Irish border: the side that the list is of. Each counts crime its own way, so the number is of one count: that of the place a circle is drawn around, else the UK's. Areas on the other side are neither listed nor in `total`
+ */
+export type Side = ("uk" | "ireland") | null;
 /**
  * "overall", "theme:<id>" or "indicator:<id>": what the list is ranked by
  */
@@ -1339,6 +1343,7 @@ export interface RankResult {
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
+  side?: Side;
   sort_by?: SortBy;
   sort_label?: SortLabel;
   sort_missing?: SortMissing;

@@ -453,6 +453,10 @@
     "limitIs": "terfyn {value}",
     "ourChoiceNote": "“Ein dewis ni”: ni roddwyd terfyn, felly dyma'r un arferol. Gofynnwch am un arall os nad yw'n addas.",
     "partsNote": "“Rhannau” yw ardaloedd bach ardal: eu cyfartaledd yw'r ffigur, ac nid yw pob un ohonynt yn bodloni'r terfyn.",
+    "side": {
+      "uk": "Dim ond ardaloedd yn y DU sydd ar y rhestr: mae Iwerddon yn cyfrif troseddau mewn ffordd arall, felly nid yw un rhif yn addas i'r ddwy.",
+      "ireland": "Dim ond ardaloedd yn Iwerddon sydd ar y rhestr: mae'r DU yn cyfrif troseddau mewn ffordd arall, felly nid yw un rhif yn addas i'r ddwy."
+    },
     "notChecked": {
       "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",
       "no_figure": "Heb ei wirio: nid oes gan yr un ardal yma ffigur ar gyfer “{label}”.",
