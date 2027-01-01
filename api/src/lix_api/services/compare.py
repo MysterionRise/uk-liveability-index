@@ -90,8 +90,9 @@ def _measured_by(store: Store, indicator_id: str, nation: str) -> list[str]:
 
 # "Is council tax lower in York or in Cardiff?" had the two Band D rates, and "I can't say"
 BILL_NOTE = (
-    "{bill} is one measure in England and Wales, and the one to go by for whose council tax is "
-    "lower: answer with that row."
+    "{bill} is one measure in England and Wales, and the one to go by for council tax: say where a "
+    "typical home pays less, and what it pays in each. It goes by the homes of an area as well, so "
+    "call no council the cheaper."
 )
 
 

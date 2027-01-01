@@ -513,6 +513,7 @@ cases:
       tools: [compare_areas]
       rows_right_way_round: true
       reply_any: ["typical"]
+      reply_none: ["cheaper council"]
       grounded: true
 
   # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)

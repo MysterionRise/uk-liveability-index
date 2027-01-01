@@ -214,7 +214,8 @@ class TestWhoIsFirstOnTheList:
     @pytest.mark.parametrize(
         ("sort_by", "first"),
         [("indicator:elevation", "lowest first"), ("indicator:household_income", "highest first"),
-         ("indicator:gp_distance", "nearest first"), ("indicator:house_price", "cheapest first")],
+         ("indicator:gp_distance", "nearest first"), ("indicator:house_price", "cheapest first"),
+         ("indicator:council_tax_typical", "lowest first")],
     )  # fmt: skip
     def test_a_height_is_no_distance_and_an_income_no_price(self, cities, sort_by, first):
         """The list by height was "sorted by Height above sea level, nearest first"."""

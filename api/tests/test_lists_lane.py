@@ -778,7 +778,7 @@ class TestEveryRowSaysWhichWayIsBetter:
 
         said = as_read("compare_areas", page, cities)["asked_about"]
         assert "none has more or less of it" in said[0]
-        assert "(typical home here), £ a year: Headingley is the cheaper: £" in said[1]
+        assert "(typical home here), £ a year: Headingley is the lower: £" in said[1]
         assert "council_tax_typical" not in page.across_nations
         # Within a nation a Band D home is one home
         alike = compare.compare_areas(cities, ["Leeds", "Brighton"], measures=charges)
@@ -798,16 +798,21 @@ class TestEveryRowSaysWhichWayIsBetter:
             assert page.areas[0].indicators["council_tax_typical"] and not page.not_checked
             read = as_read("compare_areas", page, cities)
             assert read["asked_about"][1].startswith("Council tax (typical home here), £ a year: ")
-            assert "is the cheaper: £" in read["asked_about"][1]
-            assert "answer with that row" in read["note"]
+            assert "is the lower: £" in read["asked_about"][1]
+            # It goes by the homes that an area has, and nobody is the cheaper by that
+            assert "say where a typical home pays less" in read["note"]
+            assert "call no council the cheaper" in read["note"]
+            for area in read["areas"] if len(refs) == 2 else ():
+                [row] = [x for x in area["neither_better_nor_worse"] if "typical home here" in x]
+                assert re.search(r": (lower|higher), £[\d,]+ against £[\d,]+ a year$", row), row
         # One row of it where it was asked for as well, and none where it does not answer
         both = compare.compare_areas(cities, two, measures=["council_tax_typical", "council_tax"])
-        assert both.measures == [bill, rate] and "answer with that row" in both.note
+        assert both.measures == [bill, rate] and "a typical home pays less" in both.note
         for refs in (["Leeds", "Brighton"], ["Leeds", "Edinburgh"]):
             page = compare.compare_areas(cities, refs, measures=["council_tax"])
             assert page.measures == [rate]
             assert "council_tax_typical" not in page.areas[0].indicators
-            assert "answer with that row" not in (page.note or "")
+            assert "a typical home pays less" not in (page.note or "")
         plain = compare.compare_areas(cities, two)
         assert "council_tax_typical" not in plain.areas[0].indicators
 

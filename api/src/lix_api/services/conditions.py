@@ -279,6 +279,9 @@ JUDGED_APART = frozenset(
 )
 BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
 PRICE_CHANGE = "indicator:price_change"
+# In pounds, and nobody is the cheaper by them: what they earn, and the council tax of the homes
+# that an area has, which are smaller in one than in another
+NO_PRICES = frozenset({"indicator:household_income", TYPICAL_BILL})
 WITHIN_ONE = OWN_INDEXES | JUDGED_APART | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
@@ -525,8 +528,8 @@ def end_wanted(measure: str) -> Literal["low", "high"] | None:
 
 def ends_of(measure: str, unit: str) -> tuple[str, str]:
     """How the lowest and the highest of a list of its figures are said."""
-    if unit.startswith("£") and NOT_CONDITIONS.get(_named(measure)) != "about_people":
-        return "cheapest", "dearest"  # an income is no price
+    if unit.startswith("£") and _named(measure) not in NO_PRICES:
+        return "cheapest", "dearest"
     # A height is in metres too, and is no distance
     return ("nearest", "furthest") if measure.endswith("_distance") else ("lowest", "highest")
 
