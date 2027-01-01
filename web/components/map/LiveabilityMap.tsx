@@ -298,13 +298,14 @@ export function LiveabilityMap() {
     // Northern Ireland's neighbourhoods are its small areas: each has the place of one
     const of = level === "lad" ? "council" : level === "msoa" && !scores.index.has(code) ? "neighbourhood" : "small area";
     const nationIn = tn(`in_${nation}`);
-    const { key, pct, ownNation } = hoverWording(reading, v, state.compare_within, {
+    const place = values.standing?.(code) ?? { behind: v, level: 0 };
+    const { key, pct, level: equal, ownNation } = hoverWording(reading, place, state.compare_within, {
       // Nations whose headline compares within themselves (#147): "of Ireland"
       ownHeadline: headlineWithin(manifest)[nation] === "nation",
       limited: layerNations !== null,
       of,
     });
-    return t(key, {
+    const text = t(key, {
       name: [name, measure].filter(Boolean).join(" · "),
       pct,
       coverageIn,
@@ -317,6 +318,7 @@ export function LiveabilityMap() {
               ? td("ofAreasIn", { coverageIn: nationIn })
               : tn(`of_${nation}`),
     });
+    return equal ? t("levelWith", { text, pct: equal }) : text;
   };
   const hover = pointed && hoverText(pointed);
   const tier =

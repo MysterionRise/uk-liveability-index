@@ -143,14 +143,21 @@ class IndicatorValue(BaseModel):
         "nation where `benchmark` is nation or the nation compares its areas among themselves "
         "(`percentile_within`). A strength and a weak spot go by it, not by the score",
     )
-    percentile_nation: float | None = Field(
-        None, description="The same among the areas of its nation"
+    level_with: float | None = Field(
+        None,
+        description="This % of the same areas have the same figure, where more than a tenth do: "
+        "the area is better than `percentile`% and level with this %, and the rest are ahead",
     )
+    percentile_nation: float | None = Field(
+        None, description="`percentile` among the areas of its nation"
+    )
+    level_with_nation: float | None = Field(None, description="`level_with` among those")
     percentile_urban_rural: float | None = Field(
         None,
-        description="The same among the areas of its urban/rural class; among those of its nation "
-        "where `benchmark` is nation and several nations have the measure",
+        description="`percentile` among the areas of its urban/rural class; among those of its "
+        "nation where `benchmark` is nation and several nations have the measure",
     )
+    level_with_urban_rural: float | None = Field(None, description="`level_with` among those")
     quality: str = "ok"
     role: str = "scored"
     benchmark: Literal["uk", "nation"] = Field(

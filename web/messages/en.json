@@ -256,6 +256,7 @@
     "withinUrbanRural": "{label} (vs similar urban/rural areas)",
     "hoverNation": "{name}: better than {pct, number}% of its nation",
     "hoverUrbanRural": "{name}: better than {pct, number}% of similar urban/rural areas",
+    "levelWith": "{text}, level with {pct, number}%",
     "higher": "{name}: higher than {pct, number}% {of}",
     "higherIn": "{name}: higher than {pct, number}% of areas {coverageIn}",
     "higherNation": "{name}: higher than {pct, number}% of its nation",

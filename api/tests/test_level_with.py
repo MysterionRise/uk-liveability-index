@@ -3,12 +3,14 @@ them. That is no "better than" (#680): for nitrogen dioxide two neighbourhoods i
 full score, and each was "better than 66%" of them with 33% behind it. What is counted here is
 counted from the page's own file, and not by the functions of the API."""
 
+import math
 from types import SimpleNamespace
 
 import polars as pl
 import pytest
 
-from lix_api.services import areas
+from lix_api.agent.brief import as_read, brief_explanation
+from lix_api.services import areas, explain
 from lix_api.services.scoring import Standing, better_than, in_each_nation
 from lix_api.store import Store
 from lix_core.paths import get_project_root
@@ -83,6 +85,14 @@ def level(request, cities, small, whole):
     return codes[::step], {base: shares(table, cities, base) for base in BASES}
 
 
+def whole_figures(less: float, more: float) -> tuple[float, float | None]:
+    """ "Better than N%", and "level with N%" where that is more than a tenth."""
+    behind, level = min(99, math.floor(less + 0.5)), math.floor(100 - more + 0.5)
+    if level - behind > 10:
+        return behind, level - behind
+    return min(99, math.floor((less + 100 - more) / 2 + 0.5)), None
+
+
 def test_a_strength_has_more_than_half_behind_it_and_a_weak_spot_more_than_half_ahead(
     cities, level
 ):
@@ -119,6 +129,79 @@ def test_equals_are_on_neither_side(behind, level, side):
     v = SimpleNamespace(id="no2", score=50.0)
     strong, weak = areas.strong_and_weak({"no2": Standing(behind, level)}, [v])
     assert (strong, weak) == ([v] if side == "strong" else [], [v] if side == "weak" else [])
+
+
+def test_the_card_and_the_explanation_say_how_many_are_level(cities, level):
+    codes, shares = level
+    told = dict.fromkeys(BASES, 0)
+    for code in codes[::3]:
+        card, why = areas.area_profile(cities, code), explain.explain_score(cities, code)
+        explained = [v for c in why.contributions for v in c.indicators if v.role == "scored"]
+        for v in (*card.strengths, *card.weaknesses, *explained):
+            for base in BASES:
+                if (pair := shares[base][code][v.id]) is None:
+                    continue
+                of = "" if base == "uk" else f"_{base}"
+                said = getattr(v, f"percentile{of}"), getattr(v, f"level_with{of}")
+                less, level = whole_figures(*pair)
+                # Half a percent can fall on either side of the last digit of a sum
+                assert said[0] == pytest.approx(less, abs=pair_at_a_half(pair)), (code, base, v.id)
+                assert (said[1] is None) is (level is None), (code, base, v.id)
+                if level is not None:
+                    assert said[1] == pytest.approx(level, abs=pair_at_a_half(pair))
+                    told[base] += 1
+    assert min(told.values()) > 100
+
+
+def pair_at_a_half(pair: tuple[float, float]) -> float:
+    return any(abs(x * 2 % 2 - 1) < 1e-6 for x in (*pair, (pair[0] - pair[1]) / 2))
+
+
+def test_the_assistant_reads_it_too(cities):
+    """By what the page compares with, and without the figures of the other bases."""
+    code, v = next(
+        (code, v)
+        for code in cities.features["lsoa21cd"][::60]
+        for v in explained(cities, code).values()
+        if v.level_with and v.level_with_urban_rural and v.level_with_nation is None
+    )
+    for base, said in (
+        ("uk", (v.percentile, v.level_with)),
+        ("nation", (v.percentile_nation, None)),
+        ("urban_rural", (v.percentile_urban_rural, v.level_with_urban_rural)),
+    ):
+        for earlier in (True, False):
+            why = explain.explain_score(cities, code)
+            read = as_read("explain_score", why, cities, base=base, earlier=earlier)
+            rows = {m["id"]: m for c in read["contributions"] for m in c["indicators"]}
+            assert (rows[v.id]["percentile"], rows[v.id].get("level_with")) == said
+            assert "level_with" not in rows[v.id] or said[1]
+            assert not [k for k in rows[v.id] if k.endswith(("_nation", "_urban_rural"))]
+    # And so does a script that asks over MCP
+    brief = brief_explanation(explain.explain_score(cities, code), sources=True, every_base=True)
+    rows = {m["id"]: m for c in brief["contributions"] for m in c["indicators"]}
+    assert rows[v.id]["level_with"] == v.level_with and "level_with_nation" not in rows[v.id]
+
+
+def explained(cities, code) -> dict:
+    why = explain.explain_score(cities, code)
+    return {v.id: v for c in why.contributions for v in c.indicators}
+
+
+@pytest.mark.parametrize(
+    ("behind", "level", "said"),
+    [
+        (32.7, 67.3, (33, 67)),  # Petersfield's nitrogen dioxide, among the neighbourhoods
+        (32.5, 67.5, (33, 67)),  # never more than 100 together
+        (40.4, 10.2, (40, 11)),
+        (40.0, 10.4, (45, None)),  # "level with 10%" is not more than a tenth
+        (72.3, 0.1, (72, None)),
+        (0, 55.2, (0, 55)),
+        (99.9, 0, (99, None)),
+    ],
+)
+def test_the_words_are_whole_figures(behind, level, said):
+    assert Standing(behind, level).told() == said
 
 
 def test_a_figure_that_nobody_has_is_level_with_none():

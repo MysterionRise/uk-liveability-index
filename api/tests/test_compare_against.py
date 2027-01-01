@@ -19,6 +19,12 @@ from lix_core.scoring import percentile_rank
 BASES = ("uk", "nation", "urban_rural")
 
 
+def colour(percentile: float, level_with: float | None) -> float:
+    """What the map colours by: the middle of the area's equals, where the card says "better than
+    33%, level with 67%" (#680)."""
+    return percentile + (level_with or 0) / 2
+
+
 @pytest.fixture(scope="module")
 def cities():
     """The committed six-city pack: every nation, with its real figures."""
@@ -64,17 +70,19 @@ def some(cities) -> list[str]:
 
 @pytest.mark.parametrize("base", BASES)
 def test_each_measure_has_the_percentile_of_the_map(cities, on_the_map, some, base):
-    field = {"uk": "percentile"}.get(base, f"percentile_{base}")
+    of = "" if base == "uk" else f"_{base}"
     for code in some[::4]:
         shown = on_the_map[base][code]
         profile, why = areas.area_profile(cities, code), explain.explain_score(cities, code)
         told = [v for c in why.contributions for v in c.indicators if v.role == "scored"]
         assert len(told) > 20
         for v in [*told, *profile.key_facts, *profile.strengths, *profile.weaknesses]:
+            percentile, level_with = (getattr(v, f"{f}{of}") for f in ("percentile", "level_with"))
             if shown.get(v.id) is None:
-                assert getattr(v, field) is None, v.id
+                assert percentile is None and level_with is None, v.id
             else:
-                assert getattr(v, field) == pytest.approx(min(shown[v.id], 99), abs=0.51), v.id
+                middle = colour(percentile, level_with)
+                assert middle == pytest.approx(min(shown[v.id], 99), abs=0.51), v.id
 
 
 @pytest.mark.parametrize("base", BASES)
@@ -157,9 +165,9 @@ class TestWhatTheAssistantReads:
             cities, cities.ranked.row(cities.lsoa_index[scottish], named=True), base
         )
         for v in [*read["strengths"], *read["weaknesses"], *read["key_facts"]]:
-            assert not {"percentile_nation", "percentile_urban_rural"} & v.keys()
+            assert not [k for k in v if k.endswith(("_nation", "_urban_rural"))]
             if v["id"] in ranks:
-                assert v["percentile"] == pytest.approx(ranks[v["id"]].percentile, abs=0.51)
+                assert (v["percentile"], v.get("level_with")) == ranks[v["id"]].told()
         assert as_read("get_area_profile", read, cities, base=base) == read
 
     @pytest.mark.parametrize("earlier", [True, False])
@@ -174,9 +182,9 @@ class TestWhatTheAssistantReads:
         told = [v for c in read["contributions"] for v in c["indicators"]]
         assert "sunshine" in {v["id"] for v in told}
         for v in told:
-            assert not {"percentile_nation", "percentile_urban_rural"} & v.keys()
+            assert not [k for k in v if k.endswith(("_nation", "_urban_rural"))]
             if v["id"] in ranks:
-                assert v["percentile"] == pytest.approx(ranks[v["id"]].percentile, abs=0.51)
+                assert (v["percentile"], v.get("level_with")) == ranks[v["id"]].told()
 
     def test_a_benchmark_is_said_only_where_the_percentile_is_of_it(self, cities):
         """ "Better than 60% of England" for one that is among England's towns."""

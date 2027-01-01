@@ -172,6 +172,10 @@ def percentile_of_one(value: float, scores: pl.Expr) -> pl.Expr:
     ).otherwise(50.0)  # fmt: skip
 
 
+# Equals are told of where more than this % of the other areas are (``MANY_LEVEL`` of the page)
+MANY_LEVEL = 10
+
+
 class Standing(NamedTuple):
     """Where an area stands in one measure: the % of the areas it is compared with that are
     behind it, and the % that are level with it. The rest are ahead. The map colours an area by
@@ -185,6 +189,13 @@ class Standing(NamedTuple):
     @property
     def percentile(self) -> float:
         return self.behind + self.level / 2
+
+    def told(self) -> tuple[float, float | None]:
+        """ "Better than N%", and "level with N%" where that is more than a tenth: whole figures,
+        which with the share ahead make 100. (``told`` of the page's ``lib/layerWording``.)"""
+        behind = percentile(self.behind)
+        level = math.floor(self.behind + self.level + 0.5) - behind
+        return (behind, level) if level > MANY_LEVEL else (percentile(self.percentile), None)
 
 
 def better_than(

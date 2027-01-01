@@ -1513,6 +1513,45 @@
           "title": "Label",
           "type": "string"
         },
+        "level_with": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "This % of the same areas have the same figure, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead",
+          "title": "Level With"
+        },
+        "level_with_nation": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`level_with` among those",
+          "title": "Level With Nation"
+        },
+        "level_with_urban_rural": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`level_with` among those",
+          "title": "Level With Urban Rural"
+        },
         "percentile": {
           "anyOf": [
             {
@@ -1536,7 +1575,7 @@
             }
           ],
           "default": null,
-          "description": "The same among the areas of its nation",
+          "description": "`percentile` among the areas of its nation",
           "title": "Percentile Nation"
         },
         "percentile_urban_rural": {
@@ -1549,7 +1588,7 @@
             }
           ],
           "default": null,
-          "description": "The same among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure",
+          "description": "`percentile` among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure",
           "title": "Percentile Urban Rural"
         },
         "quality": {

@@ -403,7 +403,7 @@ test("a neighbourhood has the place on a measure's map that the explanation of i
   const inView = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f: { id: string }) => f.id) as string[]);
   const some = [...new Set(inView)].sort().filter((_, i, all) => i % Math.ceil(all.length / 24) === 0);
 
-  type Places = { id: string; percentile: number | null; percentile_nation: number | null; percentile_urban_rural: number | null };
+  type Places = { id: string } & Record<string, number | null>;
   const told = new Map<string, Map<string, Places>>();
   for (const code of some) {
     const reply = await page.request.get(`${api}/explain/${code}`);
@@ -416,13 +416,18 @@ test("a neighbourhood has the place on a measure's map that the explanation of i
   // One that is ranked within each nation on every setting, one of three nations, and two where
   // many areas are level, which the third decimal set apart (#668)
   for (const id of ["crime_violence", "rail_service", "gp_quality", "no2"]) {
-    for (const [c, key] of [["uk", "percentile"], ["nation", "percentile_nation"], ["urban_rural", "percentile_urban_rural"]] as const) {
+    for (const [c, of] of [["uk", ""], ["nation", "_nation"], ["urban_rural", "_urban_rural"]]) {
       const before = await page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
       await page.evaluate((view) => void (location.hash = encodeURIComponent(JSON.stringify(view))), { l: `indicator:${id}`, ...(c === "uk" ? {} : { c }) });
       await page.waitForFunction((n) => performance.getEntriesByName("lix-recolour").length > n, before);
       const places = await page.evaluate((ids) => ids.map((of) => (window as any).__map.getFeatureState({ source: "msoa", sourceLayer: "msoa", id: of }).v as number | null), codes);
-      const onMap = places.map((v) => (v == null ? null : Math.min(99, Math.floor(v + 0.5))));
-      expect(onMap, `${id}, ${c}`).toEqual(codes.map((code) => told.get(code)!.get(id)![key]));
+      // The colour is the middle of the areas that are level with it (#680)
+      const middle = codes.map((code) => {
+        const v = told.get(code)!.get(id)!;
+        return v[`percentile${of}`] == null ? null : v[`percentile${of}`]! + (v[`level_with${of}`] ?? 0) / 2;
+      });
+      const apart = codes.filter((_, i) => (middle[i] == null ? places[i] != null : !(Math.abs(Math.min(99, places[i]!) - middle[i]!) <= 0.51)));
+      expect(apart, `${id}, ${c}`).toEqual([]);
     }
   }
 });
@@ -486,6 +491,64 @@ test("the text of a neighbourhood and its card say the same of it", async ({ pag
     expect(onCard.among).toBe(onMap.among);
     expect(Math.abs(onCard.pct - onMap.pct), `${onMap.pct} on the map, ${onCard.pct} on the card`).toBeLessThanOrEqual(1);
   }
+});
+
+for (const [what, code, zoom] of [["a small area", "E01011309", 11], ["a neighbourhood", "E02002338", 9]] as const) {
+  test(`the text of ${what} and its card say how many are level with it`, async ({ page }) => {
+    // Nitrogen dioxide was "better than 66%" where 33% are behind and the rest are level (#680)
+    const tier = zoom > 10 ? "lsoa" : "msoa";
+    const card = page.waitForRequest(`**/api/v1/areas/${code}*`);
+    await open(page, hash({ p: "balanced", s: code, l: "indicator:no2" }));
+    const api = (await card).url().split("/areas/")[0];
+    const why = await (await page.request.get(`${api}/explain/${code}`)).json();
+    const air = why.contributions.flatMap((c: { indicators: { id: string }[] }) => c.indicators).find((v: { id: string }) => v.id === "no2");
+    expect(air.level_with).toBeGreaterThan(10);
+    const named = page.locator("#panel-area").getByTestId("area-profile").locator("[title*='NO₂):']");
+    await expect(named).toBeVisible({ timeout: 30_000 });
+    const { centre } = await (await page.request.get(`${api}/areas/${code}`)).json();
+    // The flight to the area is over before the map is moved
+    await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 20_000 }).toBeGreaterThan(9.6);
+    await settled(page);
+    await look(page, [centre.lon, centre.lat], zoom);
+    const at = await page.evaluate(([id, fill]) => {
+      const { width, height } = (window as any).__map.getCanvas().getBoundingClientRect();
+      for (let r = 0; r < 80; r += 4)
+        for (let a = 0; a < 6.3; a += 0.4) {
+          const point = [width / 2 + r * Math.cos(a), height / 2 + r * Math.sin(a)];
+          if ((window as any).__map.queryRenderedFeatures(point, { layers: [fill] })[0]?.id === id) return point;
+        }
+      return null;
+    }, [code, `${tier}-fill`]);
+    const box = (await page.getByTestId("map").boundingBox())!;
+    const hover = page.getByTestId("map-hover");
+    await page.getByTestId("tab-weights").click();
+    for (const [base, of] of [["nation", "_nation"], ["urban_rural", "_urban_rural"], ["uk", ""]]) {
+      await page.getByTestId("compare-within").selectOption(base);
+      await page.mouse.move(box.x + at![0] - 1, box.y + at![1]);
+      await page.mouse.move(box.x + at![0], box.y + at![1]);
+      const equal = air[`level_with${of}`];
+      await expect(hover).toHaveText(new RegExp(`better than ${air[`percentile${of}`]}% of [^,]*${equal ? `, level with ${equal}%` : ""}$`));
+    }
+    const text = (await hover.textContent())!.split("NO₂")[1];
+    await page.getByTestId("tab-area").click();
+    expect((await named.getAttribute("title"))!.split("NO₂")[1]).toBe(text);
+  });
+}
+
+test("the text of a council says how many are level with its small areas on average", async ({ page }) => {
+  await open(page, hash({ p: "balanced", l: "indicator:pharmacy_distance" }));
+  await look(page, LEEDS, 6.5);
+  const { x, y } = await pointAtCentre(page);
+  const hover = page.getByTestId("map-hover");
+  await expect(hover).toHaveText(/its small areas average better than \d+% of .*, level with \d+%$/);
+  const [, behind, level] = (await hover.textContent())!.match(/better than (\d+)%.* level with (\d+)%$/)!;
+  // Its colour is the middle of the two
+  const colour = await page.evaluate((at) => {
+    const map = (window as any).__map;
+    const { id } = map.queryRenderedFeatures(at, { layers: ["lad-fill"] })[0];
+    return map.getFeatureState({ source: "lad", sourceLayer: "lad", id }).v as number;
+  }, [x, y]);
+  expect(Math.abs(Number(behind) + Number(level) / 2 - colour)).toBeLessThanOrEqual(0.51);
 });
 
 test("the legend and the hover name the nations that have a figure on the layer", async ({ page }) => {

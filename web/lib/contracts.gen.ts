@@ -54,15 +54,27 @@ export type Caveats = string | null;
 export type Id1 = string;
 export type Label = string;
 /**
+ * This % of the same areas have the same figure, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead
+ */
+export type LevelWith = number | null;
+/**
+ * `level_with` among those
+ */
+export type LevelWithNation = number | null;
+/**
+ * `level_with` among those
+ */
+export type LevelWithUrbanRural = number | null;
+/**
  * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
  */
 export type Percentile = number | null;
 /**
- * The same among the areas of its nation
+ * `percentile` among the areas of its nation
  */
 export type PercentileNation = number | null;
 /**
- * The same among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure
+ * `percentile` among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure
  */
 export type PercentileUrbanRural = number | null;
 export type Quality = string;
@@ -996,6 +1008,9 @@ export interface IndicatorValue {
   caveats?: Caveats;
   id: Id1;
   label: Label;
+  level_with?: LevelWith;
+  level_with_nation?: LevelWithNation;
+  level_with_urban_rural?: LevelWithUrbanRural;
   percentile?: Percentile;
   percentile_nation?: PercentileNation;
   percentile_urban_rural?: PercentileUrbanRural;

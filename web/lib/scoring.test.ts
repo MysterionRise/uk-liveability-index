@@ -11,6 +11,7 @@ import {
   percentileWithin,
   scoreLsoas,
   shownPercentile,
+  standingsIn,
 } from "./scoring";
 
 // Shared with core/tests/test_golden.py: both implementations must match
@@ -135,6 +136,26 @@ describe("helpers", () => {
     [...r.overallPercentile].forEach((v, i) =>
       expect(v).toBeCloseTo([0, 100 / 3, 200 / 3, 100][i], 9),
     );
+  });
+
+  it("standingsIn counts who is behind and who is level, and the map's colour is the middle (#680)", () => {
+    const values = Float64Array.of(100, 40, 100, NaN, 99.99, 100, 40, 60);
+    const groups = ["E", "E", "E", "E", "W", "W", "W", "N"];
+    const [all, inNation] = [() => false, () => true].map((apart) => standingsIn(values, groups, apart));
+    expect(all(0)).toEqual({ behind: (4 / 6) * 100, level: (2 / 6) * 100 });
+    expect(all(1)).toEqual({ behind: 0, level: (1 / 6) * 100 });
+    expect(all(3)).toBeNull();
+    const [build, nation] = [percentileRank(values), percentileWithin(values, groups)];
+    values.forEach((v, at) => {
+      if (Number.isNaN(v)) return;
+      for (const [{ behind, level }, middle] of [[all(at)!, build[at]], [inNation(at)!, nation[at]]] as const) expect(behind + level / 2).toBeCloseTo(middle, 9);
+    });
+    // Alone in its nation: the middle, as the map has it
+    expect(inNation(7)).toEqual({ behind: 50, level: 0 });
+    // One nation compares its areas among themselves, and the others with every area
+    const own = standingsIn(values, groups, (group) => group === "W");
+    expect([own(4), own(5)]).toEqual([inNation(4), inNation(5)]);
+    expect(own(0)).toEqual(all(0));
   });
 
   it("bandOf follows the percentile as shown", () => {

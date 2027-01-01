@@ -100,15 +100,17 @@ function Standing({ measure, nation, nationOf, coverageOf, whole }: { measure: I
   const coverageIn = useCoverageIn(limited ? covered : undefined);
   const ofNeighbourhoods = useOfNeighbourhoods();
   const base = state.compare_within;
-  const value = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
-  if (value == null) return <div>{label}</div>;
-  const { key, pct, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), value, base, {
+  const behind = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
+  const equal = base === "uk" ? measure.level_with : measure[`level_with_${base}`];
+  if (behind == null) return <div>{label}</div>;
+  const { key, pct, level, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), { behind, level: equal ?? 0 }, base, {
     ownHeadline: headlineWithin(manifest)[nation] === "nation",
     limited,
     of: whole ? "neighbourhood" : "small area",
   });
   const of = ownNation ? nationOf : whole && limited ? ofNeighbourhoods(coverageIn) : coverageOf;
-  return <div title={t(key, { name: label, pct, coverageIn, of })}>{label}</div>;
+  const text = t(key, { name: label, pct, coverageIn, of });
+  return <div title={level ? t("levelWith", { text, pct: level }) : text}>{label}</div>;
 }
 
 /** Copies a link that opens this area in the current view: made from the state, whatever the
