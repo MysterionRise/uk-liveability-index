@@ -31,6 +31,11 @@ function useTooTall() {
   return { list, tall };
 }
 
+/** A price and a rent that will do in place of each other are one: whether this is the second of
+ * the two, which stands behind an "or". */
+export const isOther = (f: RankFilter, filters: RankFilter[]): boolean =>
+  filters.slice(0, filters.indexOf(f)).some(({ measure }) => measure === f.or_else);
+
 /** What every area of a ranking meets: a line for each condition with its limit, whether that
  * limit is ours, and how many areas meet it whatever the others do (#489). The model leaves one
  * out in about one reply in ten, so they are all here. */
@@ -42,9 +47,7 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
   const [opened, setOpened] = useState(false);
   const folded = tall && !opened;
   const ours = filters.filter(isOurs).length;
-  // A price and a rent that will do in place of each other are one, the second behind an "or"
-  const isOther = (f: RankFilter) => filters.slice(0, filters.indexOf(f)).some(({ measure }) => measure === f.or_else);
-  const count = `${t("conditions", { count: filters.filter((f) => !isOther(f)).length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
+  const count = `${t("conditions", { count: filters.filter((f) => !isOther(f, filters)).length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
   return (
     <div className="mb-2 text-xs text-[var(--text-secondary)]" data-testid="conditions">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-1 text-[var(--text-muted)]">
@@ -69,7 +72,7 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
           {filters.map((f) => (
             <li key={f.measure} className="flex items-baseline justify-between gap-3 pt-1">
               <span className="min-w-0 wrap-anywhere">
-                {isOther(f) && <span className="text-[var(--text-muted)]">{t("or")} </span>}
+                {isOther(f, filters) && <span className="text-[var(--text-muted)]">{t("or")} </span>}
                 {words.condition(f)}
                 {/* Of a range with one end that was asked for, the other one: "8% – 15% · our choice: 8%" */}
                 {isOurs(f) && (
@@ -100,7 +103,7 @@ export const inPart = (measure: string, r: Pick<RankedArea, "measures">): boolea
 };
 
 /** Of a price and a rent of which one is enough, whether this is the one that the area is over */
-const isOver = (f: RankFilter | undefined, r: Pick<RankedArea, "meets">): boolean =>
+export const isOver = (f: RankFilter | undefined, r: Pick<RankedArea, "meets">): boolean =>
   !!f?.or_else && !r.meets?.includes(f.measure);
 
 /** What a row says of an area under its name. The score and the measure that the list is ranked

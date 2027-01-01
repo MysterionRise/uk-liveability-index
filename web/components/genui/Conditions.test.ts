@@ -182,6 +182,29 @@ describe("a budget to buy or to rent, of which one is enough (#621)", () => {
       "Private rent £944",
     ]);
   });
+
+  // "£542,287.431" stood at the right, for no decimal made it read as under the limit it is over
+  it.each([
+    [PRICE.measure, "£", area(figures(542287.431, 944), { sort_value: 542287.431, meets: [RENT] }), "£542,287"],
+    [RENT, "£ a month", area(figures(266516, 1556), { sort_value: 1556, meets: [PRICE.measure] }), "£1,556 a month"],
+    // As many as it takes where it does meet it: the limit is "£320,000"
+    [PRICE.measure, "£", area(figures(320000.4, 944), { sort_value: 320000.4, meets: [RENT] }), "£320,000.4"],
+    [PRICE.measure, "£", area(figures(319999.6, 944), { sort_value: 319999.6, meets: [PRICE.measure, RENT] }), "£320,000"],
+  ])("has the figure it is over printed as any other where the list is by %s (%#)", (sort_by, sort_unit, row, figure) => {
+    expect(part(card(list({ sort_by, sort_unit, results: [row] })), "sort-value", "span").map(text)).toEqual([figure]);
+  });
+
+  it("names the areas that have neither figure once", () => {
+    const missing = (rest: object, locale?: "cy" | "gd" | "ga") =>
+      part(card(list({ filters: [...BUDGET.map((f) => ({ ...f, missing: 322 })), STATION], total: 1000, ...rest }), locale), "left-out", "p").map(text);
+    const said = "322 areas are not shown because they have no figure for “Typical house price” or “Private rent”.";
+    expect(missing({})).toEqual([said]);
+    // By the rent, those that are in by their price alone have no place either
+    expect(missing({ sort_by: RENT, sort_missing: 400 })).toEqual([
+      said, "400 areas are not shown because they have no figure for “Private rent”.",
+    ]);
+    for (const [locale, word] of [["cy", "neu"], ["gd", "no"], ["ga", "nó"]] as const) expect(missing({}, locale)).toEqual([expect.stringContaining(`” ${word} “`)]);
+  });
 });
 
 describe("the figures of a listed area", () => {
