@@ -1,6 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
+import { gate } from "./replay";
 import { send } from "./send";
 
 /**
@@ -90,6 +91,68 @@ test("the budget of a profile that was saved before there was one is there when 
     await expect(budget).toHaveCount(lines);
   }
   expect(asked).toEqual([JSON.stringify({ description: FAMILY })]);
+});
+
+/** Holds back the answer to what budget a description has, and says when the page has asked. */
+async function heldBudget(page: Page) {
+  const [asked, answer] = [gate(), gate()];
+  await page.route("**/profile/budget", async (route) => {
+    asked.open();
+    await answer.passed;
+    await route.continue();
+  });
+  return { asked: asked.passed, answer: async () => {
+    const came = page.waitForResponse("**/profile/budget");
+    answer.open();
+    await (await came).finished();
+    // The page has read it
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  } };
+}
+
+test("a budget that is read late is still there for who tried a preset meanwhile", async ({ page }) => {
+  await savedEarlier(page);
+  const budget = await heldBudget(page);
+  await open(page);
+  await budget.asked;
+  await page.getByTestId("tab-weights").click();
+  const picker = page.getByTestId("preset-select");
+  await picker.selectOption("retiree");
+  await budget.answer();
+  await expect(picker).toHaveValue("retiree");
+  await expect(page.getByTestId("budget")).toHaveCount(0);
+  await picker.selectOption("__profile__");
+  await expect(page.getByTestId("budget")).toContainText(LIMIT);
+});
+
+test("a budget that is read late is not put on a shared profile that was opened meanwhile", async ({ page }) => {
+  await savedEarlier(page);
+  const budget = await heldBudget(page);
+  await open(page);
+  await budget.asked;
+  await page.evaluate((view) => void (location.hash = encodeURIComponent(JSON.stringify(view))), { p: "retiree", w: { safety: 2 }, n: "Quiet life" });
+  await page.getByTestId("tab-weights").click();
+  const chosen = page.getByTestId("preset-select").locator("option:checked");
+  await expect(chosen).toContainText("Quiet life");
+  await budget.answer();
+  await expect(chosen).toContainText("Quiet life");
+  await expect(page.getByTestId("budget")).toHaveCount(0);
+});
+
+test("a budget that is read late does not come back once it was taken off", async ({ page }) => {
+  await savedEarlier(page);
+  const budget = await heldBudget(page);
+  await open(page);
+  await budget.asked;
+  // The assistant has read it as well, and the page has it from there
+  await ask(page, "What are the best areas in Leeds?", 1);
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("budget")).toContainText(LIMIT);
+  await page.getByTestId("budget-remove").click();
+  await expect(page.getByTestId("budget")).toHaveCount(0);
+  await budget.answer();
+  await expect(page.getByTestId("profile-card")).toBeVisible();
+  await expect(page.getByTestId("budget")).toHaveCount(0);
 });
 
 test("who takes the budget off or clears the profile with a key keeps a place on the page", async ({ page }) => {

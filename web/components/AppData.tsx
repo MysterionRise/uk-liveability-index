@@ -367,13 +367,15 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // A profile that was saved before v0.8.0 has its budget in its words alone. The assistant
   // reads it there, and the page said so only once a question had been asked (#625)
   const words = state.profile && !state.profile.conditions && state.profile.description;
-  const readFor = useRef("");
+  // Asked for once, and the answer is still there for who chose a preset before it came, and then
+  // their own profile again
+  const reading = useRef<{ words: string; budget: ReturnType<typeof budgetIn> }>(null);
   useEffect(() => {
-    if (!words || readFor.current === words) return;
-    readFor.current = words;
-    budgetIn(words).then(
+    if (!words) return;
+    if (reading.current?.words !== words) reading.current = { words, budget: budgetIn(words) };
+    reading.current.budget.then(
       (conditions) => update((s) => (s.profile?.description === words && !s.profile.conditions ? { ...s, profile: { ...s.profile, conditions } } : s)),
-      // It is read at the next visit, and lists are held to it all the same
+      // It is asked for again at the next visit, and lists are held to it all the same
       () => {},
     );
   }, [words, update]);
