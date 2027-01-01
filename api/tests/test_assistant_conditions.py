@@ -1119,6 +1119,11 @@ class TestTheRepliesOf1January:
             ("Headingley has full gigabit coverage: 100% of homes can get it, the top figure in "
              "Leeds.", True),
             ("Broadband in Headingley is excellent. The area is weaker on safety.", True),
+            ("Broadband in Headingley is excellent: 100% of homes can get it. Its overall is also "
+             "strong, though safety is weak, with burglary in the bottom few percent.", True),
+            ("Headingley has excellent broadband, though its safety score is weak.", True),
+            ("Gigabit coverage is strong on paper, and broadband in Headingley is weak.", False),
+            ("It has a good name, but coverage is below average.", False),
             ("100% of homes can get gigabit speeds, and even so broadband is weak here.", False),
             ("Broadband is good on paper, and the area is weak for it.", False),
             ("Broadband in Headingley is weaker than most, though 100% of homes have some line.",
@@ -1168,6 +1173,12 @@ class TestTheRepliesOf1January:
             ("It is Headingley, against a Chapel Allerton North that costs more.", None),
             ("Headingley is a student-heavy area with more crime, so the choice comes down to "
              "whether you value lifestyle access or a quieter, safer street.", None),
+            ("Headingley has more students. Crime is recorded in two ways, so I can't say which is "
+             "safer.", None),
+            ("It isn't clear which costs less.", None),
+            ("I can't tell for sure which is cheaper to rent, but Headingley is safer.",
+             "Headingley"),
+            ("Chapel Allerton North has the cafes, which is cheaper to buy in.", "Chapel"),
             # The same words on the wrong area
             ("The trade-off is a quiet Chapel Allerton, against a lively Headingley that costs "
              "more.", "Headingley"),

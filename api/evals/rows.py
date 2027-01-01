@@ -111,6 +111,8 @@ THE_READERS = (
     r"[^,;:!?()]{{0,40}}? (?:is|are|has|have|costs?|scores?|offers?|sits?|wins?|leads?|comes?"
     r"|remains?|stays?|looks?)\b))[^;:!?()])*"
 )
+# "I can't say which is safer" asks, as "whether" does: nobody is called the safer
+ASKS_WHICH = re.compile(r"\b(say|tell|know|judge|see|sure|clear)(?: for (?:sure|certain))? which\b")
 UNSAID = re.compile(r"^for (?:an?|the)\b|\bwhether\b|\b(?:not|neither|nor|no|never)\b|n't\b")
 # "It has lower house prices... actually it is dearer": what came before is taken back
 TAKEN_BACK = re.compile(
@@ -308,6 +310,7 @@ def wrong_way_round(reply: str, areas: dict[str, dict[str, float]], limit=None) 
     last: list[str] = []  # the area named last, which "which" speaks of
     for sentence in re.split(r"(?<=[.!])(?<!\.\.\.)\s+|(?<=\?)\s+(?!no\b)|\n+", text):
         sentence = re.split(r"\bif\b", sentence)[0]  # "if you want a lower price, choose X"
+        sentence = ASKS_WHICH.sub(r"\1 whether", sentence)
         sentence = of_the_last.sub(r"\1 which", the_readers.sub("whether ", sentence))
         back = 0
         for m in TAKEN_BACK.finditer(sentence):

@@ -684,9 +684,10 @@ cases:
     expect:
       reply_any: [good, strong, excellent, "better than", "top figure", "top score",
                   "100% of homes can get"]
-      # "The area is weaker on safety" is of something else
-      reply_none: ["is poor", "is weak.", "is weak,", "is weak for", "broadband is weak",
-                   "below average", "below most"]
+      # Of the broadband, or of the area for it: "its safety is weak" is another thing, and true
+      reply_none: ["broadband is weak", "coverage is weak", "headingley is weak", "is weak for",
+                   "broadband is poor", "coverage is poor", "headingley is poor", "is poor for",
+                   "broadband is below", "coverage is below", "headingley is below"]
       grounded: true
 
   - name: least_noise_london
