@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import polars as pl
 import pytest
 
-from lix_api.services.scoring import better_than
+from lix_api.services.scoring import Standing, better_than
 from lix_api.store import Store
 from lix_core.paths import get_project_root
 from lix_core.scoring import percentile_rank
@@ -32,7 +32,12 @@ def store(benchmark: str | None, own_rule: str, scores=WET_DAYS, nations=NATIONS
 
 
 def cards(kept: Store) -> list[float | None]:
-    return [better_than(kept, r).get("wet_days") for r in kept.ranked.iter_rows(named=True)]
+    return [colour(better_than(kept, r).get("wet_days")) for r in kept.ranked.iter_rows(named=True)]
+
+
+def colour(standing: Standing | None) -> float | None:
+    """The percentile that the map colours by: the middle of the area's equals."""
+    return standing and standing.percentile
 
 
 def test_areas_with_the_same_value_have_the_same_figure():
@@ -110,4 +115,4 @@ def test_so_are_the_neighbourhoods():
     # 99.995 is 100.00, as the page rounds it, and 99.99 is less
     assert among["n__no2"].round(6).to_list() == [100, 100, 100, 99.99, 40, None]
     said = [better_than(kept, r, among=among).get("no2") for r in among.iter_rows(named=True)]
-    assert said == [75, 75, 75, 25, 0, None]
+    assert [colour(s) for s in said] == [75, 75, 75, 25, 0, None]

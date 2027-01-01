@@ -296,6 +296,16 @@ the neighbourhoods; a council's are the average of its small areas' percentiles.
 A single measure is ranked by its score in hundredths, on the map and on a card: areas that differ
 in the third decimal share their place.
 
+Areas with the same score share one place, the middle of theirs, and one colour on the map. In
+words that would be untrue: 67% of the neighbourhoods have the full score for nitrogen dioxide, so
+each has the percentile 66, and 33% are behind it. Where more than a tenth of the others are level,
+the map's text, the card and the assistant say both shares: "better than 33%, level with 67%". A
+measure that counts toward no score is told by its figure ("higher than 0%, level with 99%" for
+aircraft noise). Its text speaks of no equals where the full score goes to different figures: to
+every station within 800 m, and to 12 buses an hour or more. A measure is a strength of an area
+only where more than half of the areas it is compared with are behind it, and a weaker spot only
+where more than half are ahead.
+
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's
 manifest. The UK nations keep the build-wide percentile. Ireland opts in to its own: its

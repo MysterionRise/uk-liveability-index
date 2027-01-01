@@ -74,9 +74,23 @@ class BriefIndicator(BaseModel):
     unit: str
     value: float | None = None
     score: float | None = None
-    percentile: float | None = Field(None, description="Better than this % of areas")
+    percentile: float | None = Field(
+        None,
+        description="Better than this % of areas. Where `better_than` is given, say that and "
+        "`level_with` instead: this is then the middle of the areas with the same score",
+    )
+    better_than: float | None = Field(
+        None, description="The % of areas with a lower score, where more than a tenth are level"
+    )
+    level_with: float | None = Field(
+        None, description="The % of areas with the same score, where that is more than a tenth"
+    )
     percentile_nation: float | None = None
+    better_than_nation: float | None = None
+    level_with_nation: float | None = None
     percentile_urban_rural: float | None = None
+    better_than_urban_rural: float | None = None
+    level_with_urban_rural: float | None = None
     quality: str
     benchmark: Literal["uk", "nation"] | None = Field(
         None, description="nation: its score is a rank within the area's own nation"
@@ -114,13 +128,14 @@ class BriefExplanation(BaseModel):
     )
 
 
-# What the page can be set to compare with besides every area, and a measure's percentile there
+# What the page can be set to compare with besides every area, and how a measure stands there
 PAGE_BASES = ("nation", "urban_rural")
-OF_A_BASE = {f"percentile_{base}" for base in PAGE_BASES}
+STANDING = ("percentile", "better_than", "level_with")
+OF_A_BASE = {f"{name}_{base}" for name in STANDING for base in PAGE_BASES}
 
 
 def _row(v: IndicatorValue, every_base: bool) -> dict:
-    kept = {"id", "label", "unit", "value", "score", "percentile", "quality"}
+    kept = {"id", "label", "unit", "value", "score", *STANDING, "quality"}
     row = v.model_dump(include=kept | (OF_A_BASE if every_base else set()))
     row["stands_in_for"] = v.stands_in_for
     row["benchmark"] = "nation" if v.benchmark == "nation" else None
@@ -1177,7 +1192,9 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
 
 
 def _measures_on(values: object, base: str | None, store: "Store") -> object:
-    """Measures with the one `percentile` that goes by the page's base."""
+    """Measures with the one `percentile`, and the one `level_with`, that go by the page's base.
+    Where many areas are level the percentile is the share that is behind, and not the middle:
+    the assistant reads one number, and the other readers of a profile both (#680)."""
     if not isinstance(values, list):
         return values
     read = []
@@ -1186,14 +1203,20 @@ def _measures_on(values: object, base: str | None, store: "Store") -> object:
             read.append(v)
             continue
         own = v.get(f"percentile_{base}")
+        if own is not None:
+            v = v | {name: v.get(f"{name}_{base}") for name in STANDING}
         kept = {k: x for k, x in v.items() if k not in OF_A_BASE}
+        behind = kept.pop("better_than", None)
+        if behind is not None:
+            kept["percentile"] = behind
+        if kept.get("level_with") is None:
+            kept.pop("level_with", None)
         if own is not None:
             spec = store.indicators.get(str(v.get("id")))
             # Said of the nation where it is not: only England has GP ratings, and these are
             # among its areas of one type
             if base == "urban_rural" and spec and not in_each_nation(store, spec):
                 kept.pop("benchmark", None)
-            kept["percentile"] = own
         read.append(kept)
     return read
 

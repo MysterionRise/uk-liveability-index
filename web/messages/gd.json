@@ -256,6 +256,7 @@
     "withinUrbanRural": "{label} (an aghaidh sgìrean bailteil/dùthchail coltach)",
     "hoverNation": "{name}: nas fheàrr na {pct, number}% de a nàisean",
     "hoverUrbanRural": "{name}: nas fheàrr na {pct, number}% de sgìrean bailteil/dùthchail coltach",
+    "levelWith": "{text}, co-ionann ri {pct, number}%",
     "higher": "{name}: nas àirde na {pct, number}% {of}",
     "higherIn": "{name}: nas àirde na {pct, number}% de na sgìrean {coverageIn}",
     "higherNation": "{name}: nas àirde na {pct, number}% de a nàisean",

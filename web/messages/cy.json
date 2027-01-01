@@ -256,6 +256,7 @@
     "withinUrbanRural": "{label} (yn erbyn ardaloedd trefol/gwledig tebyg)",
     "hoverNation": "{name}: yn well na {pct, number}% o'i genedl",
     "hoverUrbanRural": "{name}: yn well na {pct, number}% o ardaloedd trefol/gwledig tebyg",
+    "levelWith": "{text}, yn gydradd â {pct, number}%",
     "higher": "{name}: yn uwch na {pct, number}% {of}",
     "higherIn": "{name}: yn uwch na {pct, number}% o'r ardaloedd {coverageIn}",
     "higherNation": "{name}: yn uwch na {pct, number}% o'i genedl",

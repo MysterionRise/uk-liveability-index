@@ -1,7 +1,8 @@
 import { type Page, expect, test } from "@playwright/test";
 
-/** What stands over a strength or a weak spot on the card, and what the map says of the same area
- * when it is coloured by that measure, on each setting of "Compare against" (#579). On the demo
+/** What stands over a strength or a weak spot on the card, and the colour that the map gives the
+ * same area for that measure, on each setting of "Compare against" (#579). The colour is the middle
+ * of the areas that are level, of which the card speaks where they are many (#680). On the demo
  * dataset, which CI runs on, and on a full build: one area of each nation, in both. */
 
 const AREAS = { E: "E01011350", W: "W01001738", S: "S01014471", N: "N21000201", I: "I01016699" };
@@ -32,12 +33,13 @@ for (const [nation, code] of Object.entries(AREAS)) {
       await page.getByTestId("tab-weights").click();
       // What it is best in, and what it is worst in
       for (const title of [titles[0], titles[titles.length - 1]]) {
-        const [, measure, percent] = title.match(/^(.*): better than (\d+)% of /)!;
+        const [, measure, behind, level] = title.match(/^(.*): better than (\d+)% of .*?(?:, level with (\d+)%)?$/)!;
+        const middle = Number(behind) + Number(level ?? 0) / 2;
         await page.getByTestId("layer-select").selectOption({ label: measure });
         await expect(page.getByTestId("legend")).toContainText(measure);
         // (The map ranks whole hundredths of a score, which can place an area a point off: #608)
         await expect
-          .poll(async () => Math.abs((await onTheMap(page, code)) - Number(percent)), { message: `${base}: ${title}` })
+          .poll(async () => Math.abs((await onTheMap(page, code)) - middle), { message: `${base}: ${title}` })
           .toBeLessThanOrEqual(1.5);
       }
     }

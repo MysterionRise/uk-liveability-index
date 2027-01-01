@@ -7,6 +7,7 @@
  */
 import { type Manifest, headlineWithin } from "./data";
 import { pctRank } from "./format";
+import type { Standing } from "./scoring";
 import type { CompareWithin } from "./state";
 
 export interface LayerReading {
@@ -15,6 +16,9 @@ export interface LayerReading {
   /** What the areas at the top of the ramp are: better, or for a measure nobody judges the
    * ones where the figure is higher or lower (a lower figure can be the higher score) */
   top: "better" | "higher" | "lower";
+  /** Areas with the full score have different figures: a station at 40 m, or at 800. So they are
+   * not level in a text that speaks of the figure, as that of a measure nobody judges does (#680) */
+  figuresDiffer: boolean;
 }
 
 export function layerReading(manifest: Manifest | null | undefined, layer: string | undefined): LayerReading {
@@ -24,12 +28,14 @@ export function layerReading(manifest: Manifest | null | undefined, layer: strin
   const drawn = manifest?.indicators.find(
     (i) => i.id === id && (manifest.scored_indicators.includes(i.id) || manifest.context_indicators?.includes(i.id)),
   );
-  if (!manifest || !drawn) return { eachNation: false, top: "better" };
+  if (!manifest || !drawn) return { eachNation: false, top: "better", figuresDiffer: false };
   // A measure of one nation compares there by its coverage already ("in Northern Ireland")
   const covered = (manifest.geography?.active ?? []).filter((n) => drawn.coverage?.includes(n));
   return {
     eachNation: drawn.benchmark === "nation" && covered.length > 1,
     top: drawn.role !== "context" ? "better" : drawn.direction === "lower_better" ? "lower" : "higher",
+    // (With a `good` of 0 the full score is for none at all, which is one figure)
+    figuresDiffer: drawn.role === "context" && drawn.normalise === "threshold" && drawn.good !== 0,
   };
 }
 
@@ -80,27 +86,42 @@ const HOVER = {
 type Sentences = (typeof HOVER)[keyof typeof HOVER];
 export type HoverKey = Sentences[keyof Sentences];
 
+// Equals are told of where more than this % of the other areas are (`MANY_LEVEL` of the API)
+const MANY_LEVEL = 10;
+
+/** "Better than N%", and "level with N%" where that is more than a tenth (else 0): whole figures,
+ * which with the share ahead make 100. By the middle of their equals two neighbourhoods in three
+ * were "better than 66%" for nitrogen dioxide, with 33% behind them (#680). Of what was told
+ * before (`better_than` and `level_with` of the API) it makes the same again. */
+function told({ behind, level }: Standing): { pct: number; level: number } {
+  const pct = pctRank(behind);
+  const equal = Math.floor(behind + level + 0.5) - pct;
+  return equal > MANY_LEVEL ? { pct, level: equal } : { pct: pctRank(behind + level / 2), level: 0 };
+}
+
 /**
- * The hover's sentence (a key of the "Map" catalogue) and its percentile for an area at
- * `value` on the layer. `ownHeadline`: the area's nation compares its areas among
- * themselves by default (#147); `limited`: the layer covers some of the build's nations;
+ * The hover's sentence (a key of the "Map" catalogue) and its two figures for an area that
+ * stands at `place` on the layer. With a `level`, `levelWith` goes after the sentence.
+ * `ownHeadline`: the area's nation compares its areas among themselves by default (#147);
+ * `limited`: the layer covers some of the build's nations;
  * `of`: a council's value is the mean of its small areas' percentiles and no rank among councils
  * (#358), and a neighbourhood's is its place among the neighbourhoods (#651).
  * The `of` keys take what the area is compared against as `of`: for a neighbourhood that is
  * `useOfNeighbourhoods` with its nation, or else with the nations of the layer.
  */
 export function hoverWording(
-  { eachNation, top }: LayerReading,
-  value: number,
+  { eachNation, top, figuresDiffer }: LayerReading,
+  place: Standing,
   compare: CompareWithin,
   { ownHeadline, limited, of }: { ownHeadline: boolean; limited: boolean; of: "small area" | "neighbourhood" | "council" },
-): { key: HoverKey; pct: number; ownNation: boolean } {
+): { key: HoverKey; pct: number; level: number; ownNation: boolean } {
   const named = of === "neighbourhood";
   const ownNation = eachNation || (compare === "uk" && ownHeadline) || (compare === "nation" && named);
   const against = ownNation ? "of" : compare !== "uk" ? compare : limited && !named ? "in" : "of";
+  const { behind, level } = figuresDiffer ? { behind: place.behind + place.level / 2, level: 0 } : place;
   return {
     key: HOVER[`${top === "better" ? "better" : "figure"}${of === "council" ? "Average" : ""}`][against],
-    pct: pctRank(top === "lower" ? 100 - value : value),
+    ...told(top === "lower" ? { behind: 100 - behind - level, level } : { behind, level }),
     ownNation,
   };
 }

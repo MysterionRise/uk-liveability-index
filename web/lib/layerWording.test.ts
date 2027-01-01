@@ -23,7 +23,7 @@ const byNation = mapped.filter((i) => i.benchmark === "nation" && active.filter(
 const t = createTranslator({ locale: "en", messages: en, namespace: "Map" });
 /** The hover over an area of `nation` at percentile `v` of the layer's score. */
 function hover(layer: string, v: number, compare: (typeof BASES)[number], nation = "W"): string {
-  const { key, pct } = hoverWording(layerReading(manifest, layer), v, compare, { ownHeadline: nation === "I", limited: false, of: "small area" });
+  const { key, pct } = hoverWording(layerReading(manifest, layer), { behind: v, level: 0 }, compare, { ownHeadline: nation === "I", limited: false, of: "small area" });
   return t(key, { name: "Here", pct, of: "of Wales", coverageIn: "in Wales" });
 }
 
@@ -99,7 +99,7 @@ describe("a scored measure", () => {
 
 describe("a council", () => {
   const over = (layer: string, compare: (typeof BASES)[number], limited = false) => {
-    const { key, pct } = hoverWording(layerReading(manifest, layer), 59.66, compare, { ownHeadline: false, limited, of: "council" });
+    const { key, pct } = hoverWording(layerReading(manifest, layer), { behind: 59.66, level: 0 }, compare, { ownHeadline: false, limited, of: "council" });
     return t(key, { name: "Leeds", pct, of: "of the UK", coverageIn: "in England" });
   };
 
@@ -117,7 +117,7 @@ describe("a council", () => {
 
 describe("a neighbourhood", () => {
   const over = (layer: string, compare: (typeof BASES)[number], { limited = false, ownHeadline = false } = {}) => {
-    const { key, pct, ownNation } = hoverWording(layerReading(manifest, layer), 89.6, compare, { ownHeadline, limited, of: "neighbourhood" });
+    const { key, pct, ownNation } = hoverWording(layerReading(manifest, layer), { behind: 89.6, level: 0 }, compare, { ownHeadline, limited, of: "neighbourhood" });
     const coverageIn = ownNation ? en.Nations.in_E : limited ? en.Nations.in_E_W : en.Nations.in_uk;
     return t(key, { name: "Skipton", pct, of: en.Nations.ofNeighbourhoods.replace("{coverageIn}", coverageIn), coverageIn: "in areas" });
   };
@@ -130,6 +130,39 @@ describe("a neighbourhood", () => {
     expect(over("overall", "urban_rural")).toBe("Skipton: better than 90% of similar urban/rural areas");
     for (const compare of BASES) expect(over("indicator:crime_violence", compare)).toBe("Skipton: better than 90% of neighbourhoods in England");
     expect(over("indicator:good_health", "uk")).toBe("Skipton: higher than 90% of neighbourhoods in the UK");
+  });
+});
+
+describe("areas with the same score (#680)", () => {
+  const figures = (layer: string, behind: number, level: number) => {
+    const said = hoverWording(layerReading(manifest, layer), { behind, level }, "uk", { ownHeadline: false, limited: false, of: "small area" });
+    return [said.pct, said.level];
+  };
+
+  // The cases of api/tests/test_level_with.py: the card's figures come from there
+  it("are told of where more than a tenth of the others are, in whole figures that make 100", () => {
+    for (const [behind, level, said] of [
+      [32.7, 67.3, [33, 67]], [32.5, 67.5, [33, 67]], [40.4, 10.2, [40, 11]], [40, 10.4, [45, 0]], [72.3, 0.1, [72, 0]], [0, 55.2, [0, 55]], [99.9, 0, [99, 0]],
+    ] as const) {
+      expect(figures("indicator:no2", behind, level)).toEqual(said);
+      // What the API has told already is said as it is
+      expect(figures("indicator:no2", said[0], said[1])).toEqual(said);
+    }
+  });
+
+  it("are as many where the other end is named", () => {
+    // Leeds 055I has no aircraft noise, as nearly every area: it read "higher than 50%"
+    expect(figures("indicator:aircraft_noise", 0.7, 99.3)).toEqual([0, 99]);
+    // 7,149 of 62,833 small areas have no play space near
+    expect(figures("indicator:play_spaces", 0, 11.4)).toEqual([0, 11]);
+  });
+
+  it("are not told of where those with the full score have different figures", () => {
+    // A station within 800 m, and 12 buses an hour or more: the text speaks of the figure. That
+    // of a measure that is scored goes by the score
+    expect(mapped.filter((i) => layerReading(manifest, `indicator:${i.id}`).figuresDiffer).map((i) => i.id)).toEqual(["station_distance", "bus_frequency"]);
+    expect(figures("indicator:station_distance", 77.4, 22.6)).toEqual([11, 0]);
+    expect(figures("indicator:bus_frequency", 85.3, 14.7)).toEqual([93, 0]);
   });
 });
 

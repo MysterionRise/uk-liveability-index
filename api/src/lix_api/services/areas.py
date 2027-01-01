@@ -18,6 +18,7 @@ from lix_api.models import (
 from lix_api.services.names import base_locale, english_if_different, localised, ruc_label
 from lix_api.services.scoring import (
     Base,
+    Standing,
     ThemeWeights,
     area_score,
     better_than,
@@ -286,7 +287,7 @@ def indicator_value(
     )  # fmt: skip
 
 
-Ranks = dict[Base, dict[str, float]]
+Ranks = dict[Base, dict[str, Standing]]
 
 
 def ranks_of(store: Store, card: Card) -> Ranks:
@@ -300,9 +301,11 @@ def compared(ranks: Ranks, values: list[IndicatorValue]) -> list[IndicatorValue]
     """The values, each with how the area compares in it (``better_than``): the score alone
     says nothing of whether it is a good one."""
     for v in values:
-        v.percentile = _pct(ranks["uk"].get(v.id))
-        v.percentile_nation = _pct(ranks["nation"].get(v.id))
-        v.percentile_urban_rural = _pct(ranks["urban_rural"].get(v.id))
+        if v.id in ranks["uk"]:
+            uk, nation, alike = (ranks[b][v.id].told() for b in ("uk", "nation", "urban_rural"))
+            v.percentile, v.better_than, v.level_with = uk
+            v.percentile_nation, v.better_than_nation, v.level_with_nation = nation
+            v.percentile_urban_rural, v.better_than_urban_rural, v.level_with_urban_rural = alike
     return values
 
 
@@ -312,15 +315,19 @@ MOST_NAMED = 3
 
 
 def strong_and_weak(
-    ranks: dict[str, float], values: list[IndicatorValue]
+    ranks: dict[str, Standing], values: list[IndicatorValue]
 ) -> tuple[list[IndicatorValue], list[IndicatorValue]]:
     """What an area does best and worst in among other areas, the furthest from the middle
     first: up to three above it and up to three below. By the scores, rail service was a weaker
-    spot of 91 areas of 120 in Leeds, also where it beat most of the country (#566). ``ranks``:
-    for one base."""
-    known = sorted((v for v in values if v.id in ranks), key=lambda v: (ranks[v.id], v.score))
-    strong = [v for v in reversed(known) if _pct(ranks[v.id]) > MIDDLE]
-    weak = [v for v in known if _pct(ranks[v.id]) < MIDDLE]
+    spot of 91 areas of 120 in Leeds, also where it beat most of the country (#566). A strength
+    has most of them behind it and a weak spot most of them ahead, and its equals are neither:
+    the air of two neighbourhoods in three was a strength of each (#680). ``ranks``: for one
+    base."""
+    known = sorted(
+        (v for v in values if v.id in ranks), key=lambda v: (ranks[v.id].percentile, v.score)
+    )
+    strong = [v for v in reversed(known) if _pct(ranks[v.id].behind) > MIDDLE]
+    weak = [v for v in known if _pct(ranks[v.id].behind + ranks[v.id].level) < MIDDLE]
     return strong[:MOST_NAMED], weak[:MOST_NAMED]
 
 

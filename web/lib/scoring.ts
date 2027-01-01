@@ -264,6 +264,43 @@ export function bandOf(percentile: number): number {
   return Math.min(Math.floor(shownPercentile(percentile) / 20), 4) + 1;
 }
 
+/** Where an area stands on a layer: the % of the areas it is compared with that are behind it, and
+ * the % that are level with it. The rest are ahead (`Standing` of the API's services.scoring). */
+export interface Standing {
+  behind: number;
+  level: number;
+}
+
+/** How many of the sorted values are below `value`, or with `level` not above it. */
+function count(sorted: Float64Array, value: number, level: boolean): number {
+  let [lo, hi] = [0, sorted.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sorted[mid] < value || (level && sorted[mid] === value)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** The standing of each row of a layer, for the one area that is pointed at: among the rows of its
+ * group where that is set `apart`, and else among all of them. Its percentile is the middle of its
+ * equals, which colours the map and is no "better than" (#680). The values are sorted when the
+ * first of a group is asked for, and not for every layer that is drawn. */
+export function standingsIn(values: Float64Array, groups: string[], apart: (group: string) => boolean): (row: number) => Standing | null {
+  const sorted = new Map<string | null, Float64Array>();
+  return (row) => {
+    const value = values[row];
+    if (!(value === value)) return null;
+    const group = apart(groups[row]) ? groups[row] : null;
+    const compared = sorted.get(group) ?? values.filter((v, i) => v === v && (group === null || groups[i] === group)).sort();
+    sorted.set(group, compared);
+    const others = compared.length - 1;
+    if (!others) return { behind: 50, level: 0 };
+    const below = count(compared, value, false);
+    return { behind: (below / others) * 100, level: ((count(compared, value, true) - below - 1) / others) * 100 };
+  };
+}
+
 /** Percentile within groups (e.g. urban/rural class), for like-for-like comparison. */
 export function percentileWithin(
   values: Float64Array,

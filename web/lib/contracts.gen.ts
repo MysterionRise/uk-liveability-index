@@ -48,21 +48,45 @@ export type Code1 = string | null;
  */
 export type Benchmark = "uk" | "nation";
 /**
+ * The % of the same areas that are truly behind, with a lower score. Given with `level_with`, where more than a tenth are level
+ */
+export type BetterThan = number | null;
+/**
+ * `better_than` among those
+ */
+export type BetterThanNation = number | null;
+/**
+ * `better_than` among those
+ */
+export type BetterThanUrbanRural = number | null;
+/**
  * What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure
  */
 export type Caveats = string | null;
 export type Id1 = string;
 export type Label = string;
 /**
- * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
+ * The % of the same areas that have the same score, where that is more than a tenth: the area is better than `better_than`% and level with this %, and the rest are ahead
+ */
+export type LevelWith = number | null;
+/**
+ * `level_with` among those
+ */
+export type LevelWithNation = number | null;
+/**
+ * `level_with` among those
+ */
+export type LevelWithUrbanRural = number | null;
+/**
+ * Of a scored measure in a profile or an explanation: its place among the areas, as the map colours it. The % of them that are behind, and half of those with the same score. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). Where `better_than` is given, say that and `level_with` instead
  */
 export type Percentile = number | null;
 /**
- * The same among the areas of its nation
+ * `percentile` among the areas of its nation
  */
 export type PercentileNation = number | null;
 /**
- * The same among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure
+ * `percentile` among the areas of its urban/rural class; among those of its nation where `benchmark` is nation and several nations have the measure
  */
 export type PercentileUrbanRural = number | null;
 export type Quality = string;
@@ -182,7 +206,7 @@ export type Name2 = string;
  */
 export type Overall2 = number | null;
 /**
- * Up to three scored measures in which it is furthest above the middle of the areas it is compared with (their `percentile`), the best first
+ * Up to three scored measures in which it is furthest above the middle of the areas it is compared with, the best first: more than half of them are behind it
  */
 export type Strengths1 = IndicatorValue[];
 /**
@@ -230,7 +254,7 @@ export type UrbanRural = string;
  */
 export type UrbanRuralLabel = string | null;
 /**
- * Up to three in which it is furthest below the middle, the worst first
+ * Up to three in which it is furthest below the middle, the worst first: more than half of them are ahead of it
  */
 export type Weaknesses1 = IndicatorValue[];
 export type Code3 = string;
@@ -994,9 +1018,15 @@ export interface StrongAndWeak {
  */
 export interface IndicatorValue {
   benchmark?: Benchmark;
+  better_than?: BetterThan;
+  better_than_nation?: BetterThanNation;
+  better_than_urban_rural?: BetterThanUrbanRural;
   caveats?: Caveats;
   id: Id1;
   label: Label;
+  level_with?: LevelWith;
+  level_with_nation?: LevelWithNation;
+  level_with_urban_rural?: LevelWithUrbanRural;
   percentile?: Percentile;
   percentile_nation?: PercentileNation;
   percentile_urban_rural?: PercentileUrbanRural;

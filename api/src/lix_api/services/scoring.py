@@ -3,7 +3,7 @@
 import math
 import re
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import polars as pl
 
@@ -155,22 +155,56 @@ def in_each_nation(store: Store, spec: IndicatorSpec) -> bool:
     return spec.benchmark == "nation" and len({*store.applicable[spec.id]} & {*built}) > 1
 
 
-def percentile_of_one(value: float, scores: pl.Expr) -> pl.Expr:
-    """`lix_core.scoring.percentile_rank` for one value of ``scores``, which are rounded to
-    ``RANKED_DIGITS``, ties averaged: without sorting forty measures of every area for each
-    card."""
+def _below_and_level(value: float, scores: pl.Expr) -> tuple[pl.Expr, pl.Expr]:
+    """How many of ``scores`` (rounded to ``RANKED_DIGITS``) are below one of them, and how many
+    others are the same. Never fewer than none, for a ``value`` that is not one of them."""
     value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
-    below, same = (scores < value).sum(), (scores == value).sum()
+    same = (scores == value).sum().cast(pl.Int64)
+    return (scores < value).sum(), (same - 1).clip(0)
+
+
+def percentile_of_one(value: float, scores: pl.Expr) -> pl.Expr:
+    """`lix_core.scoring.percentile_rank` for one value of ``scores``, ties averaged: without
+    sorting forty measures of every area for each card."""
+    below, level = _below_and_level(value, scores)
     return pl.when(scores.count() > 1).then(
-        (below + (same - 1) / 2) / (scores.count() - 1) * 100
+        (below + level / 2) / (scores.count() - 1) * 100
     ).otherwise(50.0)  # fmt: skip
+
+
+# Equals are told of where more than this % of the other areas are (``MANY_LEVEL`` of the page)
+MANY_LEVEL = 10
+
+
+class Standing(NamedTuple):
+    """Where an area stands in one measure: the % of the areas it is compared with that are
+    behind it, and the % that are level with it. The rest are ahead. The map colours an area by
+    the middle of its equals (`percentile`), and that is no "better than": 67% of the
+    neighbourhoods have the full score for nitrogen dioxide, and each was "better than 66%",
+    with 33% behind it (#680)."""
+
+    behind: float
+    level: float
+
+    @property
+    def percentile(self) -> float:
+        return self.behind + self.level / 2
+
+    def told(self) -> tuple[float, float | None, float | None]:
+        """The percentile, and where more than a tenth are level, "better than N%" and "level with
+        N%": whole figures, which with the share ahead make 100. (``told`` of the page's
+        ``lib/layerWording``.)"""
+        behind = percentile(self.behind)
+        level = math.floor(self.behind + self.level + 0.5) - behind
+        many = level > MANY_LEVEL
+        return percentile(self.percentile), behind if many else None, level if many else None
 
 
 def better_than(
     store: Store, row: dict, base: Base = "uk", among: pl.DataFrame | None = None
-) -> dict[str, float]:
-    """Each scored measure that a small area (``row`` of the features) has a figure for → the
-    percentile that the map gives it when it is coloured by that measure ("better than 72% of
+) -> dict[str, Standing]:
+    """Each scored measure that a small area (``row`` of ``Store.ranked``) has a figure for → where
+    it stands in it, as the map says it when it is coloured by that measure ("better than 72% of
     areas"): among every area of the build, or those of its nation where the measure is ranked
     there or the nation compares its areas among themselves (``hoverWording``, #147).
     With another ``base``, among those of its nation or of its urban/rural class, as the map has
@@ -192,9 +226,16 @@ def better_than(
             scores = scores.filter(here if in_each_nation(store, spec) else alike)
         elif base == "nation" or own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
-        ranks[spec.id] = percentile_of_one(value, scores)
+        below, level = _below_and_level(value, scores)
+        others = scores.count() - 1
+        ranks[spec.id] = pl.struct(
+            behind=pl.when(others > 0).then(below / others * 100).otherwise(50.0),
+            level=pl.when(others > 0).then(level / others * 100).otherwise(0.0),
+        )
     among = store.ranked if among is None else among
-    return among.select(**ranks).row(0, named=True) if ranks else {}
+    if not ranks:
+        return {}
+    return {i: Standing(**s) for i, s in among.select(**ranks).row(0, named=True).items()}
 
 
 def figure(v: float | None) -> float | None:

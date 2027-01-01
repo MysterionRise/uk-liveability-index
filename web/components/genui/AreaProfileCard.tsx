@@ -100,15 +100,19 @@ function Standing({ measure, nation, nationOf, coverageOf, whole }: { measure: I
   const coverageIn = useCoverageIn(limited ? covered : undefined);
   const ofNeighbourhoods = useOfNeighbourhoods();
   const base = state.compare_within;
-  const value = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
-  if (value == null) return <div>{label}</div>;
-  const { key, pct, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), value, base, {
+  const among = base === "uk" ? "" : (`_${base}` as const);
+  const middle = measure[`percentile${among}`];
+  if (middle == null) return <div>{label}</div>;
+  // Where many areas are level, the share that is behind, and not the middle of them (#680)
+  const place = { behind: measure[`better_than${among}`] ?? middle, level: measure[`level_with${among}`] ?? 0 };
+  const { key, pct, level, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), place, base, {
     ownHeadline: headlineWithin(manifest)[nation] === "nation",
     limited,
     of: whole ? "neighbourhood" : "small area",
   });
   const of = ownNation ? nationOf : whole && limited ? ofNeighbourhoods(coverageIn) : coverageOf;
-  return <div title={t(key, { name: label, pct, coverageIn, of })}>{label}</div>;
+  const text = t(key, { name: label, pct, coverageIn, of });
+  return <div title={level ? t("levelWith", { text, pct: level }) : text}>{label}</div>;
 }
 
 /** Copies a link that opens this area in the current view: made from the state, whatever the

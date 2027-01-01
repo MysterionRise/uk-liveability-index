@@ -488,6 +488,67 @@ test("the text of a neighbourhood and its card say the same of it", async ({ pag
   }
 });
 
+// Each of these cards names a measure with many equals, on the demo and on a full build. Ireland
+// compares its areas among themselves
+for (const [what, code, zoom] of [["a small area", "E01011273", 11], ["a small area of Ireland", "I01016883", 11], ["a neighbourhood", "E02002347", 9]] as const) {
+  test(`the text of ${what} and its card say how many are level with it`, async ({ page }) => {
+    // Nitrogen dioxide was "better than 66%" where 33% are behind and the rest are level (#680)
+    const tier = zoom > 10 ? "lsoa" : "msoa";
+    const request = page.waitForRequest(`**/api/v1/areas/${code}*`);
+    await open(page, hash({ p: "balanced", s: code }));
+    const { centre, strengths, weaknesses } = await (await page.request.get((await request).url())).json();
+    const measure = [...strengths, ...weaknesses].find((v) => v.level_with);
+    expect(measure.better_than).toBeLessThan(measure.percentile);
+    const named = page.locator("#panel-area").getByTestId("area-profile").locator(`[title^="${measure.label}: "]`);
+    await expect(named).toBeVisible({ timeout: 30_000 });
+    // The flight to the area is over before the map is moved
+    await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 20_000 }).toBeGreaterThan(9.6);
+    await settled(page);
+    await look(page, [centre.lon, centre.lat], zoom);
+    const at = await page.evaluate(([id, fill]) => {
+      const { width, height } = (window as any).__map.getCanvas().getBoundingClientRect();
+      for (let r = 0; r < 80; r += 4)
+        for (let a = 0; a < 6.3; a += 0.4) {
+          const point = [width / 2 + r * Math.cos(a), height / 2 + r * Math.sin(a)];
+          if ((window as any).__map.queryRenderedFeatures(point, { layers: [fill] })[0]?.id === id) return point;
+        }
+      return null;
+    }, [code, `${tier}-fill`]);
+    const box = (await page.getByTestId("map").boundingBox())!;
+    const hover = page.getByTestId("map-hover");
+    await page.getByTestId("tab-weights").click();
+    await page.getByTestId("layer-select").selectOption(`indicator:${measure.id}`);
+    for (const [base, of] of [["nation", "_nation"], ["urban_rural", "_urban_rural"], ["uk", ""]]) {
+      await page.getByTestId("compare-within").selectOption(base);
+      await page.mouse.move(box.x + at![0] - 1, box.y + at![1]);
+      await page.mouse.move(box.x + at![0], box.y + at![1]);
+      const equal = measure[`level_with${of}`];
+      const said = measure[equal ? `better_than${of}` : `percentile${of}`];
+      await expect(hover).toHaveText(new RegExp(`better than ${said}% of ((?!, level with).)*${equal ? `, level with ${equal}%` : ""}$`));
+    }
+    const text = (await hover.textContent())!.split(" · ")[1];
+    await page.getByTestId("tab-area").click();
+    expect(await named.getAttribute("title")).toBe(text);
+  });
+}
+
+test("the text of a council says how many are level with its small areas on average", async ({ page }) => {
+  await open(page, hash({ p: "balanced", l: "indicator:rail_service" }));
+  await look(page, LEEDS, 6.5);
+  const { x, y } = await pointAtCentre(page);
+  const hover = page.getByTestId("map-hover");
+  await expect(hover).toHaveText(/its small areas average better than \d+% of .*, level with \d+%$/);
+  const [, behind, level] = (await hover.textContent())!.match(/better than (\d+)%.* level with (\d+)%$/)!;
+  // Its colour is the middle of the two, and weighs the small areas by their residents: without
+  // these it is more than a point away
+  const colour = await page.evaluate((at) => {
+    const map = (window as any).__map;
+    const { id } = map.queryRenderedFeatures(at, { layers: ["lad-fill"] })[0];
+    return map.getFeatureState({ source: "lad", sourceLayer: "lad", id }).v as number;
+  }, [x, y]);
+  expect(Math.abs(Number(behind) + Number(level) / 2 - colour)).toBeLessThanOrEqual(0.51);
+});
+
 test("the legend and the hover name the nations that have a figure on the layer", async ({ page }) => {
   await open(page);
   await page.getByTestId("tab-weights").click();

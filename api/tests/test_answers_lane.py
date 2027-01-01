@@ -16,6 +16,7 @@ from lix_api.agent.brief import brief_explanation
 from lix_api.agent.state import LiveabilityState
 from lix_api.models import AreaProfile, Place
 from lix_api.services import areas, compare, explain, ranking, search
+from lix_api.services.scoring import Standing, better_than
 from lix_api.store import Store, to_bng
 from lix_core.paths import get_project_root
 from lix_core.scoring import percentile_rank
@@ -298,10 +299,15 @@ class TestStrongAndWeakGoByTheOtherAreas:
             assert all(v.percentile > 50 for v in p.strengths), p.lsoa_name
             assert all(v.percentile < 50 for v in p.weaknesses), p.lsoa_name
 
-    def test_they_are_the_furthest_from_the_middle(self, cards, ranks):
+    def test_they_are_the_furthest_from_the_middle(self, cities, cards, ranks):
         by_code = {r["lsoa21cd"]: r for r in ranks.iter_rows(named=True)}
         for p in cards:
-            row = by_code[p.lsoa21cd]
+            row = dict(by_code[p.lsoa21cd])
+            # Level with half of the areas is no side of the middle (#680, test_level_with)
+            at = better_than(cities, cities.ranked.row(cities.lsoa_index[p.lsoa21cd], named=True))
+            for i, s in at.items():
+                if max(s.behind, 100 - s.behind - s.level) < 50.5:
+                    del row[i]
             known = sorted(
                 v for k, v in row.items() if k not in ("lsoa21cd", "nation") and v is not None
             )
@@ -336,9 +342,9 @@ class TestStrongAndWeakGoByTheOtherAreas:
     def test_an_area_in_the_middle_of_everything_has_neither(self):
         """The card then has no heading for them (StrongAndWeak.test.ts)."""
         values = [SimpleNamespace(id=str(i), score=float(i), percentile=50.0) for i in range(4)]
-        assert areas.strong_and_weak({v.id: 50.2 for v in values}, values) == ([], [])
-        values[0].percentile, values[3].percentile = 49.0, 51.0
-        ranks = {"0": 49.0, "1": 50.0, "2": 50.0, "3": 51.0}
+        middle = Standing(50.2, 0)
+        assert areas.strong_and_weak({v.id: middle for v in values}, values) == ([], [])
+        ranks = {str(i): Standing(at, 0) for i, at in enumerate((49.0, 50.0, 50.0, 51.0))}
         assert areas.strong_and_weak(ranks, values) == ([values[3]], [values[0]])
 
     def test_the_prompt_says_how_to_judge_and_what_near_a_station_is(self):
