@@ -185,12 +185,12 @@ export function RankedList({ result }: { result: RankResult }) {
                       {measureKind === "theme"
                         ? (r.sort_value?.toFixed(more(measure, r.sort_value)) ?? "–")
                         : r.sort_value != null && measureId
-                          ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
+                          ? <ValueWithUnit small value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
                           : "–"}
                       {r.estimated?.includes(measure) && <EstimateMark />}
                     </span>
                     {bars && (
-                      <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
+                      <span className="ml-auto block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">
                         <span
                           className="block h-1.5 rounded-r-[4px] bg-[var(--accent)]"
                           style={{ width: `${bars[i]}%` }}
