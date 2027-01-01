@@ -475,8 +475,8 @@ AE_POSITION_METRES = 2_500
 AE_POSTCODES_ELSEWHERE = {
     "DD19SY": "Ninewells Hospital's is for bulk mail: near Perth Road, 3 km away (#692)",
 }
-# A hospital further than this from every stop named after it is placed somewhere else. Bryn
-# Beryl is 550 m from its own, the furthest of those that are right
+# A hospital further than this from every stop named after it is placed somewhere else. The
+# furthest of the others is Newton Abbot's, 460 m from its own (October and December 2026)
 AE_STOP_METRES = 600
 # The words of a name that do not tell one hospital from another
 AE_PLAIN_WORDS = (
