@@ -312,6 +312,11 @@ class RankedArea(BaseModel):
         default_factory=dict,
         description="Its figure for every measure in the result's `shown`, by the measure",
     )
+    estimated: list[str] = Field(
+        default_factory=list,
+        description="The measures in `measures` and the one ranked by whose figure here is an "
+        "estimate and no count, as in Comparison",
+    )
 
 
 class CouncilPart(BaseModel):
@@ -391,8 +396,8 @@ class DefaultLimit(BaseModel):
     by_nation: dict[str, float] = Field(
         default_factory=dict,
         description="Nation code → the figure that takes its place where a ranking's areas are "
-        "all in that nation: Ireland counts violent crime another way, and Scotland's council "
-        "tax is lower",
+        "all in that nation: Scotland's council tax is lower. Ireland counts crime another way, "
+        "and there its own figure holds beside other nations' too",
     )
 
 
@@ -403,9 +408,19 @@ class RankFilter(Measured):
 
     at_most: float | None = Field(None, description="Areas above this are left out")
     at_least: float | None = Field(None, description="Areas below this are left out")
+    at_most_by_nation: dict[str, float] = Field(
+        default_factory=dict,
+        description="Nation code → the figure that areas there are held to in place of `at_most`: "
+        "for crime in a scope with Ireland and other nations, which count it another way. With "
+        "Northern Ireland alone beside it both have one, each of which lets as large a share of "
+        "its areas through, and `at_most` is the higher of them",
+    )
     by_default: bool = Field(
         False,
         description="Nobody gave the limit, or one of the two: it is the measure's own default",
+    )
+    from_profile: bool = Field(
+        False, description="The limit is the budget of the user's profile, not of the question"
     )
     met: int | None = Field(
         None, description="How many of the `total` areas meet this one, whatever the others do"
@@ -432,8 +447,10 @@ class NotChecked(BaseModel):
     reason: NotCheckedReason = Field(
         description="not_in_nation: the nations in `nations` have no open data for it · "
         "unknown_measure: the index has no measure of that name · about_people: it describes "
-        "who lives there, which is no condition for a place · no_shared_scale: each nation "
-        "makes this score its own way, so no limit holds in two · no_figure: the measure "
+        "who lives there, which is no condition for a place, and where there is any condition no "
+        "order of the list either (it is by the overall score) · no_shared_scale: each nation "
+        "makes this score its own way, or Ireland counts this crime another way, so no limit "
+        "holds in two · no_figure: the measure "
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
         "stands here too, and the list is by the overall score)"
     )
@@ -460,6 +477,11 @@ class NearMiss(BaseModel):
     )
     local_authority: str
     misses: list[Miss] = Field(description="The conditions it does not meet")
+    estimated: list[str] = Field(
+        default_factory=list,
+        description="The measures in `misses` whose figure here is an estimate and no count, as in "
+        "Comparison",
+    )
 
 
 class RankResult(BaseModel):
@@ -627,7 +649,8 @@ class Comparison(BaseModel):
     estimated: dict[str, list[str]] = Field(
         default_factory=dict,
         description="Indicator id → the codes of the areas whose figure is an estimate from "
-        "another source and no count (Greater Manchester's crime)",
+        "another source and no count (Greater Manchester's crime): more than half of its "
+        "residents live where it is one",
     )
     overall_excludes: dict[str, list[str]] = Field(
         default_factory=dict, description=OVERALL_EXCLUDES
@@ -794,6 +817,11 @@ class WeightProfile(BaseModel):
     )
     indicator_weights: dict[str, Multiplier] = Field(
         default_factory=dict, description="Multipliers on scored indicators"
+    )
+    conditions: list[Condition] = Field(
+        default_factory=list,
+        description="The budget that the description gives, as limits that the assistant holds "
+        "every ranking to: a home's price, a month's rent",
     )
     name: str = Field(max_length=40)
     rationale: str = Field(max_length=200)

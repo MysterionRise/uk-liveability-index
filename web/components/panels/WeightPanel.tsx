@@ -1,13 +1,14 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { headlineWithin } from "@/lib/data";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { ProfileBox } from "@/components/ProfileBox";
-import { Button } from "@/components/ui";
+import { Button, formatValue } from "@/components/ui";
 import { useLabels } from "@/lib/labels";
 import { layerReading } from "@/lib/layerWording";
+import { unitSuffix } from "@/lib/format";
 import { themeVar } from "@/lib/palette";
 import { PROFILE_OPTION, cleanProfile, isTweaked, profileState, saveProfile, savedFromState, useSavedProfile } from "@/lib/profileStore";
 import { type CompareWithin, effectiveWeights } from "@/lib/state";
@@ -20,6 +21,9 @@ export function WeightPanel() {
   const { state, update, link, leaveLink } = useLiveability();
   const t = useTranslations("Weights");
   const tn = useTranslations("Nations");
+  const tr = useTranslations("Ranked");
+  const ts = useTranslations("Shortlist");
+  const locale = useLocale();
   // Nations whose headline compares within themselves (headline_within, #147)
   const ownNations = Object.entries(headlineWithin(manifest))
     .filter(([code, rule]) => rule === "nation" && manifest?.geography?.active?.includes(code))
@@ -42,6 +46,19 @@ export function WeightPanel() {
       s.profile && base
         ? { ...s, theme_weights: { ...base.theme_weights }, indicator_weights: { ...base.indicator_weights } }
         : { ...s, theme_weights: {} },
+    );
+
+  // What the assistant holds every list to, from the reader's own words
+  const budget = (active?.conditions ?? []).map(({ measure, at_most }) => {
+    const id = measure.slice("indicator:".length);
+    const unit = manifest.indicators.find((i) => i.id === id)?.unit ?? "£";
+    const suffix = unitSuffix(unit, labels.unit(id));
+    const value = `${formatValue(at_most ?? null, unit, locale)}${suffix ? ` ${suffix}` : ""}`;
+    return { measure, limit: tr("atMost", { label: labels.indicator(id), value }) };
+  });
+  const takeOff = (measure: string) =>
+    update((s) =>
+      s.profile ? { ...s, profile: { ...s.profile, conditions: s.profile.conditions?.filter((c) => c.measure !== measure) } } : s,
     );
 
   const applySaved = () => {
@@ -117,6 +134,15 @@ export function WeightPanel() {
           preset && <span className="mt-1 block text-xs text-[var(--text-muted)]">{labels.presetDescription(state.preset)}</span>
         )}
       </label>
+
+      {budget.map(({ measure, limit }) => (
+        <p key={measure} className="text-xs text-[var(--text-secondary)]" data-testid="budget">
+          {t("budget", { limit })}{" "}
+          <button className="underline" data-testid="budget-remove" aria-label={`${ts("remove")}: ${limit}`} onClick={() => takeOff(measure)}>
+            {ts("remove")}
+          </button>
+        </p>
+      ))}
 
       <div>
         <div className="mb-1 flex items-baseline justify-between">

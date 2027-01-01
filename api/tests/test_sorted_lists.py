@@ -7,6 +7,7 @@ Dublin, which has no prices, it was an error, and the reply named no place. "Hil
 that named no way out."""
 
 import json
+import re
 import sys
 from types import SimpleNamespace
 
@@ -220,6 +221,34 @@ class TestWhoIsFirstOnTheList:
         assert first in ranking.rank_areas(cities, level="msoa", sort_by=sort_by, limit=2).order
 
 
+class TestAUsualLimitThatNothingMeets:
+    """ "Cheap rent" in London is at most £1,000 a month to the table, and no council of London has
+    that: the list was empty, and nothing said what there is."""
+
+    def test_the_closest_figure_is_said(self):
+        r = asked(within="Leeds", conditions=[{"measure": "private_rent"}])
+        assert not r.results and r.filters[0].by_default and not r.filters[0].met
+        [rent] = {m.value for n in r.near_misses for m in n.misses}
+        said = f"at most £1,000 a month: none does, the cheapest is £{rent:,.0f} a month. Say so"
+        assert said in r.note
+
+    @pytest.mark.parametrize(
+        ("measure", "word"),
+        [("light_pollution", "lowest"), ("bathing_water_class", "highest"),
+         ("coast_distance", "nearest")],
+    )  # fmt: skip
+    def test_at_the_end_that_the_limit_is_on(self, measure, word):
+        r = asked(within="Leeds", conditions=[{"measure": measure}])
+        assert not r.results
+        [figure] = re.findall(rf": none does, the {word} is ([\d.,]+) ", r.note)
+        assert len(figure.replace(".", "").replace(",", "")) <= 4  # not "10.7017 km"
+
+    def test_not_of_a_limit_that_the_user_gave(self):
+        """They know what they can pay."""
+        r = asked(within="Leeds", conditions=[{"measure": "private_rent", "at_most": 900}])
+        assert not r.results and "none does. Say so" in r.note
+
+
 class TestAPlaceWithoutTheFigure:
     @pytest.mark.parametrize("direction", ["best", "worst"])
     def test_the_assistant_gets_a_list_and_what_it_is_not_sorted_by(self, direction):
@@ -278,17 +307,83 @@ class TestAPlaceWithoutTheFigure:
 
 class TestWhoLivesThereOrdersNoList:
     """In Leeds, asked for few students near a station, the list was refused the first as a
-    condition and was sorted by it."""
+    condition and was sorted by it. Then it was no condition, and the list was sorted by it."""
 
-    @pytest.mark.parametrize("name", ["indicator:students_share", "students_share", "students"])
+    NEAR = {"within": "Leeds", "conditions": [{"measure": "station_distance"}], "limit": 5}
+
+    @pytest.mark.parametrize(
+        "name",
+        ["indicator:students_share", "students_share", "students", "indicator:aged_20_34",
+         "Residents aged 20 to 34", "theme:community"],
+    )  # fmt: skip
     @pytest.mark.parametrize("direction", ["best", "worst"])
     def test_a_condition_that_is_refused_is_no_order_either(self, name, direction):
         needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
         how = {"within": "Leeds", "conditions": needs, "limit": 5}
         r = asked(sort_by=name, direction=direction, **how)
-        assert [n.reason for n in r.not_checked] == ["about_people"]
-        assert r.model_dump() == asked(**how).model_dump()  # by the overall score, best first
+        assert {n.reason for n in r.not_checked} == {"about_people"}
+        assert len({n.measure for n in r.not_checked}) == len(r.not_checked)  # each is said once
+        assert r.results == asked(**how).results  # by the overall score, best first
         assert (r.sort_by, r.direction) == ("overall", "best") and r.results
+
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    @pytest.mark.parametrize("sort_by", ["indicator:students_share", "theme:community"])
+    def test_nor_is_what_no_condition_was_made_of(self, cities, sort_by, direction):
+        how = self.NEAR | {"also_show": ["students_share", "rainfall"]}
+        r = asked(sort_by=sort_by, direction=direction, **how)
+        [left] = r.not_checked
+        assert (left.measure, left.reason) == (sort_by, "about_people")
+        assert (r.sort_by, r.direction) == ("overall", "best")
+        plain = asked(**self.NEAR)
+        assert [a.code for a in r.results] == [a.code for a in plain.results] and r.results
+        # Nor do its figures stand beside the areas
+        shown = [m.measure for m in r.shown]
+        assert ("indicator:students_share" in shown) is (sort_by == "theme:community")
+        assert "indicator:rainfall" in shown
+        read = brief_ranking(r, cities)
+        assert "areas are not picked by who lives in them" in read["note"]
+
+    @pytest.mark.parametrize(
+        "limit",
+        [{"max_median_price": 250_000}, {"urban": True}, {"min_theme_scores": {"safety": 1}},
+         {"conditions": [{"measure": "station_distance"}]},
+         {"conditions": [{"measure": "no such thing"}]}],
+    )  # fmt: skip
+    def test_it_is_one_rule_for_every_caller_and_every_kind_of_condition(self, cities, limit):
+        """The same request gives the same areas in the chat, the API and MCP."""
+        how = {"within": "Leeds", "level": "msoa", **limit}
+        r = ranking.rank_areas(cities, sort_by="indicator:students_share", direction="worst", **how)
+        assert (r.sort_by, r.direction) == ("overall", "best")
+        assert r.not_checked[-1].reason == "about_people"
+        assert r.results == ranking.rank_areas(cities, **how).results
+
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    def test_the_budget_of_the_profile_bends_no_question_about_a_figure(self, cities, direction):
+        """ "Where do most students live?", from somebody who can pay £250,000."""
+        how = {"within": "Leeds", "sort_by": "indicator:students_share", "direction": direction}
+        r = assistant.rank_areas(self.with_a_budget(), **how).return_value
+        assert r == asked(**how) and r.sort_by == "indicator:students_share" and r.results
+        assert not r.filters and not r.not_checked
+        assert not re.search("budget|condition|250,000", json.dumps(brief_ranking(r, cities)))
+        with pytest.raises(ModelRetry, match="who lives there"):
+            assistant.rank_areas(self.with_a_budget(), **how | {"sort_by": "students"})
+
+    def test_it_is_kept_where_the_question_has_a_condition(self):
+        r = assistant.rank_areas(self.with_a_budget(), **self.NEAR, direction="worst",
+                                 sort_by="indicator:students_share", also_show=["students_share"],
+                                 ).return_value  # fmt: skip
+        assert (r.sort_by, [n.reason for n in r.not_checked]) == ("overall", ["about_people"])
+        limits = {f.measure: (f.at_most, f.from_profile) for f in r.filters}
+        assert limits["indicator:house_price"] == (250_000, True) and len(limits) == 2
+        assert [m.measure for m in r.shown] == list(limits)
+        told = assistant._state_lines(self.with_a_budget().deps.state)
+        assert "every list to it by itself" in told and "only sorted by who lives there" in told
+
+    @staticmethod
+    def with_a_budget():
+        told = {"name": "Us", "description": "A house for about £250,000", "rationale": "Homes."}
+        state = LiveabilityState.model_validate({"profile": told})
+        return SimpleNamespace(deps=StateDeps(state))
 
     def test_the_map_is_not_coloured_by_it(self):
         ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
@@ -300,6 +395,15 @@ class TestWhoLivesThereOrdersNoList:
         needs = [{"measure": "students_share"}, {"measure": "station_distance"}]
         r = asked(within="Leeds", conditions=needs, sort_by="station_distance", direction="worst")
         assert (r.sort_by, r.direction) == ("indicator:station_distance", "worst")
+
+    def test_the_figure_itself_can_be_asked_for(self):
+        """ "Where do most students live?" is about a figure, and holds no area to it."""
+        r = asked(within="Leeds", sort_by="indicator:students_share", direction="worst",
+                  also_show=["students_share"])  # fmt: skip
+        assert (r.sort_by, r.direction) == ("indicator:students_share", "worst")
+        assert not r.not_checked and [m.measure for m in r.shown] == [r.sort_by]
+        with pytest.raises(ModelRetry, match="with no other wish in it, take its id from list_ind"):
+            asked(within="Leeds", sort_by="students")
 
     def test_a_word_for_it_is_answered_with_no_measure(self, cities):
         words = {
@@ -313,8 +417,8 @@ class TestWhoLivesThereOrdersNoList:
         ids = {m.partition(":")[2] for m in conds.NOT_CONDITIONS}
         for word in words:
             said = conds.what_to_sort_by(cities, word)
-            assert said.endswith('about who lives there, which is no reason to pick an area or to '
-                                 'put one first: say so, and sort by "overall"')  # fmt: skip
+            assert ('about who lives there, which is no reason to pick an area or to put one '
+                    'first: say so, and sort by "overall"') in said  # fmt: skip
             assert "direction" not in said and not any(i in said for i in ids if "_" in i != word)
         with pytest.raises(ModelRetry, match="who lives there"):
             asked(within="Leeds", sort_by="wealthy")

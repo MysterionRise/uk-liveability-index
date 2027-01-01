@@ -2,7 +2,7 @@
  * The state shared with the assistant (mirrors lix_api.agent.state.LiveabilityState).
  * The page and the assistant both write it; AG-UI keeps them in sync.
  */
-import type { LiveabilityState as WireState, MapView, Poi, Point, ProfileRef, ShortlistItem } from "./contracts.gen";
+import type { Condition, LiveabilityState as WireState, MapView, Poi, Point, ProfileRef, ShortlistItem } from "./contracts.gen";
 import type { Manifest } from "./data";
 import { LOCALES } from "./i18n";
 
@@ -141,14 +141,47 @@ export function cleanShortlist(v: unknown): ShortlistItem[] {
   return rows.length === list.length && rows.every((r, i) => r === list[i]) ? list : rows;
 }
 
-function cleanProfileRef(v: unknown): ProfileRef | null {
+/** What a budget can be of, and the figures that can be one: £ for a home, £ a month for a
+ * rent. The same numbers are in lix_api.services.budget. */
+const BUDGETS: Record<string, readonly [number, number]> = {
+  "indicator:house_price": [30_000, 10_000_000],
+  "indicator:private_rent": [100, 20_000],
+};
+
+/**
+ * The budget of a profile, which the assistant holds every list to: each of the two measures
+ * once, with one figure in its range. An empty list is a budget that was taken off. Undefined
+ * where nothing that can be read was given: the assistant then reads the description
+ * (`limits_kept` in lix_api.services.budget is the same rule).
+ */
+export function cleanBudget(v: unknown, m?: Manifest | null): Condition[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const seen = new Set<string>();
+  const good = v.slice(0, 10).filter((c): c is Condition => {
+    if (!isObject(c) || typeof c.measure !== "string" || seen.has(c.measure) || !has(BUDGETS, c.measure)) return false;
+    const [low, high] = BUDGETS[c.measure];
+    const id = c.measure.slice("indicator:".length);
+    if (typeof c.at_most !== "number" || !(low <= c.at_most && c.at_most <= high)) return false;
+    if (m && !m.indicators.some((i) => i.id === id)) return false;
+    seen.add(c.measure);
+    return true;
+  });
+  if (!good.length && v.length) return undefined;
+  const same =
+    good.length === v.length &&
+    good.every((c) => c.at_least == null && Object.keys(c).every((k) => k === "measure" || k === "at_most" || k === "at_least"));
+  return same ? (v as Condition[]) : good.map(({ measure, at_most }) => ({ measure, at_most }));
+}
+
+function cleanProfileRef(v: unknown, m?: Manifest | null): ProfileRef | null {
   if (!isObject(v)) return null;
   const name = oneLine(v.name, MAX_PROFILE_NAME);
   if (!name) return null;
   const description = oneLine(v.description, MAX_DESCRIPTION);
   const rationale = oneLine(v.rationale, MAX_RATIONALE);
-  const same = name === v.name && description === v.description && rationale === v.rationale;
-  return same ? (v as unknown as ProfileRef) : { name, description, rationale };
+  const conditions = cleanBudget(v.conditions, m);
+  const same = name === v.name && description === v.description && rationale === v.rationale && conditions === (v.conditions ?? undefined);
+  return same ? (v as unknown as ProfileRef) : { name, description, rationale, ...(conditions && { conditions }) };
 }
 
 /** The assistant's markers, each named by one line of text. */
@@ -199,7 +232,7 @@ export function normaliseState(s: Partial<WireState> | undefined, manifest?: Man
     locale: oneOf(from.locale, LOCALES),
     theme_weights: cleanWeights(from.theme_weights, knownThemes(manifest)),
     indicator_weights: cleanWeights(from.indicator_weights, knownMeasures(manifest)),
-    profile: cleanProfileRef(from.profile),
+    profile: cleanProfileRef(from.profile, manifest),
     compare_within: within,
     compare_within_urban_rural: within === "urban_rural",
     mode: oneOf(from.mode, ["consumer", "analyst"] as const),

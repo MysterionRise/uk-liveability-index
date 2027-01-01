@@ -8,8 +8,9 @@ new one is in neither.
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Literal
 
@@ -28,10 +29,12 @@ from lix_api.models import (
 )
 from lix_api.services.measures import SCORE, URBAN, in_unit, measured, on_a_scale
 from lix_api.services.scoring import (
+    ESTIMATED_NOTE,
     INDICATOR_WORDS,
     THEME_WORDS,
     _plain,
     area_score,
+    estimated,
     figure,
     figure_of,
     match_theme,
@@ -43,12 +46,15 @@ from lix_api.store import Store
 class Default:
     """A limit for a measure without one. ``why``: what a person means by it. ``by_nation``:
     the figure for a ranking inside one nation, where the general one would pass every area
-    of it or none."""
+    of it or none. ``beside_ireland``: Northern Ireland's own in a list of it and Ireland
+    alone, where each is held to a limit of its own, for they count crime in two ways
+    (``COUNTED_APART``)."""
 
     why: str
     at_most: float | None = None
     at_least: float | None = None
     by_nation: Mapping[str, float] = field(default_factory=dict)
+    beside_ireland: float | None = None
 
 
 # "Near", for what people walk to: the 1.2 km in a straight line that `everyday_services`
@@ -65,11 +71,14 @@ DEFAULTS: dict[str, Default] = {
     "theme:safety": Default("above the middle of every nation but Ireland", at_least=60),
     "indicator:crime_violence": Default(
         "low for England and Wales, whose middle is 28 and 34; Ireland's stations count another "
-        "way, and its middle is 3", at_most=20, by_nation={"I": 3},
+        "way, and its middle is 3", at_most=20, by_nation={"I": 3}, beside_ireland=11,
     ),
-    "indicator:crime_burglary": Default("two thirds of England's middle, 3.2", at_most=2),
-    "indicator:crime_asb": Default("two thirds of England's middle, 12", at_most=8),
-    "indicator:crime_theft": Default("half of England's middle, 6", at_most=3),
+    "indicator:crime_burglary": Default("two thirds of England's middle, 3.2; of Ireland's, 1.4",
+                                        at_most=2, by_nation={"I": 1}, beside_ireland=0.7),
+    "indicator:crime_asb": Default("two thirds of England's middle, 12; of Ireland's, 3.6, three "
+                                   "quarters", at_most=8, by_nation={"I": 3}, beside_ireland=12),
+    "indicator:crime_theft": Default("half of England's middle, 6, and of Ireland's, 11",
+                                     at_most=3, by_nation={"I": 5}, beside_ireland=0.6),
     "indicator:crime_damage_disorder": Default("three quarters of England's, 11", at_most=8),
     "indicator:road_danger": Default("a serious collision every other year or fewer", at_most=0.5),
     "indicator:recorded_crime": Default("under Scotland's middle, 23", at_most=20),
@@ -220,6 +229,12 @@ DEFAULTS: dict[str, Default] = {
         by_nation={"S": 0},
     ),
 }  # fmt: skip
+
+# The measures of crime that are not one measure on the two sides of the Irish border. Around Newry
+# a limit of 20 violent offences let 83 of 119 areas in Northern Ireland through and all 34 in
+# Ireland (#612). Ireland's own limits are met by about as many of its small areas as the general
+# ones by the UK's: 33% and 36%, 33% and 32%, 40% and 39%, 32% and 29%
+COUNTED_APART = tuple(f"indicator:crime_{of}" for of in ("violence", "burglary", "asb", "theft"))
 
 # Who lives in a place is no condition for it, whatever the question. Sorting by these and
 # showing them stay as they are
@@ -500,7 +515,8 @@ def what_to_sort_by(store: Store, asked: str) -> str | None:
     if NOT_CONDITIONS.get(f"{kind}:{ident}") == "about_people":
         return (
             f'"{asked.strip()[:MAX_NAME]}" is about who lives there, which is no reason to pick an '
-            'area or to put one first: say so, and sort by "overall"'
+            'area or to put one first: say so, and sort by "overall". Only for a question about '
+            "the figure itself, with no other wish in it, take its id from list_indicators"
         )
     spec = store.indicators[ident]
     low, high = ends_of(ident, spec.unit)
@@ -545,6 +561,15 @@ def _exists(store: Store, measure: str) -> bool:
     kind, _, ident = measure.partition(":")
     known = {"theme": store.themes, "indicator": store.indicators}.get(kind, {})
     return measure in DEFAULTS and ident in known
+
+
+def _across_the_border(store: Store, measure: str, nations: set[str]) -> list[str]:
+    """Of a measure of crime, and of the score that is made of them: the nations of ``nations``
+    that have it, where Ireland is one of several. Empty for any other measure and scope."""
+    if measure not in (*COUNTED_APART, "theme:safety"):
+        return []
+    here = _nations_with(store, measure) & nations
+    return sorted(here) if "I" in here and len(here) > 1 else []
 
 
 def _instead(store: Store, measure: str, nations: set[str]) -> Measured | None:
@@ -600,6 +625,18 @@ class Asked:
     at_least: float | None = None
     # Without a limit: the one for the measure's other end is meant ("hills", not "flat")
     other_end: bool = False
+    from_profile: bool = False  # the budget in how the user described themselves
+
+
+def with_the_budget(
+    store: Store, asked: Sequence[Asked], budget: Iterable[Condition | dict]
+) -> list[Asked]:
+    """``asked`` with the budget of the user's profile before it, so that every part of the answer
+    names it first. A figure for the same measure in the question holds for that list, in place of
+    the budget; "cheap" without one means what they can pay."""
+    given = {a.measure for a in asked if a.at_most is not None or a.at_least is not None}
+    own = [a for a in read(store, budget, None) if a.measure not in given]
+    return [replace(a, from_profile=True) for a in own] + list(asked)
 
 
 def read(
@@ -632,15 +669,35 @@ def read(
     return out + [Asked(name, match_measure(store, name), False) for name in also_show or ()]
 
 
+def with_the_order(
+    store: Store, asked: list[Asked], budget: Iterable[Condition | dict], sort_by: str
+) -> tuple[list[Asked], bool]:
+    """``asked`` with the budget of the user's profile, and whether the list is to be in the order
+    of ``sort_by``. By who lives there it is only where the question has no condition: "where do
+    most students live?" is about the figure, and what the user can pay has no part in it. With
+    one it is a choice of places. "Near a station, under £250,000, without too many students" was
+    in the order of the fewest students, who were no condition and so were not refused: the order
+    is refused as a condition is, and stands with what was not checked."""
+    measure = match_measure(store, sort_by)
+    if NOT_CONDITIONS.get(measure) != "about_people":
+        return with_the_budget(store, asked, budget), True
+    if not any(a.limited for a in asked):
+        return asked, True
+    return [*with_the_budget(store, asked, budget), Asked(sort_by, measure, True)], False
+
+
 def not_to_pick_by(
-    store: Store, conditions: Iterable[Condition | dict] | None, also_show: Iterable[str] | None
+    store: Store,
+    conditions: Sequence[Condition | dict],
+    also_show: Iterable[str] | None,
+    sort_by: str,
 ) -> list[str]:
-    """The measures of ``also_show``, or the one that a list is sorted by, without what the same
-    call has as a condition on who lives there. That is refused as a limit, and with the figures
-    beside the areas the assistant held them to it all the same: the one with the lowest share of
-    students was recommended for that."""
-    asked = [match_measure(store, Condition.model_validate(c).measure) for c in conditions or ()]
-    refused = {m for m in asked if NOT_CONDITIONS.get(m) == "about_people"}
+    """``also_show`` without what the same call is refused as a condition or an order, for being
+    about who lives there. With the figures beside the areas the assistant held them to it all the
+    same: the one with the lowest share of students was recommended for that."""
+    asked = [Condition.model_validate(c).measure for c in conditions]
+    wishes = {match_measure(store, name) for name in (*asked, *([sort_by] if asked else ()))}
+    refused = {m for m in wishes if NOT_CONDITIONS.get(m) == "about_people"}
     return [name for name in also_show or () if match_measure(store, name) not in refused]
 
 
@@ -653,6 +710,8 @@ class Checked:
     shown: list[Measured]
     not_checked: list[NotChecked]
     nations: set[str]  # of the areas in the scope
+    # For a usual limit that no area meets, the figure that comes closest to it
+    closest: dict[str, float] = field(default_factory=dict)
 
 
 def _why_not(
@@ -663,6 +722,9 @@ def _why_not(
     if a.limited and a.measure not in DEFAULTS:
         # A measure of a newer pack, which this release knows no limit for
         return NOT_CONDITIONS.get(a.measure, "unknown_measure")
+    given = a.at_most is not None or a.at_least is not None
+    if given and a.measure in COUNTED_APART and _across_the_border(store, a.measure, nations):
+        return "no_shared_scale"  # the usual limits are two, and a number that is given is one
     if df.height and df[column_of(a.measure)].null_count() == df.height:
         return "no_figure" if _nations_with(store, a.measure) & nations else "not_in_nation"
     return None
@@ -682,7 +744,9 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
                 facts, instead = {"label": a.asked[:MAX_NAME]}, _like(store, a.asked, nations)
             else:
                 facts = _facts(store, a.measure)
-                instead = _instead(store, a.measure, nations) if reason != "no_figure" else None
+                itself = reason == "no_shared_scale" and a.measure in COUNTED_APART
+                none = reason == "no_figure" or itself  # asked for without a number, it will do
+                instead = None if none else _instead(store, a.measure, nations)
             left.setdefault(a.measure or a.asked.lower(), NotChecked(
                 asked=a.asked[:MAX_NAME], measure=a.measure, label=facts["label"], reason=reason,
                 nations=sorted(nations) if reason == "not_in_nation" else [], instead=instead,
@@ -725,12 +789,25 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
             values = [limit[side] for limit in usual if side in limit]
             by_default |= bool(values)
         limits[side] = tighter(values, default=None)
-    return RankFilter(**_facts(store, measure), **limits, by_default=by_default, missing=0)
+    if measure in COUNTED_APART and (sides := _across_the_border(store, measure, nations)):
+        limits["at_most_by_nation"] = own = {"I": DEFAULTS[measure].by_nation["I"]}
+        if sides == ["I", "N"]:
+            # Ireland's limit lets a third of its areas through. The general one let 61% of
+            # Northern Ireland's through for violence and 85% for theft, and "safe places near
+            # Newry" were all on one side. With Britain in the list it holds for all of the UK,
+            # which counts crime in one way
+            own["N"] = DEFAULTS[measure].beside_ireland
+            limits["at_most"] = max(own.values())  # nobody is held to the general one
+    return RankFilter(
+        **_facts(store, measure), **limits, by_default=by_default, missing=0,
+        from_profile=any(a.from_profile for a in asked),
+    )  # fmt: skip
 
 
 def _limits_in(d: Default, nations: set[str]) -> dict[str, float]:
     """The default for a ranking of areas in ``nations``. In several there is one limit for
-    all, the general one: it is printed as one figure."""
+    all, the general one: it is printed as one figure (and for crime, Ireland's own beside it,
+    see `_filter`)."""
     side = "at_most" if d.at_most is not None else "at_least"
     general = getattr(d, side)
     here = {d.by_nation.get(n, general) for n in nations}
@@ -752,11 +829,19 @@ def value_in(store: Store, measure: str, row: dict) -> float | None:
     return figure(v) if measure.startswith("indicator:") else area_score(store, row["code"], v)
 
 
+def _at_most(f: RankFilter) -> pl.Expr:
+    """The most that an area may have, by its nation."""
+    most = pl.lit(f.at_most)
+    for nation, own in f.at_most_by_nation.items():
+        most = pl.when(pl.col("nation") == nation).then(own).otherwise(most)
+    return most
+
+
 def _meets(f: RankFilter, value: pl.Expr) -> pl.Expr:
     """Whether a figure is inside a filter's limits; false where there is no figure."""
     inside = value.is_not_null()
     if f.at_most is not None:
-        inside &= value <= f.at_most
+        inside &= value <= _at_most(f)
     if f.at_least is not None:
         inside &= value >= f.at_least
     return inside.fill_null(False)
@@ -785,6 +870,11 @@ def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
     for f in checked.filters:
         f.met = int(tests[f.measure].sum())
         f.missing = df[column_of(f.measure)].null_count()
+        one_side = (f.at_most is None) != (f.at_least is None)
+        if f.by_default and not f.met and one_side and not f.at_most_by_nation:
+            figures = df.select(seen(f.measure, pl.col("small"))).to_series()
+            closest = figures.max() if f.at_most is None else figures.min()
+            checked.closest |= {} if closest is None else {f.measure: closest}
     return df.filter(tests.select(pl.all_horizontal(pl.all())).to_series())
 
 
@@ -805,13 +895,44 @@ def _spread(store: Store, scores: pl.DataFrame, measure: str) -> float:
 def _gap(f: RankFilter, spread: float) -> pl.Expr:
     """How far an area's figure is outside a filter's limit, in spreads of the measure. Its
     0–100 score was no measure of that: every doctor within 1 km has 100, so for a limit of 0
-    all of them were as near."""
+    all of them were as near. Where a nation has a limit of its own, in shares of it: half as much
+    again as 3 is as far as half as much again as 20."""
     value, over = pl.col(f.measure), pl.lit(0.0)
     if f.at_most is not None:
-        over = pl.max_horizontal(over, value - f.at_most)
+        most = _at_most(f)
+        scale = f.at_most / most if f.at_most_by_nation else 1.0
+        over = pl.max_horizontal(over, (value - most) * scale)
     if f.at_least is not None:
         over = pl.max_horizontal(over, f.at_least - value)
     return over / spread
+
+
+def estimates_in(checked: Checked, sort_by: str, level: str) -> list[pl.Expr]:
+    """A column for each measure shown or sorted by, of whether an area's figure is an estimate.
+    For the group-by that makes larger areas; at the level of the small areas, for each row."""
+    out = []
+    for m in dict.fromkeys([*(s.measure for s in checked.shown), sort_by]):
+        kind, _, ident = m.partition(":")
+        if kind == "indicator":
+            own = pl.col(f"q__{ident}") == "imputed"
+            out.append((own if level == "lsoa" else estimated(ident)).alias(f"estimated__{m}"))
+    return out
+
+
+def estimated_of(row: dict, measures: Iterable[str]) -> list[str]:
+    return [m for m in measures if row.get(f"estimated__{m}")]
+
+
+def estimates_note(checked: Checked, sorted_by: str | None, sort_by: str, rows) -> str | None:
+    """Which measures have an estimate among ``rows``, the areas listed."""
+    labels = {m.measure: m.label for m in checked.shown} | ({sort_by: sorted_by or ""})
+    counts = Counter(m for r in rows for m in r.estimated)
+    said = [
+        f"{labels[m]} in "
+        + ("every area listed" if n == len(rows) else f"{n} of the {len(rows)} areas listed")
+        for m, n in counts.items()
+    ]
+    return ESTIMATED_NOTE.format(rows="; ".join(said)) if said else None
 
 
 def near_misses(
@@ -834,19 +955,33 @@ def near_misses(
         misses = [
             Miss(measure=f.measure, value=value_in(store, f.measure, r))
             for f in filters
-            if (f.at_most is not None and r[f.measure] > f.at_most)
+            if (
+                f.at_most is not None
+                and r[f.measure] > f.at_most_by_nation.get(r["nation"], f.at_most)
+            )
             or (f.at_least is not None and r[f.measure] < f.at_least)
         ]
         out.append(NearMiss(
             code=r["code"], name=name_of(r), local_authority=r["lad_nm"], misses=misses,
             name_en=r["name_en"] if r["name_en"] != r["name"] else None,
+            estimated=estimated_of(r, [m.measure for m in misses]),
         ))  # fmt: skip
     return out
 
 
-def hardest(checked: Checked) -> str | None:
-    """The filter that rules out the most on its own; of two alike, the one asked first."""
-    return min(checked.filters, key=lambda f: f.met).measure if checked.filters else None
+def without_the_budget(checked: Checked, df: pl.DataFrame) -> int:
+    """How many of ``df`` would meet all but the budget of the user's profile; 0 without one."""
+    others = [f.model_copy() for f in checked.filters if not f.from_profile]
+    if len(others) == len(checked.filters):
+        return 0
+    return apply(replace(checked, filters=others), df).height
+
+
+def hardest(checked: Checked, spared: int = 0) -> str | None:
+    """The filter that rules out the most on its own; of two alike, the one asked first. The
+    user's budget where the list is empty for that alone: ``spared`` meet all the rest."""
+    those = [f for f in checked.filters if f.from_profile or not spared]
+    return min(those, key=lambda f: f.met).measure if those else None
 
 
 def _and(names: Sequence[str]) -> str:
@@ -856,7 +991,23 @@ def _and(names: Sequence[str]) -> str:
 def limit_in_words(f: RankFilter) -> str:
     """ "at least 250,000 and at most 350,000", each with the measure's unit."""
     sides = (("at least", f.at_least), ("at most", f.at_most))
-    return " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
+    said = " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
+    return said + "".join(
+        f", in {'Ireland' if nation == 'I' else 'Northern Ireland'} {own:g}"
+        for nation, own in f.at_most_by_nation.items()
+        if own != f.at_most
+    )
+
+
+def limits_in_words(store: Store, limits: Iterable[Condition]) -> list[str]:
+    """Each of ``limits`` with its measure: "Typical house price at most £320,000"."""
+    said = []
+    for c in limits:
+        f = RankFilter(
+            **_facts(store, c.measure), at_most=c.at_most, at_least=c.at_least, missing=0
+        )
+        said.append(f"{f.label} {limit_in_words(f)}")
+    return said
 
 
 def _the_scale(unit: str) -> tuple[float, float] | None:
@@ -887,18 +1038,31 @@ def _off_the_scale(checked: Checked) -> str | None:
 
 
 def matches_note(
-    checked: Checked, total: int, meeting: int, candidates: int, listed: int
+    checked: Checked, total: int, meeting: int, candidates: int, listed: int, spared: int = 0
 ) -> str | None:
     """How many areas meet every condition, apart from how many are listed: "only eight" was
     said of a list of eight, and 79 met them. ``meeting``: those that do; ``candidates``: the
-    ones of them that have a figure for what the list is sorted by."""
+    ones of them that have a figure for what the list is sorted by; ``spared``: where none meets
+    them all, those that would without the budget of the user's profile."""
     if not checked.filters:
         return None
     if not meeting and (said := _off_the_scale(checked)):
         return said
+    if not meeting and spared:
+        own = _and([f"{f.label} {limit_in_words(f)}" for f in checked.filters if f.from_profile])
+        return (
+            f"None of the {total:,} areas meets every condition, for the user's own budget "
+            f"({own}): {spared:,} meet{'s' * (spared == 1)} all the rest. Say that first, and what "
+            "the near misses miss"
+        )
     if not meeting:
         hard = min(checked.filters, key=lambda f: f.met)
         do = "none does" if not hard.met else f"{hard.met:,} do{'es' * (hard.met == 1)}"
+        if (figure := checked.closest.get(hard.measure)) is not None:
+            word = ends_of(hard.measure, hard.unit)[hard.at_most is None]
+            short = round(figure) if abs(figure) >= 1_000 else float(f"{figure:.3g}")
+            level = short in (hard.at_most, hard.at_least)  # "at most 5 km", and 5.004 does not
+            do += f", the {word} is {in_unit(figure if level else short, hard.unit)}"
         return (
             f"None of the {total:,} areas meets every condition. The hardest to meet is "
             f"{hard.label}, {limit_in_words(hard)}: {do}. Say so, and what the near misses miss"
@@ -929,7 +1093,7 @@ def idle_note(checked: Checked, total: int) -> str | None:
 def pounds_note(checked: Checked) -> str | None:
     """That a price limit is in pounds, where some of the areas have the euro."""
     if "I" not in checked.nations or not any(
-        f.unit.startswith("£") and not f.by_default for f in checked.filters
+        f.unit.startswith("£") and not (f.by_default or f.from_profile) for f in checked.filters
     ):
         return None
     return (
@@ -1004,7 +1168,10 @@ def not_checked_note(
             "not_in_nation": f"{n.label} is not measured in {where}",
             "no_figure": f"{n.label} has no figure in any of the areas listed",
             "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
-            "limit holds (a list can be sorted by it, or show it)",
+            "limit holds (a list can be sorted by it, or show it)"
+            if n.measure not in COUNTED_APART
+            else f"{n.label} is counted another way in Ireland, so one number does not hold on "
+            "both sides: without a number, each side is held to its own usual limit",
             "unknown_measure": f'no measure is called "{n.label}": give one by its id{limits} '
             "(look in list_indicators before you say that there is none)",
         }[n.reason]
@@ -1039,6 +1206,25 @@ NOT_THE_SAME = {
 def not_the_same_note(checked: Checked) -> str | None:
     said = [NOT_THE_SAME[m.measure] for m in checked.shown if m.measure in NOT_THE_SAME]
     return ". ".join(said) or None
+
+
+def crime_note(store: Store, checked: Checked, sort_by: str) -> str | None:
+    """That crime is not one count on the two sides of the Irish border, where a list of both is
+    limited by it, sorted by it or shows it. From the figures alone the Irish side reads as the
+    safer one: its middle is 4 violent offences, and Northern Ireland's 16."""
+    asked = dict.fromkeys([*(m.measure for m in checked.shown), sort_by])
+    sides = {m: here for m in asked if (here := _across_the_border(store, m, checked.nations))}
+    if not sides:
+        return None
+    others = _and([store.nation_names.get(n, n) for n in next(iter(sides.values())) if n != "I"])
+    said = (
+        f"Crime is counted one way in Ireland (the Garda's incidents, by station) and another in "
+        f"{others}: say so, never set a figure of one side against the other's, and call neither "
+        "side the safer"
+    )
+    if "theme:safety" in sides:
+        said += ". The Safety score compares an area with its own nation's"
+    return said
 
 
 def council_note(store: Store, checked: Checked, df: pl.DataFrame, level: str) -> str | None:

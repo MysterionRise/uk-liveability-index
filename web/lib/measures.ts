@@ -11,6 +11,13 @@ import { useLabels } from "./labels";
 
 type Limits = Pick<RankFilter, "at_least" | "at_most">;
 
+/** A condition as an area of its nation is held to it: near the Irish border crime has a limit on
+ * each side, for it is not one count (#612) */
+export const heldTo = (f: RankFilter, code: string): RankFilter => {
+  const own = f.at_most_by_nation?.[code[0]];
+  return own == null ? f : { ...f, at_most: own };
+};
+
 export interface MeasureWords {
   name: (measure: string, english: string) => string;
   /** How many decimals more than usual a figure takes to read as meeting its limits, or, with
@@ -30,6 +37,7 @@ export function useMeasureWords(): MeasureWords {
   const t = useTranslations("Ranked");
   const tw = useTranslations("Weights");
   const classes = useTranslations("Classes");
+  const nations = useTranslations("Nations");
   const labels = useLabels();
   const locale = useLocale();
 
@@ -77,7 +85,10 @@ export function useMeasureWords(): MeasureWords {
       const label = name(f.measure, f.label);
       if (least != null && most != null) return `${label} ${limit(f, least)} – ${limit(f, most)}`;
       if (least != null) return t("atLeast", { label, value: limit(f, least) });
-      return most != null ? t("atMost", { label, value: limit(f, most) }) : label;
+      const own = Object.entries(f.at_most_by_nation ?? {})
+        .filter(([, value]) => value !== most)
+        .map(([nation, value]) => `${nations(nation as "I" | "N")}: ${formatLimit(value, f.unit, locale)}`);
+      return most != null ? t("atMost", { label, value: limit(f, most) }) + (own.length ? ` (${own.join(", ")})` : "") : label;
     },
     missed: (f, value) => {
       const edge = f.at_least != null && value < f.at_least ? f.at_least : (f.at_most ?? f.at_least);

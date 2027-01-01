@@ -30,6 +30,8 @@ from lix_api.services.search import (
     _candidates,
     _plain,
     _reference,
+    _told_apart,
+    _words,
     bare_scope,
     called_so,
     council_of_city,
@@ -43,6 +45,7 @@ from lix_api.services.search import (
     named_counties,
     names_of,
     not_found,
+    refuse_shared,
     scope_councils,
     search_place,
     town_of,
@@ -50,6 +53,8 @@ from lix_api.services.search import (
 from lix_api.services.text import fold
 from lix_api.store import NAME_COLUMNS, Store
 
+# A search for every place of one name in a county or a nation
+MOST_OF_A_NAME = 60
 # In each pattern a space is one space, for ``_reference`` makes any white space that.
 # "and" and "or" in the four languages, also after a comma. The longest name is read first, for a
 # name can have the word itself: "Siorrachd Àir a Deas" is South Ayrshire
@@ -474,13 +479,16 @@ def _put_where_they_are(store: Store, sides: list[_Side]) -> list[_Side]:
 def _is_an_address(store: Store, place: Place, members: list[_Side]) -> bool:
     """Whether the first of two is a place that the search has found by the second, in it or next
     door: "Leeds, Bradford" is Leeds, and the note says so. Two that are both said to be somewhere
-    are two ("Leeds, Bradford, West Yorkshire"), a council of two names is no address ("Shropshire,
-    Telford and Wrekin" was Shropshire alone), and nothing is next door to a region."""
+    are two ("Leeds, Bradford, West Yorkshire"), a council of two names is an address of a town
+    in it ("Newcastle, Newry, Mourne and Down" was the city upon Tyne and all of Newry) and of
+    nothing else ("Shropshire, Telford and Wrekin" was Shropshire alone), and nothing is next door
+    to a region."""
     first, second, *more = members
     said = first.held_by or any(outer.least < _NATION for outer in second.held_by)
-    if more or said or _BETWEEN.search(second.name):
-        return False
     its = councils_of(store, place)
+    a_town_in_it = place.kind == "place" and its <= second.area.councils - first.area.councils
+    if more or said or (_BETWEEN.search(second.name) and not a_town_in_it):
+        return False
     if its & (second.around or second.area.councils):
         return True
     # Next door it has to be the first itself: a Leitrim in County Cork is none of the counties in
@@ -1031,6 +1039,86 @@ def note(
             name = town_of(place.name)
             return f"{name} is beside {scope.strip()} and not in it: this is {label}"
     return None
+
+
+_TOWNS = ("City", "Town")
+
+
+def _all_of_the_name(store: Store, words: str, place: Place) -> tuple[str, list[Place]]:
+    """The name that a place was asked by, as the place spells it, and all that have the name
+    within what ``words`` say of where it is ("Newport, Wales"). Half a name counts only where it
+    is a council's (Richmond upon Thames), or what the place itself was asked by ("Newcastle"):
+    nobody means Bradford-on-Avon by "Bradford"."""
+    first, *scopes = [w.strip() for w in _with_a_comma(store, words).split(",")]
+    spelt = next((n for n in names_of(place) if fold(n) == fold(first)), place.name)
+    if scopes:
+        found = search_place(store, ", ".join([spelt, *scopes]), limit=MOST_OF_A_NAME)
+        found = called_so(spelt, found)
+    else:
+        found = _told_apart(store, called_so(spelt, _candidates(store, spelt, limit=None)), None)
+
+    def is_all_of_it(p: Place) -> bool:  # "The Bank" is called Bank as well
+        names = [_words(fold(n)) for n in (p.name, p.name_en) if n]
+        return _words(fold(spelt)) in names
+
+    whole = is_all_of_it(place)
+    return spelt, [p for p in found if not whole or p.kind == "lad" or is_all_of_it(p)]
+
+
+def _found_by(store: Store, name: str, place: Place) -> str | None:
+    """The words that a ranking within finds ``place`` by: its name and council, as a list prints
+    them. None where another comes first: "Charminster, Dorset" is the suburb of Bournemouth,
+    which is in the county, and not the village in the council; and where two there are called
+    the same, as the Cill Bhríde of Brittas and the one of Tiknock in Wicklow."""
+    if place.kind == "lad":
+        return place.name
+    words = f"{name}, {place.detail}"
+    if " (" in place.detail:  # "Newbiggin, Westmorland and Furness (Swarthmoor & Low Furness)"
+        words = place.detail.split(" (")[1].rstrip(")")
+    found = [printed(store, words) or next(iter(search_place(store, words, limit=1)), None)]
+    if not found[0] or councils_of(store, found[0]) != councils_of(store, place):
+        return None
+    try:
+        refuse_shared(store, words, found[0])
+    except LookupError:
+        return None
+    return words
+
+
+def shared_name(store: Store, words: str, place: Place) -> str | None:
+    """That others are called what was asked for, and where they are: "Bangor", said of a move to
+    Northern Ireland, was ranked in Gwynedd without a word. Beside a city, a town or a council it
+    is another of those, and not the hamlet of the name; beside a suburb or a village it is any
+    settlement. One in the same council is the same place under another heading, unless the
+    search tells the two apart by their neighbourhoods."""
+    if place.kind not in ("place", "msoa", "lad") or lookup_code(store, words):
+        return None
+    name, found = _all_of_the_name(store, words, place)
+    large = place.kind == "lad" or place.place_type in _TOWNS
+    large = large or (place.name_en or place.name) == place.detail  # a London borough's centre
+    its = councils_of(store, place)
+    others: dict[str, Place] = {}
+    # Stratford-on-Avon before the hamlets of the name
+    for p in sorted(found, key=lambda p: p.kind != "lad" and p.place_type not in _TOWNS):
+        alike = p.kind == "lad" or p.place_type in _TOWNS if large else p.kind in ("place", "lad")
+        same = p.code == place.code or (councils_of(store, p) & its and "(" not in (p.detail or ""))
+        if alike and not same:
+            others.setdefault(p.detail or p.name, p)
+    if not others:
+        return None
+    first, *more = others
+    shown = listed([f"in {w}" for w in [first, *more][:3]] + ["elsewhere"] * (len(more) > 2))
+    words_for = [_found_by(store, name, p) for p in [*others.values()][:3]]
+    how = "ask for a postcode there"
+    if again := next(filter(None, words_for), None):
+        or_else = f", or {how}" * (None in words_for)
+        how = f'rank again with "{again}"{" or the like" * bool(more)}{or_else}'
+    this = f"the {name} in {place.detail}" if place.detail else f"the council {place.name}"
+    return (
+        f"This is {this}. {'Others are' if more else 'Another is'} {shown}: if the user means "
+        f"{'one of them' if more else 'that one'}, {how}. If the one they mean is not among them, "
+        "say that the data does not have it"
+    )
 
 
 def not_understood(store: Store, asked: str, left: list[str], place: Place | None) -> LookupError:

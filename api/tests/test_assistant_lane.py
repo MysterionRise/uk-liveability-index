@@ -336,6 +336,32 @@ def test_a_preset_replaces_the_profile_and_a_slider_leaves_it(store):
     assert "Sunny commuter" not in _state_lines(state)
 
 
+def test_a_changed_weight_is_given_with_what_it_was(store):
+    """After "no, less than that" the assistant took its own right answer back: "safety was
+    already at 3 before I changed anything", for the page said 3 and the result no more (#632)."""
+    state = _sliders()
+    assert _set_weights(state, theme_weights={"safety": 3})["changed"] == {
+        "safety": "2.5 before this call, 3 now"
+    }
+    # Of one measure as well, which counts once where nobody has said how much
+    result = _set_weights(state, theme_weights={"safety": 3}, indicator_weights={"broadband": 2})
+    assert result["changed"] == {"gigabit_broadband": "1 before this call, 2 now"}
+    assert "changed" not in _set_weights(state, theme_weights={"safety": 3})
+    # A preset takes the place of all the sliders
+    changed = _set_weights(state, preset="balanced")["changed"]
+    assert changed["safety"] == "3 before this call, 1 now"
+    assert changed["sunshine"] == "2 before this call, 1 now"
+
+
+def test_which_of_two_places_is_cheaper_is_a_comparison(store):
+    """ "Is it cheaper to rent in Manchester or in Salford?" was ranked in half of the runs. The
+    case ``rent_between_two_councils`` asks the model."""
+    from lix_api.agent.agent import agent
+
+    text = agent._function_toolset.tools["compare_areas"].description
+    assert "is A cheaper" in text and "never ranked" in text
+
+
 def test_set_weights_lists_the_themes_and_their_range(store):
     from lix_api.agent.agent import agent
 

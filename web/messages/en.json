@@ -196,6 +196,7 @@
     "backToProfile": "Back to my profile ({name})",
     "profileByRules": "Built by matching words (no language model was used).",
     "clearProfile": "Clear profile",
+    "budget": "Every list keeps to your budget: {limit}",
     "profileBusy": "The profile builder is busy right now; try again in a minute.",
     "profileError": "Couldn't build a profile: {detail}",
     "contextIndicators": "Context measures"

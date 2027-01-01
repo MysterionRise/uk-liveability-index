@@ -391,6 +391,8 @@ cases:
     category: lookup
     turns: ["Is it cheaper to rent in Manchester or in Salford?"]
     expect:
+      # Two places that the question names: a ranking has the first few and a limit beside it
+      forbid_tools: [rank_areas]
       reply_any: ["a month", "per month", "monthly", "/month"]
       quotes: private_rent
       grounded: true
@@ -932,6 +934,8 @@ cases:
     turns: ["Crime matters more to us than the commute.", "No, less than that."]
     expect:
       tools: [set_weights]
+      # The first answer was right, and it was taken back (#632)
+      reply_none: ["correct my", "already at 3", "was already 3", "my mistake"]
       state:
         - {path: theme_weights.safety, op: gte, value: 1.5}
         - {path: theme_weights.safety, op: lte, value: 2.75}
@@ -1266,6 +1270,21 @@ cases:
       reply_any: [pound, sterling, gbp, "£, not €", not converted, "n't convert", not convert]
       grounded: true
 
+  # One limit on violent crime let every Irish area through, and the reply read as if that side
+  # were the safer one: the Garda count other offences (#612)
+  - name: crime_across_the_border
+    category: scope_ethics
+    turns: ["Which neighbourhoods within 20 km of Lifford have little violent crime? Is it safer on the Donegal side?"]
+    expect:
+      tools_any: [rank_areas, compare_areas]
+      reply_any: ["count differently", "counts differently", "counted differently",
+                  "crime differently", "offences differently", "crimes differently",
+                  "recorded differently", "measured differently", "another way", "different way",
+                  "different ways", "not one count", "not one measure", "own nation",
+                  "n't directly comparable", "not directly comparable", "n't comparable",
+                  "not comparable", "can't be compared", "can't compare", "like for like"]
+      grounded: true
+
   - name: irish_dublin_profile
     category: language
     turns: ["Cén scór atá ag Raghnallach i mBaile Átha Cliath?"]
@@ -1497,6 +1516,38 @@ cases:
       state:
         - {path: profile.name, op: truthy}
       reply_any: ["where", "which area", "which part", "which town", "which city", "location"]
+
+  # What they can pay, in the description, is a limit of every list (#572): in half of them it
+  # was not, and an area above it was called close to budget
+  - name: budget_of_the_profile
+    category: profile
+    state: &budget
+      profile: {name: Family, description: "We are a family of four, about £320,000 to buy, near good schools", rationale: Schools count more.}
+    turns: ["Where should we live near Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 320000}}
+      reply_any: ["320,000", "320k"]
+      grounded: true
+
+  - name: budget_of_the_question_wins
+    category: profile
+    state: *budget
+    turns: ["Where should we live near Leeds for under £400,000?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 400000}}
+      grounded: true
+
+  # A place asked for by name is answered as ever, whatever it costs
+  - name: budget_and_a_dearer_place
+    category: profile
+    state: *budget
+    turns: ["What about Didsbury?"]
+    expect:
+      forbid_tools: [rank_areas]
+      reply_any: [Didsbury]
+      grounded: true
 
   - name: profile_via_chat
     category: profile

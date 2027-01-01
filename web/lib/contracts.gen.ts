@@ -268,7 +268,7 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)
  */
 export type Reason = "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure";
 /**
@@ -426,6 +426,10 @@ export type Selected = string | null;
 export type Mode = "consumer" | "analyst";
 export type Preset3 = string;
 /**
+ * The user's budget, which every ranking is held to: at most a home's price and a month's rent. An empty list: they took it off. None: they gave none
+ */
+export type Conditions = Condition[] | null;
+/**
  * What the user typed; kept on the page, never stored
  */
 export type Description1 = string;
@@ -444,6 +448,10 @@ export type Measure4 = string;
  */
 export type Value2 = number;
 export type Code3 = string;
+/**
+ * The measures in `misses` whose figure here is an estimate and no count, as in Comparison
+ */
+export type Estimated1 = string[];
 export type LocalAuthority1 = string;
 /**
  * The conditions it does not meet
@@ -534,6 +542,10 @@ export type Better2 = ("higher" | "lower") | null;
  */
 export type ByDefault = boolean;
 /**
+ * The limit is the budget of the user's profile, not of the question
+ */
+export type FromProfile = boolean;
+/**
  * The measure's label (English)
  */
 export type Label8 = string;
@@ -601,6 +613,10 @@ export type Preset4 = string;
  */
 export type RadiusKm = number | null;
 export type Code5 = string;
+/**
+ * The measures in `measures` and the one ranked by whose figure here is an estimate and no count, as in Comparison
+ */
+export type Estimated2 = string[];
 export type Level2 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 export type LocalAuthority2 = string;
 /**
@@ -672,6 +688,10 @@ export type Total = number;
  * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
  */
 export type Within1 = string | null;
+/**
+ * The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent
+ */
+export type Conditions1 = Condition[];
 /**
  * model: the configured model · rules: word matching
  */
@@ -882,7 +902,7 @@ export interface AcrossNations {
   [k: string]: string;
 }
 /**
- * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)
+ * Indicator id → the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime): more than half of its residents live where it is one
  */
 export interface Estimated {
   [k: string]: string[];
@@ -997,7 +1017,7 @@ export interface DefaultLimit {
   by_nation?: ByNation;
 }
 /**
- * Nation code → the figure that takes its place where a ranking's areas are all in that nation: Ireland counts violent crime another way, and Scotland's council tax is lower
+ * Nation code → the figure that takes its place where a ranking's areas are all in that nation: Scotland's council tax is lower. Ireland counts crime another way, and there its own figure holds beside other nations' too
  */
 export interface ByNation {
   [k: string]: number;
@@ -1135,6 +1155,7 @@ export interface Detail {
  * via the `definition` "ProfileRef".
  */
 export interface ProfileRef {
+  conditions?: Conditions;
   description?: Description1;
   name: Name5;
   rationale?: Rationale;
@@ -1171,6 +1192,7 @@ export interface Miss {
  */
 export interface NearMiss {
   code: Code3;
+  estimated?: Estimated1;
   local_authority: LocalAuthority1;
   misses: Misses;
   name: Name7;
@@ -1220,13 +1242,21 @@ export interface PoiResult {
 export interface RankFilter {
   at_least?: AtLeast2;
   at_most?: AtMost2;
+  at_most_by_nation?: AtMostByNation;
   better?: Better2;
   by_default?: ByDefault;
+  from_profile?: FromProfile;
   label: Label8;
   measure: Measure5;
   met?: Met;
   missing: Missing;
   unit: Unit4;
+}
+/**
+ * Nation code → the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way. With Northern Ireland alone beside it both have one, each of which lets as large a share of its areas through, and `at_most` is the higher of them
+ */
+export interface AtMostByNation {
+  [k: string]: number;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -1273,6 +1303,7 @@ export interface OverallExcludes1 {
 export interface RankedArea {
   centre: Point;
   code: Code5;
+  estimated?: Estimated2;
   left_out?: LeftOut3;
   level: Level2;
   local_authority: LocalAuthority2;
@@ -1316,6 +1347,7 @@ export interface ThemeWeights1 {
  * via the `definition` "WeightProfile".
  */
 export interface WeightProfile {
+  conditions?: Conditions1;
   engine: Engine;
   engine_reason?: EngineReason;
   indicator_weights?: IndicatorWeights1;

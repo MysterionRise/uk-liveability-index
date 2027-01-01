@@ -196,6 +196,7 @@
     "backToProfile": "Ar ais chuig mo phróifíl ({name})",
     "profileByRules": "Tógtha trí fhocail a mheaitseáil (níor úsáideadh samhail teanga).",
     "clearProfile": "Glan an phróifíl",
+    "budget": "Cloíonn gach liosta le do bhuiséad: {limit}",
     "profileBusy": "Tá tógálaí na bpróifílí gnóthach faoi láthair; bain triail eile as i gceann nóiméid.",
     "profileError": "Níorbh fhéidir próifíl a thógáil: {detail}",
     "contextIndicators": "Bearta comhthéacs"

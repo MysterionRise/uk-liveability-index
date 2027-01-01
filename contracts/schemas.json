@@ -561,7 +561,7 @@
             },
             "type": "array"
           },
-          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime)",
+          "description": "Indicator id \u2192 the codes of the areas whose figure is an estimate from another source and no count (Greater Manchester's crime): more than half of its residents live where it is one",
           "title": "Estimated",
           "type": "object"
         },
@@ -841,7 +841,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Nation code \u2192 the figure that takes its place where a ranking's areas are all in that nation: Ireland counts violent crime another way, and Scotland's council tax is lower",
+          "description": "Nation code \u2192 the figure that takes its place where a ranking's areas are all in that nation: Scotland's council tax is lower. Ireland counts crime another way, and there its own figure holds beside other nations' too",
           "title": "By Nation",
           "type": "object"
         }
@@ -1415,6 +1415,14 @@
           "title": "Code",
           "type": "string"
         },
+        "estimated": {
+          "description": "The measures in `misses` whose figure here is an estimate and no count, as in Comparison",
+          "items": {
+            "type": "string"
+          },
+          "title": "Estimated",
+          "type": "array"
+        },
         "local_authority": {
           "title": "Local Authority",
           "type": "string"
@@ -1502,7 +1510,7 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score)",
           "enum": [
             "not_in_nation",
             "unknown_measure",
@@ -1809,6 +1817,22 @@
     "ProfileRef": {
       "description": "The generated weighting profile the sliders start from, as the page keeps it.",
       "properties": {
+        "conditions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Condition"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The user's budget, which every ranking is held to: at most a home's price and a month's rent. An empty list: they took it off. None: they gave none",
+          "title": "Conditions"
+        },
         "description": {
           "default": "",
           "description": "What the user typed; kept on the page, never stored",
@@ -1863,6 +1887,14 @@
           "description": "Areas above this are left out",
           "title": "At Most"
         },
+        "at_most_by_nation": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Nation code \u2192 the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way. With Northern Ireland alone beside it both have one, each of which lets as large a share of its areas through, and `at_most` is the higher of them",
+          "title": "At Most By Nation",
+          "type": "object"
+        },
         "better": {
           "anyOf": [
             {
@@ -1884,6 +1916,12 @@
           "default": false,
           "description": "Nobody gave the limit, or one of the two: it is the measure's own default",
           "title": "By Default",
+          "type": "boolean"
+        },
+        "from_profile": {
+          "default": false,
+          "description": "The limit is the budget of the user's profile, not of the question",
+          "title": "From Profile",
           "type": "boolean"
         },
         "label": {
@@ -2229,6 +2267,14 @@
         "code": {
           "title": "Code",
           "type": "string"
+        },
+        "estimated": {
+          "description": "The measures in `measures` and the one ranked by whose figure here is an estimate and no count, as in Comparison",
+          "items": {
+            "type": "string"
+          },
+          "title": "Estimated",
+          "type": "array"
         },
         "left_out": {
           "additionalProperties": {
@@ -2806,6 +2852,14 @@
     "WeightProfile": {
       "description": "A named weighting built from a description of the user: a base preset plus\noverrides, never a new preset of its own.",
       "properties": {
+        "conditions": {
+          "description": "The budget that the description gives, as limits that the assistant holds every ranking to: a home's price, a month's rent",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
         "engine": {
           "description": "model: the configured model \u00b7 rules: word matching",
           "enum": [

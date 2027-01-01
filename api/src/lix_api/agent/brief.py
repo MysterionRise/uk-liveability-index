@@ -175,7 +175,9 @@ def _the_place_itself(r: RankResult, store: "Store") -> dict | None:
         "name": r.place,
         **({"neighbourhood": area.name} if area.name != r.place else {}),
         "measures": {
-            _short_id(m): "no figure" if f.value is None else _figure(f.value, units.get(m, ""))
+            _short_id(m): "no figure"
+            if f.value is None
+            else _figure(f.value, units.get(m, "")) + AN_ESTIMATE * (m in area.estimated)
             for m, f in area.measures.items()
         },
         "use": 'what "than here" compares with',
@@ -264,7 +266,7 @@ def brief_ranking(
             f"{n.name} ({n.code}), {n.local_authority}: misses "
             + " and ".join(
                 f"{labels[m.measure].label if m.measure in labels else m.measure} with "
-                f"{_missed(m.value, content, m.measure)}"
+                f"{_missed(m.value, content, m.measure)}{AN_ESTIMATE * (m.measure in n.estimated)}"
                 for m in n.misses
             )
             for n in content.near_misses
@@ -285,7 +287,8 @@ def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None")
     out = {}
     for m in shown:
         if f := limits.get(m.measure):
-            words = f"{m.label}: {limit_in_words(f)}{', your own choice' * f.by_default}"
+            whose = ", your own choice" * f.by_default or ", the user's budget" * f.from_profile
+            words = f"{m.label}: {limit_in_words(f)}{whose}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
@@ -314,6 +317,7 @@ def _ends_of_the_list(
     if several and (store is None or (spec and spec.benchmark == "nation")):
         return []
     figures: dict[str, tuple[float, str]] = {}
+    guessed = set()
     called = Counter(a.name for a in r.results)
     for a in r.results:
         known = a.measures.get(m.measure)
@@ -321,6 +325,7 @@ def _ends_of_the_list(
         if value is not None:
             name = a.name if called[a.name] == 1 else f"{a.name} ({a.local_authority})"
             figures[name] = value, _figure(value, m.unit)
+            guessed |= {name} if m.measure in a.estimated else set()
     ordered = [value for value, _ in figures.values()]
     if len({printed for _, printed in figures.values()}) < 2:
         return []
@@ -339,25 +344,35 @@ def _ends_of_the_list(
         printed = figures[end(figures, key=lambda name: figures[name][0])][1]
         names = [name for name, (_, said) in figures.items() if said == printed]
         who = _and(names) if len(names) < 3 else f"{len(names)} areas"
-        out.append(f"{word} on this list: {who}, {printed}")
+        out.append(
+            f"{word} on this list: {who}, {printed}{AN_ESTIMATE * (not guessed.isdisjoint(names))}"
+        )
     return out
+
+
+AN_ESTIMATE = ", an estimate"  # after a figure that is no count
 
 
 def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
     """An area of a ranking. A theme without a score and an area without a price keep their
     null: that is a gap in the data. Where not every small area of it meets a limit, the figure
     says how many do."""
-    row = a.model_dump(mode="json", exclude={"centre", "measures", "sort_value", "sort_score"})
+    for_the_page = {"centre", "measures", "sort_value", "sort_score", "estimated"}
+    row = a.model_dump(mode="json", exclude=for_the_page)
     row = {k: v for k, v in row.items() if v not in (None, {}) or k == "median_price"}
     units = {m.measure: m.unit for m in shown}
     figures = {}
     for measure, f in a.measures.items():
         words = "no figure" if f.value is None else _figure(f.value, units.get(measure, ""))
+        words += AN_ESTIMATE * (measure in a.estimated)
         if f.parts_met is not None and f.parts_met < f.parts:
             words += f"; {f.parts_met} of {f.parts} parts meet it"
         figures[_short_id(measure)] = words
     if a.sort_value is not None:
-        figures.setdefault(_short_id(sort_by), _figure(a.sort_value, units.get(sort_by, "")))
+        words = _figure(a.sort_value, units.get(sort_by, "")) + AN_ESTIMATE * (
+            sort_by in a.estimated
+        )
+        figures.setdefault(_short_id(sort_by), words)
     return row | ({"measures": figures} if figures else {})
 
 
@@ -369,7 +384,12 @@ def _figure(value: float, unit: str) -> str:
 def _missed(value: float, r: RankResult, measure: str) -> str:
     """The figure of a near miss, with the decimals that tell it from the limit."""
     unit = next((m.unit for m in r.shown if m.measure == measure), "")
-    limits = [v for f in r.filters if f.measure == measure for v in (f.at_most, f.at_least)]
+    limits = [
+        v
+        for f in r.filters
+        if f.measure == measure
+        for v in (f.at_most, f.at_least, *f.at_most_by_nation.values())
+    ]
     said = _figure(value, unit)
     level = said in [_figure(v, unit) for v in limits if v is not None]
     return in_unit(value, unit) if level else said
@@ -1075,6 +1095,10 @@ def _other_form(
 ) -> dict | list | None:
     if tool == "rank_areas":
         return brief_ranking(content, store, around=around)
+    if tool == "set_profile" and earlier:
+        # The page's state says what is held to now: the budget can have been taken off since
+        said = as_object(content) or {}
+        return {k: v for k, v in said.items() if k != "budget"} if "budget" in said else None
     if tool == "list_indicators":
         return with_people_marked(content)
     if tool == "compare_areas":

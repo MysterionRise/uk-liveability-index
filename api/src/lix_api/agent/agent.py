@@ -12,7 +12,7 @@ import inspect
 import logging
 import math
 from collections import Counter
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import polars as pl
 from ag_ui.core import EventType, StateSnapshotEvent
@@ -63,7 +63,8 @@ from lix_api.models import (
     ResolvedFrom,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
-from lix_api.services.conditions import not_to_pick_by
+from lix_api.services.budget import budget_in, not_held_to
+from lix_api.services.conditions import limits_in_words, not_to_pick_by
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
 from lix_api.services.text import fold
@@ -236,8 +237,8 @@ def _changed_since(ctx: RunContext[Deps], messages: list[ModelMessage]) -> dict[
     }
     last = next(((call, was) for tool, call, was in reversed(results) if tool != RANKING), None)
     if last and weights_changed(last[1], state, get_store()):
-        name = _told_profile(state)
-        now = f"the profile '{name}'" if name else f"preset '{state.preset}'"
+        told = _told_profile(state)
+        now = f"the profile '{told.name}'" if told else f"preset '{state.preset}'"
         changed[last[0]] = (
             "This was in use until the weights on the page were changed, after your answer. In "
             f"use now is what the page's state says: {now}, with the weights given there"
@@ -422,11 +423,36 @@ def current_state(ctx: RunContext[Deps]) -> str:
     return text
 
 
-def _told_profile(s: LiveabilityState) -> str | None:
-    """The name of the profile on the page, for whatever tells the assistant of it. One without a
-    sentence and without the user's own words goes unnamed."""
+class Told(NamedTuple):
+    """What the assistant is told of the profile on the page."""
+
+    name: str
+    budget: list[Condition]  # what every ranking is held to
+    in_words: str  # that budget; "" without one
+    taken_off: str  # what they wrote that they can pay, and took off the page since; ""
+    not_held: str  # the rent of somebody who would buy or rent; ""
+
+
+def _told_profile(s: LiveabilityState) -> Told | None:
+    """The profile on the page, for whatever tells the assistant of it, its budget included. One
+    without a sentence and without the user's own words goes unnamed."""
     p = s.profile
-    return p.name if p and (p.description or p.rationale) else None
+    if not p or not (p.description or p.rationale):
+        return None
+    kept = p.conditions or []
+    off = [c for c in budget_in(p.description) if all(c.measure != k.measure for k in kept)]
+    held = {c.measure for c in kept}
+    other = [c for c in not_held_to(p.description) if held and c.measure not in held]
+    words = [" and ".join(limits_in_words(get_store(), some)) for some in (kept, off, other)]
+    return Told(p.name, kept, *words)
+
+
+def _or_the_other(told: Told) -> str:
+    """That a list goes by one of the two things that somebody wrote they can pay."""
+    return (
+        f"They also wrote {told.not_held}, and that was not used: they would buy or rent, and a "
+        "list goes by the price alone. Say so in one sentence, unless you have already"
+    )
 
 
 def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
@@ -443,20 +469,33 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
     if s.indicator_weights:
         lines.append(f"  indicator multipliers: {s.indicator_weights}")
     if s.profile:
-        name = _told_profile(s)
+        told = _told_profile(s)
         described = (
             f' (the user described themselves as: "{s.profile.description}")'
             if s.profile.description
             else ""
         )
-        if name:
+        if told:
             why = s.profile.rationale
-            lines.append(f"  the profile on the page now: '{name}': {why}{described}")
+            lines.append(f"  the profile on the page now: '{told.name}': {why}{described}")
             if why:
                 # "Schools count more" stood beside a weight of 0 that the user had set since
                 lines.append(
                     "  (that sentence is from before any slider was moved: where the weights "
                     "above differ from it, they hold)"
+                )
+            if told.in_words:
+                lines.append(
+                    f"  their budget: {told.in_words}. rank_areas holds every list to it by "
+                    "itself, unless a condition has another figure or the list is only sorted by "
+                    "who lives there; a place asked for by name is answered whatever it costs"
+                )
+            if told.not_held:
+                lines.append(f"  {_or_the_other(told)}")
+            if told.taken_off:
+                lines.append(
+                    f"  they took this limit off the page: {told.taken_off}. It holds for no "
+                    "list unless the question gives it"
                 )
         else:
             lines.append("  the weights are a profile's, shared or saved without a description")
@@ -673,6 +712,7 @@ def rank_areas(
     limit: int = 8,
     sort_by: str = "overall",
     direction: Literal["best", "worst"] = "best",
+    any_price: bool = False,
 ) -> ToolReturn:
     """Rank areas best first (or worst first) and highlight them on the map: by the
     current weighting, or by one measure when the question is about one thing. A question
@@ -683,7 +723,8 @@ def rank_areas(
             ("Devon", "Kent", "Yorkshire") covers every council in it, a city that has a
             council to itself ("Glasgow") is that council, "Leeds and Bradford" is both, and
             the result's `within` names what was used; with any other place, areas within
-            radius_km of it (default 10 km)
+            radius_km of it (default 10 km). Many names are shared: with one, give what the
+            conversation says of where it is ("Newport, Shropshire")
         radius_km: search radius around a place
         level: "msoa" (neighbourhoods of ~8,000 people), "lsoa" (small areas of roughly
             700–4,000) or "lad"
@@ -711,18 +752,18 @@ def rank_areas(
             coloured by that measure and the weights are left alone
         direction: "best" (highest scores first) or "worst" (lowest first: the most
             polluted, the furthest from a hospital, the hilliest)
+        any_price: true if the user wants their budget left out
     """
     # "Which part of it is the quietest?" is about the neighbourhood of the card itself; its
     # neighbours are what is ranked around it
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
-    shown = not_to_pick_by(get_store(), conditions, also_show)
-    if not not_to_pick_by(get_store(), conditions, [sort_by]):
-        sort_by, direction = "overall", "best"
+    shown = not_to_pick_by(get_store(), conditions or (), also_show, sort_by)
+    told = None if any_price else _told_profile(ctx.deps.state)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, limit=max(1, min(limit, MAX_LISTED)),
-        **_weights(ctx), **_locale(ctx),
+        conditions=conditions, budget=told.budget if told else (),
+        limit=max(1, min(limit, MAX_LISTED)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:
         result: RankResult = rank(also_show=shown, sort_by=sort_by, direction=direction)
@@ -731,6 +772,8 @@ def rank_areas(
         # place. By the overall score there is a list, and what it is not sorted by is said as
         # any need is that the data lacks
         result = rank(also_show=[*shown, err.measure])
+    if told and told.not_held and any(f.from_profile for f in result.filters):
+        result.note = ". ".join(filter(None, [result.note, _or_the_other(told)]))
     _show_areas(ctx, [r.code for r in result.results], result.bbox)
     ctx.deps.state.map.layer = result.sort_by
     return _with_state(ctx, result)
@@ -743,7 +786,8 @@ def compare_areas(
     areas: list[str],
     measures: Annotated[list[MeasureName] | None, Field(max_length=MAX_ALSO_SHOW)] = None,
 ) -> ToolReturn:
-    """Compare 2–5 areas side by side.
+    """Compare 2–5 areas side by side. Also for "is A cheaper, safer or greener than B?": places
+    that the user names are compared, never ranked.
 
     Args:
         areas: each the `code` of an area a tool has returned ("the top two" of a ranking),
@@ -832,6 +876,16 @@ def _on_the_sliders(weights: dict[str, float]) -> tuple[dict[str, float], list[s
     return kept, [f"{n} is {kept[n]:g}, not {w:g}" for n, w in weights.items() if w != kept[n]]
 
 
+def _before_and_now(was: dict[str, float], now: dict[str, float]) -> dict[str, str]:
+    """Each weight that a call changed, with what it was. The page says only what it is, and from
+    that the model took its own right answer back: "safety was already at 3" (#632)."""
+    return {
+        k: f"{was.get(k, 1):g} before this call, {now.get(k, 1):g} now"
+        for k in {**was, **now}
+        if was.get(k, 1) != now.get(k, 1)
+    }
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -864,11 +918,12 @@ def set_weights(
     # run, so a name left in it by a refused call failed the corrected call and every
     # ranking after it (#337)
     base, themes, multipliers = s.preset, s.theme_weights, s.indicator_weights
+    _, themes_before, multipliers_before = resolve_weights(store, base, themes, multipliers)
     if preset:
         base, themes, multipliers = match_preset(store, preset), {}, {}
-    given, changed = _on_the_sliders(match_themes(store, theme_weights))
+    given, cut = _on_the_sliders(match_themes(store, theme_weights))
     # Lenient keys ("broadband"); an unknown one is kept for resolve_weights to refuse
-    given_multipliers, changed_multipliers = _on_the_sliders(
+    given_multipliers, cut_multipliers = _on_the_sliders(
         {match_indicator(store, k) or k: v for k, v in (indicator_weights or {}).items()}
     )
     themes, multipliers = themes | given, multipliers | given_multipliers
@@ -879,8 +934,11 @@ def set_weights(
         # over weights that are no longer its own (#378)
         s.profile = None
     result = {"preset": name, "theme_weights": all_themes, "indicator_weights": all_multipliers}
-    if changed := changed + changed_multipliers:
-        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(changed)}."
+    changed = _before_and_now(themes_before, all_themes)
+    if changed := changed | _before_and_now(multipliers_before, all_multipliers):
+        result["changed"] = changed
+    if cut := cut + cut_multipliers:
+        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(cut)}."
     return _with_state(ctx, result)
 
 
@@ -907,9 +965,15 @@ async def set_profile(ctx: RunContext[Deps], description: str) -> ToolReturn:
     s.theme_weights = dict(profile.theme_weights)
     s.indicator_weights = dict(profile.indicator_weights)
     s.profile = ProfileRef(
-        name=profile.name, description=description[:500], rationale=profile.rationale
-    )
-    return _with_state(ctx, profile.model_dump(mode="json"))
+        name=profile.name, description=description[:500], rationale=profile.rationale,
+        conditions=profile.conditions,
+    )  # fmt: skip
+    made = profile.model_dump(mode="json", exclude={"conditions"})
+    if (told := _told_profile(s)) and told.in_words:
+        made["budget"] = f"every ranking is held to it from now on: {told.in_words}"
+        if told.not_held:
+            made["budget"] += f". {_or_the_other(told)}"
+    return _with_state(ctx, made)
 
 
 def _layer(store, layer: str) -> str:

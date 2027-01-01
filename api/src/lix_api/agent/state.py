@@ -17,7 +17,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from lix_api.models import Poi, Point
+from lix_api.models import Condition, Poi, Point
+from lix_api.services.budget import budget_in, limits_kept
 from lix_api.store import get_store
 
 # Where the sliders end, and the most the REST API takes (``models.Weight``)
@@ -158,6 +159,16 @@ class ProfileRef(_Kept):
         description="What the user typed; kept on the page, never stored",
     )
     rationale: str = Field("", max_length=MAX_RATIONALE)
+    conditions: list[Condition] | None = Field(
+        None,
+        description="The user's budget, which every ranking is held to: at most a home's price "
+        "and a month's rent. An empty list: they took it off. None: they gave none",
+    )
+
+    @field_validator("conditions", mode="before")
+    @classmethod
+    def _budget(cls, value):
+        return limits_kept(value, get_store().indicators)
 
     @field_validator("name", "description", "rationale", mode="before")
     @classmethod
@@ -210,7 +221,13 @@ class LiveabilityState(_Kept):
     @classmethod
     def _named_profile(cls, value):
         given = _as_dict(value)
-        return given if one_line(given.get("name"), MAX_PROFILE_NAME) else None
+        if not one_line(given.get("name"), MAX_PROFILE_NAME):
+            return None
+        if limits_kept(given.get("conditions"), get_store().indicators) is None:
+            # Saved before a budget was kept: it is in the user's words
+            said = one_line(given.get("description"), MAX_DESCRIPTION)
+            return given | {"conditions": budget_in(said) or None}
+        return given
 
     @field_validator("map", mode="before")
     @classmethod

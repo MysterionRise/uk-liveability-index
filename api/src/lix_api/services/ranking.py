@@ -149,7 +149,11 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 "radius out to rank within all of it, or name a town or a postcode"
             )
     elif area:
-        return _whole(store, area, lang)
+        *whole, note = _whole(store, area, lang)
+        if not note and len(area.councils) == 1:  # "Newport", one of four
+            [code] = area.councils
+            note = scopes.shared_name(store, within, lookup_code(store, code))
+        return *whole, note
     if not itself and (city := scopes.postal_district(store, within)):
         *found, _ = _within(store, city, radius_km, lang)
         return *found, f"{asked} is not in the data: this is {found[1]}"
@@ -198,6 +202,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                 if row.height and row[f"name_{lang}"][0]:
                     label = row[f"name_{lang}"][0]
         note = None if itself else scopes.note(store, asked, within, left, place, label)
+        note = note or scopes.shared_name(store, within, place)
         return pl.col(column) == place.code, label, place.bbox, label, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
@@ -210,6 +215,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     bbox = (centre.lon - dlon, centre.lat - dlat, centre.lon + dlon, centre.lat + dlat)
     label = f"within {km:g} km of {place.name}"
     note = None if itself else scopes.note(store, asked, within, left, place, label)
+    note = note or scopes.shared_name(store, within, place)
     return dist_km <= km, label, bbox, place.name, km, None, note
 
 
@@ -450,6 +456,7 @@ def rank_areas(
     locale: str | None = None,
     conditions: Sequence[Condition | dict] | None = None,
     also_show: Sequence[str] | None = None,
+    budget: Sequence[Condition] = (),
 ) -> RankResult:
     """Best areas first (or worst, with ``direction="worst"``). Above the small areas
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
@@ -460,7 +467,9 @@ def rank_areas(
     beside it. Areas without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
-    ``also_show`` beside it (``services.conditions``).
+    ``also_show`` beside it (``services.conditions``). ``budget``: what the user's profile says
+    that they can pay, a condition of every list that has no figure of its own for it and is not
+    in the order of a figure about residents.
     """
     if level not in RANK_LEVELS:
         raise ValueError(
@@ -468,8 +477,11 @@ def rank_areas(
         )
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    measure = sort_measure(store, sort_by)
     asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    asked, in_order = conds.with_the_order(store, asked, budget, sort_by)
+    if not in_order:
+        sort_by, direction = "overall", "best"
+    measure = sort_measure(store, sort_by)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
@@ -497,7 +509,11 @@ def rank_areas(
                 "raw__house_price",
                 *measure.feature_columns,
                 *(conds.column_of(m) for m in named),
-                *(f"q__{m.partition(':')[2]}" for m in named),
+                *(
+                    f"q__{m.partition(':')[2]}"
+                    for m in [*named, measure.sort_by]
+                    if m.startswith("indicator:")
+                ),
                 *(
                     f"{c}_{lang}"
                     for c in ("lsoa21nm", "msoa_name", "lad_nm")
@@ -554,6 +570,7 @@ def rank_areas(
             # Among them the share of its people in urban small areas: urban or rural as a whole
             *[weighted_mean_of(c).alias(c) for c in numeric],
             *conds.of_the_parts(checked),
+            *conds.estimates_in(checked, measure.sort_by, level),
             # Northern Ireland's neighbourhoods are its small areas, by the one code
             (pl.col("lsoa21cd") == pl.col(code_col)).any().alias("small"),
             ((pl.col("pwc_lat") * w).sum() / w.sum()).alias("pwc_lat"),
@@ -583,6 +600,7 @@ def rank_areas(
             in_locale("lad_nm").alias("lad_nm"),
             pl.col("lad_nm").alias("lad_nm_en"),
             pl.lit(True).alias("small"),
+            *conds.estimates_in(checked, measure.sort_by, level),
         )
 
     total = df.height
@@ -617,7 +635,8 @@ def rank_areas(
         near = conds.near_misses(
             store, scores, checked, unfiltered, lambda r: _ranked_name(store, level, r)
         )
-    hardest = None if df.height else conds.hardest(checked)
+    spared = 0 if df.height else conds.without_the_budget(checked, unfiltered)
+    hardest = None if df.height else conds.hardest(checked, spared)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -719,6 +738,9 @@ def rank_areas(
                 )
                 for m in checked.shown
             },
+            estimated=conds.estimated_of(
+                r, dict.fromkeys([*(m.measure for m in checked.shown), measure.sort_by])
+            ),
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
@@ -729,11 +751,13 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, COVERS_NOTE if covers else None,
-        conds.matches_note(checked, total, meeting, candidates, len(results)),
+        conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.idle_note(checked, total), *left_out,
         conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),
-        conds.not_the_same_note(checked), excludes_note(store, excludes),
+        conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
+        excludes_note(store, excludes),
+        conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
         switched_off_note(store, off), tie.pop("note", None),
         # Last, where a reply still has them in mind
         conds.not_checked_note(store, checked.not_checked),

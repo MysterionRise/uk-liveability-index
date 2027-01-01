@@ -235,6 +235,19 @@ def weighted_mean(values: pl.Series, weights: pl.Series) -> float | None:
     return rows.select(weighted_mean_of(values.name)).item()
 
 
+# Greater Manchester's crime is estimated from its deprivation ranks: "Abbey Hey has fewer
+# violent offences (67.3 against 76.9)" was said as if somebody had counted them
+ESTIMATED_NOTE = "Estimates, not counts: {rows}. Say so where you give one"
+
+
+def estimated(indicator_id: str) -> pl.Expr:
+    """Whether an area's figure is an estimate, from the rows of its small areas: more than half
+    of its residents live where it is one. One small area of a hundred made it one, and every
+    council of Scotland had its recorded crime called an estimate (#598)."""
+    people = pl.col("population").cast(pl.Float64)
+    return people.filter(pl.col(f"q__{indicator_id}") == "imputed").sum() * 2 > people.sum()
+
+
 def switched_off(store: Store, multipliers: dict[str, float], nations) -> list[str]:
     """The themes ``nations`` are scored on in which these multipliers put every measure at 0:
     they have no score and are in no overall, though no data is missing (#505). A theme that a

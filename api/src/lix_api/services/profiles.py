@@ -33,6 +33,7 @@ from lix_api.agent.messages import LANGUAGE_NAMES, MESSAGES, message
 from lix_api.agent.runlog import log_run, log_unfinished
 from lix_api.models import EngineReason, ProfileDraft, ProfileEngine, WeightProfile
 from lix_api.services.areas import nation_name_in
+from lix_api.services.budget import budget_in
 from lix_api.services.scoring import (
     INDICATOR_WORDS,
     PRESET_WORDS,
@@ -51,6 +52,18 @@ from lix_core.log import setup_logging
 logger = setup_logging("profiles")
 
 NAME_MAX, RATIONALE_MAX = 40, 200
+# "Family of 4 on £320,000": the name of a profile is for anybody to read, and says no amount
+_MONEY = re.compile(
+    r"[£€$]|\d\s?(?:mil|pounds?|quid|euros?|gbp|eur)\b|\d{1,3}(?:[,.\s]\d{3})+|\d{5,}"
+    r"|\b(?:thousand|grand|million|mil|miliwn|mh?[iìí]le|millean|muillean|m?h?illi[uú]n)\b"
+    # "320k", "1.2m", and not "5k runner" or "800 m from the sea"
+    r"|\d\s?k\b(?!\s(?:run|rac|ultra|walk|jog|swim|cycl|ride|park|steps?|from|to|away))"
+    r"|\b\d{1,2}(?:\.\d+)?\s?m\b"
+    # "Renting at 900pcm", "Renters on 900 a month", "Rent under 900"
+    r"|\d{3,}\s?(?:pcm|pm|p/m|/|(?:a|per|each|every)\s(?:calendar\s)?month|monthly|y mis|sa mh[iì])"
+    r"|\b(?:rent\w*|rhent\w*|budget\w*|max\w*|under|up to|hyd at)\b[^\d]{0,12}\d{3,}",
+    re.IGNORECASE,
+)
 # Output tokens for the profile call, reasoning included. Not every model keeps to the
 # effort it is asked for: at "low", Qwen 3.8 (the fallback) thinks for anything up to
 # 1,900 tokens before a 200-token answer, and at 1,200 it ran out on two profiles in seven
@@ -1235,6 +1248,7 @@ def profile_by_rules(
         preset=preset,
         theme_weights=overrides,
         indicator_weights=_in_every_nation(store, multipliers),
+        conditions=budget_in(description),
         name=_name(labels, preset, matches.hits),
         rationale=_rationale(
             store,
@@ -1286,10 +1300,10 @@ within its theme). Use only the preset, theme and indicator ids listed; a wish t
 listed id measures (hills, cycle lanes, beaches, rivers, dark skies) is shown on the area
 cards but not scored, so do not invent an id for it or weigh another measure in its
 place. Give the profile a short name (at most 40 characters) and a one-sentence
-rationale (at most 200
-characters) that names what was turned up or down and why; never include numbers or
-scores in either. Always fill in both maps: every change the rationale names must be in
-theme_weights or indicator_weights (an empty map means the preset unchanged). If the
+rationale (at most 200 characters) that names what was turned up or down and why; never
+include numbers, scores or amounts of money in either. Always fill in both maps: every
+change the rationale names must be in theme_weights or indicator_weights (an empty map
+means the preset unchanged). If the
 description asks to live near or away from people of an ethnicity, religion or other
 protected characteristic, ignore that wish and build the profile from the rest; only then
 may the rationale say that one wish was left out, without repeating it or naming a group.
@@ -1475,9 +1489,9 @@ def _from_draft(
         ident = match_indicator(store, str(key))
         if ident in scored:
             multipliers[ident] = _round(min(3.0, max(0.25, float(value))))
-    name = _cut(draft.name.strip().strip("\"'“”"), NAME_MAX) or _name(
-        _labels(store, locale), preset, match_rules(store, description).hits
-    )
+    name = _cut(draft.name.strip().strip("\"'“”"), NAME_MAX)
+    if not name or _MONEY.search(draft.name):
+        name = _name(_labels(store, locale), preset, match_rules(store, description).hits)
     rationale = _cut(
         re.split(r"(?<=[.!?])\s", draft.rationale.strip(), maxsplit=1)[0], RATIONALE_MAX
     )
@@ -1523,6 +1537,7 @@ def _from_draft(
         preset=preset,
         theme_weights=overrides,
         indicator_weights=_in_every_nation(store, multipliers),
+        conditions=budget_in(description),
         name=name,
         rationale=rationale,
         locale=locale if locale in LANGUAGE_NAMES else "en",

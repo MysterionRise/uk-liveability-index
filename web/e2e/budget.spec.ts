@@ -1,0 +1,91 @@
+import { type Page, expect, test } from "@playwright/test";
+import cy from "../messages/cy.json" with { type: "json" };
+import en from "../messages/en.json" with { type: "json" };
+import { send } from "./send";
+
+/**
+ * A budget in "tell us who you are" is a limit of every list, and the page says so (#572). The
+ * same description capped two rankings of four, and nothing on the page said that the others were
+ * not. Every case holds on the demo dataset, which CI runs on, and on a full build.
+ */
+
+const FAMILY = "We are a family of four, about £320,000 to buy, near good schools";
+const LIMIT = "Typical house price £320,000 or less";
+
+async function open(page: Page, path = "/") {
+  await page.goto(path);
+  await expect(page.getByTestId("legend")).toBeVisible({ timeout: 30_000 });
+  const skip = page.getByTestId("onboarding").getByRole("button", { name: en.Onboarding.skip });
+  if (await skip.isVisible()) await skip.click();
+}
+
+/** Writes the description in the Weights tab and waits for its profile. */
+async function describeYourself(page: Page, text = FAMILY) {
+  await page.getByTestId("tab-weights").click();
+  const box = page.getByTestId("profile-box");
+  await box.getByTestId("profile-input").fill(text);
+  await box.getByTestId("profile-build").click();
+  await expect(page.getByTestId("profile-card")).toBeVisible({ timeout: 15_000 });
+}
+
+/** Asks for a list and gives the last one's card. */
+async function ask(page: Page, question: string, lists: number) {
+  await page.getByTestId("tab-assistant").click();
+  await send(page.getByTestId("chat").locator("textarea").first(), question);
+  await expect(page.getByTestId("ranked-list")).toHaveCount(lists, { timeout: 30_000 });
+  return page.getByTestId("ranked-list").last();
+}
+
+test("a budget in the description limits every list until it is taken off", async ({ page }) => {
+  await open(page);
+  await describeYourself(page);
+  const budget = page.getByTestId("budget");
+  await expect(budget).toContainText(en.Weights.budget.replace("{limit}", LIMIT));
+
+  await expect(await ask(page, "What are the best areas in Leeds?", 1)).toContainText(LIMIT);
+  // The answer sends the page its state back: the budget is still there, and on a reload too
+  await page.getByTestId("tab-weights").click();
+  await expect(budget).toContainText(LIMIT);
+  await page.reload();
+  await page.getByTestId("tab-weights").click();
+  await expect(budget).toContainText(LIMIT);
+
+  await page.getByRole("button", { name: `${en.Shortlist.remove}: ${LIMIT}` }).click();
+  await expect(budget).toHaveCount(0);
+  await expect(page.getByTestId("profile-card")).toBeVisible(); // the weights stay
+  await page.reload();
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("profile-card")).toBeVisible();
+  await expect(budget).toHaveCount(0);
+  const list = await ask(page, "What are the best areas in Leeds?", 1);
+  await expect(list).not.toContainText("320,000");
+});
+
+test("a shared link does not carry a budget", async ({ page, browser }) => {
+  await open(page);
+  await describeYourself(page);
+  await expect(page.getByTestId("budget")).toBeVisible();
+  await expect(page).toHaveURL(/#/);
+  expect(decodeURIComponent(page.url())).not.toMatch(/320|house_price/);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await open(other, page.url());
+  await other.getByTestId("tab-weights").click();
+  await expect(other.getByTestId("profile-card")).toBeVisible();
+  await expect(other.getByTestId("budget")).toHaveCount(0);
+  await context.close();
+});
+
+test("the line of the budget fits a phone and is in the page's language", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  await page.getByTestId("locale-toggle").selectOption("cy");
+  await expect(page.locator("html")).toHaveAttribute("lang", "cy-GB");
+  await describeYourself(page, "Cyllideb o £250,000, dau o blant");
+  const budget = page.getByTestId("budget");
+  await expect(budget).toContainText(cy.Weights.budget.split("{")[0].trim());
+  await expect(budget).toContainText("£250,000");
+  const box = (await budget.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+});
