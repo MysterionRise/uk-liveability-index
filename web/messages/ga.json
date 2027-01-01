@@ -512,7 +512,9 @@
     "removed": "Bainte",
     "removedNamed": "Bainte: {name}",
     "undo": "Cealaigh",
-    "undoNamed": "Cealaigh: coinnigh {name}"
+    "undoNamed": "Cealaigh: coinnigh {name}",
+    "full": "Tá {max, number} ceantar ar an ngearrliosta, an líon is mó is féidir. Bain ceann chun ceann eile a shábháil.",
+    "openList": "Oscail an gearrliosta"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, léamh amháin) thar na táblaí lsoa, pois, areas, places, indicators",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useId } from "react";
+import { useId } from "react";
 
 import { useLiveability } from "@/components/AppData";
 import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
@@ -15,7 +15,7 @@ import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 import { useMeasureWords } from "@/lib/measures";
-import { noteRanking } from "@/lib/rankings";
+import { useNumbers } from "@/lib/rankings";
 import type { Bbox } from "@/lib/state";
 
 // Below this share of plausible weightings keeping it in the list, a result is a close call
@@ -100,7 +100,7 @@ export function RankedList({ result }: { result: RankResult }) {
     : t("subtitle", { matched, preset: presetName(result.preset) });
 
   // The whole list stays outlined when one of its rows is shown, with the numbers of the rows
-  useEffect(() => noteRanking(result.results), [result]);
+  const renumber = useNumbers(result.results);
   const onMap = (r: RankedArea) => ({
     highlighted: result.results.map(({ code }) => code),
     bbox: [r.centre.lon - 0.025, r.centre.lat - 0.015, r.centre.lon + 0.025, r.centre.lat + 0.015] as Bbox,
@@ -137,22 +137,24 @@ export function RankedList({ result }: { result: RankResult }) {
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {rows.map(({ r, figures }, i) => (
           <li key={r.code} className="relative py-1.5 hover:bg-[var(--hover)]">
-            {/* All of the row shows the area on the map, but for the two buttons that lie on it */}
+            {/* All of the row shows the area on the map, but for the two buttons that lie on it.
+                A figure whose unit is too long to stand beside the name goes under it */}
             <button
-              className="grid w-full grid-cols-[1.5rem_1fr_auto] items-center gap-2 text-left after:absolute after:inset-0"
+              className="flex w-full flex-wrap items-center gap-x-2 text-left after:absolute after:inset-0"
               aria-describedby={figures.length ? `${id}-${i} ${id}-${i}-figures` : `${id}-${i}`}
-              onClick={() =>
+              onClick={() => {
+                renumber();
                 update((s) => ({
                   ...s,
                   map: { ...s.map, ...onMap(r), selected: r.level === "lsoa" ? r.code : s.map.selected },
-                }))
-              }
+                }));
+              }}
             >
-              <span className="text-xs tabular-nums text-[var(--text-muted)]">
+              <span className="w-6 shrink-0 text-xs tabular-nums text-[var(--text-muted)]">
                 {r.rank}
               </span>
               {/* The name is never cut: the note goes under it where there is no room beside it */}
-              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+              <span className="flex min-w-0 grow basis-2/5 flex-wrap items-baseline gap-x-1.5">
                 <span className="flex max-w-full items-baseline gap-0.5">
                   <span className="min-w-0 font-medium wrap-anywhere">{r.name}</span>
                   {without.some((w) => r.left_out?.[w.id]) && (
@@ -173,7 +175,7 @@ export function RankedList({ result }: { result: RankResult }) {
                   </span>
                 )}
               </span>
-              <span className="text-right">
+              <span className="ml-auto text-right">
                 {measure ? (
                   <>
                     <span
@@ -236,7 +238,10 @@ export function RankedList({ result }: { result: RankResult }) {
                   name={r.name}
                   saveAs={withCouncil(r.name, r.local_authority)}
                   centre={r.centre}
-                  onOpen={() => openArea(r.code, onMap(r))}
+                  onOpen={() => {
+                    renumber();
+                    openArea(r.code, onMap(r));
+                  }}
                 />
               </span>
             </div>

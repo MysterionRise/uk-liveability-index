@@ -125,7 +125,11 @@ export function rowCouncil(covers: RankResult["covers"], row: Pick<RankedArea, "
   return part ? t("councilPartlyIn", { council: row.local_authority, counties: join(part.inside) }) : row.local_authority;
 }
 
-/** An area's name with its council, unless the name has it already ("Leeds", "Leeds 044A"). */
+/** The words of a text and what is between them, each on a line of its own */
+const wordsOf = (text: string) => `\n${text.split(/([^\p{L}\p{N}])/u).join("\n")}\n`;
+
+/** An area's name with its council, unless the name has it already ("Leeds", "Leeds 044A"). By
+ * whole words: Arundel does not name its council, Arun (#603). */
 export function withCouncil(name: string, council: string | null | undefined): string {
-  return council && !name.includes(council) ? `${name}, ${council}` : name;
+  return council && !wordsOf(name).includes(wordsOf(council)) ? `${name}, ${council}` : name;
 }

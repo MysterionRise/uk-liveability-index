@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import { usePanel } from "@/components/PanelContext";
+import { ShortlistFull } from "@/components/SavedAreas";
 import { AreaActions, AreaActionsRoom } from "@/components/genui/AreaActions";
 import { searchPlaces } from "@/lib/api";
 import type { Place } from "@/lib/contracts.gen";
@@ -12,6 +13,7 @@ import { withCouncil } from "@/lib/cards";
 import { useCoverageIn, useDemoCityList } from "@/lib/copy";
 import { looksLikeEircode } from "@/lib/eircode";
 import { nationOf, useLevelWords } from "@/lib/levels";
+import { dropNumbers } from "@/lib/rankings";
 
 // Kinds with a word of their own; an area tier takes its nation's word (lib/levels)
 const KINDS = ["postcode", "postcode_district", "postcode_sector", "place", "county", "region", "nation"] as const;
@@ -157,6 +159,8 @@ export function SearchBox() {
           ] as [number, number, number, number])
         : null;
     const card = cardOf(place);
+    // It is outlined for itself now, and not as the one row of a ranking (#602)
+    if (place.code) dropNumbers([place.code]);
     update((s) => ({
       ...s,
       map: {
@@ -294,6 +298,8 @@ export function SearchBox() {
               <AreaActions code={p.code} name={p.name} saveAs={withCouncil(p.name, p.detail)} centre={p.centre} onOpen={() => choose(p)} compact />
             </div>
           ))}
+          {/* The panel says it as well, and the list can lie over it */}
+          <ShortlistFull />
         </div>
       )}
     </div>

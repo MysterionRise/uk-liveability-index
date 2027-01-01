@@ -2,8 +2,8 @@
 
 /** The rankings on the page, by the areas they list: the map puts a row's number on the outline
  * of its area (#405). The page's state holds the codes alone, and the outlines of a comparison
- * or of a search are no ranking's. */
-import { useSyncExternalStore } from "react";
+ * or of a search are no ranking's, though the areas can be the same (#602). */
+import { useEffect, useSyncExternalStore } from "react";
 
 import type { Point, RankResult } from "./contracts.gen";
 
@@ -13,8 +13,6 @@ export interface Ranked {
   centre: Point;
 }
 
-/** So many of a long conversation's are kept, the latest */
-const KEPT = 50;
 const rankings = new Map<string, Ranked[]>();
 const listeners = new Set<() => void>();
 const keyOf = (codes: string[]) => codes.join();
@@ -23,15 +21,30 @@ const subscribe = (changed: () => void) => {
   return () => void listeners.delete(changed);
 };
 
-export function noteRanking(results: RankResult["results"]): void {
-  const key = keyOf(results.map((r) => r.code));
-  if (!key) return;
-  const known = rankings.get(key);
-  // The same list as before stays the same object, and comes last again
-  rankings.delete(key);
-  rankings.set(key, known ?? results.map(({ code, rank, centre }) => ({ code, rank, centre })));
-  if (rankings.size > KEPT) rankings.delete(rankings.keys().next().value!);
-  if (!known) listeners.forEach((changed) => changed());
+function numberAreas(areas: Ranked[]): void {
+  const key = keyOf(areas.map((a) => a.code));
+  // The same list as before stays the same object
+  if (!key || rankings.has(key)) return;
+  rankings.set(key, areas);
+  listeners.forEach((changed) => changed());
+}
+
+/** These areas, in this order, are outlined for something else, or their list is gone. */
+export function dropNumbers(codes: string[]): void {
+  if (rankings.delete(keyOf(codes))) listeners.forEach((changed) => changed());
+}
+
+/** Numbers the areas of a ranking for as long as its card is on the page. Gives back what does so
+ * again when a row is pressed: a comparison of the same areas can have come since. */
+export function useNumbers(results: RankResult["results"]): () => void {
+  // By what it says: a card is given its result anew each time the chat is drawn
+  const said = JSON.stringify(results.map(({ code, rank, centre }) => ({ code, rank, centre })));
+  useEffect(() => {
+    const areas = JSON.parse(said) as Ranked[];
+    numberAreas(areas);
+    return () => dropNumbers(areas.map((a) => a.code));
+  }, [said]);
+  return () => numberAreas(JSON.parse(said));
 }
 
 /** The ranking that lists exactly these areas in this order, once its card is there. */

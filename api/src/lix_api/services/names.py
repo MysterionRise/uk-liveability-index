@@ -5,6 +5,8 @@ Gaelic (``_gd``); a service asked for a locale returns the localised form as ``n
 the English beside it as ``name_en`` when they differ, so the page can show both.
 """
 
+from lix_core.config import LEVEL_KEYS
+
 LOCALES = ("en", "cy", "gd", "ga")
 
 
@@ -64,6 +66,26 @@ def ruc_label(store, row: dict, locale: str | None) -> str | None:
     classes = ((store.manifest.get("i18n") or {}).get(code) or {}).get("urban_rural") or {}
     label = (classes.get(row.get("nation")) or {}).get(str(row.get("ruc21cd")))
     return label or english
+
+
+def told_apart(areas, nations: dict) -> list[str]:
+    """What to call each of ``areas`` (with ``code``, ``level`` and ``name``) in one text: its
+    name, with its level behind it where another has the same, "Donegal (council)" and "Donegal
+    (electoral division)", and with its code where the level does not tell them apart.
+    ``nations``: the geography's, which have the levels' names."""
+
+    def level(a) -> str:
+        levels = (nations.get(a.code[:1]) or {}).get("levels") or {}
+        return (levels.get(LEVEL_KEYS[a.level]) or {}).get("label") or a.code
+
+    names = [a.name for a in areas]
+    full = [f"{a.name} ({level(a)})" for a in areas]
+    return [
+        a.name
+        if names.count(a.name) == 1
+        else (words if full.count(words) == 1 else f"{a.name} ({a.code})")
+        for a, words in zip(areas, full, strict=True)
+    ]
 
 
 def council_name(store, name: str | None, locale: str | None) -> str | None:

@@ -5,6 +5,7 @@ import { Fragment, useMemo, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
 import type { Searched } from "@/components/PanelContext";
+import { useSavedAreas } from "@/components/SavedAreas";
 import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
 import { LeftOut } from "@/components/genui/LeftOut";
 import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
@@ -120,6 +121,7 @@ export function AreaProfileCard({
   searched?: Searched | null;
 }) {
   const { state, update } = useLiveability();
+  const { toggle } = useSavedAreas();
   const { manifest, scores } = useData();
   const locale = useLocale();
   const t = useTranslations("Profile");
@@ -289,14 +291,7 @@ export function AreaProfileCard({
           <button
             className={ICON_BUTTON}
             title={saveLabel}
-            onClick={() =>
-              update((s) => ({
-                ...s,
-                shortlist: s.shortlist.some((i) => i.code === subject.code)
-                  ? s.shortlist.filter((i) => i.code !== subject.code)
-                  : [...s.shortlist, { code: subject.code, name: subject.name, centre: profile.centre }],
-              }))
-            }
+            onClick={() => toggle({ code: subject.code, name: subject.name, centre: profile.centre })}
           >
             <Icon of="star" filled={saved} />
             <span className="sr-only">{saveLabel}</span>

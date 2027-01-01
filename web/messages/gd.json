@@ -512,7 +512,9 @@
     "removed": "Air a thoirt air falbh",
     "removedNamed": "Air a thoirt air falbh: {name}",
     "undo": "Neo-dhèan",
-    "undoNamed": "Neo-dhèan: glèidh {name}"
+    "undoNamed": "Neo-dhèan: glèidh {name}",
+    "full": "Tha {max, number} sgìre air a' gheàrr-liosta, an àireamh as motha a ghabhas i. Thoir tè air falbh gus tè eile a shàbhaladh.",
+    "openList": "Fosgail a' gheàrr-liosta"
   },
   "Analyst": {
     "sqlLabel": "SQL (DuckDB, leughadh a-mhàin) thar nan clàran lsoa, pois, areas, places, indicators",

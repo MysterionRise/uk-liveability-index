@@ -1,9 +1,10 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useData, useLiveability } from "@/components/AppData";
+import { neighbour, useSavedAreas } from "@/components/SavedAreas";
 import { useOpenArea } from "@/components/genui/AreaActions";
 import { ComparisonTable } from "@/components/genui/ComparisonTable";
 import { formatValue } from "@/components/ui";
@@ -17,36 +18,16 @@ import { useSavedFacts } from "@/lib/savedFacts";
 import type { Bbox, LiveabilityState } from "@/lib/state";
 
 const MAX_COMPARE = 5;
-// How long a removed area can be put back, ms
-const UNDO_FOR = 8000;
-
 type Item = LiveabilityState["shortlist"][number];
 
 // 44 px to a finger
 const LINK = "shrink-0 text-xs underline pointer-coarse:min-h-11 pointer-coarse:min-w-11";
 
-/** What takes the focus of a row that goes: the area after it, or before it, or the tab. */
-function neighbour(row: Element | null): HTMLElement | null {
-  for (const side of ["nextElementSibling", "previousElementSibling"] as const) {
-    for (let at = row?.[side]; at; at = at[side]) if (!at.matches("[data-removed]")) return at.querySelector("button");
-  }
-  return document.getElementById("tab-shortlist");
-}
-
 /** The line that a removed area leaves for a while. */
-function Removed({ item, onUndo, onOver }: { item: Item; onUndo: () => void; onOver: (code: string) => void }) {
+function Removed({ item, onUndo }: { item: Item; onUndo: () => void }) {
   const t = useTranslations("Shortlist");
-  const row = useRef<HTMLLIElement>(null);
-  const { code } = item;
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (row.current?.contains(document.activeElement)) neighbour(row.current)?.focus();
-      onOver(code);
-    }, UNDO_FOR);
-    return () => clearTimeout(timer);
-  }, [code, onOver]);
   return (
-    <li ref={row} data-removed className="flex items-center gap-2 py-2 text-xs text-[var(--text-muted)]">
+    <li data-removed={item.code} className="flex items-center gap-2 py-2 text-xs text-[var(--text-muted)]">
       <span className="min-w-0 flex-1 truncate">{item.name}</span>
       <span className="shrink-0">{t("removed")} ·</span>
       <button className={`${LINK} -ml-1 text-[var(--text-primary)]`} aria-label={t("undoNamed", { name: item.name })} onClick={onUndo}>
@@ -60,6 +41,7 @@ function Removed({ item, onUndo, onOver }: { item: Item; onUndo: () => void; onO
  * shared with the assistant. */
 export function ShortlistPanel() {
   const { state, update } = useLiveability();
+  const { removed, told, remove: takeOut, putBack } = useSavedAreas();
   const { manifest, scores } = useData();
   const t = useTranslations("Shortlist");
   const tr = useTranslations("Ranked");
@@ -73,11 +55,6 @@ export function ShortlistPanel() {
     result?: Comparison;
     error?: string;
   } | null>(null);
-  // What was taken out, and the place in the list that it had: it leaves a line there for a
-  // while that puts it back
-  const [removed, setRemoved] = useState<{ item: Item; at: number }[]>([]);
-  // The one that a screen reader is told of, until it is back in the list or its line is gone
-  const [told, setTold] = useState<Item | null>(null);
   const { shortlist, preset, theme_weights, indicator_weights } = state;
   const codes = shortlist.slice(0, MAX_COMPARE).map((i) => i.code);
   const key = `${codes.join(",")}|${state.preset}|${JSON.stringify(state.theme_weights)}|${JSON.stringify(state.indicator_weights)}`;
@@ -102,18 +79,6 @@ export function ShortlistPanel() {
     list.current?.querySelector<HTMLElement>(`[data-code="${back.current}"] button`)?.focus();
     back.current = null;
   }, [shortlist]);
-  // Its line is gone, and the lines after it are one place further up
-  const over = useCallback(
-    (code: string) => {
-      setTold((item) => (item?.code === code ? null : item));
-      setRemoved((was) => {
-        const at = was.find((r) => r.item.code === code)?.at ?? 0;
-        return was.filter((r) => r.item.code !== code).map((r) => (r.at > at ? { ...r, at: r.at - 1 } : r));
-      });
-    },
-    [],
-  );
-
   if (rows.length === 0) {
     return (
       <p className="p-4 text-sm text-[var(--text-secondary)]">{t("empty")}</p>
@@ -124,18 +89,12 @@ export function ShortlistPanel() {
     // This button goes with its area, so the focus goes to the area that takes its place, or
     // to the tab when that was the last one (#372)
     neighbour(row)?.focus();
-    const at = rows.findIndex((r) => r.item.code === item.code);
-    setRemoved((was) => [...was.filter((r) => r.item.code !== item.code), { item, at }]);
-    setTold(item);
-    update((s) => ({ ...s, shortlist: s.shortlist.filter((i) => i.code !== item.code) }));
+    takeOut(item, rows.findIndex((r) => r.item.code === item.code));
   };
-  const putBack = (item: Item) => {
+  const undo = (item: Item) => {
     // Before the areas that came after it, as many of them as are still there
     const at = rows.slice(0, rows.findIndex((r) => r.item.code === item.code)).filter((r) => !r.gone).length;
-    back.current = item.code;
-    setRemoved((was) => was.filter((r) => r.item.code !== item.code));
-    setTold(null);
-    update((s) => ({ ...s, shortlist: [...s.shortlist.slice(0, at), item, ...s.shortlist.slice(at)] }));
+    if (putBack(item, at)) back.current = item.code;
   };
   return (
     <div className="p-2">
@@ -151,7 +110,7 @@ export function ShortlistPanel() {
         ref={list}
       >
         {rows.map(({ item, gone }) => {
-          if (gone) return <Removed key={`${item.code} removed`} item={item} onUndo={() => putBack(item)} onOver={over} />;
+          if (gone) return <Removed key={`${item.code} removed`} item={item} onUndo={() => undo(item)} />;
           const tier = scores ? tierOf(scores, item.code) : undefined;
           const overall = overalls?.get(item.code);
           const { council, price } = facts(item.code) ?? {};

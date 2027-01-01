@@ -10,7 +10,7 @@ from lix_api.models import ComparedArea, Comparison
 from lix_api.services import conditions as conds
 from lix_api.services.areas import left_out, stand_in
 from lix_api.services.measures import URBAN, compared_rows
-from lix_api.services.names import localised
+from lix_api.services.names import council_name, localised, told_apart
 from lix_api.services.scoring import (
     ThemeWeights,
     area_score,
@@ -252,6 +252,18 @@ def compare_areas(
 
     if len(picked) < 2:
         raise OneArea(f"{picked[0][1]} ({picked[0][0]})")
+    # Ten electoral divisions and neighbourhoods are called Newtown, each in another council. An
+    # area in the council of its own name is told from that by its level (`told_apart`)
+    council = {code: rows["lad_nm"][0] for code, rows in small_areas.items()}
+    lying_in: dict[str, set[str]] = {}
+    for code, label, *_ in picked:
+        lying_in.setdefault(label, set()).add(council[code])
+    picked = [
+        (code, f"{label}, {council_name(store, council[code], locale)}", level, *rest)
+        if level != "lad" and len(lying_in[label]) > 1
+        else (code, label, level, *rest)
+        for code, label, level, *rest in picked
+    ]
 
     # One row per indicator any area shows: the usual one, and a substitute beside it
     # when another area's nation lacks the usual one
@@ -303,7 +315,8 @@ def compare_areas(
         if why := _across(store, i, nations):
             across[i] = why
     labels = {i: store.indicators[i].label for i in rows_shown}
-    name_of = {a.code: a.name for a in areas}
+    called = told_apart(areas, store.geography["nations"])
+    name_of = {a.code: name for a, name in zip(areas, called, strict=True)}
     not_counted = "; ".join(
         f"{labels[i]} in {' and '.join(name_of[c] for c in codes)}"
         for i, codes in estimated.items()

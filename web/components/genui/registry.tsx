@@ -23,6 +23,7 @@ import { type SqlData, SqlResult } from "@/components/genui/SqlResult";
 import { parseResult } from "@/components/ui";
 import { useLabels } from "@/lib/labels";
 import type { AreaProfile, Comparison, Explanation, IndicatorInfo, Place, PoiResult, RankResult, WeightProfile } from "@/lib/contracts.gen";
+import { dropNumbers } from "@/lib/rankings";
 
 const anyArgs = z.record(z.string(), z.unknown());
 
@@ -107,6 +108,13 @@ function useToolCard<T>(
   );
 }
 
+/** The areas of a comparison are outlined and in no order, also where a ranking had the same (#602). */
+function Compared({ comparison }: { comparison: Comparison }) {
+  const codes = comparison.areas.map((a) => a.code).join();
+  useEffect(() => dropNumbers(codes.split(",")), [codes]);
+  return <ComparisonTable comparison={comparison} />;
+}
+
 function WeightsChip({ w }: { w: { preset: string; theme_weights: Record<string, number> } }) {
   const t = useTranslations("Registry");
   const labels = useLabels();
@@ -181,7 +189,7 @@ export function GenerativeUI() {
   const list = Array.isArray;
   useToolCard<RankResult>("rank_areas", (r) => list(r.results), (r) => <RankedList result={r} />);
   useToolCard<AreaProfile>("get_area_profile", (p) => Boolean(p.lsoa21cd) && list(p.themes), (p) => <AreaProfileCard profile={p} />);
-  useToolCard<Comparison>("compare_areas", (c) => list(c.areas), (c) => <ComparisonTable comparison={c} />);
+  useToolCard<Comparison>("compare_areas", (c) => list(c.areas), (c) => <Compared comparison={c} />);
   useToolCard<PoiResult>("nearest_pois", (r) => list(r.pois), (r) => <PoiList result={r} />);
   useToolCard<Explanation>("explain_score", (e) => list(e.contributions), (e) => <MethodExplainer explanation={e} />);
   useToolCard<SqlData>("run_sql", (d) => list(d.rows) && list(d.columns), (d, args) => <SqlResult data={d} query={String(args.query ?? "")} />);
