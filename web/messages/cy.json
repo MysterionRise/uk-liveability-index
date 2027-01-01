@@ -442,6 +442,7 @@
     "or": "neu",
     "conditions": "{count, number} amod",
     "ourChoice": "ein dewis ni",
+    "yourBudget": "eich cyllideb",
     "meetsOf": "ardaloedd o'r {total, number} sy'n ei fodloni",
     "listed": "{count, number} ar y rhestr",
     "parts": "{met, number} allan o {parts, number} rhan",

@@ -131,3 +131,16 @@ describe("what a comparison was asked about (#489)", () => {
     expect(html.lastIndexOf('data-testid="not-checked"')).toBeLessThan(html.indexOf("<table"));
   });
 });
+
+describe("a figure of a comparison that is no count (#598)", () => {
+  it.each(LANGUAGES)("says so under it, and the counted one beside it does not (%s)", (...language) => {
+    manifest.indicators = [{ id: "crime_burglary", label: "Burglary", unit: "per 1,000 residents a year" }];
+    const burglary = (area: object, crime_burglary: number) => ({ ...area, indicators: { crime_burglary } });
+    const html = card([burglary(COUNCIL, 3.2), burglary(DIVISION, 4.1)], {
+      indicator_labels: { crime_burglary: "Burglary" }, estimated: { crime_burglary: ["I02000746"] },
+    }, language);
+    const [, counted, guessed] = [...html.match(/<tr[^>]*>(?:(?!<tr).)*3\.2.*?<\/tr>/s)![0].matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map((c) => text(c[1]));
+    expect(counted).not.toContain(language[1].Quality.imputed);
+    expect(guessed).toMatch(new RegExp(`${language[1].Quality.imputed}$`));
+  });
+});

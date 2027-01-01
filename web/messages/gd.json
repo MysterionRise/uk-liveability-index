@@ -442,6 +442,7 @@
     "or": "no",
     "conditions": "{count, plural, one {# chumha} two {# chumha} few {# cumhaichean} other {# cumha}}",
     "ourChoice": "ar roghainn-ne",
+    "yourBudget": "am buidseat agad",
     "meetsOf": "sgìrean den {total, number} a tha ga choileanadh",
     "listed": "{count, number} air an liosta",
     "parts": "{met, number} à {parts, plural, one {# phàirt} two {# phàirt} few {# pàirtean} other {# pàirt}}",

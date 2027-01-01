@@ -163,8 +163,14 @@ describe("a budget to buy or to rent, of which one is enough (#621)", () => {
   it("is one condition of two lines", () => {
     const html = card(list());
     expect(conditions(html).slice(0, 2)).toEqual([
-      "Typical house price £320,000 or less 60 60 of 107",
-      "or Private rent £1,000 a month or less 107 107 of 107",
+      "Typical house price £320,000 or less · your budget 60 60 of 107",
+      "or Private rent £1,000 a month or less · your budget 107 107 of 107",
+    ]);
+    // With another rent in the question, only the price is still the budget of the profile
+    const asked = { ...BUDGET[1], at_most: 1100, from_profile: false };
+    expect(conditions(card(list({ filters: [BUDGET[0], asked, STATION] }))).slice(0, 2)).toEqual([
+      "Typical house price £320,000 or less · your budget 60 60 of 107",
+      "or Private rent £1,100 a month or less 107 107 of 107",
     ]);
     expect(text(html)).toContain("2 conditions · our choice: 1 ");
     expect(conditions(card(list({ filters: [{ ...BUDGET[1], or_else: null }, STATION] })))[0]).toMatch(/^Private rent/);
@@ -305,5 +311,55 @@ describe("a ranking from before conditions", () => {
       "Top 1 area in Leeds 9 of 107 · Typical house price £300,000 or less · Safety 60 or more · weighting: Balanced " +
         `1 Garforth East 72 Leeds · typical price £288,542 Open Saved Open Save ${en.Ranked.note}`,
     );
+  });
+});
+
+describe("whose limit it is, and what is no count (#572, #598)", () => {
+  const BURGLARY = filter("indicator:crime_burglary", { at_most: 5, met: 40 });
+  const budget = { ...PRICE, from_profile: true };
+  const YOURS = { en: "your budget", cy: "eich cyllideb", gd: "am buidseat agad", ga: "do bhuiséad" };
+
+  it.each(Object.keys(YOURS) as (keyof typeof YOURS)[])("the budget of the reader's profile is theirs, and not our choice (%s)", (locale) => {
+    const html = card(ranking({ filters: [budget, STATION] }), locale);
+    const [price, station] = conditions(html);
+    expect(price).toContain(` · ${YOURS[locale]} `);
+    expect(price).not.toContain(LANGUAGES[locale].Ranked.ourChoice);
+    expect(station).not.toContain(YOURS[locale]);
+    // One of the two is ours
+    expect(text(html)).toContain(`${LANGUAGES[locale].Ranked.ourChoice}: 1`);
+  });
+
+  it("needs no word on our choice where the budget is the one limit", () => {
+    expect(text(card(ranking({ filters: [budget] })))).not.toMatch(/our choice/i);
+  });
+
+  const guessed = (rest: object = {}) =>
+    ranking({
+      filters: [PRICE, BURGLARY], shown: [PRICE, BURGLARY].map(({ measure }) => measured(measure)),
+      results: [area({ ...FIGURES, "indicator:crime_burglary": { value: 3.24, parts_met: 4, parts: 5 } }, { estimated: ["indicator:crime_burglary"], ...rest })],
+    });
+
+  it.each(Object.keys(YOURS) as (keyof typeof YOURS)[])("a figure that is an estimate says so in its row (%s)", (locale) => {
+    const [figures] = part(card(guessed(), locale), "figures", "dl");
+    const [price, burglary] = figures.match(/<dd.*?<\/dd>/gs)!.map(text);
+    expect(price).not.toContain(LANGUAGES[locale].Quality.imputed);
+    expect(burglary).toMatch(new RegExp(`^3\\.2 ${LANGUAGES[locale].Quality.imputed} .*4.*5`));
+  });
+
+  it("so does the figure that the list is ranked by", () => {
+    const by = { sort_by: "indicator:crime_burglary", sort_label: "Burglary", sort_unit: "per 1,000 residents a year" };
+    const at = (html: string) => text(html.match(/data-testid="sort-value".*?<\/button>/s)![0].replace(/^[^>]*>/, ""));
+    expect(at(card({ ...guessed({ sort_value: 3.24 }), ...by } as RankResult))).toMatch(/^3\.2 per 1,000 residents a year estimated overall 72/);
+    expect(at(card({ ...guessed({ sort_value: 3.24, estimated: [] }), ...by } as RankResult))).not.toContain("estimated");
+  });
+
+  it("and that of an area that only just misses", () => {
+    const miss = (code: string, estimated: string[]) => ({
+      code, name: code, local_authority: "Bury", estimated, misses: [{ measure: "indicator:crime_burglary", value: 5.6 }],
+    });
+    const result = { ...guessed(), candidates: 0, results: [], near_misses: [miss("E1", ["indicator:crime_burglary"]), miss("E2", [])] } as unknown as RankResult;
+    const rows = part(card(result), "near-misses", "section")[0].match(/<li.*?<\/li>/gs)!.map(text);
+    expect(rows[0]).toContain("Burglary 5.6 estimated · limit 5 per 1,000 residents a year");
+    expect(rows[1]).toContain("Burglary 5.6 · limit 5 per 1,000 residents a year");
   });
 });

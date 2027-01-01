@@ -238,7 +238,9 @@ def compare_areas(
         for i in requested:
             pick = stand_in(store, first, i)
             shown[i] = (pick, figure(wmean(f"raw__{pick}")) if pick else None)
-            if pick and rows.select(estimated(pick)).item():
+        # Once each: one measure can stand in for several, as Scotland's recorded crime does
+        for pick in dict.fromkeys(pick for pick, _ in shown.values() if pick):
+            if rows.select(estimated(pick)).item():
                 estimates.setdefault(pick, []).append(code)
         picked.append((
             code, label, level, score("overall"),
@@ -336,8 +338,8 @@ def compare_areas(
         if level == "lsoa" and store.features["msoa21cd"][store.lsoa_index[code]] != code
     }
     if parts and len(parts) < len(areas):
-        small = " and ".join(a.name for a in areas if a.code in parts)
-        whole = " and ".join(a.name for a in areas if a.code not in parts)
+        small = " and ".join(name_of[a.code] for a in areas if a.code in parts)
+        whole = " and ".join(name_of[a.code] for a in areas if a.code not in parts)
         notes.append(
             f"Not areas of one size: {small} is one small area, and {whole} a whole "
             "neighbourhood or council. Say so."

@@ -442,6 +442,7 @@
     "or": "nó",
     "conditions": "{count, plural, one {# choinníoll} two {# choinníoll} few {# choinníoll} many {# gcoinníoll} other {# coinníoll}}",
     "ourChoice": "ár rogha féin",
+    "yourBudget": "do bhuiséad",
     "meetsOf": "ceantair as {total, number} a chomhlíonann é",
     "listed": "{count, number} ar an liosta",
     "parts": "{met, number} as {parts, plural, one {# chuid} two {# chuid} few {# chuid} many {# gcuid} other {# cuid}}",
