@@ -54,7 +54,7 @@ export function byWeight(manifest: Manifest, { preset, theme_weights, indicator_
 }
 
 /** A comparison with the measures that were asked for after it. */
-const withMore = (comparison: Comparison, more: Comparison[]): Comparison =>
+export const withMore = (comparison: Comparison, more: Comparison[]): Comparison =>
   more.reduce(
     (all, m) => ({
       ...all,

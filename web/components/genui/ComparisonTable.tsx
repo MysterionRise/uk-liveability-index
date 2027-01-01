@@ -16,6 +16,7 @@ import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 import { useMeasureWords } from "@/lib/measures";
 import { themeVar } from "@/lib/palette";
+import { yearsOf } from "@/lib/period";
 
 const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
 const figure = (area: Comparison["areas"][number], id: string) => (area.indicators as Record<string, number | null>)[id];
@@ -53,6 +54,16 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
     const line = shown.has(id) && sourcesLine(by);
     return line ? [{ id, line }] : [];
   });
+  // Scotland's price is of 2023 and England's of the last twelve months. The line on that is under
+  // the table, far below the two figures with five areas beside each other: each has its years (#649)
+  const years = (id: string, code: string) => {
+    const of = Object.entries(comparison.published_by?.[id] ?? {}).map(([source, nations]) => {
+      const period = manifest?.sources?.[source]?.period;
+      return { nations, years: period ? yearsOf(period) : null };
+    });
+    if (new Set(of.map((s) => s.years)).size < 2) return null;
+    return of.find((s) => s.nations.includes(nationOf(code) ?? ""))?.years;
+  };
   // The scores that are without a measure the area has no figure for: likewise (#524)
   const leftOut = leftOutOf({ areas }, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
   // The API says which areas a row favours: none where the figures are not like for like, as
@@ -112,6 +123,9 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
             <td key={a.code} className={`py-1 pr-2 ${bold(measure, areas.map((b) => formatValue(figure(b, id), unit, locale)), i)}`}>
               <ValueWithUnit value={figure(a, id)} id={id} unit={unit} />
               {comparison.estimated?.[id]?.includes(a.code) && <EstimateMark />}
+              {figure(a, id) != null && years(id, a.code) && (
+                <span className="block text-[10px] font-normal text-[var(--text-muted)]" data-testid="figure-years">{years(id, a.code)}</span>
+              )}
             </td>
           ))}
         </tr>

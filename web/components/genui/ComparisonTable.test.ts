@@ -17,7 +17,7 @@ vi.mock("@/components/AppData", () => ({
     manifest: {
       themes: { safety: { label: "Safety" }, education: { label: "Schools & childcare" }, housing: { label: "Housing & affordability" } },
       indicators: [{ id: "house_price", label: "Typical house price", unit: "£", theme: "housing" }],
-      sources: { price_paid: { period: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" } }, ros_house_prices: { period: { label: "calendar year 2023", start: "2023-01-01", end: "2023-12-31", kind: "year" } } },
+      sources: { the_same_months: { period: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" } }, price_paid: { period: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" } }, ros_house_prices: { period: { label: "calendar year 2023", start: "2023-01-01", end: "2023-12-31", kind: "year" } } },
       presets: { balanced: { label: "Balanced" } }, geography: { active: ["E", "N", "I"], nations: {} },
     },
   }),
@@ -96,6 +96,22 @@ describe("prices that the nations publish apart", () => {
 
   it.each([["cy", cy, "a'r Alban (2023)"], ["gd", gd, "Alba (2023)"], ["ga", ga, "Albain (2023)"]])("does so in %s", (locale, messages, scotland) => {
     expect(said(card(priced, locale, messages))?.toLowerCase()).toContain(scotland.toLowerCase());
+  });
+
+  /** The years under the figures, in the order of the table. */
+  const years = (html: string) => [...html.matchAll(/data-testid="figure-years"[^>]*>([^<]*)/g)].map((m) => m[1]);
+
+  // The line on it stood 475 px below the figures, and 1,540 px with five areas
+  it.each([["en", en], ["cy", cy], ["gd", gd], ["ga", ga]])("has the years of each figure under it, in %s", (locale, messages) => {
+    expect(years(card(priced, locale, messages))).toEqual(["2025–2026", "2023"]);
+  });
+
+  it("has none under a gap, nor where the figures are of one time or one source", () => {
+    const [york, edinburgh] = priced.areas;
+    const gap = { ...york, code: "S12000017", name: "Highland", indicators: { house_price: null } };
+    expect(years(card({ ...priced, areas: [york, gap, edinburgh] } as unknown as Comparison))).toEqual(["2025–2026", "2023"]);
+    expect(years(card({ ...priced, published_by: { house_price: { price_paid: ["E"], the_same_months: ["S"] } } }))).toEqual([]);
+    expect(years(card({ ...priced, published_by: { house_price: { price_paid: ["E", "S"] } } }))).toEqual([]);
   });
 
   it("says nothing of a row that is not shown, or where one source has both", () => {

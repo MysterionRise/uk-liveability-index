@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { formatValue, unitSuffix } from "./format";
+import { formatValue, joinNames, unitSuffix } from "./format";
+
+describe("joinNames", () => {
+  it("has 'a Chymru' in Welsh, and leaves other names as they are", () => {
+    const welsh = (...names: string[]) => joinNames(names, "cy-GB", "a");
+    expect(welsh("Lloegr", "Cymru")).toBe("Lloegr a Chymru");
+    expect(welsh("Gogledd Iwerddon", "Lloegr", "Cymru")).toBe("Gogledd Iwerddon, Lloegr a Chymru");
+    expect(welsh("Cymru", "Lloegr")).toBe("Cymru a Lloegr");
+    expect(welsh("Lloegr", "yr Alban")).toBe("Lloegr a'r Alban");
+    expect(welsh("Lloegr", "Iwerddon")).toBe("Lloegr ac Iwerddon");
+    expect(welsh("Leeds", "Calderdale")).toBe("Leeds a Calderdale");
+    expect(joinNames(["Sasainn", "Cymru"], "gd", "agus")).toBe("Sasainn agus Cymru");
+  });
+});
 
 describe("formatValue", () => {
   it("formats money, distance and percentages", () => {

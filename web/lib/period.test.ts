@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDataTo, formatDay, formatPeriod } from "./period";
+import { formatDataTo, formatDay, formatPeriod, yearsOf } from "./period";
 
 describe("formatPeriod", () => {
   it("prints each kind from its dates in the given language", () => {
@@ -31,6 +31,23 @@ describe("formatPeriod", () => {
 
   it("falls back to the label when a date is missing", () => {
     expect(formatPeriod({ label: "some month", kind: "month" })).toBe("some month");
+  });
+});
+
+describe("yearsOf", () => {
+  it.each([
+    ["12 months to October 2026", "2026-10-01", "2026-10-31", "month", "2025–2026"],
+    ["12 months to December 2026", "2026-12-01", "2026-12-31", "month", "2026"],
+    ["August 2026", "2026-08-01", "2026-08-31", "month", "2026"],
+    ["calendar year 2023", "2023-01-01", "2023-12-31", "year", "2023"],
+    ["2024", "2024-01-01", "2024-12-31", "text", "2024"],
+    ["September 2023 to August 2026", "2023-09-01", "2026-08-31", "range", "2023–2026"],
+  ] as const)("has the years of %s and nothing that is a word", (label, start, end, kind, years) => {
+    expect(yearsOf({ label, start, end, kind })).toBe(years);
+  });
+
+  it("has none of a period without dates", () => {
+    expect(yearsOf({ label: "some month", kind: "month" })).toBeNull();
   });
 });
 
