@@ -55,21 +55,23 @@ test("a new conversation has no list, and the map no numbers", async ({ page }) 
   await expect.poll(() => numbers(page), { timeout: 15_000 }).toEqual(["1", "2", "3"]);
 });
 
-test("a comparison of a ranking's areas has no numbers, until a row of the ranking is pressed", async ({ page }) => {
-  await replay(page, (n, { state }) =>
-    n === 1
-      ? answer(n, "rank_areas", ranking(NEIGHBOURHOODS), NEIGHBOURHOODS, state)
-      : answer(n, "compare_areas", comparison(NEIGHBOURHOODS), NEIGHBOURHOODS, state),
-  );
-  await ask(page);
-  await expect.poll(() => numbers(page), { timeout: 15_000 }).toEqual(["1", "2", "3"]);
-  await ask(page);
-  await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 15_000 });
-  await expect.poll(() => numbers(page)).toEqual([]);
-  expect(await outlined(page)).toContain(NEIGHBOURHOODS[1]);
-  await page.getByTestId("ranked-list").locator("ol li").nth(1).getByRole("button").first().click();
-  await expect.poll(() => numbers(page)).toEqual(["1", "2", "3"]);
-});
+for (const [what, button] of [["a row of the ranking", 0], ["its “Open”", 1]] as const) {
+  test(`a comparison of a ranking's areas has no numbers, until ${what} is pressed`, async ({ page }) => {
+    await replay(page, (n, { state }) =>
+      n === 1
+        ? answer(n, "rank_areas", ranking(NEIGHBOURHOODS), NEIGHBOURHOODS, state)
+        : answer(n, "compare_areas", comparison(NEIGHBOURHOODS), NEIGHBOURHOODS, state),
+    );
+    await ask(page);
+    await expect.poll(() => numbers(page), { timeout: 15_000 }).toEqual(["1", "2", "3"]);
+    await ask(page);
+    await expect(page.getByTestId("comparison")).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => numbers(page)).toEqual([]);
+    expect(await outlined(page)).toContain(NEIGHBOURHOODS[1]);
+    await page.getByTestId("ranked-list").locator("ol li").nth(1).getByRole("button").nth(button).click();
+    await expect.poll(() => numbers(page)).toEqual(["1", "2", "3"]);
+  });
+}
 
 test("a council that is searched for is no first of a list", async ({ page }) => {
   await replay(page, (n, { state }) => answer(n, "rank_areas", ranking([LEEDS]), [LEEDS], state));

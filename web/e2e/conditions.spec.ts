@@ -99,13 +99,17 @@ test("an area that only just misses can be saved and opened, and the map goes th
   await expect.poll(zoom, { timeout: 15_000 }).toBeGreaterThan(before + 2);
 });
 
-for (const [width, locale, unit] of [[1400, "en", "per 1,000 residents a year"], [320, "gd", "per 1,000 residents a year"], [320, "gd", "patients per FTE GP"]] as const) {
-  test(`a long unit beside the figure leaves a name its words, at ${width} px (${locale}, ${unit})`, async ({ page }) => {
+for (const [width, locale, id, unit] of [
+  [1400, "en", "crime_burglary", "per 1,000 residents a year"],
+  [320, "gd", "crime_burglary", "per 1,000 residents a year"],
+  [320, "gd", "patients_per_gp", "patients per FTE GP"],
+] as const) {
+  test(`a long unit beside the figure leaves a name its words, at ${width} px (${locale}, ${id})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await largeText(page, 100);
     const names = ["Winstanley", "Ashton-in-Makerfield East"];
     const card = await ask(page, ranking({
-      sort_by: unit.startsWith("per") ? "indicator:crime_burglary" : "indicator:gp_patients", sort_label: "-", sort_unit: unit, filters: [], shown: [],
+      sort_by: `indicator:${id}`, sort_label: "-", sort_unit: unit, filters: [], shown: [],
       results: names.map((name, i) => ({ ...area(i), name, sort_value: 2239.4 })),
     }), locale);
     for (const name of names) {
