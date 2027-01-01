@@ -289,9 +289,11 @@ def indicator_value(
 Ranks = dict[Base, dict[str, float]]
 
 
-def ranks_of(store: Store, row: dict, among: pl.DataFrame | None = None) -> Ranks:
-    """``better_than`` for each base that the page can be set to."""
-    return {base: better_than(store, row, base, among) for base in get_args(Base)}
+def ranks_of(store: Store, card: Card) -> Ranks:
+    """``better_than`` for each base that the page can be set to: of the area's scores as they are
+    ranked (``Store.ranked``), for its own figure has more digits than those."""
+    row = card.ranked.row(card.at, named=True)
+    return {base: better_than(store, row, base, card.ranked) for base in get_args(Base)}
 
 
 def compared(ranks: Ranks, values: list[IndicatorValue]) -> list[IndicatorValue]:
@@ -460,7 +462,7 @@ def area_profile(
         )  # fmt: skip
         for t, spec in store.themes.items()
     ]
-    ranks = ranks_of(store, row, card.ranked)
+    ranks = ranks_of(store, card)
     scored = compared(ranks, [indicator_value(store, row, i.id) for i in store.scored])
     strengths, weaknesses = strong_and_weak(ranks["uk"], scored)
     within = {}

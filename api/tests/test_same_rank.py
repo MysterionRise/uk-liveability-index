@@ -1,4 +1,5 @@
-"""The card ranks a measure as the pack does: areas with the same value share their place (#608)."""
+"""The card ranks a measure as the map does, in whole hundredths: areas with the same value share
+their place (#608, #668)."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,7 +9,8 @@ import pytest
 
 from lix_api.services.scoring import better_than
 from lix_api.store import Store
-from lix_core.scoring import RANKED_DIGITS, percentile_rank
+from lix_core.paths import get_project_root
+from lix_core.scoring import percentile_rank
 
 # Half the areas have the same wet days. In some of them the build's arithmetic left another
 # tenth digit, above or below
@@ -30,7 +32,7 @@ def store(benchmark: str | None, own_rule: str, scores=WET_DAYS, nations=NATIONS
 
 
 def cards(kept: Store) -> list[float | None]:
-    return [better_than(kept, r).get("wet_days") for r in kept.features.iter_rows(named=True)]
+    return [better_than(kept, r).get("wet_days") for r in kept.ranked.iter_rows(named=True)]
 
 
 def test_areas_with_the_same_value_have_the_same_figure():
@@ -65,6 +67,47 @@ def test_the_columns_are_rounded_once_and_not_for_every_card(monkeypatch):
     assert rounded == ["n__wet_days"]
 
 
-def test_a_difference_in_the_digits_that_count_is_kept():
-    step = 10.0 ** (2 - RANKED_DIGITS)  # one of the last digit that counts, for 10 to 99
-    assert cards(store(None, "all", [50.0, 50.0 + step, 60.0], ["E"] * 3)) == [0, 50, 100]
+def test_a_difference_in_the_hundredths_is_kept_and_a_smaller_one_is_none():
+    """Petersfield's small area E01017988 has 99.9998 for nitrogen dioxide, where two areas in
+    three have 100: 68 on the map, and 35 by its card (#668)."""
+    assert cards(store(None, "all", [50.0, 50.01, 60.0], ["E"] * 3)) == [0, 50, 100]
+    assert cards(store(None, "all", [99.9998, 100.0, 60.0], ["E"] * 3)) == [75, 75, 0]
+
+
+def test_each_measure_is_ranked_by_what_the_page_s_file_has():
+    """The map's own ranks are of `scores.parquet`, as the build wrote it."""
+    serve = get_project_root() / "fixtures" / "demo" / "serve"
+    kept, file = Store(serve_dir=serve), pl.read_parquet(serve / "scores.parquet")
+    assert kept.features["lsoa21cd"].equals(file["lsoa21cd"])
+    for spec in kept.scored:
+        known = pl.when(pl.col(spec.id) < 65_535).then(pl.col(spec.id))
+        ranks = kept.ranked.select(percentile_rank(pl.col(f"n__{spec.id}"))).to_series()
+        assert ranks.to_list() == file.select(percentile_rank(known)).to_series().to_list(), spec.id
+
+
+def test_so_are_the_neighbourhoods():
+    """Petersfield has 99.9998 for nitrogen dioxide, where two neighbourhoods in three have 100:
+    66 on the map, and 33 by its card (#668)."""
+    small = {
+        "M1": [99.9998, 100.0], "M2": [100.0, 100.0], "M3": [99.99, 100.0],
+        "M4": [99.98, 100.0], "M5": [None, 40.0], "M6": [None, None],
+    }  # fmt: skip
+    kept = Store(serve_dir=Path("no pack"))
+    rows = [(code, v) for code, values in small.items() for v in values]
+    vars(kept).update(
+        features=pl.DataFrame(
+            {
+                "msoa21cd": [code for code, _ in rows], "msoa_name": "", "nation": "E",
+                "population": 1_500, "ruc_class": "urban", "urban": True,
+                **dict.fromkeys(("pwc_lat", "pwc_lon"), 0.0),
+                **dict.fromkeys(("bbox_w", "bbox_s", "bbox_e", "bbox_n"), 0.0),
+                "n__no2": [v for _, v in rows],
+            }
+        ),
+        scored=[SimpleNamespace(id="no2", benchmark=None)], headline_rules={"E": "all"},
+    )  # fmt: skip
+    among = kept.neighbourhoods_ranked
+    # 99.995 is 100.00, as the page rounds it, and 99.99 is less
+    assert among["n__no2"].round(6).to_list() == [100, 100, 100, 99.99, 40, None]
+    said = [better_than(kept, r, among=among).get("no2") for r in among.iter_rows(named=True)]
+    assert said == [75, 75, 75, 25, 0, None]

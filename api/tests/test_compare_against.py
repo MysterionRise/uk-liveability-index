@@ -28,7 +28,8 @@ def cities():
 @pytest.fixture(scope="module")
 def on_the_map(cities) -> dict[str, dict[str, dict]]:
     """Base → area → measure → the percentile that the map colours it by, as `useScores` works
-    them out: a measure ranked within each of several nations stays within the area's own."""
+    them out of the page's file: a measure ranked within each of several nations stays within the
+    area's own."""
     nation, kind = pl.col("nation"), pl.col("ruc_class")
     built = set(cities.manifest["geography"]["active"])
     own = nation.is_in([n for n, rule in cities.headline_rules.items() if rule == "nation"])
@@ -36,7 +37,7 @@ def on_the_map(cities) -> dict[str, dict[str, dict]]:
     for i in cities.manifest["indicators"]:
         if i["id"] not in cities.manifest["scored_indicators"]:
             continue
-        score = pl.col(f"n__{i['id']}")
+        score = pl.when(pl.col(i["id"]) < 65_535).then(pl.col(i["id"]))
         within, every = percentile_rank(score, nation), percentile_rank(score)
         each_nation = i["benchmark"] == "nation" and len({*i["coverage"]} & built) > 1
         by = {
@@ -46,11 +47,9 @@ def on_the_map(cities) -> dict[str, dict[str, dict]]:
         }
         for base in BASES:
             ranks[base].append((within if each_nation else by[base]).alias(i["id"]))
+    file = pl.read_parquet(cities.serve_dir / "scores.parquet")
     return {
-        base: {
-            r["lsoa21cd"]: r
-            for r in cities.features.select("lsoa21cd", *of).iter_rows(named=True)
-        }
+        base: {r["lsoa21cd"]: r for r in file.select("lsoa21cd", *of).iter_rows(named=True)}
         for base, of in ranks.items()
     }  # fmt: skip
 
@@ -115,7 +114,7 @@ def test_a_measure_of_one_nation_is_compared_as_any_other(cities, on_the_map):
     them with those, and house prices, which four nations have, with the nation's."""
     assert in_each_nation(cities, cities.indicators["house_price"])
     assert not in_each_nation(cities, cities.indicators["gp_quality"])
-    row = cities.features.filter(
+    row = cities.ranked.filter(
         (pl.col("ruc_class") != "urban") & pl.col("n__gp_quality").is_not_null()
     ).row(0, named=True)
     ranks = {base: better_than(cities, row, base) for base in BASES}
@@ -146,7 +145,7 @@ class TestWhatTheAssistantReads:
         for side in ("strengths", "weaknesses"):
             assert [v["id"] for v in read[side]] == [v.id for v in getattr(sides, side)]
         ranks = better_than(
-            cities, cities.features.row(cities.lsoa_index[scottish], named=True), base
+            cities, cities.ranked.row(cities.lsoa_index[scottish], named=True), base
         )
         for v in [*read["strengths"], *read["weaknesses"], *read["key_facts"]]:
             assert not {"percentile_nation", "percentile_urban_rural"} & v.keys()
@@ -161,7 +160,7 @@ class TestWhatTheAssistantReads:
         why = explain.explain_score(cities, scottish, theme=theme)
         read = as_read("explain_score", why, cities, base=base, earlier=earlier)
         ranks = better_than(
-            cities, cities.features.row(cities.lsoa_index[scottish], named=True), base
+            cities, cities.ranked.row(cities.lsoa_index[scottish], named=True), base
         )
         told = [v for c in read["contributions"] for v in c["indicators"]]
         assert "sunshine" in {v["id"] for v in told}

@@ -168,6 +168,19 @@ def _means(store: Store, small: pl.DataFrame, scores: list[str]) -> pl.DataFrame
     )
 
 
+def neighbourhoods_ranked(store: Store) -> pl.DataFrame:
+    """``Store.ranked`` of the neighbourhoods: the means of what their small areas have there, in
+    whole hundredths again, as the page works them out (``neighbourhoodMeans``). 67% of them have
+    100 for nitrogen dioxide. Petersfield has 99.9998: 66 on the map, and 33 by its card (#668)."""
+    scores = [c for c in store.ranked.columns if c.startswith("n__")]
+    # To seven decimals first, for the last digits of a sum can lie on either side of a half
+    hundredths = (pl.col(scores) * 1e7).round() / 1e5
+    means = _means(store, store.ranked, scores).select(
+        (hundredths.round(mode="half_away_from_zero") / 100).round_sig_figs(RANKED_DIGITS)
+    )
+    return pl.concat([store.neighbourhoods.select("nation", "ruc_class"), means], how="horizontal")
+
+
 def _standing(store: Store, row: dict, areas: pl.DataFrame, every: pl.DataFrame, i: int) -> dict:
     """The scores of a neighbourhood (``row``, the one at ``i``) with its percentiles among the
     others, each under the name that `scores_for` has for it. Of one area, without ranking them

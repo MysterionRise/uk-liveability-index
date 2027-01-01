@@ -153,6 +153,13 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
   if (agent.state && typeof agent.state === "object") pushedByPage.add(agent.state);
 }
 
+/** A link that came while the page was being made: after its first look at the address, and
+ * before it listens. Next.js writes the address that it began with over such a one, so only the
+ * browser's event still has it (#674). */
+let missed: string | null = null;
+const keepMissed = (e: HashChangeEvent) => void (missed = new URL(e.newURL).hash);
+if (typeof window !== "undefined") window.addEventListener("hashchange", keepMissed);
+
 /**
  * The page owns the view state (preset, weights, map, shortlist) and mirrors it into the
  * assistant's shared AG-UI state:
@@ -238,18 +245,28 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // map goes to the area it names and the side panel opens its profile. What cannot be read
   // makes way for the view that is on show, and the page says so
   const address = useRef<string | null>(null);
+  // What the page last read there or wrote itself, while it is on the map. Another one, in an
+  // entry without Next.js's notes, is a link that the browser will tell of in a moment (the event
+  // follows the address by some milliseconds): written over in between, it was lost (#674)
+  const known = useRef<string | null>(null);
+  const write = useCallback((encoded: string) => {
+    writeHash(encoded);
+    known.current = window.location.hash;
+  }, []);
   useEffect(() => {
     const onHash = () => {
       // A heading of a page of text; or Back from one, which brings the view the page has.
       // The HTML standard has this event there, and browsers have so far left it out
-      if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
+      if (!MAP_ROUTE.test(window.location.pathname)) return;
+      known.current = window.location.hash;
+      if (window.location.hash === `#${address.current}`) return;
       const hash = readHash();
       if (!Object.keys(hash).length) {
         if (window.location.hash) {
           setUnreadOver(viewOf(latest.current));
           window.dispatchEvent(new CustomEvent(LINK_ARRIVED, { detail: null }));
         }
-        if (address.current !== null) writeHash(address.current);
+        if (address.current !== null) write(address.current);
         return;
       }
       const s = latest.current;
@@ -272,7 +289,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [commit, flyToSelected]);
+  }, [commit, flyToSelected, write]);
 
   // Snapshots from the assistant replace the page state (adjusted during render, not in an
   // effect). The page's own pushes coming back are not snapshots: see pushedByPage
@@ -301,7 +318,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const saved = readSavedProfile();
     const own = asKept(state, saved, link, manifest);
     address.current = encodeHash(own);
-    if (onMap) writeHash(address.current);
+    const arriving = !window.history.state && window.location.hash !== "" && window.location.hash !== known.current;
+    if (!onMap) known.current = null;
+    else if (!arriving) write(address.current);
     // Never write the empty first frame over a saved list: persist once it has been read
     if (restored.current || state.shortlist.length) {
       restored.current = true;
@@ -309,7 +328,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
     const next = savedFromState(own, saved, link);
     if (next) saveProfile(next);
-  }, [state, held, link, manifest, onMap]);
+  }, [state, held, link, manifest, onMap, write]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {
@@ -352,6 +371,16 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const codes = new Set(s.shortlist.map((i) => i.code));
     commit({ ...s, shortlist: [...saved.filter((i) => !codes.has(i.code)), ...s.shortlist] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // After the effects above, like the saved list, and for the same reason. The address has the
+  // link again before Next.js's own first effect, which goes to what it finds there
+  useEffect(() => {
+    window.removeEventListener("hashchange", keepMissed);
+    if (!missed) return;
+    writeHash(missed.slice(1));
+    missed = null;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
   }, []);
 
   const update = useCallback(
@@ -457,6 +486,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     let label: string;
     let measure: string | undefined;
     let theme: string | undefined;
+    let hundredths = false;
     // Colour by percentile: scores bunch in the middle of 0–100, so percentiles use the
     // whole colour ramp and read as "better than X% of the UK"
     if (layer.startsWith("theme:") && result.themes[layer.slice(6)]) {
@@ -469,6 +499,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
       const id = layer.slice(10);
       lsoa = percentileRank(scores.indicators[id]);
       score = scores.indicators[id];
+      hundredths = true;
       const info = manifest.indicators.find((i) => i.id === id);
       label = measure = labelsFor(manifest, locale).indicator(id);
       theme = info?.theme;
@@ -503,7 +534,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     // A neighbourhood's place is among the neighbourhoods, as on its card. The mean of its small
     // areas' places is another: of Skipton 80, where the card says 90 (#651)
     const around = neighbourhoodsIn(scores);
-    const places = placed(percentileRank(neighbourhoodMeans(score, scores)), around);
+    const places = placed(percentileRank(neighbourhoodMeans(score, scores, { hundredths })), around);
     const msoa = new Map<string, number>();
     around.codes.forEach((code, row) => {
       // Northern Ireland's are small areas, and have the one place of those

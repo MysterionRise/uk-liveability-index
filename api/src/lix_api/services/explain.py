@@ -50,7 +50,7 @@ def explain_score(
         theme = matched
     shares = card.shares(themes)
     gaps = left_out(store, card.parts, multipliers)
-    ranks = ranks_of(store, row, card.ranked)
+    ranks = ranks_of(store, card)
     contributions = []
     for t, spec in store.themes.items():
         if theme and t != theme:

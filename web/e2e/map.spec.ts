@@ -395,6 +395,72 @@ test("a neighbourhood has the place on the map that it has on its card", async (
   expect(same / all).toBeGreaterThan(0.95);
 });
 
+test("a neighbourhood has the place on a measure's map that the explanation of its score has", async ({ page }) => {
+  const card = page.waitForRequest("**/api/v1/areas/**");
+  await open(page, hash({ p: "balanced", s: LSOA }));
+  const api = (await card).url().split("/areas/")[0];
+  await look(page, LEEDS, 9);
+  const inView = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f: { id: string }) => f.id) as string[]);
+  const some = [...new Set(inView)].sort().filter((_, i, all) => i % Math.ceil(all.length / 24) === 0);
+
+  type Places = { id: string; percentile: number | null; percentile_nation: number | null; percentile_urban_rural: number | null };
+  const told = new Map<string, Map<string, Places>>();
+  for (const code of some) {
+    const reply = await page.request.get(`${api}/explain/${code}`);
+    if (!reply.ok()) continue; // the demo draws some of its cities' neighbours, without data
+    const why = await reply.json();
+    told.set(code, new Map(why.contributions.flatMap((c: { indicators: Places[] }) => c.indicators).map((v: Places) => [v.id, v])));
+  }
+  const codes = [...told.keys()];
+  expect(codes.length).toBeGreaterThan(8);
+  // One that is ranked within each nation on every setting, one of three nations, and two where
+  // many areas are level, which the third decimal set apart (#668)
+  for (const id of ["crime_violence", "rail_service", "gp_quality", "no2"]) {
+    for (const [c, key] of [["uk", "percentile"], ["nation", "percentile_nation"], ["urban_rural", "percentile_urban_rural"]] as const) {
+      const before = await page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
+      await page.evaluate((view) => void (location.hash = encodeURIComponent(JSON.stringify(view))), { l: `indicator:${id}`, ...(c === "uk" ? {} : { c }) });
+      await page.waitForFunction((n) => performance.getEntriesByName("lix-recolour").length > n, before);
+      const places = await page.evaluate((ids) => ids.map((of) => (window as any).__map.getFeatureState({ source: "msoa", sourceLayer: "msoa", id: of }).v as number | null), codes);
+      const onMap = places.map((v) => (v == null ? null : Math.min(99, Math.floor(v + 0.5))));
+      expect(onMap, `${id}, ${c}`).toEqual(codes.map((code) => told.get(code)!.get(id)![key]));
+    }
+  }
+});
+
+test("the text of a neighbourhood says among which areas its place is", async ({ page }) => {
+  // The demo's text speaks of "the demo's areas" for all of them: as on a full build here
+  await page.route("**/manifest.json*", async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...(await reply.json()), demo: undefined } });
+  });
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  const hover = page.getByTestId("map-hover");
+  const layer = (id: string) => page.getByTestId("layer-select").selectOption(id);
+  const against = (base: string) => page.getByTestId("compare-within").selectOption(base);
+  await look(page, LEEDS, 9);
+  await pointAtCentre(page);
+  await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in the UK and Ireland$/);
+  // A measure that three of the nations have
+  await layer("indicator:rail_service");
+  await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in England, Wales and Scotland$/);
+  // And one that is ranked within each nation, on every setting
+  await layer("indicator:crime_violence");
+  for (const base of ["nation", "urban_rural", "uk"]) {
+    await against(base);
+    await expect(hover).toHaveText(/: better than \d+% of neighbourhoods in England$/);
+  }
+
+  // Northern Ireland's are its small areas, and have the place of those
+  await layer("overall");
+  await look(page, BELFAST, 9);
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of the UK and Ireland$/);
+  await against("nation");
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of its nation$/);
+  await layer("indicator:crime_violence");
+  await expect(hover).toHaveText(/: better than \d+% of Northern Ireland$/);
+});
+
 test("the text of a neighbourhood and its card say the same of it", async ({ page }) => {
   await open(page);
   await page.getByTestId("tab-weights").click();
