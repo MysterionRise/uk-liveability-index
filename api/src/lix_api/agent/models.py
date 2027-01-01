@@ -132,8 +132,8 @@ def model_for(name: str) -> Model:
 
 
 def provider_settings(name: str) -> ModelSettings:
-    """What a provider needs for one model: prompt caching of the stable prefix (tool
-    definitions and instructions) and effort, by the model's own provider."""
+    """What a provider needs for one model: prompt caching (tool definitions, instructions
+    and the messages so far) and effort, by the model's own provider."""
     effort = os.environ.get("LIX_EFFORT", "low")
     settings: dict = {}
     if name.startswith("anthropic:"):
@@ -141,6 +141,9 @@ def provider_settings(name: str) -> ModelSettings:
         # prompt); per-turn state sits in the instructions after them
         settings["anthropic_cache_tool_definitions"] = True
         settings["anthropic_cache_instructions"] = True
+        # And the conversation up to the last message: without it each step of an answer
+        # paid in full for the results of the steps before it (#693)
+        settings["anthropic_cache"] = True
         settings["anthropic_effort"] = effort
     elif name.startswith("openrouter:"):
         settings["openrouter_reasoning"] = {"effort": effort}

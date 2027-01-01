@@ -352,6 +352,25 @@ def test_openrouter_settings(monkeypatch):
     assert "openrouter_provider" not in model_settings()
 
 
+@pytest.mark.parametrize(
+    ("name", "setting"),
+    [
+        ("anthropic:claude-haiku-5-5", "anthropic_cache"),
+        ("openrouter:anthropic/claude-haiku-5.5", "openrouter_cache_messages"),
+    ],
+)
+def test_the_conversation_is_cached_on_both_routes(monkeypatch, name, setting):
+    """With a key from Anthropic each step of an answer paid in full for the results of the
+    steps before it: only the tools and the instructions were cached (#693)."""
+    from lix_api.agent.models import model_for, model_settings
+
+    for key in ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.setenv(key, "none")
+    monkeypatch.setenv("LIX_MODEL", name)
+    assert model_settings()[setting] is True
+    assert model_for(name).settings[setting] is True  # as a fallback too
+
+
 def test_every_refused_thinking_block_is_shown(monkeypatch):
     """The library re-sends a request Anthropic's API refused over a replayed thinking
     block and warns. Python prints a warning once per place in the code: a server would
