@@ -239,7 +239,7 @@ for (const [what, status, says] of [
     await expect(failure).toContainText(says);
     await expect(page.getByTestId("search")).toHaveCount(0);
     await expect(page.getByRole("tab")).toHaveCount(0);
-    await expect(page.locator("header")).not.toContainText("0 neighbourhoods");
+    await expect(page.locator("header")).not.toContainText("0 small areas");
     // The pages of text need no data
     await expect(page.getByRole("link", { name: en.Header.howScoresWork })).toBeVisible();
 
@@ -523,7 +523,7 @@ test("while a file of shapes is waited for, the credits open and the legend and 
   }
   await credits.locator(".maplibregl-ctrl-attrib-button").click();
 
-  // Northern Ireland's neighbourhoods have figures of their own (#358). The mouse stays where
+  // Northern Ireland's neighbourhoods are small areas, and the legend says so (#358). The mouse stays where
   // it is, and the shapes come under it after the map has stopped
   const map = (await page.getByTestId("map").boundingBox())!;
   await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
@@ -532,7 +532,7 @@ test("while a file of shapes is waited for, the credits open and the legend and 
   await expect(page.getByTestId("map-hover")).toHaveText(/: better than \d+% of /);
   await areasAt(page, "msoa", 8, [-1.55, 53.8]);
   await expect(page.getByTestId("legend-tier")).toHaveText(en.Legend.level.msoa);
-  await expect(page.getByTestId("map-hover")).toHaveText(/: its small areas average better than \d+% of /);
+  await expect(page.getByTestId("map-hover")).toHaveText(/: better than \d+% of (neighbourhoods in|the demo's areas)/);
 });
 
 const input = (page: Page) => page.getByTestId("chat").locator("textarea");

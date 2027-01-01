@@ -6,7 +6,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useData, useLiveability } from "@/components/AppData";
 import type { Searched } from "@/components/PanelContext";
 import { useSavedAreas } from "@/components/SavedAreas";
-import { useCoverageIn, useCoverageOf, useListJoiner } from "@/lib/copy";
+import { useCoverageIn, useCoverageOf, useListJoiner, useOfNeighbourhoods } from "@/lib/copy";
 import { useOpenArea } from "@/components/genui/AreaActions";
 import { LeftOut } from "@/components/genui/LeftOut";
 import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
@@ -89,7 +89,7 @@ function Facts({ items }: { items: IndicatorValue[] }) {
 /** A measure that the area does best or worst in. Over it, how the area compares there, in the
  * words of the map's tooltip on that layer: the percentile is by what the page compares with, and
  * a measure that the nations take each their own way stays within the area's nation (#579). */
-function Standing({ measure, nation, nationOf, coverageOf }: { measure: IndicatorValue; nation: string; nationOf: string; coverageOf: string }) {
+function Standing({ measure, nation, nationOf, coverageOf, whole }: { measure: IndicatorValue; nation: string; nationOf: string; coverageOf: string; whole: boolean }) {
   const { state } = useLiveability();
   const { manifest } = useData();
   const t = useTranslations("Map");
@@ -98,15 +98,17 @@ function Standing({ measure, nation, nationOf, coverageOf }: { measure: Indicato
   const covered = active.filter((n) => manifest?.indicators.find((i) => i.id === measure.id)?.coverage?.includes(n));
   const limited = covered.length > 0 && covered.length < active.length;
   const coverageIn = useCoverageIn(limited ? covered : undefined);
+  const ofNeighbourhoods = useOfNeighbourhoods();
   const base = state.compare_within;
   const value = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
   if (value == null) return <div>{label}</div>;
   const { key, pct, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), value, base, {
     ownHeadline: headlineWithin(manifest)[nation] === "nation",
     limited,
-    average: false,
+    of: whole ? "neighbourhood" : "small area",
   });
-  return <div title={t(key, { name: label, pct, coverageIn, of: ownNation ? nationOf : coverageOf })}>{label}</div>;
+  const of = ownNation ? nationOf : whole && limited ? ofNeighbourhoods(coverageIn) : coverageOf;
+  return <div title={t(key, { name: label, pct, coverageIn, of })}>{label}</div>;
 }
 
 /** Copies a link that opens this area in the current view: made from the state, whatever the
@@ -179,15 +181,16 @@ export function AreaProfileCard({
   // "of Ireland"; on the demo "of the demo's areas in Ireland", which is what it is among; and "of
   // neighbourhoods in Ireland", where it is one of them: a small area's is among the small areas
   const nationIn = tn(`in_${profile.nation}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I");
-  const nationOf = manifest?.demo
-    ? td("ofAreasIn", { coverageIn: nationIn })
-    : ofAll
-      ? tn("ofNeighbourhoods", { coverageIn: nationIn })
+  const ofNeighbourhoods = useOfNeighbourhoods();
+  const nationOf = ofAll
+    ? ofNeighbourhoods(nationIn)
+    : manifest?.demo
+      ? td("ofAreasIn", { coverageIn: nationIn })
       : tn(`of_${profile.nation}` as "of_E" | "of_W" | "of_S" | "of_N" | "of_I");
   // "of the UK and Ireland", "in the UK and Ireland": what the build's percentiles span
   const allOf = useCoverageOf();
   const coverageIn = useCoverageIn();
-  const coverageOf = ofAll && !manifest?.demo ? tn("ofNeighbourhoods", { coverageIn }) : allOf;
+  const coverageOf = ofAll ? ofNeighbourhoods() : allOf;
   // The second marker on the theme bars: the middle of what the card compares against. The
   // API gives none for the areas of one urban/rural class, and the whole build's under that
   // choice was named for a base the card does not use (#357): there the marker is left out
@@ -522,7 +525,7 @@ export function AreaProfileCard({
               <div key={side}>
                 <div className="mb-1 font-medium text-[var(--text-secondary)]">{t(side)}</div>
                 {measures.map((s) => (
-                  <Standing key={s.id} measure={s} nation={profile.nation} nationOf={nationOf} coverageOf={coverageOf} />
+                  <Standing key={s.id} measure={s} nation={profile.nation} nationOf={nationOf} coverageOf={coverageOf} whole={ofAll !== null} />
                 ))}
               </div>
             ),

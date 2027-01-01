@@ -99,7 +99,7 @@ test("recolouring all areas is fast", async ({ page }) => {
         for (let i = 0; i < areas; i++) values[i] = x = (x * 16_807) % 2_147_483_647;
         values.sort();
       }
-      return { areas, twice: coloured.length - new Set(coloured).size, ms: last("lix-score") + last("lix-recolour"), sorting: performance.now() - start };
+      return { areas, twice: coloured.length - new Set(coloured).size, ms: last("lix-score") + last("lix-rank") + last("lix-recolour"), sorting: performance.now() - start };
     });
     expect(areas).toBeGreaterThan(100);
     expect(twice, "areas coloured more than once in one move").toBe(0);

@@ -184,9 +184,9 @@ def test_eval_facts_come_from_the_cases_and_the_reports(tmp_path):
 
 
 def test_a_wrong_count_is_reported_with_its_file_and_line():
-    text = "# Index\n\n- **61,000 neighbourhoods** across the UK and\n  Ireland, on nine themes\n"
+    text = "# Index\n\n- **61,000 small areas** across the UK and\n  Ireland, on nine themes\n"
     assert problems(text) == [
-        'README.md:3: says "61,000 neighbourhoods", the repo says 62,833 (config/nations.yaml)'
+        'README.md:3: says "61,000 small areas", the repo says 62,833 (config/nations.yaml)'
     ]
 
 
@@ -200,7 +200,7 @@ def test_a_claim_that_wraps_is_reported_on_the_line_of_its_number():
 
 def test_right_counts_pass_with_or_without_separators_and_as_words():
     text = (
-        "62,833 neighbourhoods (62833 neighbourhoods), up to 112 indicators (44 scored across "
+        "62,833 small areas (62833 neighbourhoods), up to 112 indicators (44 scored across "
         "9 themes), nine themes, five ready-made presets, an interface in four languages, "
         "tested on 58 cases, 31 of them also checking grounding; a review of 58 contrasting "
         "places (168 checks, 109 of them run on every build)."
@@ -223,7 +223,8 @@ def test_right_counts_pass_with_or_without_separators_and_as_words():
         ("more than 222 open datasets", True),
         ("over 226 open datasets", False),  # within 2%, but not over
         ("over 200 open datasets", False),  # true, and no longer near the fact
-        ("nearly 63,000 neighbourhoods", True),
+        ("nearly 63,000 small areas", True),
+        ("about 60,000 small areas", False),
         ("about 60,000 neighbourhoods", False),
     ],
 )
@@ -388,7 +389,7 @@ def test_a_line_can_opt_out():
 
 def test_the_changelog_and_the_generated_source_list_are_not_scanned(tmp_path):
     (tmp_path / "docs").mkdir()
-    (tmp_path / "README.md").write_text("62,833 neighbourhoods and 112 indicators\n")
+    (tmp_path / "README.md").write_text("62,833 small areas and 112 indicators\n")
     (tmp_path / "docs" / "guide.md").write_text("Nine themes.\n")
     (tmp_path / "CHANGELOG.md").write_text("## [0.1.0]\n\n- 33,755 neighbourhoods, 64 indicators\n")
     (tmp_path / "docs" / "data-sources.md").write_text("95 datasets, all under open licences.\n")
@@ -423,7 +424,7 @@ def test_the_check_still_reads_the_real_docs():
 
 @pytest.fixture
 def stale_claim(monkeypatch):
-    line = 'README.md:15: says "61,000 neighbourhoods", the repo says 62,833 (config/nations.yaml)'
+    line = 'README.md:15: says "61,000 small areas", the repo says 62,833 (config/nations.yaml)'
     monkeypatch.setattr("lix_pipeline.claims.check_claims", lambda: [line])
     monkeypatch.setattr("lix_pipeline.docs.stale_docs", lambda: [])
     monkeypatch.setattr("lix_pipeline.docs.write_docs", lambda: ["docs/data-sources.md"])

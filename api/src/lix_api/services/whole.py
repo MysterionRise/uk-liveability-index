@@ -25,8 +25,9 @@ from lix_core.uncertainty import interval_of
 # What is said of a figure. One that was copied down from the neighbourhood is its own here, but
 # for recorded crime in Ireland: it is by Garda sub-district, and most hold several neighbourhoods
 SAID = ("imputed", "low_n", "broadcast_lad", "capped")
-# What the residents' majority decides where a neighbourhood has more than one
-_CLASS = ("ruc21cd", "ruc21nm", "ruc_class", "urban")
+# What the residents' majority decides where a neighbourhood has more than one: the class that it
+# is compared within, and then the finer one in it
+_CLASS = ("ruc_class", "ruc21cd", "ruc21nm", "urban")
 
 
 def _quality(features: pl.DataFrame, ident: str) -> pl.Expr:
@@ -64,10 +65,16 @@ def neighbourhoods(features: pl.DataFrame) -> pl.DataFrame:
     homes = (
         features.group_by("msoa21cd", *kinds)
         .agg(pl.col("population").sum().alias("__people"))
-        .sort("__people", *kinds, descending=[True, *(False for _ in kinds)], nulls_last=True)
+        .with_columns(
+            pl.col("__people").sum().over("msoa21cd", *kinds[:1]).alias("__alike")
+        )
+        .sort(
+            "__alike", *kinds[:1], "__people", *kinds[1:],
+            descending=[True, False, True, *(False for _ in kinds[1:])], nulls_last=True,
+        )
         .unique("msoa21cd", keep="first", maintain_order=True)
-        .drop("__people")
-    )
+        .drop("__people", "__alike")
+    )  # fmt: skip
     return (
         features.group_by("msoa21cd", maintain_order=True)
         .agg(

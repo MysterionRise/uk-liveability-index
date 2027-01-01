@@ -6,7 +6,7 @@ import { Providers } from "./providers";
 export const metadata: Metadata = {
   title: "UK Liveability Index",
   description:
-    "Explore the UK's neighbourhoods with open data and an AI assistant.",
+    "Explore the UK's and Ireland's neighbourhoods with open data and an AI assistant.",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };

@@ -26,7 +26,7 @@ The pipeline downloads, stages and joins the open datasets below:
   Ofsted's framework changes are handled, is in [docs/methodology.md](methodology.md)
 - CI runs ruff and pytest on every push and PR to `master` (tests never touch the network);
   `lix docs --check` fails it when the generated source list is stale, or when a count
-  these pages state (neighbourhoods, indicators, datasets, eval cases and each model's
+  these pages state (small areas, indicators, datasets, eval cases and each model's
   results, the review's places and checks) no longer matches the config and the committed
   eval reports (`pipeline/src/lix_pipeline/claims.py` lists what is read);
   a nightly job checks every source is still reachable and whether a newer edition is
@@ -150,7 +150,7 @@ checks any serve directory (CI runs the browser tests on the demo data).
 
 `web/` is a Next.js app (Node 24, see `.nvmrc`):
 
-- a MapLibre map of every neighbourhood in the UK and Ireland from static PMTiles,
+- a MapLibre map of every small area in the UK and Ireland from static PMTiles,
   coloured by percentile; weights are recomputed in the browser, so moving a slider
   recolours all 62,833 areas in under 200 ms
 - an assistant chat ([CopilotKit](https://copilotkit.ai) over AG-UI) whose tool calls render as

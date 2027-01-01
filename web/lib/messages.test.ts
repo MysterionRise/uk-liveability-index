@@ -58,3 +58,22 @@ describe("the catalogues word what the data serves", () => {
     });
   }
 });
+
+// A neighbourhood is the larger area, with a card and a percentile of its own. The header had
+// 62,833 of them, and a card was "better than 90% of neighbourhoods"
+describe("what is counted by small area is called that", () => {
+  const WORDS = {
+    en: [en, "small area", /neighbourhood/i],
+    cy: [cy, "arda", /ymdog/i],
+    gd: [gd, "sgìre", /nàba/i],
+    ga: [ga, "cean", /omharsan/i],
+  } as const;
+  it.each(Object.entries(WORDS))("in %s", (_, [messages, word, other]) => {
+    const { Header, AreaPanel, Histogram, Heatmap, Legend } = messages as typeof en;
+    const counted = [Header.blurb, Header.demoBlurb, Header.loading, AreaPanel.empty, Histogram.caption, Histogram.hover, Heatmap.caption];
+    for (const text of [...counted, Legend.level.lsoa]) {
+      expect(text.toLowerCase()).toContain(word);
+      expect(text).not.toMatch(other);
+    }
+  });
+});

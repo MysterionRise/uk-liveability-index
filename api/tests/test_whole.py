@@ -520,6 +520,19 @@ class TestWhatItSaysOfItsFigures:
         assert (rows["M1"]["population"], rows["M1"]["pwc_lat"]) == (4_000, 0.25)
         assert [rows["M1"][c] for c in ("bbox_w", "bbox_e")] == [0, 1]
 
+    def test_and_not_by_the_largest_of_the_finer_classes(self):
+        """Bromyard & Bishop's Frome: 4,815 residents in the one class of towns, and 6,250 in the
+        two of the country. It was compared with towns (#651)."""
+        finer = {
+            "ruc21cd": ["RLN1", "RSF1", "RSN1"],
+            "ruc21nm": ["Larger rural", "Smaller, further", "Smaller, nearer"],
+        }
+        rows = self.tier(
+            msoa21cd=["M1"] * 3, msoa_name=["One"] * 3, population=[4_815, 1_489, 4_761],
+            ruc_class=["town", "rural", "rural"], **finer,
+        )  # fmt: skip
+        assert [rows["M1"][c] for c in ("ruc_class", "ruc21nm")] == ["rural", "Smaller, nearer"]
+
 
 class TestTheModelReadsIt:
     @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])

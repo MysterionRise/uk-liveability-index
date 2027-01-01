@@ -23,7 +23,7 @@ const byNation = mapped.filter((i) => i.benchmark === "nation" && active.filter(
 const t = createTranslator({ locale: "en", messages: en, namespace: "Map" });
 /** The hover over an area of `nation` at percentile `v` of the layer's score. */
 function hover(layer: string, v: number, compare: (typeof BASES)[number], nation = "W"): string {
-  const { key, pct } = hoverWording(layerReading(manifest, layer), v, compare, { ownHeadline: nation === "I", limited: false, average: false });
+  const { key, pct } = hoverWording(layerReading(manifest, layer), v, compare, { ownHeadline: nation === "I", limited: false, of: "small area" });
   return t(key, { name: "Here", pct, of: "of Wales", coverageIn: "in Wales" });
 }
 
@@ -97,9 +97,9 @@ describe("a scored measure", () => {
   });
 });
 
-describe("a council or a neighbourhood", () => {
+describe("a council", () => {
   const over = (layer: string, compare: (typeof BASES)[number], limited = false) => {
-    const { key, pct } = hoverWording(layerReading(manifest, layer), 59.66, compare, { ownHeadline: false, limited, average: true });
+    const { key, pct } = hoverWording(layerReading(manifest, layer), 59.66, compare, { ownHeadline: false, limited, of: "council" });
     return t(key, { name: "Leeds", pct, of: "of the UK", coverageIn: "in England" });
   };
 
@@ -112,6 +112,24 @@ describe("a council or a neighbourhood", () => {
     for (const compare of ["nation", "urban_rural"] as const) {
       expect(over("indicator:play_spaces", compare)).toMatch(/^Leeds: its small areas average (higher|lower) than 60% of /);
     }
+  });
+});
+
+describe("a neighbourhood", () => {
+  const over = (layer: string, compare: (typeof BASES)[number], { limited = false, ownHeadline = false } = {}) => {
+    const { key, pct, ownNation } = hoverWording(layerReading(manifest, layer), 89.6, compare, { ownHeadline, limited, of: "neighbourhood" });
+    const coverageIn = ownNation ? en.Nations.in_E : limited ? en.Nations.in_E_W : en.Nations.in_uk;
+    return t(key, { name: "Skipton", pct, of: en.Nations.ofNeighbourhoods.replace("{coverageIn}", coverageIn), coverageIn: "in areas" });
+  };
+
+  it("has a place of its own, and the text says among what, as on its card (#651)", () => {
+    expect(over("overall", "uk")).toBe("Skipton: better than 90% of neighbourhoods in the UK");
+    expect(over("theme:safety", "uk", { limited: true })).toBe("Skipton: better than 90% of neighbourhoods in England and Wales");
+    expect(over("overall", "uk", { ownHeadline: true })).toBe("Skipton: better than 90% of neighbourhoods in England");
+    expect(over("overall", "nation")).toBe("Skipton: better than 90% of neighbourhoods in England");
+    expect(over("overall", "urban_rural")).toBe("Skipton: better than 90% of similar urban/rural areas");
+    for (const compare of BASES) expect(over("indicator:crime_violence", compare)).toBe("Skipton: better than 90% of neighbourhoods in England");
+    expect(over("indicator:good_health", "uk")).toBe("Skipton: higher than 90% of neighbourhoods in the UK");
   });
 });
 

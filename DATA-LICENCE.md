@@ -38,7 +38,8 @@ The other sources allow reuse with attribution and are compatible with that:
 
 The scores combine published statistics with judgement calls about weights and
 thresholds, explained in [docs/methodology.md](docs/methodology.md). They describe
-neighbourhoods of 1,000–3,000 residents, not individual streets or homes, and each source
-has its own date. Use them to explore, not as property, financial or legal advice.
+small areas, nearly all of 100 to 4,000 residents (typically about 260 in Ireland and 1,650 in
+England), not individual streets or homes, and each source has its own date. Use them to
+explore, not as property, financial or legal advice.
 
 *This page is the project's reading of the licences, not legal advice.*

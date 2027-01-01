@@ -5,7 +5,7 @@ that has gone stale in README.md, docs/*.md, CITATION.cff, .env.example or pypro
 fails a pull request (#253: an audit on 4 November 2026 found about twenty).
 
 The check is a table of patterns (``CLAIMS``), each tied to one fact and to the words that
-make a number unambiguous ("62,833 neighbourhoods", "58 cases"), plus two kinds of table
+make a number unambiguous ("62,833 small areas", "58 cases"), plus two kinds of table
 (a model's row of a results table, a category's row of the eval cases table) and a few
 phrases after a model's name ("answers in about 4 seconds"). A number no pattern claims
 is not looked at: a false alarm would block every pull request, so the check is narrow on
@@ -284,7 +284,7 @@ _SCORES_ON = r"\b[^.]{0,60}?\bscores?\s+on\s+<W>\s+themes"
 # alone ("checked on 31 cases" is the grounded count, not the size of the suite)
 CLAIMS: tuple[Claim, ...] = (
     # --- areas (config/nations.yaml: each nation's expected low-level count)
-    _claim("areas", r"<T>\s+neighbourhoods"),
+    _claim("areas", r"<T>\s+(?:small\s+areas|neighbourhoods)"),
     _claim("areas", r"\ball\s+<T>\s+areas"),
     _claim("areas", r"#1\s+of\s+<T>"),
     _claim("areas.S", r"2022\s+Data\s+Zone\s+\(<C>\)"),
@@ -404,7 +404,7 @@ class Mismatch:
 
 def _plain(text: str) -> str:
     """The text with emphasis, code marks and line-leading comment or quote marks blanked,
-    one character for one, so "**62,833 neighbourhoods**" reads as prose and every offset
+    one character for one, so "**62,833 small areas**" reads as prose and every offset
     still points into the file."""
     text = re.sub(r"[*`]", " ", text)
     return re.sub(r"(?m)^([ \t]*)([#>]+)", lambda m: m[1] + " " * len(m[2]), text)

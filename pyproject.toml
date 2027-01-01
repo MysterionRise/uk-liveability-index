@@ -3,7 +3,7 @@
 [project]
 name = "uk-liveability-index"
 version = "0.7.4"
-description = "UK Liveability Index: open-data liveability scores for 62,833 neighbourhoods across the UK and Ireland"
+description = "UK Liveability Index: open-data liveability scores for 62,833 small areas across the UK and Ireland"
 requires-python = ">=3.11"
 dependencies = [
     "lix-core",

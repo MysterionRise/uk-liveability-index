@@ -83,6 +83,20 @@ describe("what an area does best and worst in, by the page's setting (#579)", ()
     expect(card("uk", { nation: "I", strengths: [AIR] })[0].title).toBe("Fine particles (PM2.5): better than 40% of Ireland");
   });
 
+  it("is among neighbourhoods on the card of one, as in the map's text (#651)", () => {
+    const whole = { level: "msoa", code: "S02001933", msoa21cd: "S02001933" };
+    expect(card("uk", whole).map((s) => s.title)).toEqual([
+      "Rail service nearby: better than 88% of neighbourhoods in England, Wales and Scotland",
+      "Wet days: better than 6% of neighbourhoods in the UK",
+    ]);
+    expect(card("nation", whole).map((s) => s.title)).toEqual([
+      "Rail service nearby: better than 95% of neighbourhoods in Scotland",
+      "Typical house price: better than 60% of neighbourhoods in Scotland",
+      "Fine particles (PM2.5): better than 11% of neighbourhoods in Scotland",
+    ]);
+    expect(card("urban_rural", whole)[0].title).toBe("Fine particles (PM2.5): better than 97% of similar urban/rural areas");
+  });
+
   it("stays the default's on a card from before the API gave the others", () => {
     const old = { compared_within: undefined, strengths: [{ id: "rail_service", label: "rail", theme: "x", unit: "", percentile: 88 }], weaknesses: [] };
     // Named, with no percentile of another base over it

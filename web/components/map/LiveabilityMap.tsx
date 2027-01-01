@@ -25,7 +25,7 @@ import { LAYERS, type MapLevel, flightPadding, levelAt } from "@/lib/mapLayers";
 import { CHROME, FILL_OPACITY } from "@/lib/palette";
 import { useLocale, useTranslations } from "next-intl";
 
-import { useCoverageIn, useCoverageOf } from "@/lib/copy";
+import { useCoverageIn, useCoverageOf, useOfNeighbourhoods } from "@/lib/copy";
 import { activeBbox, headlineWithin } from "@/lib/data";
 import { useRankingOf } from "@/lib/rankings";
 import { bboxOf } from "@/lib/state";
@@ -281,6 +281,7 @@ export function LiveabilityMap() {
           : everyArea;
   // "of the UK and Ireland": what the headline percentile compares against
   const coverageOf = useCoverageOf();
+  const ofNeighbourhoods = useOfNeighbourhoods();
 
   /** What the hover says of an area, on the layer and the base of the legend. */
   const hoverText = ({ level, code, name }: Pointed): string | null => {
@@ -294,22 +295,27 @@ export function LiveabilityMap() {
     // (#113), and always within the nation for a measure that is ranked there (#335). An
     // area's code starts with its nation's letter
     const nation = code[0] as Nation;
+    // Northern Ireland's neighbourhoods are its small areas: each has the place of one
+    const of = level === "lad" ? "council" : level === "msoa" && !scores.index.has(code) ? "neighbourhood" : "small area";
+    const nationIn = tn(`in_${nation}`);
     const { key, pct, ownNation } = hoverWording(reading, v, state.compare_within, {
       // Nations whose headline compares within themselves (#147): "of Ireland"
       ownHeadline: headlineWithin(manifest)[nation] === "nation",
       limited: layerNations !== null,
-      // Northern Ireland's neighbourhoods are its small areas: each has its own figure
-      average: level !== "lsoa" && !scores.index.has(code),
+      of,
     });
     return t(key, {
       name: [name, measure].filter(Boolean).join(" · "),
       pct,
       coverageIn,
-      of: !ownNation
-        ? coverageOf
-        : manifest?.demo
-          ? td("ofAreasIn", { coverageIn: tn(`in_${nation}`) })
-          : tn(`of_${nation}`),
+      of:
+        of === "neighbourhood"
+          ? ofNeighbourhoods(ownNation ? nationIn : layerNations ? coverageIn : undefined)
+          : !ownNation
+            ? coverageOf
+            : manifest?.demo
+              ? td("ofAreasIn", { coverageIn: nationIn })
+              : tn(`of_${nation}`),
     });
   };
   const hover = pointed && hoverText(pointed);
