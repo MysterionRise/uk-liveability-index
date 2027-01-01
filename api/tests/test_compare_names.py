@@ -3,6 +3,7 @@ in it, and Botanic A is in Belfast and in Dublin. Both columns had the bare name
 
 import json
 
+import polars as pl
 import pytest
 
 from lix_api.agent.brief import as_read
@@ -89,3 +90,55 @@ class TestACouncilAndAnAreaInItOfItsName:
         for a, code in zip(page["areas"], ("", "?1"), strict=True):
             a |= {"name": "Donegal", "code": code}
         assert len({a["name"] for a in as_read("compare_areas", page, cities)["areas"]}) == 2
+
+
+class TestTheNotesOfTheAssistant:
+    """Beside the card it read "Donegal and Donegal", and "in City of Edinburgh and City of
+    Edinburgh and Aberdeen City and Aberdeen City" (#628)."""
+
+    COUNCIL, NEIGHBOURHOOD, SMALL = "E08000035", "E02002373", "E01011350"
+
+    @pytest.fixture
+    def served(self, cities, monkeypatch):
+        """The pack with other values in some columns."""
+
+        def change(*columns) -> Store:
+            for table in ("features", "base_features"):
+                changed = getattr(cities, table).with_columns(*columns)
+                monkeypatch.setattr(cities, table, changed)
+            return cities
+
+        return change
+
+    @staticmethod
+    def one_name():
+        """Leeds goes by the name of a neighbourhood in it, as Donegal does."""
+        return pl.col("lad_nm").replace("Leeds", "Headingley")
+
+    @staticmethod
+    def guessed(measure, council):
+        q = f"q__{measure}"
+        guess = pl.when(pl.col("lad_cd") == council).then(pl.lit("imputed"))
+        return guess.otherwise(pl.col(q)).alias(q)
+
+    def test_areas_of_two_sizes_are_told_apart(self, served):
+        store = served(self.one_name())
+        c = compare.compare_areas(store, [self.COUNCIL, self.NEIGHBOURHOOD, self.SMALL])
+        assert names(c)[:2] == ["Headingley", "Headingley"]
+        assert (
+            "is one small area, and Headingley (council) and Headingley (neighbourhood) a whole "
+            "neighbourhood or council."
+        ) in c.note
+
+    def test_so_are_areas_with_an_estimate(self, served):
+        store = served(self.one_name(), self.guessed("crime_burglary", self.COUNCIL))
+        c = compare.compare_areas(store, [self.COUNCIL, self.NEIGHBOURHOOD])
+        assert "Burglary in Headingley (council) and Headingley (neighbourhood)." in c.note
+
+    def test_an_area_with_an_estimate_is_named_once(self, served):
+        """Scotland has one figure of recorded crime, in place of violence and of burglary."""
+        edinburgh = "S12000036"
+        store = served(self.guessed("recorded_crime", edinburgh))
+        c = compare.compare_areas(store, [edinburgh, self.COUNCIL])
+        assert c.estimated == {"recorded_crime": [edinburgh]}
+        assert "Estimates, not counts: Recorded crime (SIMD) in City of Edinburgh." in c.note

@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useData } from "@/components/AppData";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
-import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
+import { Card, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
 import type { Comparison } from "@/lib/contracts.gen";
 import { useLabels, usePresetLabel } from "@/lib/labels";
@@ -90,6 +90,7 @@ export function ComparisonTable({ comparison }: { comparison: Comparison }) {
           {areas.map((a, i) => (
             <td key={a.code} className={`py-1 pr-2 ${bold(measure, areas.map((b) => formatValue(figure(b, id), unit, locale)), i)}`}>
               <ValueWithUnit value={figure(a, id)} id={id} unit={unit} />
+              {comparison.estimated?.[id]?.includes(a.code) && <EstimateMark />}
             </td>
           ))}
         </tr>

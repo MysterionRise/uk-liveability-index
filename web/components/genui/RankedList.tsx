@@ -8,7 +8,7 @@ import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/Ar
 import { Conditions, Figures, NearMisses, figuresOf, inPart } from "@/components/genui/Conditions";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
-import { Card, Muted, ValueWithUnit, formatValue } from "@/components/ui";
+import { Card, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut, withCouncil, withoutOnTheList } from "@/lib/cards";
 import type { RankResult, RankedArea } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
@@ -187,6 +187,7 @@ export function RankedList({ result }: { result: RankResult }) {
                         : r.sort_value != null && measureId
                           ? <ValueWithUnit value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
                           : "–"}
+                      {r.estimated?.includes(measure) && <EstimateMark />}
                     </span>
                     {bars && (
                       <span className="block h-1.5 w-14 rounded-r-[4px] bg-[var(--track)]">

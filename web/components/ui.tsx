@@ -199,6 +199,12 @@ export function useQualityNote(): (quality: string | null | undefined) => string
       : undefined;
 }
 
+/** Under a figure that is an estimate and no count: the crime of all Greater Manchester (#598). */
+export function EstimateMark() {
+  const t = useTranslations("Quality");
+  return <span className="block text-[10px] font-normal text-[var(--text-muted)]">{t("imputed")}</span>;
+}
+
 export function Muted({ children }: { children: ReactNode }) {
   return <p className="mt-2 text-xs text-[var(--text-muted)]">{children}</p>;
 }

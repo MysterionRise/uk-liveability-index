@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
-import { Chevron } from "@/components/ui";
+import { Chevron, EstimateMark } from "@/components/ui";
 import { withCouncil } from "@/lib/cards";
 import type { Measured, NearMiss, RankFilter, RankedArea } from "@/lib/contracts.gen";
 import { heldTo, useMeasureWords } from "@/lib/measures";
@@ -32,8 +32,8 @@ function useTooTall() {
 }
 
 /** What every area of a ranking meets: a line for each condition with its limit, whether that
- * limit is ours, and how many areas meet it whatever the others do (#489). The model leaves one
- * out in about one reply in ten, so they are all here. */
+ * limit is ours or the budget of the reader's profile, and how many areas meet it whatever the
+ * others do (#489). The model leaves one out in about one reply in ten, so they are all here. */
 export function Conditions({ filters, total }: { filters: RankFilter[]; total: number }) {
   const t = useTranslations("Ranked");
   const words = useMeasureWords();
@@ -69,6 +69,7 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
               <span className="min-w-0 wrap-anywhere">
                 {words.condition(f)}
                 {f.by_default && <span className="text-[var(--text-muted)]"> · {t("ourChoice")}</span>}
+                {f.from_profile && <span className="text-[var(--text-muted)]"> · {t("yourBudget")}</span>}
               </span>
               {f.met != null && (
                 <span className="shrink-0 font-medium tabular-nums text-[var(--text-primary)]">
@@ -122,6 +123,7 @@ export function Figures({ id, figures, filters, area }: {
             <dd className="max-w-[60%] shrink-0 text-right tabular-nums">
               <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits)}</span>
               {value != null && unit && ` ${unit}`}
+              {area.estimated?.includes(m.measure) && <EstimateMark />}
               {inPart(m.measure, area) && <span className="block text-[10px]">{t("parts", { met: met!, parts: parts! })}</span>}
             </dd>
           </div>
@@ -134,6 +136,7 @@ export function Figures({ id, figures, filters, area }: {
 /** The areas that come closest to meeting every condition, each with the figures it misses by. */
 export function NearMisses({ areas, filters }: { areas: NearMiss[]; filters: RankFilter[] }) {
   const t = useTranslations("Ranked");
+  const tq = useTranslations("Quality");
   const words = useMeasureWords();
   const openArea = useOpenArea();
   return (
@@ -155,7 +158,7 @@ export function NearMisses({ areas, filters }: { areas: NearMiss[]; filters: Ran
                     <p key={measure}>
                       {words.name(measure, f.label)}{" "}
                       <span className="font-medium tabular-nums text-[var(--text-primary)]">{words.figure(f, value, f, true)}</span>
-                      {` · ${words.missed(f, value)}`}
+                      {`${a.estimated?.includes(measure) ? ` ${tq("imputed")}` : ""} · ${words.missed(f, value)}`}
                     </p>
                   )
                 );
