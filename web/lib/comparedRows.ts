@@ -5,7 +5,7 @@
  * students and nothing of a pharmacy. */
 import { useEffect, useState } from "react";
 
-import { useData, useLiveability } from "@/components/AppData";
+import { useData } from "@/components/AppData";
 
 import { compareAreas } from "./api";
 import type { Weighting } from "./areas";
@@ -18,29 +18,38 @@ import { DEFAULT_STATE, effectiveWeights } from "./state";
 
 /** As many as the API takes in one question, too */
 const FIRST = 8;
+/** As many of one theme among them, at most */
+const OF_ONE_THEME = 3;
 
 const hasIt = (nations: string[]) => (i: IndicatorMeta) => !i.coverage || nations.some((n) => i.coverage.includes(n));
 
-/** The scored measures that one of these nations has, those to show first at the front. Each
- * theme has rows by its weight: the second of a theme that weighs 2 stands level with the first
- * of one that weighs 1. Within a theme they go by their own weight, and of two that weigh the
- * same a figure that can be checked (metres, £) goes before an index. */
+/** The measures that count in the overall, by their share of it: the weight of the theme times
+ * the measure's part of the theme, over the nations of the areas, one for each area. What a
+ * substitute counts is added to the measure that it stands in for, as its row comes with that
+ * one. Of two that count the same, a figure that can be checked (metres, £) goes before an
+ * index. */
 export function byWeight(manifest: Manifest, { preset, theme_weights, indicator_weights }: Weighting, nations: string[]): string[] {
-  const { base, adjusted } = presetOf(preset);
-  const weights = effectiveWeights(manifest, { ...DEFAULT_STATE, preset: base, ...(adjusted ? { theme_weights, indicator_weights } : {}) });
+  const weights = effectiveWeights(manifest, { ...DEFAULT_STATE, preset: presetOf(preset).base, theme_weights, indicator_weights });
   const weightOf = ({ id, weight }: IndicatorMeta) => weight * (weights.indicators[id] ?? 1);
-  const scored = manifest.indicators.filter((i) => i.role === "scored" && weightOf(i) > 0).filter(hasIt(nations));
-  // A substitute comes with the measure that it stands in for
-  const own = scored.filter((i) => !i.substitute_for?.some((id) => scored.some((s) => s.id === id)));
-  return Object.keys(manifest.themes)
-    .flatMap((theme) =>
-      own
-        .filter((i) => i.theme === theme)
-        .sort((a, b) => weightOf(b) - weightOf(a) || Number(onAScale(a.unit)) - Number(onAScale(b.unit)))
-        .map(({ id }, nth) => ({ id, nth, share: (weights.themes[theme] ?? 0) / (nth + 1) })),
-    )
-    .filter(({ share }) => share > 0)
-    .sort((a, b) => b.share - a.share || a.nth - b.nth)
+  const scored = manifest.indicators.filter((i) => i.role === "scored" && weightOf(i) > 0 && weights.themes[i.theme] > 0).filter(hasIt(nations));
+  const shares = new Map<string, number>();
+  for (const nation of nations) {
+    const gaps = manifest.geography.nations[nation]?.theme_gaps ?? [];
+    const here = scored.filter(hasIt([nation])).filter((i) => !gaps.includes(i.theme));
+    const ofTheme = new Map<string, number>();
+    for (const i of here) ofTheme.set(i.theme, (ofTheme.get(i.theme) ?? 0) + weightOf(i));
+    const all = [...ofTheme.keys()].reduce((sum, theme) => sum + weights.themes[theme], 0);
+    for (const i of here) {
+      const row = i.substitute_for?.find((id) => scored.some((s) => s.id === id)) ?? i.id;
+      const share = (weights.themes[i.theme] / all) * (weightOf(i) / ofTheme.get(i.theme)!);
+      shares.set(row, (shares.get(row) ?? 0) + share);
+    }
+  }
+  // To nine decimals: two sums of the same shares can differ in the last
+  const shareOf = (i: IndicatorMeta) => Math.round(shares.get(i.id)! * 1e9);
+  return scored
+    .filter((i) => shares.has(i.id))
+    .sort((a, b) => shareOf(b) - shareOf(a) || Number(onAScale(a.unit)) - Number(onAScale(b.unit)))
     .map(({ id }) => id);
 }
 
@@ -76,9 +85,6 @@ export interface ComparedRows {
 
 export function useComparedRows(given: Comparison): ComparedRows {
   const { manifest } = useData();
-  const { state } = useLiveability();
-  // The weights that the scores on the card were made with: it stays when they are changed
-  const [{ theme_weights, indicator_weights }] = useState(state);
   const [more, setMore] = useState<Comparison[]>([]);
   const [asked, setAsked] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
@@ -103,10 +109,15 @@ export function useComparedRows(given: Comparison): ComparedRows {
       return (rows.length || tried(id) ? rows : [id]).filter((row) => !taken.has(row) && taken.add(row));
     });
 
-  const order = manifest ? byWeight(manifest, { preset: given.preset, theme_weights, indicator_weights }, nations) : [];
+  // By the weights that the scores on the card were made with, whatever the page has by now
+  const { preset, theme_weights = {}, indicator_weights = {} } = given;
+  const order = manifest ? byWeight(manifest, { preset, theme_weights, indicator_weights }, nations) : [];
   // A measure without a figure in any of the areas has no row, and the next one takes its place
-  const open = [...new Set([...order, ...listed])].filter((id) => !taken.has(id) && (rowsOf(id).length || !tried(id)));
-  const leading = open.slice(0, FIRST);
+  const open = order.filter((id) => !taken.has(id) && (rowsOf(id).length || !tried(id)));
+  const themeOf = (id: string) => measures.get(id)?.theme;
+  const leading = order.length
+    ? open.filter((id, i) => open.slice(0, i).filter((of) => themeOf(of) === themeOf(id)).length < OF_ONE_THEME).slice(0, FIRST)
+    : listed.slice(0, FIRST);
   const first = place(leading);
   const own = place(added);
   const rest = place(listed);

@@ -666,6 +666,13 @@ class ComparedRow(Measured):
 
 class Comparison(BaseModel):
     preset: str
+    theme_weights: dict[str, float] = Field(
+        default_factory=dict, description="The weight of each theme in these scores"
+    )
+    indicator_weights: dict[str, float] = Field(
+        default_factory=dict,
+        description="Multipliers on single indicators' weights in these scores; 1 where not named",
+    )
     areas: list[ComparedArea]
     rows: list[ComparedRow] = Field(
         default_factory=list,

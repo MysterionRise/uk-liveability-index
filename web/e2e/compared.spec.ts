@@ -4,7 +4,7 @@ import gd from "../messages/gd.json" with { type: "json" };
 import { replay, say, toolCall } from "./replay";
 import { send } from "./send";
 
-/** The rows of a comparison follow the reader's weights, eight first (#405). The two areas are in
+/** The rows of a comparison follow the weights it was made with, eight first (#405). The two areas are in
  * the demo dataset and in a full one. */
 
 const AREAS = [
@@ -27,6 +27,11 @@ async function open(page: Page, locale = "en") {
 const card = (page: Page) => page.getByTestId("comparison");
 const row = (page: Page, label: string) => card(page).getByRole("row").filter({ has: page.getByRole("cell", { name: label }) });
 const measures = (page: Page) => card(page).locator("tbody tr td:first-child").allTextContents();
+const moreRows = (page: Page) => card(page).getByRole("button", { name: en.Comparison.moreRows });
+async function add(page: Page, label: string) {
+  await card(page).getByRole("combobox", { name: en.Comparison.anotherMeasure }).selectOption({ label });
+  await card(page).getByRole("button", { name: en.Comparison.add }).click();
+}
 
 async function compareAsRetired(page: Page) {
   await page.getByTestId("tab-weights").click();
@@ -36,12 +41,28 @@ async function compareAsRetired(page: Page) {
   await expect(card(page)).toBeVisible({ timeout: 15_000 });
 }
 
+const indicators = { house_price: 262000, no2: 13.3, gp_distance: 341, crime_violence: 30.8, students_share: 57.4, population_density: 9989 };
+const result = {
+  preset: "balanced",
+  areas: AREAS.map(({ code, name }) => ({ code, name, level: "msoa", overall: 60, overall_percentile: null, percentile_within: null, themes: {}, left_out: {}, indicators })),
+  rows: [], measures: [], not_checked: [], stand_ins: {}, across_nations: {}, estimated: {}, overall_excludes: {}, theme_labels: {}, note: null,
+  indicator_labels: Object.fromEntries(Object.keys(indicators).map((id) => [id, id])),
+};
+async function compared(page: Page, rest: object = {}) {
+  await replay(page, async function* () {
+    yield* toolCall("c", "compare_areas", {}, JSON.stringify({ ...result, ...rest }));
+    yield* say("a", "Side by side.");
+  });
+  await send(page.getByTestId("chat").locator("textarea"), "Compare them");
+  await expect(card(page)).toBeVisible({ timeout: 30_000 });
+}
+
 test("a retired couple's comparison has the pharmacy first and the students behind More rows", async ({ page }) => {
   await open(page);
   await compareAsRetired(page);
   await expect(row(page, PHARMACY)).toContainText(/\d (k?m).*\d (k?m)/);
   await expect(row(page, STUDENTS)).toHaveCount(0);
-  const more = card(page).getByRole("button", { name: en.Comparison.moreRows });
+  const more = moreRows(page);
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await more.focus();
   await page.keyboard.press("Enter");
@@ -52,7 +73,7 @@ test("a retired couple's comparison has the pharmacy first and the students behi
 test("any other measure can be added to a comparison, and stays when More rows is closed", async ({ page }) => {
   await open(page);
   await compareAsRetired(page);
-  const more = card(page).getByRole("button", { name: en.Comparison.moreRows });
+  const more = moreRows(page);
   await more.click();
   const choice = card(page).getByRole("combobox", { name: en.Comparison.anotherMeasure });
   await choice.selectOption({ label: FLOOD });
@@ -66,22 +87,6 @@ test("any other measure can be added to a comparison, and stays when More rows i
   await expect(row(page, STUDENTS)).toHaveCount(0);
   await expect(row(page, FLOOD)).toBeVisible();
 });
-
-const indicators = { house_price: 262000, no2: 13.3, gp_distance: 341, crime_violence: 30.8, students_share: 57.4, population_density: 9989 };
-const result = {
-  preset: "balanced",
-  areas: AREAS.map(({ code, name }) => ({ code, name, level: "msoa", overall: 60, overall_percentile: null, percentile_within: null, themes: {}, left_out: {}, indicators })),
-  rows: [], measures: [], not_checked: [], stand_ins: {}, across_nations: {}, estimated: {}, overall_excludes: {}, theme_labels: {}, note: null,
-  indicator_labels: Object.fromEntries(Object.keys(indicators).map((id) => [id, id])),
-};
-async function compared(page: Page) {
-  await replay(page, async function* () {
-    yield* toolCall("c", "compare_areas", {}, JSON.stringify(result));
-    yield* say("a", "Side by side.");
-  });
-  await send(page.getByTestId("chat").locator("textarea"), "Compare them");
-  await expect(card(page)).toBeVisible({ timeout: 30_000 });
-}
 
 test("a comparison in the chat reads the rows that it came without, and keeps them in their places", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
@@ -111,20 +116,40 @@ test("where those cannot be read it says so, and shows the rows that it has", as
   await compared(page);
   await expect(card(page).getByRole("alert")).toContainText("Couldn't compare");
   await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  await moreRows(page).click();
   await expect(row(page, STUDENTS)).toContainText("57%");
 
   // One that was to be added can be added again
-  await card(page).getByRole("button", { name: en.Comparison.moreRows }).click();
-  const choice = card(page).getByRole("combobox", { name: en.Comparison.anotherMeasure });
-  const add = card(page).getByRole("button", { name: en.Comparison.add });
-  await choice.selectOption({ label: FLOOD });
-  await add.click();
+  await add(page, FLOOD);
   await expect(row(page, FLOOD)).toHaveCount(0);
   await page.unroute("**/api/v1/compare?**");
-  await choice.selectOption({ label: FLOOD });
-  await add.click();
+  await add(page, FLOOD);
   await expect(row(page, FLOOD)).toContainText(/\d%.*\d%/);
   await expect(card(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("the order is that of the weights it was made with, when the reader has others since", async ({ page }) => {
+  const theme_weights = { climate: 3, safety: 0 };
+  await page.addInitScript((w) => {
+    if (!location.hash) history.replaceState(null, "", `#${encodeURIComponent(JSON.stringify({ p: "balanced", w }))}`);
+  }, theme_weights);
+  await open(page);
+  await compared(page, { preset: "balanced (adjusted)", theme_weights });
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  const before = await measures(page);
+  expect(before[1]).toMatch(/Sunshine|Wet days/);
+  expect(before).not.toContain("Violent offences");
+  await page.getByTestId("tab-weights").click();
+  await page.getByTestId("preset-select").selectOption("commuter");
+  await page.getByTestId("tab-assistant").click();
+  expect(await measures(page)).toEqual(before);
+  // The card is drawn anew when the reader comes back from another page
+  await page.getByRole("link", { name: en.Header.howScoresWork }).click();
+  await page.waitForURL(/methodology/);
+  await page.getByRole("link", { name: en.Docs.backToMap }).first().click();
+  await expect(card(page)).toBeVisible({ timeout: 30_000 });
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  expect(await measures(page)).toEqual(before);
 });
 
 test("a measure that none of the areas has a figure for is said to be so when it is added", async ({ page }) => {
@@ -137,10 +162,9 @@ test("a measure that none of the areas has a figure for is said to be so when it
     await route.fulfill({ response, json: { ...body, indicator_labels, not_checked } });
   });
   await compareAsRetired(page);
-  await card(page).getByRole("button", { name: en.Comparison.moreRows }).click();
+  await moreRows(page).click();
   await expect(card(page).getByTestId("not-checked")).toHaveCount(0);
-  await card(page).getByRole("combobox", { name: en.Comparison.anotherMeasure }).selectOption({ label: FLOOD });
-  await card(page).getByRole("button", { name: en.Comparison.add }).click();
+  await add(page, FLOOD);
   await expect(card(page).getByTestId("not-checked")).toHaveText("Not checked: no area here has a figure for “Homes at risk of flooding”.");
   await expect(row(page, FLOOD)).toHaveCount(0);
 });
