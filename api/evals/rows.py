@@ -102,6 +102,10 @@ OTHER_SIDE = re.compile(
 OF_OTHERS = re.compile(
     r"\bthan (?:many|most|some|other|average|the (?:uk|national|average|rest))\b"
 )
+# "It comes down to whether you value cafes or a quieter, safer street": what a reader may want
+THE_READERS = re.compile(
+    r"(?<=\w )whether\b(?:(?!\b(?:but|while|whereas|though|although)\b)[^;:!?()])*"
+)
 UNSAID = re.compile(r"^for (?:an?|the)\b|\bwhether\b|\b(?:not|neither|nor|no|never)\b|n't\b")
 # "It has lower house prices... actually it is dearer": what came before is taken back
 TAKEN_BACK = re.compile(
@@ -290,10 +294,13 @@ def wrong_way_round(reply: str, areas: dict[str, dict[str, float]], limit=None) 
     text = reply.lower().replace("’", "'").replace("*", "")
     for full in sorted(areas, key=len, reverse=True):
         text = text.replace(full.lower().replace("’", "'"), re.sub(r"[()]", " ", full.lower()))
+    # "Against a family-oriented Chapel Allerton that costs more": which costs more
+    of_the_last = re.compile(rf"({name.pattern}(?: (?:{'|'.join(COMMON)}))?) that\b")
     subject: list[str] = []  # what the sentence is about: a clause without a name goes on with it
     last: list[str] = []  # the area named last, which "which" speaks of
     for sentence in re.split(r"(?<=[.!])(?<!\.\.\.)\s+|(?<=\?)\s+(?!no\b)|\n+", text):
         sentence = re.split(r"\bif\b", sentence)[0]  # "if you want a lower price, choose X"
+        sentence = of_the_last.sub(r"\1 which", THE_READERS.sub("whether ", sentence))
         back = 0
         for m in TAKEN_BACK.finditer(sentence):
             back = m.end()

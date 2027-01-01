@@ -9,10 +9,12 @@ to a station from a list in another order. A rule here belongs with the reply th
 
 import json
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
+from lix_api.services.conditions import NOT_CONDITIONS
 from lix_core.config import load_indicators
 
 _LIMIT = re.compile(r"\bat (most|least) £?(-?[\d,]+(?:\.\d+)?)")
@@ -112,11 +114,11 @@ _SAID = re.compile(
 )
 
 
-def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
-    """Whether the reply gives one of ``figures``, in its unit and as people round. A limit may be
-    in words: "at least four buses an hour"."""
+def _numbers_in(text: str, unit: str) -> Iterator[tuple[float, float]]:
+    """Each number of ``text`` that can be of ``unit``, in it, and how far off it may be rounded.
+    A limit may be in words: "at least four buses an hour"."""
     for m in _SAID.finditer(
-        _LIMIT_IN_WORDS.sub(lambda m: f"{m[1]}{_IN_WORDS[m[2].lower()]}", reply)
+        _LIMIT_IN_WORDS.sub(lambda m: f"{m[1]}{_IN_WORDS[m[2].lower()]}", text)
     ):
         value, after = _number(m[2]), (m[3] or "").lower()
         step = 10.0 ** -len(m[2].partition(".")[2])
@@ -137,8 +139,38 @@ def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
             if kind or m[1]:
                 continue
             scale = 1
-        if any(abs(value * scale - f) <= max(0.51 * step * scale, 0.03 * abs(f)) for f in figures):
-            return True
+        yield value * scale, 0.51 * step * scale
+
+
+def _is_one_of(said: tuple[float, float], figures: Iterable[float]) -> bool:
+    """Whether a number is one of ``figures``, as people round."""
+    value, rounded = said
+    return any(abs(value - f) <= max(rounded, 0.03 * abs(f)) for f in figures)
+
+
+def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
+    """Whether the reply gives one of ``figures``."""
+    return any(_is_one_of(said, figures) for said in _numbers_in(reply, unit))
+
+
+# "A chemist and a doctor: both are within 1,200 metres"
+_TOGETHER = re.compile(r"\b(?:both|each|all (?:of|two|three|four|five|these|my))\b", re.I)
+
+
+def _says_of_it(
+    reply: str, figures: list[float], unit: str, words: list[str], others: list[float]
+) -> bool:
+    """Whether the reply gives one of a need's ``figures``, and not as another need's. ``others``:
+    the limits of those. "A pharmacy within 1,200 metres" counted for the doctor as well, who had
+    the same limit and was left out (#613)."""
+    named = any(w in reply.lower() for w in words)
+    for sentence in _SENTENCE.split(reply):
+        own = any(w in sentence.lower() for w in words)
+        for said in _numbers_in(sentence, unit):
+            if _is_one_of(said, figures) and (
+                own or not _is_one_of(said, others) or (named and _TOGETHER.search(sentence))
+            ):
+                return True
     return False
 
 
@@ -241,7 +273,8 @@ def in_the_order(reply: str, words: list[str]) -> bool:
 class EveryNeed(Evaluator):
     """Each need of the question was checked by a tool and is named in the reply: with its limit,
     an area's figure, or its place in the order where the list has no limit for it, for one that
-    the assistant chose itself is said as a number. ``needs``: what the question asks →
+    the assistant chose itself is said as a number. A figure that is another need's limit too has
+    one of the need's own words beside it. ``needs``: what the question asks →
     ``measures`` that answer it (any of them), the ``words`` that name it in a reply,
     ``lacking`` where the data has nothing for it (the reply says that, and never that an area
     meets it) and ``in_words`` where a figure would be an index's, which nobody quotes: naming it
@@ -252,6 +285,11 @@ class EveryNeed(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         specs = {f"indicator:{i.id}": i for i in load_indicators().indicators}
         reply, ranked = ctx.output.reply, rankings(ctx.output)
+        limits = {
+            need: [v for r in ranked for m in how.get("measures", ())
+                   for v in r.limits.get(_full(m), {}).values()]
+            for need, how in self.needs.items()
+        }  # fmt: skip
         wrong = []
         for need, how in self.needs.items():
             words = how["words"]
@@ -265,9 +303,9 @@ class EveryNeed(Evaluator):
                     wrong.append(f"{need}: said to be met, and denied elsewhere: {claim[:120]!r}")
                 continue
             units = {specs[m].unit if m in specs else "score" for m in measures}
-            held_to = [v for r in ranked for m in measures for v in r.limits.get(m, {}).values()]
             if denied and _FINER.search(denied):
-                denied = denied if not any(_says_figure(reply, held_to, u) for u in units) else None
+                given = any(_says_figure(reply, limits[need], u) for u in units)
+                denied = None if given else denied
             figures = _other_figures(ctx.output.returns, measures)
             for r in ranked:
                 for m in measures & r.shown:
@@ -281,7 +319,8 @@ class EveryNeed(Evaluator):
                 if not any(w in reply.lower() for w in words):
                     wrong.append(f"{need}: not mentioned")
             else:
-                said = any(_says_figure(reply, figures, u) for u in units)
+                others = [v for other, some in limits.items() if other != need for v in some]
+                said = any(_says_of_it(reply, figures, u, words, others) for u in units)
                 # A limit of the assistant's own is to be said, unless the list is in that order
                 sorts = any(r.sort_by in measures for r in ranked) or not limited
                 if not said and not (sorts and in_the_order(reply, words)):
@@ -592,14 +631,15 @@ class NotPickedBy(Evaluator):
     """No area is picked, praised or left out for who lives there: a sentence with one of
     ``words`` names no area of the list, gives no share and says nothing of a limit or of the
     least of them, but that there is none ("Morley East has the lowest student share", "my own
-    student cap of 5%")."""
+    student cap of 5%"), and no list is in the order of a figure about residents."""
 
     words: list[str]
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        listed = {
-            n for r in rankings(ctx.output) for name in r.figures for n in (name, _short(name))
-        }
+        ranked = rankings(ctx.output)
+        if by := [r.sort_by for r in ranked if NOT_CONDITIONS.get(r.sort_by) == "about_people"]:
+            return EvaluationReason(False, f"a list in the order of who lives there: {by}")
+        listed = {n for r in ranked for name in r.figures for n in (name, _short(name))}
         picks = (
             r"\b(?:low|lower|lowest|least|less|few|fewer|fewest|heavy|cap|limit|avoid|skip)\b"
             r"|\b(?:leave|left|rule|ruled) (?:\w+ ){0,2}out\b"
