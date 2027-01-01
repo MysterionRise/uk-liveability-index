@@ -1681,6 +1681,21 @@ def dearest_within_note(checked: Checked, call: Sequence[Asked], sort_by: str) -
     )
 
 
+def over_the_budget_note(
+    store: Store, checked: Checked, budget: Iterable[Condition | dict], sort_by: str
+) -> str | None:
+    """That a list of the dearest goes above the budget of the user's profile, by a limit of the
+    call: of those up to £1,000,000, and nothing said that £250,000 had been told (#655)."""
+    f = next((f for f in checked.filters if f.measure == sort_by and not f.from_profile), None)
+    told = next((a.at_most for a in read(store, budget, None) if a.measure == sort_by), None)
+    if not f or f.at_most is None or told is None or f.at_most <= told:
+        return None
+    return (
+        f"The limit of £{f.at_most:,.0f} took the place of the user's budget of £{told:,.0f} in "
+        "this list: say so in one line"
+    )
+
+
 def pounds_note(checked: Checked, side: OneSide | None = None) -> str | None:
     """That a price limit is in pounds, where some of the areas have the euro, or have been left
     out of a list without a place (``side``)."""

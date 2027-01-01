@@ -728,6 +728,18 @@ class TestThePriceOrTheRent:
             # the budget in as a limit of its own
             within = "This list is of the dearest within the user's own budget"
             assert (within in r.note) == (most == 250_000)
+            # Of those up to £1,000,000, and nothing said that a budget had been told (#655)
+            place = "The limit of £300,000 took the place of the user's budget of £250,000 in this"
+            assert (place in r.note) == (most == 300_000)
+        for ctx, how in (
+            (on_the_page("I love trees"), {}),
+            (on_the_page("£250,000 to buy"), {"direction": "best"}),
+            (on_the_page("£250,000 to buy"), {"sort_by": "no2"}),
+            (on_the_page("£350,000 to buy"), {}),
+        ):
+            call = {"conditions": [{"measure": PRICE, "at_most": 300_000}], "direction": "worst"}
+            call |= {"sort_by": "indicator:house_price"} | how
+            assert "took the place of" not in (ranked(ctx, **call).note or "")
         # The cheapest first, or by another measure, is within the budget without a word
         for how in ({"direction": "best"}, {"sort_by": "no2"}):
             call = {"conditions": [{"measure": PRICE, "at_most": 250_000}], "direction": "worst"}
