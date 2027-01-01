@@ -1597,6 +1597,20 @@ def no_limit_note(given: Sequence[Asked], call: Sequence[Asked]) -> str | None:
     return f"The limit of {limits} was left out of the conditions, for no area costs as much"
 
 
+def dearest_within_note(checked: Checked, call: Sequence[Asked], sort_by: str) -> str | None:
+    """That a list of the dearest is held to the budget, where the call repeats that as a limit of
+    its own. It is right for "the dearest that I can afford", and "which have the highest prices?"
+    was answered with the dearest under £320,000."""
+    f = next((f for f in checked.filters if f.from_profile and f.measure == sort_by), None)
+    if not f or not any(a.measure == sort_by and a.at_most == f.at_most for a in call):
+        return None
+    return (
+        "This list is of the dearest within the user's own budget, for the call gave that as a "
+        "limit. If they asked for the dearest places without a word of what they can pay, it is "
+        "the wrong one: rank again without the limit before you answer"
+    )
+
+
 def pounds_note(checked: Checked, side: OneSide | None = None) -> str | None:
     """That a price limit is in pounds, where some of the areas have the euro, or have been left
     out of a list without a place (``side``)."""

@@ -724,6 +724,15 @@ class TestThePriceOrTheRent:
             r = ranked(on_the_page("£250,000 to buy"), sort_by="indicator:house_price", **call)
             assert limits(r) == {PRICE: (most, most == 250_000, False)} and not r.not_checked
             assert most - 50_000 < r.results[0].median_price <= most
+            # Whoever asked for "the highest prices" and no more has the wrong list: the model put
+            # the budget in as a limit of its own
+            within = "This list is of the dearest within the user's own budget"
+            assert (within in r.note) == (most == 250_000)
+        # The cheapest first, or by another measure, is within the budget without a word
+        for how in ({"direction": "best"}, {"sort_by": "no2"}):
+            call = {"conditions": [{"measure": PRICE, "at_most": 250_000}], "direction": "worst"}
+            call |= {"sort_by": PRICE} | how
+            assert within not in (ranked(on_the_page("£250,000 to buy"), **call).note or "")
 
     @pytest.mark.parametrize("most", [10_000_000, 5_000_000])
     def test_a_limit_above_every_price_is_none(self, cities, on_the_page, most):

@@ -907,6 +907,7 @@ def rank_areas(
         ),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
+        conds.dearest_within_note(checked, call, measure.sort_by) if direction == "worst" else None,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in),
