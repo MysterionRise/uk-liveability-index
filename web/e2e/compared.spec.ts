@@ -14,6 +14,7 @@ const AREAS = [
 const PHARMACY = "Distance to nearest pharmacy";
 const STUDENTS = "Full-time students";
 const FLOOD = "Homes at risk of flooding";
+const COAST = "Distance to the coast";
 
 async function open(page: Page, locale = "en") {
   await page.addInitScript(([items, l]) => {
@@ -223,7 +224,21 @@ test("a measure that none of the areas has a figure for is said to be so when it
   await compareAsRetired(page);
   await moreRows(page).click();
   await expect(card(page).getByTestId("not-checked")).toHaveCount(0);
+  const status = card(page).getByRole("status");
+  await add(page, COAST);
+  await expect(status).toHaveText(COAST);
   await add(page, FLOOD);
   await expect(card(page).getByTestId("not-checked")).toHaveText("Not checked: no area here has a figure for “Homes at risk of flooding”.");
   await expect(row(page, FLOOD)).toHaveCount(0);
+  // It is read out where it stands, and the one before it is not named again
+  await expect(card(page).locator("[aria-live=polite]").getByTestId("not-checked")).toHaveCount(1);
+  await expect(status).toBeEmpty();
+
+  // Nor is it where the next one cannot be read
+  await add(page, "Hilliness around homes");
+  await expect(status).toHaveText("Hilliness around homes");
+  await page.route("**/api/v1/compare?**", (route) => route.fulfill({ status: 500, body: "{}" }));
+  await add(page, "Tree cover around homes");
+  await expect(card(page).getByRole("alert")).toBeVisible();
+  await expect(status).toBeEmpty();
 });

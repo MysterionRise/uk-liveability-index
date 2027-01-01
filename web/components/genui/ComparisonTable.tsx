@@ -20,7 +20,7 @@ const figure = (area: Comparison["areas"][number], id: string) => (area.indicato
 
 export function ComparisonTable({ comparison: given }: { comparison: Comparison }) {
   const { manifest } = useData();
-  const { comparison, first, added, rest, choice, add, error } = useComparedRows(given);
+  const { comparison, first, added, rest, choice, add, last, error } = useComparedRows(given);
   const [opened, setOpened] = useState(false);
   const [chosen, setChosen] = useState("");
   const table = useId();
@@ -132,7 +132,8 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
       subtitle={t("subtitle", { preset: presetName(comparison.preset) })}
       inLine={areas.map((a) => a.name).join(", ")}
     >
-      <NotChecked entries={comparison.not_checked} />
+      {/* One that has no figure is read out when it is added */}
+      <div aria-live="polite"><NotChecked entries={comparison.not_checked} /></div>
       <div className="overflow-x-auto">
         <table id={table} className="w-full text-xs">
           <thead>
@@ -184,7 +185,7 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
           <button type="submit" className="btn shrink-0">{t("add")}</button>
         </form>
       )}
-      <p className="sr-only" role="status">{added.map(labels.indicator).at(-1) ?? ""}</p>
+      <p className="sr-only" role="status">{last && labels.indicator(last)}</p>
       {error && <p className="mt-2 text-xs text-[var(--critical)]" role="alert">{ts("compareError", { error })}</p>}
       <OverallExcludes excludes={comparison.overall_excludes} />
       {leftOut.map((l) => (

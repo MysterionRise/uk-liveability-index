@@ -80,6 +80,8 @@ export interface ComparedRows {
   /** What can be added: every other measure of the areas' nations */
   choice: IndicatorMeta[];
   add: (id: string) => void;
+  /** The one the reader added last, once it has a row */
+  last: string | null;
   error: string | null;
 }
 
@@ -90,6 +92,7 @@ export function useComparedRows(given: Comparison): ComparedRows {
   // The last request: until the reader makes another, the card shows the rows that it has
   const [failed, setFailed] = useState(false);
   const [added, setAdded] = useState<string[]>([]);
+  const [last, setLast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Of what was asked for since, the reader is told of a measure without a figure that they added
@@ -154,7 +157,11 @@ export function useComparedRows(given: Comparison): ComparedRows {
     added: own,
     rest,
     choice: (manifest?.indicators ?? []).filter((i) => i.role !== "diagnostic" && !taken.has(i.id) && !asked.includes(i.id)).filter(hasIt(nations)),
-    add: (id) => setAdded((a) => [...a, id]),
+    add: (id) => {
+      setAdded((a) => [...a, id]);
+      setLast(id);
+    },
+    last: last && rowsOf(last).length ? last : null,
     error,
   };
 }
