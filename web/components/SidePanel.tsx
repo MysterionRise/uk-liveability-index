@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useLiveability } from "@/components/AppData";
-import { Answering, EveryMessage, useConversation, useNewestInView } from "@/components/Conversation";
+import { Answering, EveryMessage, Question, useConversation, useNewestInView } from "@/components/Conversation";
 import { useLocaleChoice } from "@/components/LocaleProvider";
 import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
@@ -233,7 +233,10 @@ export function SidePanel() {
                   // and the answer grows below it. Following the bottom, as the default does,
                   // left only the tail of a tall card on show, most of all on a phone (#231)
                   autoScroll="pin-to-send"
-                  messageView={{ children: EveryMessage }}
+                  messageView={{ children: EveryMessage, userMessage: { messageRenderer: Question } }}
+                  // On a phone it is at the end of the answer then (EveryMessage), and what is left here
+                  // is the room for the ring around the box
+                  disclaimer={conversation.questions > 0 ? "sheet:invisible sheet:h-2 sheet:overflow-hidden sheet:p-0!" : undefined}
                   suggestionView={{ container: SuggestionList, "aria-label": suggested }}
                   onStop={conversation.running ? conversation.stop : undefined}
                   onError={(event) => {

@@ -103,6 +103,8 @@
     },
     "copyMessage": "Cóipeáil",
     "newConversation": "Comhrá nua",
+    "showMore": "Taispeáin níos mó",
+    "showLess": "Taispeáin níos lú",
     "showMap": "Taispeáin an léarscáil",
     "hideMap": "Folaigh an léarscáil",
     "mapMoved": "Bhog an léarscáil.",

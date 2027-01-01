@@ -195,6 +195,8 @@ describe("the areas that come closest", () => {
     [{ at_least: 3.5 }, "indicator:bathing_water_class", 3.46, "Good (3.46) · limit Excellent (3.5)"],
     [{ at_most: 1000 }, "indicator:station_distance", 1040, "1.04 km · limit 1 km"],
     [{ at_least: 0.5 }, "indicator:green_space_access", 0.4968, "4.97/10 · limit 5/10"],
+    // As far as three decimals more go: "0.0%" says less
+    [{ at_most: 0 }, "indicator:broadband_poor", 0.00004, "0.0000% · limit 0%"],
     // Of a range, the side that it is over
     [{ at_least: 1400, at_most: 1600 }, "indicator:sunshine", 1650, "1,650 · limit 1,600 hours a year"],
     [{ at_least: 1400, at_most: 1600 }, "indicator:sunshine", 1399.8, "1,399.8 · limit 1,400 hours a year"],

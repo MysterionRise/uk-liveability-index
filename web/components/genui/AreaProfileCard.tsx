@@ -305,23 +305,26 @@ export function AreaProfileCard({
         </>
       }
     >
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-3xl font-semibold tabular-nums">
-          {profile.overall?.toFixed(0) ?? "–"}
-        </span>
-        <span className="text-xs text-[var(--text-muted)]">
-          {t("overallOf100", { preset: presetName(profile.preset) })}
-        </span>
-      </div>
-      <p className="mt-1 text-xs text-[var(--text-muted)]" data-testid="resolved-from">
-        {lines.join(" ")}
-      </p>
-      <div className="mt-1">
-        <Band
-          percentile={rankOf.overall}
-          nationOf={withinNation ? nationOf : undefined}
-          urbanRural={withinUrbanRural}
-        />
+      {/* On a low screen the band is beside the score: under the words it was behind the chat's box (#278) */}
+      <div className="turned:flex turned:flex-wrap turned:items-center turned:gap-x-4">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="text-3xl font-semibold tabular-nums" data-testid="overall">
+            {profile.overall?.toFixed(0) ?? "–"}
+          </span>
+          <span className="text-xs text-[var(--text-muted)]">
+            {t("overallOf100", { preset: presetName(profile.preset) })}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-[var(--text-muted)] turned:order-1 turned:w-full" data-testid="resolved-from">
+          {lines.join(" ")}
+        </p>
+        <div className="mt-1 turned:mt-0">
+          <Band
+            percentile={rankOf.overall}
+            nationOf={withinNation ? nationOf : undefined}
+            urbanRural={withinUrbanRural}
+          />
+        </div>
       </div>
       {rankOf.overall != null && compared && (
         <p className="mt-1 text-xs text-[var(--text-secondary)]" data-testid="extremes">

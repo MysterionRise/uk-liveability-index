@@ -103,6 +103,8 @@
     },
     "copyMessage": "Copy",
     "newConversation": "New conversation",
+    "showMore": "Show more",
+    "showLess": "Show less",
     "showMap": "Show the map",
     "hideMap": "Hide the map",
     "mapMoved": "The map has moved.",

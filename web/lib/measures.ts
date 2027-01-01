@@ -55,8 +55,8 @@ export function useMeasureWords(): MeasureWords {
     const { at_least: least, at_most: most } = limits ?? {};
     const edge = (limit: number) => readBack(formatLimit(limit, m.unit, locale));
     const meets = (n: number) => (least == null || n >= edge(least)) && (most == null || n <= edge(most));
-    // Past three it is no longer the limit that the API compared with
-    return Math.max(0, [0, 1, 2, 3].findIndex((digits) => meets(readBack(print(m, value, digits))) !== misses));
+    // Where three do not tell the two apart, the longest is the nearest to what was compared
+    return [0, 1, 2].find((digits) => meets(readBack(print(m, value, digits))) !== misses) ?? 3;
   };
   const limit = (f: RankFilter, value: number) => {
     const suffix = unit(f);

@@ -1135,6 +1135,7 @@ test.describe("on a phone, a reply", () => {
     // show and the question and the card's heading a scroll away
     const chat = page.getByTestId("chat");
     await expect(chat.getByText("Tell me about Headingley")).toBeInViewport();
+    await expect(card.getByRole("heading").first()).toBeInViewport();
     await expect
       .poll(async () => {
         const [panel, reply] = [await chat.boundingBox(), await card.boundingBox()];
