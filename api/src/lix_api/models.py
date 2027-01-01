@@ -875,7 +875,7 @@ class HygieneCounts(BaseModel):
 
     well_run: int = Field(description="Rated 4 or 5, or in Scotland passed: no number there")
     rated_lower: int = Field(description="Rated 0 to 3, or in Scotland not passed")
-    no_rating: int = Field(description="No result is known, which says nothing of the pub")
+    no_rating: int = Field(description="No result is known for sure, which says nothing of the pub")
 
 
 class PubRatings(BaseModel):

@@ -485,7 +485,7 @@ export type NextDoor = boolean;
  */
 export type PlaceType = string | null;
 /**
- * No result is known, which says nothing of the pub
+ * No result is known for sure, which says nothing of the pub
  */
 export type NoRating = number;
 /**

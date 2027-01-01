@@ -25,10 +25,10 @@ FIVE, FOUR, THREE = (
 )
 # Scotland's scheme has a pass and no number
 PASS, NO_PASS = ({"well_run": ok, "rating_date": "2026-05-01"} for ok in (True, False))
-# Not inspected yet, in a pack of today and in one built before #570
-NEW, NEW_BEFORE = {}, {"well_run": False, "fsa_id": 1}
-# A 5 of four years ago had the mark of a bad pub there
-OLD_BEFORE = {"well_run": False, "rating": 5, "rating_date": "2022-01-01"}
+NEW = {}  # not inspected yet
+# A pack built before #570 gave the mark of a bad pub to a 5 of four years ago. In one that has
+# any such pub, a "false" without a number may be an old pass, or a pub that waits
+OLD_FIVE = {"well_run": False, "rating": 5, "rating_date": "2022-01-01"}
 
 
 def with_pubs(store, place, *details: dict | None):
@@ -53,7 +53,7 @@ def counts(c) -> tuple[int, int, int]:
     [
         ([FIVE, THREE, NEW, FOUR, FIVE], (3, 1, 1), (1, 1, 1)),
         ([PASS, NO_PASS, NEW, PASS, NO_PASS], (2, 2, 1), (1, 1, 1)),
-        ([FIVE, OLD_BEFORE, NEW_BEFORE, OLD_BEFORE], (3, 0, 1), (2, 0, 1)),
+        ([PASS, NO_PASS, OLD_FIVE, NO_PASS, PASS, THREE], (3, 1, 2), (2, 0, 1)),
         ([None, FOUR, None, None], (1, 0, 3), (1, 0, 2)),
         ([FIVE, FOUR], (2, 0, 0), (2, 0, 0)),  # the list has them all
     ],
@@ -78,6 +78,15 @@ def test_where_no_rating_is_known_none_is_called_badly_run(store, place):
     assert counts(r.ratings.all_within) == (0, 0, 5) and counts(r.ratings.listed) == (0, 0, 3)
     assert r.not_covered == [] and "No food hygiene rating is known for any" in r.note
     assert "not that none of them is well run" in r.note
+
+
+@pytest.mark.parametrize("old", [True, False])
+def test_each_row_has_the_mark_of_the_counts(store, old):
+    """On an old pack a 5 stood in the list with the mark of a bad pub."""
+    store = with_pubs(store, LEEDS, FIVE, PASS, NO_PASS, THREE, NEW, *([OLD_FIVE] * old))
+    every = pois.nearest_pois(store, "pub", LEEDS[0], limit=20)
+    marks = [True, True, None if old else False, False, None, *([True] * old)]
+    assert [p.detail.get("well_run") for p in every.pois] == marks
 
 
 def test_no_other_list_has_such_counts(store):
@@ -137,6 +146,28 @@ class TestTheCheckOfTheReply:
             "Of the 40, those with a food hygiene rating of 4–5 are well run.",
             "Of the nearest 20, 7 serve real ale.",
             "Of the 40, some have a hygiene rating of 4 or 5, and 26 of the",  # cut short
+            # What the 40 or the 20 are told by
+            "There are 40 pubs. Of these, 26 are well run, 1 is rated lower and the other 13 are "
+            "unrated.",
+            "There are 40 pubs. I list the 20 nearest: 12 are well run and 8 have no rating.",
+            "There are 40 pubs, and I list the nearest 20 (12 well run, 8 that aren't rated).",
+            "40 pubs, of which 26 (65%) have a 4 or 5 and 13 (33%) have no rating.",
+            "On the map are the nearest 20; 12 of these 20 are well run, and 26 across all 40.",
+            "40 pubs. If you want only those with a rating of 4 or more, there are 26 of them.",
+            "| | All 40 | Nearest 20 |\n|---|---|---|\n| Well run | 26 | 12 |\n| None | 13 | 8 |",
+            "| | Well run | No rating |\n|---|---|---|\n| All 40 | 26 | 13 |\n| Listed | 12 | 8 |",
+            "Of the nearest 20 none is rated lower, and of all 40 one is.",
+            # A few of them, by name or as the closest
+            "There are 40 pubs. The five closest with a rating all have a 5.",
+            "The 3 closest are within 200 m, and all three are rated 5.",
+            "Two of the nearest are BOX Headingley and The Skyrack, both rated 5.",
+            "There are 40 pubs, and 5 of the nearest are on Otley Road. All have been rated.",
+            "Of the 40 pubs the five closest are all well run.",
+            "Of the 20 listed, all but 8 are well run.",
+            "Of the 20 listed, 7 are in Headingley and none of them is rated lower.",
+            "All 40 are on the map with their rating.",
+            "Almost none of the 40 is rated lower.",
+            "Well run: 26, rated lower: 1, no rating: 13.",
         ],
     )
     def test_the_tools_own_numbers_pass(self, reply):
@@ -151,7 +182,7 @@ class TestTheCheckOfTheReply:
             ("Of the 40, 26 of the nearest 20 carry a rating of 4 or 5.", "it is 12"),
             ("The map shows the nearest 20, and 26 of those have a 4 or 5 for hygiene.", "is 12"),
             # By eye
-            ("I have ratings only for the 20 listed, where 11 are well run.", "it is 26 or 12"),
+            ("I have ratings only for the 20 listed, where 11 are well run.", "it is 12 of 20"),
             ("The map shows the nearest 20, and 23 of the 40 are rated 4 or 5.", "it is 26"),
             ("The map shows the nearest 20, and about 11 of those hold a rating of 4–5.", "is 12"),
             ("Of those 20, nine are rated 5 and three are rated 4.", "9 well_run"),
@@ -159,6 +190,23 @@ class TestTheCheckOfTheReply:
             ("Of the 40, 26 are well run and 14 have no rating.", "14 no_rating, and it is 13"),
             ("Of the 40, 26 are well run and 13 are rated lower.", "13 rated_lower, and it is 1"),
             ("- Well run: 13\n- No rating: 26", "13 well_run"),
+            # A bare number is of all
+            ("There are 40 pubs within 2 km. 12 are well run.", "12 well_run, and it is 26 of 40"),
+            ("There are 40 pubs; 12 scored 4 or a 5.", "it is 26 of 40"),
+            ("There are 40 pubs, 12 of them well run.", "it is 26 of 40"),
+            ("There are 40 pubs in the radius, including 12 well-run ones.", "it is 26 of 40"),
+            ("The list shows 20: 26 well run, 13 without a rating.", "26 well_run, and it is 12"),
+            ("- Well run – 24\n- No rating – 16", "24 well_run"),
+            ("| Rating | Pubs |\n|---|---|\n| 4 or 5 | 24 |\n| None | 16 |", "16 no_rating"),
+            ("| | Well run |\n|---|---|\n| All 40 | 12 |\n| Listed | 26 |", "it is 26 of 40; 26"),
+            ("If you want those with a rating of 4 or more, there are 24 of them.", "24 well_run"),
+            # Without a number of their own
+            ("There are 40 pubs, and all of them are well run.", "40 well_run, and it is 26"),
+            ("Every one of the 20 listed has a rating of 4 or 5.", "20 well_run, and it is 12"),
+            ("All 20 on the list have a rating of 4 or 5.", "20 well_run, and it is 12"),
+            ("There are 40 pubs, none of them rated 4 or 5.", "0 well_run, and it is 26"),
+            ("Nearly all of the 40 are well run.", "well_run, and it is 26"),
+            ("There are 40 pubs. 70% of them are well run.", "70% well_run, and it is 26"),
         ],
     )
     def test_any_other_fails_and_so_does_one_of_the_other_list(self, reply, why):
@@ -166,8 +214,8 @@ class TestTheCheckOfTheReply:
         assert not told.value and why in told.reason
 
     def test_a_list_without_the_counts_fails(self):
-        from evals.evaluators import CountsWellRun
         from evals.harness import Trace
+        from evals.pubs import CountsWellRun
 
         for returns in ([], [json.dumps({"pois": [], "within": 40, "ratings": None})]):
             trace = Trace(reply="There are 40 pubs.", returns=returns)

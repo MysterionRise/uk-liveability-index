@@ -1377,7 +1377,7 @@
       "description": "How many pubs are of each kind, by the last food hygiene result that is known.",
       "properties": {
         "no_rating": {
-          "description": "No result is known, which says nothing of the pub",
+          "description": "No result is known for sure, which says nothing of the pub",
           "title": "No Rating",
           "type": "integer"
         },

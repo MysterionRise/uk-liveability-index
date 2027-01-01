@@ -58,23 +58,22 @@ NONE_RATED = (
 )
 
 
-def _hygiene(detail: dict) -> str:
-    """Which of the three a pub is, by the last result that is known (docs/methodology.md). The
-    number comes before the mark, which a pack built before #570 denies to a 5 of four years ago.
-    A mark alone is of Scotland's scheme, and without a date nobody has inspected the pub yet."""
-    if (rating := detail.get("rating")) is not None:
-        return "well_run" if rating >= 4 else "rated_lower"
-    if detail.get("well_run"):
-        return "well_run"
-    failed = detail.get("well_run") is False and detail.get("rating_date")
-    return "rated_lower" if failed else "no_rating"
-
-
-def _hygiene_counts(details: Iterable[dict]) -> HygieneCounts:
+def _hygiene_counts(kinds: Iterable[str]) -> HygieneCounts:
     """Counted here, for the reader of a list counted its rows by eye: of 20 pubs that have 12 well
     run, replies said 10, 11 and 15, and called that a number of all 40 (#686)."""
-    found = Counter(map(_hygiene, details))
+    found = Counter(kinds)
     return HygieneCounts(**{kind: found[kind] for kind in HygieneCounts.model_fields})
+
+
+def _detail(row: dict) -> dict:
+    """What the pack says of a place. The mark of a well-run pub is by the rule of the counts
+    (``Store._with_hygiene``), so that no row of a list speaks against them."""
+    detail = json.loads(row["detail"]) if row["detail"] else {}
+    if "hygiene" in row:
+        detail.pop("well_run", None)
+        if row["hygiene"] != "no_rating":
+            detail["well_run"] = row["hygiene"] == "well_run"
+    return detail
 
 
 def nearest_pois(
@@ -86,7 +85,7 @@ def nearest_pois(
     if not 0 < max_km <= MAX_KM:
         raise ValueError(f"max_km is a radius of up to {MAX_KM} km, and more than 0")
     origin, label, nation = resolve_point(store, near)
-    pois, within, ratings = [], 0, None
+    pois, kinds, within, ratings = [], [], 0, None
     at = to_bng(origin.lon, origin.lat)
     if base in store.poi_trees:
         tree, df = store.poi_trees[base]
@@ -103,13 +102,13 @@ def nearest_pois(
                         point=Point(lat=row["lat"], lon=row["lon"]),
                         source=row["source"],
                         licence=row["licence"],
-                        detail=json.loads(row["detail"]) if row["detail"] else {},
+                        detail=_detail(row),
                     )
                 )
+                kinds.append(row.get("hygiene"))
         if base == "pub" and within:
             ratings = PubRatings(
-                all_within=_hygiene_counts(json.loads(d or "{}") for d in df["detail"][inside]),
-                listed=_hygiene_counts(p.detail for p in pois),
+                all_within=_hygiene_counts(df["hygiene"][inside]), listed=_hygiene_counts(kinds)
             )
     missing = _not_covered(store, base, at, max_km * 1000, nation)
     note = _not_covered_note(store, base, missing, within) if missing else None

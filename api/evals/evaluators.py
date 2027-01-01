@@ -10,7 +10,8 @@ from typing import Any, Literal
 from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorContext
 
 from evals.harness import Trace
-from evals.needs import _ANY_NUMBER, _IN_WORDS, Ranking, checks_of_needs
+from evals.needs import Ranking, checks_of_needs
+from evals.pubs import CountsWellRun, last_places
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 from lix_api.services.profiles import WIDER
@@ -915,124 +916,17 @@ def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text.lower().replace("&", " and ")).strip()
 
 
-def _last_places(returns: list[str]) -> dict | None:
-    """The last list of nearby places that the run was given."""
-    for raw in reversed(returns):
-        try:
-            result = json.loads(raw)
-        except (TypeError, ValueError):
-            continue
-        if isinstance(result, dict) and "pois" in result and "within" in result:
-            return result
-    return None
-
-
 @dataclass
 class CountsWithin(Evaluator):
     """The reply gives how many places there are in the radius, which is the last result's
     ``within`` and not the length of its list (#355)."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        if not (result := _last_places(ctx.output.returns)):
+        if not (result := last_places(ctx.output.returns)):
             return _ok(False, "no list of places to count")
         numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*", ctx.output.reply)}
         within = str(result["within"])
         return _ok(within in numbers, f"{within} in the radius, {len(result['pois'])} listed")
-
-
-# What of a reply on pubs is a number and no count: distances, postcodes, the ratings themselves
-_NO_COUNT = re.compile(
-    r"\b\d[\d.,]*[ -]?(?:km|m|kilomet\w+|met(?:re|er)s?|miles?|mi|minutes?|mins?|yards?|%)(?!\w)"
-    r"|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\b(?:19|20)\d\d\b"  # a postcode, a year
-)
-_A_RATING = re.compile(
-    r"\b[0-5](?: ?(?:[-–—/]|to|or|and) ?[0-5]\b|\+| or (?=(?:above|higher|better|more|below|lower))"
-    r"| out of 5\b)"
-    r"|(?<=\brated )[0-5]\b|(?<=\brating of )[0-5]\b|(?<=\ba )[0-5]\b"
-    r"|(?<=\b(?:below|above|under|least) )[0-5]\b"
-)
-_PUB_COUNT = re.compile(r"(?<![\w.])\d[\d,]*(?![\d.]*\w)")
-_KINDS = {
-    "no_rating": r"\b(?:no|without|lacks?|any) (?:[\w-]+ ){0,4}?(?:rating|result|score)|\bunrated"
-    r"|\bnot (?:[\w-]+ )?rated|\bunknown",
-    "rated_lower": r"\brat(?:ed|ings?) (?:[\w-]+ )?(?:lower|below|under|worse)\b"
-    r"|\b(?:lower|below|under|fail\w*|improvement|worse|not pass\w*)\b",
-    "well_run": r"\bwell[- ]run\b|\brat(?:ed|ings?)\b|\bhygiene\b|★|\bpass(?:es|ed)?\b",
-}
-_OF_THEM = r"(?:of|among|out of|in) (?:the |those |these |all |full |nearest |closest |first )*"
-
-
-@dataclass
-class CountsWellRun(Evaluator):
-    """Each number of pubs that are well run, rated lower or without a rating is the last
-    result's own (``ratings``), and of what the reply says it is of: "of the 40" has another than
-    "of those 20". In 11 of 14 replies it was counted by eye, and 9 were wrong (#686)."""
-
-    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        result = _last_places(ctx.output.returns)
-        if not (result and result.get("ratings")):
-            return _ok(False, "no counts of the ratings")
-        total, listed = result["within"], len(result["pois"])
-        right = {total: result["ratings"]["all_within"]}
-        right.setdefault(listed, result["ratings"]["listed"])
-        wrong = [
-            f"{number} {kind}, and it is {' or '.join(str(right[s][kind]) for s in scopes)}"
-            for number, kind, scopes in self.said(ctx.output.reply, result["pois"], total, listed)
-            if number not in {right[s][kind] for s in scopes}
-        ]
-        return _ok(not wrong, "; ".join(wrong))
-
-    @staticmethod
-    def said(reply: str, pois: list[dict], total: int, listed: int):
-        """Each count of a kind of pub, with the numbers of pubs that it may be of."""
-        for name in sorted({p.get("name") or "" for p in pois} - {""}, key=len, reverse=True):
-            reply = reply.replace(name, "the pub")
-        reply = _NO_COUNT.sub("", re.sub(r"[*_|]", "", reply))
-        reply = re.sub(
-            rf"\b(?:{_ANY_NUMBER})\b(?<!\bone)",
-            lambda m: str(_IN_WORDS[m[0].lower()]), reply, flags=re.I,
-        )  # fmt: skip
-        reply = _A_RATING.sub("★ ", reply)
-        both = (total, listed)
-        for sentence in _SENTENCE.split(reply):
-            numbers = [(int(m[0].replace(",", "")), m) for m in _PUB_COUNT.finditer(sentence)]
-            ends = [m.start() for _, m in numbers[1:]] + [len(sentence)]
-            seen, taken = None, None  # which of the two it speaks of; where "of the 40" has its 40
-            for at, (number, m) in enumerate(numbers):
-                if at == taken:
-                    seen = number
-                    continue
-                before, rest = sentence[: m.start()], sentence[m.end() : ends[at]]
-                of = None
-                then = numbers[at + 1] if numbers[at + 1 :] else (None, None)
-                if re.match(rf" (?:pubs )?{_OF_THEM}$", rest) and then[0] in both:
-                    taken, (of, whole) = at + 1, then
-                    rest = sentence[whole.end() : ends[taken]]
-                label = re.search(r"([^;.\d]*): *$", before)
-                kind = CountsWellRun.kind_of(label[1] if label else "", rest)
-                # "All 20 are rated 4 or 5" is a count of them, and "the nearest 20 are listed" none
-                claim = re.match(
-                    r"(?: pubs| listed| of them)* (?:are|have|hold|carry)\b[^,;]*", rest
-                )
-                all_are = claim and CountsWellRun.kind_of(claim[0])
-                if number in both and not of:
-                    if all_are:
-                        yield number, kind, [number]
-                    seen = number
-                elif kind:
-                    those = re.match(r" (?:pubs )?of (?:them|those|these)\b", rest)
-                    if those or re.search(rf"\b{_OF_THEM}{seen}\b", before, re.I):
-                        of = of or seen
-                    yield number, kind, [of] if of else both
-
-    @staticmethod
-    def kind_of(*texts: str) -> str | None:
-        """The kind that stands first in the label before a number, or else after it."""
-        for text in texts:
-            found = {k: m.start() for k, p in _KINDS.items() if (m := re.search(p, text, re.I))}
-            if found:
-                return min(found, key=found.get)
-        return None
 
 
 @dataclass
