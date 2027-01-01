@@ -43,7 +43,7 @@ const card = (areas: object[], rest: object = {}, [locale, messages]: readonly [
       } as unknown as Comparison,
     })),
   );
-const text = (html: string) => html.replace(/<[^>]*>/g, "").replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
+const text = (html: string) => html.split(/<[^>]*>/).join("").replaceAll("&#x27;", "'").replaceAll("&amp;", "&");
 const heads = (html: string) => [...html.matchAll(/<th [^>]*>([^<]+)<\/th>/g)].map((m) => m[1]);
 
 describe("two areas of one name in a comparison (#619)", () => {
