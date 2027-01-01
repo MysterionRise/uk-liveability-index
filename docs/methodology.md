@@ -274,9 +274,11 @@ worth £68,001 to £88,000 in 1991 in England, £45,001 to £58,000 in 1991 in S
 ([Scottish Government](https://www.gov.scot/publications/council-tax-rates-comparing-scotland-to-other-uk-nations/),
 table 3). One source has the rents, and one the crime, of the nations that have them:
 police.uk is England's, Wales's and Northern Ireland's, by one set of rules. Crime beside Ireland's
-count, the share of students and the schools go by the score. The change in prices is over other
-years in Scotland and Northern Ireland than in England and Wales, so a list by it is of those two
-together, or of one nation.
+count and the share of students go by the score. The change in prices is over other years in
+Scotland and Northern Ireland than in England and Wales, so a list by it is of those two together,
+or of one nation. Each nation judges its schools and nurseries in its own way, or publishes no
+grades of them, so a list by the good secondary schools, the choice of good schools or the good
+nurseries nearby is of one nation too.
 
 Theme and overall percentiles are reported three ways: against every scored
 neighbourhood, within the nation and within the urban/rural class ("compare against" on

@@ -271,10 +271,15 @@ OWN_INDEXES = frozenset(
     }
 )  # fmt: skip
 # Nor does a list put two nations into one order by the charge for a Band D home, which is another
-# home in each (``BAND_D``), nor by how prices have changed, which is over other years (#655)
+# home in each (``BAND_D``), nor by how prices have changed, which is over other years (#655), nor
+# by what each judges by itself: the UK's ten best for secondary schools were all in Wales, and so
+# were its ten worst, for every school of a council has one figure there (#666)
+JUDGED_APART = frozenset(
+    {"indicator:secondary_school_quality", "indicator:school_choice", "indicator:nursery_access"}
+)
 BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
 PRICE_CHANGE = "indicator:price_change"
-WITHIN_ONE = OWN_INDEXES | {BAND_D_RATE, PRICE_CHANGE}
+WITHIN_ONE = OWN_INDEXES | JUDGED_APART | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
 # calls a substitute comes after these
@@ -978,6 +983,11 @@ def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list
         return (
             f"{label} makes no one order of several nations: in England and Wales it is over the "
             "last twelve months, and in Scotland and Northern Ireland between two calendar years"
+        )
+    if sort_by in JUDGED_APART:
+        return (
+            f"{label} makes no one order of several nations: each judges its schools and nurseries "
+            "in its own way, or publishes no grades of them"
         )
     return (
         f"{label} is not one scale: each nation makes its own, and a place in one says nothing "

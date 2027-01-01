@@ -605,11 +605,8 @@ class TestAPriceIsAPrice:
             assert self.figures(r) == sorted(self.figures(r), reverse=direction == "worst")
             assert len(nations(r)) >= 2 and "within each nation" not in r.order
 
-    @pytest.mark.parametrize(
-        "measure", ["students_share", "school_choice", "secondary_school_quality"]
-    )
-    def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities, measure):
-        r = rank(cities, "UK", sort_by=f"indicator:{measure}")
+    def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities):
+        r = rank(cities, "UK", sort_by="indicator:students_share")
         scores = [a.sort_score for a in r.results]
         assert scores == sorted(scores, reverse=True) and "within each nation" in r.order
         assert r.published_by == {}
@@ -666,6 +663,31 @@ class TestAPriceIsAPrice:
         around = rank(cities, "Edinburgh", radius_km=600, **by)
         assert nations(around) == {"S"} and around.one_nation == "S"
         assert "on this list. House price change makes no one order" in around.note
+
+    def test_each_nation_judges_its_schools_and_nurseries_by_itself(self, cities):
+        """The UK's ten best for secondary schools were in Wales, and so were its ten worst, and the
+        ten worst for nurseries in Northern Ireland, which grades none (#666)."""
+        # Every measure of the theme that more than one nation has
+        judged = {i.id for i in cities.scored if i.theme == "education"}
+        judged = {i for i in judged if len(set(cities.applicable[i])) > 1}
+        assert judged == {"secondary_school_quality", "school_choice", "nursery_access"}
+        for measure in sorted(judged):
+            by = {"sort_by": f"indicator:{measure}"}
+            for within in ("UK", "Great Britain", "Leeds and Cardiff", None):
+                for direction in ("best", "worst"):
+                    with pytest.raises(ValueError, match="each judges its schools and nurseries in"
+                                       " its own way.*Rank within one of them"):  # fmt: skip
+                        rank(cities, within, direction=direction, **by)
+            assert nations(rank(cities, "Scotland", **by)) == {"S"}
+            around = rank(cities, "Leeds", radius_km=400, **by)
+            assert nations(around) == {"E"} and around.one_nation == "E"
+            assert "Only areas in England are on this list. " in around.note
+            # A limit is held to each nation's own figure, as before
+            limit = rank(cities, "UK", conditions=[{"measure": measure}])
+            assert [f.measure for f in limit.filters] == [f"indicator:{measure}"]
+            assert len(nations(limit)) > 1
+        # England alone has the results of its schools, and their list is of England
+        assert nations(rank(cities, "UK", sort_by="indicator:primary_school_quality")) == {"E"}
 
     def test_one_price_in_two_nations_is_a_tie(self, cities):
         """It has two scores, and the one with the higher was first."""

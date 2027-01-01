@@ -781,8 +781,8 @@ def rank_areas(
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
     # score and value are each averaged over its small areas, and for a skewed measure
     # the two orders differ ("the most protected land" put 148 ha fourth behind 109 ha,
-    # v0.7.0 release pass). A measure that two nations do not take alike (the quality of
-    # schools) keeps the score across them; a threshold score saturates, so the raw value
+    # v0.7.0 release pass). A measure that two nations do not take alike (the share of
+    # students) keeps the score across them; a threshold score saturates, so the raw value
     # breaks its ties.
     best = direction == "best"
     raw_desc = best if measure.raw_higher_better else not best
