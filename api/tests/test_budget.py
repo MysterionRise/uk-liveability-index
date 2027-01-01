@@ -740,6 +740,11 @@ class TestThePriceOrTheRent:
             call = {"conditions": [{"measure": PRICE, "at_most": 300_000}], "direction": "worst"}
             call |= {"sort_by": "indicator:house_price"} | how
             assert "took the place of" not in (ranked(ctx, **call).note or "")
+        # Of two budgets the one to rent was given, and nothing of the price
+        rent = {"conditions": [{"measure": RENT, "at_most": 1_200}], "direction": "worst"}
+        r = ranked(on_the_page("£250,000 to buy or £1,200 rent"), sort_by=PRICE, **rent)
+        assert any(f.measure == PRICE and f.from_profile for f in r.filters)
+        assert within not in r.note
         # The cheapest first, or by another measure, is within the budget without a word
         for how in ({"direction": "best"}, {"sort_by": "no2"}):
             call = {"conditions": [{"measure": PRICE, "at_most": 250_000}], "direction": "worst"}

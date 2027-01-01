@@ -2123,17 +2123,17 @@ class TestWhatFollowsACard:
         ctx = self.after(says="Save it")
         fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
         # (no council is London's)
-        monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
-        for name, what in (
-            ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
-            ("Brighton", "Brighton"),
-        ):  # fmt: skip
-            ctx.deps.state.shortlist = []
-            fn(ctx, area=name)
-            ctx.deps.state.shortlist[0].name = "Elsewhere"
-            said = fn(ctx, area=name).return_value["note"]
-            assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
-        monkeypatch.undo()
+        with monkeypatch.context() as patch:
+            patch.setattr(search, "council_of_city", lambda store, place: None)
+            for name, what in (
+                ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
+                ("Brighton", "Brighton"),
+            ):  # fmt: skip
+                ctx.deps.state.shortlist = []
+                fn(ctx, area=name)
+                ctx.deps.state.shortlist[0].name = "Elsewhere"
+                said = fn(ctx, area=name).return_value["note"]
+                assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
         # A council is the one that was saved, by whatever name
         ctx.deps.state.shortlist = []
         fn(ctx, area="Cardiff")

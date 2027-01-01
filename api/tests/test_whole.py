@@ -362,6 +362,25 @@ class TestTheWayToTheSmallerArea:
         card = areas.area_profile(store, centre, place=leeds.code)
         assert card.level == "msoa" and card.resolved_from is None
 
+    def test_a_city_has_its_own_scores_beside_a_neighbourhood_of_its_name(self, cities):
+        """Lancaster's centre could be called Lancaster: the city is the council all the same."""
+        [leeds] = [p for p in search.search_place(cities, "Leeds") if p.place_type == "City"]
+        centre = search.as_found(cities, leeds).neighbourhood
+        store = Store(serve_dir=cities.serve_dir)
+        here = pl.col("msoa21cd") == centre
+        store.__dict__["features"] = cities.features.with_columns(
+            pl.when(here).then(pl.lit("Leeds")).otherwise("msoa_name").alias("msoa_name")
+        )
+        card = areas.area_profile(store, centre, place=leeds.code)
+        assert card.neighbourhood == "Leeds" and card.resolved_from.kind == "lad"
+        assert card.resolved_from.overall is not None
+
+    def test_the_search_names_no_neighbourhood_that_is_the_small_area_itself(self, cities):
+        """In Northern Ireland the two are one, by one code: the page opens the small area."""
+        [suburb] = [p for p in search.search_place(cities, "Finaghy") if p.kind == "place"]
+        assert suburb.lsoa21cd in set(cities.neighbourhoods["msoa21cd"])
+        assert search.as_found(cities, suburb).neighbourhood is None
+
     def test_its_own_name_in_another_language_is_no_other_name(self, cities):
         """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""
         card = areas.area_profile(cities, "Whitchurch, Cardiff")
