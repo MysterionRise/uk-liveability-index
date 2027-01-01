@@ -257,11 +257,19 @@ export function AreaProfileCard({
   // A neighbourhood that is no larger than this small area: there is no whole to tell it from. One
   // in Belfast that has no name is a part of Belfast all the same
   const all = Boolean(profile.neighbourhood) && profile.neighbourhood_parts === 1;
+  const price = asked?.median_price != null &&
+    t("oneSmallAreaPrice", { name: named(asked.kind, asked.name), price: formatValue(asked.median_price, "£", locale) });
+  const ofCity = asked?.kind === "lad" ? asked : null;
   const lines = ofAll ? [
     // The place that was asked for, where its neighbourhood has another name: Newport's card is
     // headed by Fishguard. The API knows both names in every language, and whether the place's
     // centre is in there
     asked?.kind === "place" && t("neighbourhoodWith", { name: asked.name }),
+    // York is the council wherever its name is asked for: the card of the neighbourhood at its
+    // centre has the council's own scores as well (#653)
+    ofCity && profile.centre_part?.place && t("neighbourhoodWith", { name: profile.centre_part.place.name }),
+    ofCity?.overall != null && t("asAWhole", { name: named("lad", ofCity.name), overall: ofCity.overall.toFixed(0) }),
+    price,
   ] : [
     all && !other ? null : partOf.overall == null
       ? t("partOf", { name: partOf.name })
@@ -270,8 +278,7 @@ export function AreaProfileCard({
     other && !all && around.overall != null && t("asAWhole", { name: neighbourhood, overall: around.overall.toFixed(0) }),
     // The small area's own price is among the facts below; a list and a comparison give the
     // larger place's (#284)
-    asked?.median_price != null &&
-      t("oneSmallAreaPrice", { name: named(asked.kind, asked.name), price: formatValue(asked.median_price, "£", locale) }),
+    price,
     searched?.within && t("smallAreaWith", { name: searched.name }),
   ];
   const line = lines.filter(Boolean).join(" ");
@@ -442,7 +449,11 @@ export function AreaProfileCard({
         {beside && (
           <div data-testid="part-and-whole">
             <div className={`${TWO_FIGURES} !items-end pb-1 text-[10px] text-[var(--text-muted)]`}>
-              <span className="col-span-2">{t("partAndWhole", { part: profile.lsoa_name, whole: named(beside.kind, beside.name) })}</span>
+              <span className="col-span-2">
+                {ofAll
+                  ? t("neighbourhoodAndWhole", { part: neighbourhood, whole: named(beside.kind, beside.name) })
+                  : t("partAndWhole", { part: profile.lsoa_name, whole: named(beside.kind, beside.name) })}
+              </span>
               <span className="text-right">{t("part")}</span>
               <span className="text-right">{t("whole")}</span>
             </div>

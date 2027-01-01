@@ -464,17 +464,10 @@ def _published_note(store: Store, label: str | None, published: dict[str, list[s
     Scotland's prices are two years older than England's."""
     if not published:
         return None
-    said = []
-    for source, nations in published.items():
-        known = store.manifest["sources"][source]
-        period = (known.get("period") or {}).get("label")
-        said.append(
-            f"{' and '.join(store.nation_names[n] for n in nations)}: "
-            f"{known['title'].partition(' (')[0]}{f' ({period})' if period else ''}"
-        )
     return (
         f"{label} is in one order here, and the figures come from different sources: "
-        f"{'; '.join(said)}. Say in one line that they are not all published in the same way"
+        f"{compare.whose_figures(store, published)}. Say in one line that they are "
+        "not all published in the same way"
     )
 
 
@@ -897,6 +890,9 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
+    smaller = conds.smaller_in(
+        store, measure.sort_by, level, small_areas, df["nation"], [r.code for r in results]
+    )
     tie = _tied_at_the_end(measure, df, limit, direction)
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
@@ -904,17 +900,20 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
-        conds.own_index_note(store, measure.label, own), COVERS_NOTE if covers else None,
+        conds.own_index_note(store, measure.sort_by, measure.label, own),
+        COVERS_NOTE if covers else None,
         conds.matches_note(
             checked, total, meeting, candidates, len(results), spared,
             None if measure.sort_by == "overall" or measure.sort_by in held else measure.label,
         ),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
+        conds.dearest_within_note(checked, call, measure.sort_by) if direction == "worst" else None,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in),
         _published_note(store, measure.label, published),
+        conds.smaller_note(store, level, smaller),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
@@ -932,7 +931,7 @@ def rank_areas(
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
         contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
-        published_by=published,
+        published_by=published, smaller_in=smaller,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

@@ -77,6 +77,16 @@ class Place(BaseModel):
     )
 
 
+class FoundPlace(Place):
+    """A result of /search, for the page's search box."""
+
+    neighbourhood: str | None = Field(
+        None,
+        description="Code of the neighbourhood that a place (a town, a suburb, a village) is "
+        "opened as. None where its small area is no part of a larger one (Northern Ireland)",
+    )
+
+
 class ThemeScore(BaseModel):
     theme: str
     label: str
@@ -166,7 +176,8 @@ class ResolvedFrom(BaseModel):
     or a postcode district, of which it shows one small area, or a `place` (a town, a suburb, a
     village), of which it shows the neighbourhood that is of another name. A city that has no
     council to itself is such a place: the neighbourhood is the one at its centre, not the
-    city."""
+    city. Of one that has, the neighbourhood at its centre is shown with the council here, where
+    the page has opened it for the city."""
 
     kind: Literal["msoa", "lad", "postcode_district", "postcode_sector", "place"]
     code: str = Field(
@@ -677,6 +688,13 @@ class RankResult(BaseModel):
         description="Of a list of several nations in the order of one figure that they do not all "
         "publish together (a price): the source → the nations that it is of",
     )
+    smaller_in: list[str] = Field(
+        default_factory=list,
+        description="Of a list of several nations by one measure, where most of it comes from "
+        "those whose areas have far fewer residents, and less than half of the areas that it is "
+        "chosen from does: these nations. The fewer live in an area, the more often its figure is "
+        "very low or very high",
+    )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(
         description="How many of the `total` passed the filters and have the measure ranked by; "
@@ -801,7 +819,12 @@ class Comparison(BaseModel):
         default_factory=dict,
         description="Set when the areas are in different nations: the rows, of those with "
         "a figure in both, that the nations measure from different sources (indicator id → "
-        "why, in English)",
+        "why, in English). A row in pounds is not among them (`published_by`)",
+    )
+    published_by: dict[str, dict[str, list[str]]] = Field(
+        default_factory=dict,
+        description="The rows in pounds whose figures come from different publishers in the "
+        "areas' nations: indicator id → source → the nations it is of. They are one order",
     )
     estimated: dict[str, list[str]] = Field(
         default_factory=dict,
@@ -815,7 +838,8 @@ class Comparison(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; of estimated figures; of "
+        "figure as its own nation's, never one against the other; of whose figures those of "
+        "`published_by` are, and of when; of estimated figures; of "
         "overalls that rest on different themes; of themes the weights switch off; and of the "
         "measures asked about, those that are not here (`not_checked`) too",
     )

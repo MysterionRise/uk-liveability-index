@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 
 import { useData } from "@/components/AppData";
 import { NotChecked } from "@/components/genui/NotChecked";
+import { useSourcesLine } from "@/components/genui/OneOrder";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Chevron, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
@@ -15,6 +16,7 @@ import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
 import { useMeasureWords } from "@/lib/measures";
 import { themeVar } from "@/lib/palette";
+import { yearsOf } from "@/lib/period";
 
 const score = (v: number | null | undefined) => v?.toFixed(0) ?? "–";
 const figure = (area: Comparison["areas"][number], id: string) => (area.indicators as Record<string, number | null>)[id];
@@ -34,6 +36,7 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
   const presetName = usePresetLabel();
   const level = useLevelWords();
   const words = useMeasureWords();
+  const sourcesLine = useSourcesLine();
   const units = new Map(manifest?.indicators.map((i) => [i.id, i.unit]));
   // Donegal is a council and an electoral division in it: such a name has its level behind it, as
   // on the area's card (#619). Neighbourhoods of two councils come with the council's name
@@ -46,6 +49,21 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
   const shown = new Set([...(comparison.measures ?? []).map((m) => m.replace("indicator:", "")), ...first, ...added, ...(opened ? rest : [])]);
   const across = acrossNations(comparison).filter((r) => shown.has(r.id));
   const why = new Map(across.map((r) => [r.id, r.note]));
+  // Pounds are one order whoever publishes them (#649): whose they are, and of when
+  const published = Object.entries(comparison.published_by ?? {}).flatMap(([id, by]) => {
+    const line = shown.has(id) && sourcesLine(by);
+    return line ? [{ id, line }] : [];
+  });
+  // Scotland's price is of 2023 and England's of the last twelve months. The line on that is under
+  // the table, far below the two figures with five areas beside each other: each has its years (#649)
+  const years = (id: string, code: string) => {
+    const of = Object.entries(comparison.published_by?.[id] ?? {}).map(([source, nations]) => {
+      const period = manifest?.sources?.[source]?.period;
+      return { nations, years: period ? yearsOf(period) : null };
+    });
+    if (new Set(of.map((s) => s.years)).size < 2) return null;
+    return of.find((s) => s.nations.includes(nationOf(code) ?? ""))?.years;
+  };
   // The scores that are without a measure the area has no figure for: likewise (#524)
   const leftOut = leftOutOf({ areas }, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
   // The API says which areas a row favours: none where the figures are not like for like, as
@@ -105,6 +123,9 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
             <td key={a.code} className={`py-1 pr-2 ${bold(measure, areas.map((b) => formatValue(figure(b, id), unit, locale)), i)}`}>
               <ValueWithUnit value={figure(a, id)} id={id} unit={unit} />
               {comparison.estimated?.[id]?.includes(a.code) && <EstimateMark />}
+              {figure(a, id) != null && years(id, a.code) && (
+                <span className="block text-[10px] font-normal text-[var(--text-muted)]" data-testid="figure-years">{years(id, a.code)}</span>
+              )}
             </td>
           ))}
         </tr>
@@ -199,6 +220,11 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
           {t(l.share < 1 ? "leftOutPart" : "leftOut", {
             area: l.area, theme: labels.theme(l.theme), measure: labels.indicator(l.id), share: Math.round(l.share * 100),
           })}
+        </p>
+      ))}
+      {published.map(({ id, line }) => (
+        <p key={id} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="other-sources">
+          {labels.indicator(id)}: {line}
         </p>
       ))}
       {across.length > 0 && (

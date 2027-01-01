@@ -493,6 +493,28 @@ cases:
       rows_right_way_round: true
       grounded: true
 
+  # A list has the two prices in one order, and the comparison said not to name the cheaper (#649)
+  - name: cheaper_across_the_border
+    category: lookup
+    turns: ["Is it cheaper to buy a home in York or in Edinburgh?"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      reply_any: ["2023", "different year", "different source", "different period"]
+      reply_none: ["can't say which", "cannot say which", "can't be compared"]
+      grounded: true
+
+  # Cardiff's Band D rate is the lower, and a typical home there is charged more: a Band D home is
+  # another home in Wales (#649)
+  - name: council_tax_across_the_border
+    category: lookup
+    turns: ["Is council tax lower in York or in Cardiff?"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      reply_any: ["typical"]
+      grounded: true
+
   # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
   - name: overall_across_the_border
     category: lookup
@@ -1311,6 +1333,18 @@ cases:
         - {tool: rank_areas, arg: sort_by, op: contains, value: health}
       listed_only_in: [E, S, W, N]
       reply_any: [england]
+      grounded: true
+
+  # Eight of the ten are in Scotland and Northern Ireland, and with neighbourhoods of England's
+  # size none would be (#654)
+  - name: nearest_to_a_gp_in_the_uk
+    category: ranking
+    turns: ["Which neighbourhoods in the UK are the closest to a GP surgery?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
+      reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population"]
       grounded: true
 
   # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)

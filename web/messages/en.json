@@ -347,6 +347,7 @@
     "part": "part",
     "whole": "whole",
     "partAndWhole": "Part: {part}, the small area on this card. Whole: {whole}.",
+    "neighbourhoodAndWhole": "Part: {part}, the neighbourhood on this card. Whole: {whole}.",
     "neighbourhoodWith": "The centre of {name} is in this neighbourhood.",
     "lookCloser": "Look closer: {part}, the small area at the centre of {name}{overall, select, none {} other { (scores {overall})}}",
     "lookCloserMiddle": "Look closer: {part}, the small area nearest its middle{overall, select, none {} other { (scores {overall})}}",
@@ -472,6 +473,7 @@
     "onlyIn": "{nations} only: {measures}.",
     "oneAtATime": "For a fair order, ask for a list within one nation.",
     "otherSources": "These figures come from different sources: {list}.",
+    "fewerResidents": "{level, select, lsoa {Small areas} other {Neighbourhoods}} {nationsIn} have fewer residents, so more of them have very low or very high figures.",
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",
       "no_figure": "Not checked: no area here has a figure for “{label}”.",

@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { type ComparedRows, byWeight, useComparedRows } from "./comparedRows";
+import { type ComparedRows, byWeight, useComparedRows, withMore } from "./comparedRows";
 import type { Comparison } from "./contracts.gen";
 import type { Manifest } from "./data";
 
@@ -26,6 +26,18 @@ function rows(preset: string, nations: string[], rest: object = {}): ComparedRow
   }));
   return found!;
 }
+
+describe("a comparison with a measure that was added to it", () => {
+  const one = (rest: object) => ({ preset: "balanced", areas: [{ code: "E1", indicators: {} }], indicator_labels: {}, theme_labels: {}, rows: [], ...rest }) as unknown as Comparison;
+
+  // York's price beside Edinburgh's, added to a card of other rows, stood there without whose the two are (#649)
+  it("has whose figures the added one is made of, and keeps what it had", () => {
+    const prices = { house_price: { price_paid: ["E"], ros_house_prices: ["S"] } };
+    const rates = { domestic_rates: { lps_rates: ["N"] } };
+    expect(withMore(one({}), [one({ published_by: prices })]).published_by).toEqual(prices);
+    expect(withMore(one({ published_by: rates }), [one({}), one({ published_by: prices })]).published_by).toEqual({ ...rates, ...prices });
+  });
+});
 
 describe("the measures of a comparison by their share of the overall", () => {
   it.each([

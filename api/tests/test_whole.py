@@ -259,7 +259,14 @@ class TestTheWayToTheSmallerArea:
         around = cities.features["msoa21cd"][cities.lsoa_index[city.lsoa21cd]]
         card = areas.area_profile(cities, around, place=city.code)
         assert (card.code, card.centre_part.code) == (around, city.lsoa21cd)
-        assert card.centre_part.place.name == card.resolved_from.name == "Edinburgh"
+        assert card.centre_part.place.name == "Edinburgh"
+        # The chat speaks of the council: its own scores are on this card too, and on both the
+        # way to the other (#653)
+        council = compare.compare_areas(cities, ["Edinburgh", "Leeds"]).areas[0]
+        beside, by_name = card.resolved_from, areas.area_profile(cities, "Edinburgh")
+        assert (beside.kind, beside.code, beside.name) == ("lad", "S12000036", "City of Edinburgh")
+        assert (beside.overall, beside.themes) == (council.overall, council.themes)
+        assert beside == by_name.resolved_from and by_name.msoa21cd == card.code
         assert areas.area_profile(cities, OTHER, place=city.code) == areas.area_profile(
             cities, OTHER
         )
@@ -321,6 +328,36 @@ class TestTheWayToTheSmallerArea:
         assert search.resolve_area(store, card.code, roath, "cy")[1].name == "Y Rhath"
         assert card.neighbourhood == "Y Rhath Isaf" and card.resolved_from is None
         assert card.centre_part.place is None
+
+    def test_belfast_from_the_search_box_has_the_citys_own_scores(self, cities):
+        """Its centre is in a small area that is its own neighbourhood, and the card of that had
+        nothing of Belfast's 62: York's and Edinburgh's had (#653)."""
+        [city] = [p for p in search.search_place(cities, "Belfast") if p.place_type == "City"]
+        card = areas.area_profile(cities, city.lsoa21cd, place=city.code)
+        assert card == areas.area_profile(cities, "Belfast")
+        named = card.resolved_from
+        assert (named.kind, named.code, named.name) == ("lad", "N09000003", "Belfast")
+        # A suburb there, a city elsewhere, and a small area of a larger neighbourhood have not
+        [dublin] = [p for p in search.search_place(cities, "Dublin") if p.place_type == "City"]
+        [suburb] = [p for p in search.search_place(cities, "Finaghy") if p.kind == "place"]
+        for code, place in (
+            (suburb.lsoa21cd, suburb.code), (suburb.lsoa21cd, city.code),
+            (city.lsoa21cd, dublin.code), ("E01011435", city.code),
+        ):  # fmt: skip
+            plain = areas.area_profile(cities, code)
+            assert areas.area_profile(cities, code, place=place) == plain
+            assert plain.resolved_from is None
+
+    def test_a_city_that_is_one_neighbourhood_is_not_set_beside_itself(self, cities):
+        """The City of London: one council, one neighbourhood."""
+        [leeds] = [p for p in search.search_place(cities, "Leeds") if p.place_type == "City"]
+        centre = search.as_found(cities, leeds).neighbourhood
+        assert areas.area_profile(cities, centre, place=leeds.code).resolved_from.name == "Leeds"
+        store = Store(serve_dir=cities.serve_dir)
+        gone = (pl.col("lad_nm") == "Leeds") & (pl.col("msoa21cd") != centre)
+        store.__dict__["features"] = cities.features.filter(~gone)
+        card = areas.area_profile(store, centre, place=leeds.code)
+        assert card.level == "msoa" and card.resolved_from is None
 
     def test_its_own_name_in_another_language_is_no_other_name(self, cities):
         """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""

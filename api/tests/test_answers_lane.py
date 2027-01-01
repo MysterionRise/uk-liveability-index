@@ -126,6 +126,10 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
                 assert found.next_door == (name in moved)
                 if found.next_door:  # the map goes to the small area whose card opens
                     assert search.nearest_lsoa(cities, found.centre) == card.lsoa21cd, name
+                if places is searches[0]:  # the page outlines the neighbourhood of the name
+                    raw = page.get("/api/v1/search", params={"q": name}).json()
+                    [around] = [p["neighbourhood"] for p in raw if p["code"] == found.code]
+                    assert around == card.code, name
                 # By its code, as a model goes on with it
                 assert opened(found.lsoa21cd).neighbourhood == card.neighbourhood
             compared = compare.compare_areas(cities, [name, "Belfast"]).areas[0]

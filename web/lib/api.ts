@@ -1,6 +1,6 @@
 /** REST calls to the Python API (things the page fetches directly, not via the assistant). */
 import { API_URL } from "./config";
-import type { AreaProfile, Comparison, Condition, Place, WeightProfile } from "./contracts.gen";
+import type { AreaProfile, Comparison, Condition, FoundPlace, WeightProfile } from "./contracts.gen";
 
 /** An error reply from the API, with the status so callers can tell "busy" (429) apart. */
 export class ApiError extends Error {
@@ -74,7 +74,7 @@ export const fetchProfile = (
   });
 
 /** `locale` picks the language of the names and councils in the results (#187). */
-export const searchPlaces = (q: string, locale?: string) => get<Place[]>("/search", Array.isArray, { q, limit: "6", locale });
+export const searchPlaces = (q: string, locale?: string) => get<FoundPlace[]>("/search", Array.isArray, { q, limit: "6", locale });
 
 /** `measures`: up to eight that the comparison is to have besides the usual ones. */
 export const compareAreas = (

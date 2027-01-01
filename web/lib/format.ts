@@ -80,13 +80,15 @@ export function pctRank(percentile: number): number {
 
 /** Joins names in the interface language: browsers have no list patterns for Welsh,
  * Gaelic or Irish, so the catalogue's own "and" is used, and Welsh contracts "a yr Alban"
- * to "a'r Alban" and takes "ac" before a vowel ("ac Iwerddon", "ac yng Nghymru"). */
+ * to "a'r Alban", takes "ac" before a vowel ("ac Iwerddon", "ac yng Nghymru") and has "a Chymru".
+ * Other names stay as they are: an English one does not mutate. */
 export function joinNames(names: string[], locale: string, and: string): string {
   const last = names[names.length - 1];
   if (names.length < 2) return last ?? "";
   let joiner = `${and} ${last}`;
   if (locale.startsWith("cy") && /^yr /i.test(last)) joiner = `a'r ${last.slice(3)}`;
   else if (locale.startsWith("cy") && /^[aeiouyâêîôûŵŷ]/i.test(last)) joiner = `ac ${last}`;
+  else if (locale.startsWith("cy") && /^Cymru\b/.test(last)) joiner = `a Ch${last.slice(1)}`;
   return `${names.slice(0, -1).join(", ")} ${joiner}`;
 }
 

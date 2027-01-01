@@ -45,6 +45,21 @@ function words(locale: string, months?: MonthNames): DateWords {
   };
 }
 
+/** "2023", or "2025–2026" for the twelve months to October 2026: room for it is under a figure.
+ * Null where the period has no dates. */
+export function yearsOf(period: Period): string | null {
+  const end = period.end ? utcDate(period.end) : null;
+  if (!end) return null;
+  const months = period.kind === "month" ? monthsOf(period) : 1;
+  const start = (period.start ? utcDate(period.start) : null) ?? end;
+  const first = months > 1 ? firstOf(end, months).getUTCFullYear() : start.getUTCFullYear();
+  return first === end.getUTCFullYear() ? String(first) : `${first}–${end.getUTCFullYear()}`;
+}
+
+/** "12 months to October 2026" has the dates of its last month alone. */
+const monthsOf = (period: Period) => Number(/^(\d+) months to /.exec(period.label)?.[1] ?? 1);
+const firstOf = (end: Date, months: number) => new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - months + 1, 1));
+
 export function formatPeriod(period: Period, locale = "en-GB", months?: MonthNames): string {
   const w = words(locale, months);
   const start = period.start ? utcDate(period.start) : null;
@@ -54,10 +69,8 @@ export function formatPeriod(period: Period, locale = "en-GB", months?: MonthNam
       return end ? w.year(end) : period.label;
     case "month": {
       if (!end) return period.label;
-      // "12 months to October 2026" has the dates of its last month alone
-      const months = Number(/^(\d+) months to /.exec(period.label)?.[1] ?? 1);
-      const first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - months + 1, 1));
-      return months > 1 ? `${w.month(first)} – ${w.month(end)}` : w.month(end);
+      const months = monthsOf(period);
+      return months > 1 ? `${w.month(firstOf(end, months))} – ${w.month(end)}` : w.month(end);
     }
     case "day":
       return end ? w.day(end) : period.label;

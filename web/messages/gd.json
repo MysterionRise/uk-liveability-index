@@ -347,6 +347,7 @@
     "part": "pàirt",
     "whole": "iomlan",
     "partAndWhole": "Pàirt: {part}, an sgìre bheag air a' chairt seo. Iomlan: {whole}.",
+    "neighbourhoodAndWhole": "Pàirt: {part}, an nàbachd air a' chairt seo. Iomlan: {whole}.",
     "neighbourhoodWith": "Tha meadhan {name} san nàbachd seo.",
     "lookCloser": "Seall nas mionaidiche: {part}, an sgìre bheag ann am meadhan {name}{overall, select, none {} other { (sgòr {overall})}}",
     "lookCloserMiddle": "Seall nas mionaidiche: {part}, an sgìre bheag as fhaisge air a meadhan{overall, select, none {} other { (sgòr {overall})}}",
@@ -472,6 +473,7 @@
     "onlyIn": "{nations} a-mhàin: {measures}.",
     "oneAtATime": "Airson òrdugh cothromach, iarr liosta taobh a-staigh aon dùthcha.",
     "otherSources": "Tha na figearan seo a' tighinn bho dhiofar thùsan: {list}.",
+    "fewerResidents": "Tha nas lugha de luchd-còmhnaidh anns {level, select, lsoa {na sgìrean beaga} other {na nàbachdan}} {nationsIn}, agus mar sin tha figearan glè ìosal no glè àrd aig barrachd dhiubh.",
     "notChecked": {
       "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",
       "no_figure": "Cha deach a sgrùdadh: chan eil figear aig sgìre sam bith an seo airson “{label}”.",
