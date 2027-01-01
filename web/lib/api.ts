@@ -1,6 +1,6 @@
 /** REST calls to the Python API (things the page fetches directly, not via the assistant). */
 import { API_URL } from "./config";
-import type { AreaProfile, Comparison, Place, WeightProfile } from "./contracts.gen";
+import type { AreaProfile, Comparison, Condition, Place, WeightProfile } from "./contracts.gen";
 
 /** An error reply from the API, with the status so callers can tell "busy" (429) apart. */
 export class ApiError extends Error {
@@ -93,6 +93,9 @@ export const compareAreas = (
  * (next-intl's "cy-GB" becomes the API's "cy"). */
 export const generateProfile = (description: string, locale: string) =>
   post<WeightProfile>("/profile", (b) => Boolean(b.name) && typeof b.name === "string", { description, locale: locale.split("-")[0] });
+
+/** The budget in a description of the user, read without a model. */
+export const budgetIn = (description: string) => post<Condition[]>("/profile/budget", Array.isArray, { description });
 
 export const runSql = (query: string) =>
   post<{ columns: string[]; rows: unknown[][]; truncated: boolean }>("/sql", (b) => Array.isArray(b.columns) && Array.isArray(b.rows), { query });

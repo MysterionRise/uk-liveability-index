@@ -60,6 +60,7 @@ from lix_api.models import (
     WeightProfile,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
+from lix_api.services.budget import budget_in, limits_kept
 from lix_api.services.search import MAX_REF
 from lix_api.services.sql import SqlError, get_guard
 from lix_api.store import SchemaMismatch, get_store
@@ -389,6 +390,14 @@ async def generate_profile(req: ProfileRequest) -> WeightProfile:
     if engine == "model" and (refusal := limits.admit(1, req.locale)):
         raise HTTPException(status_code=429, detail=refusal)
     return await profiles.profile_from_description(get_store(), req.description, req.locale)
+
+
+@app.post(f"{api}/profile/budget")
+def budget_of_a_description(req: ProfileRequest) -> list[Condition]:
+    """The budget in a description of the user, for a profile that the page saved before it kept
+    one with it. Read by word matching, as the assistant reads it: no model is asked, and nothing
+    is stored."""
+    return limits_kept(budget_in(req.description), get_store().indicators) or []
 
 
 @app.get(f"{api}/pois")

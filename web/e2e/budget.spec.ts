@@ -61,6 +61,76 @@ test("a budget in the description limits every list until it is taken off", asyn
   await expect(list).not.toContainText("320,000");
 });
 
+test("the budget of a profile that was saved before there was one is there when the page opens", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => r.url().endsWith("/profile/budget") && asked.push(r.postData()!));
+  await page.goto("/");
+  await page.evaluate((description) => {
+    localStorage.setItem("lix.welcomed", "1");
+    localStorage.setItem("lix.profile", JSON.stringify({
+      name: "Family of four", description, rationale: "Schools count more.", engine: "rules", preset: "family", theme_weights: { education: 3 }, indicator_weights: {},
+    }));
+  }, FAMILY);
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  const budget = page.getByTestId("budget");
+  await expect(budget).toContainText(en.Weights.budget.replace("{limit}", LIMIT));
+  // It is saved with the profile now: no other visit asks for it, and taken off it stays away
+  for (const lines of [1, 0]) {
+    if (!lines) await budget.getByRole("button").click();
+    await expect(budget).toHaveCount(lines);
+    await page.reload();
+    await page.getByTestId("tab-weights").click();
+    await expect(page.getByTestId("profile-card")).toBeVisible();
+    await expect(budget).toHaveCount(lines);
+  }
+  expect(asked).toEqual([JSON.stringify({ description: FAMILY })]);
+});
+
+test("who takes the budget off or clears the profile with a key keeps a place on the page", async ({ page }) => {
+  await open(page);
+  await describeYourself(page, "£200,000 to buy or £1,200 a month to rent");
+  const remove = page.getByTestId("budget-remove");
+  const picker = page.getByTestId("preset-select");
+  // The second of two, and the first: the one that is left has the focus
+  for (const nth of [1, 0]) {
+    await expect(remove).toHaveCount(2);
+    await remove.nth(nth).press("Enter");
+    await expect(remove).toHaveCount(1);
+    await expect(remove).toBeFocused();
+    if (nth) await describeYourself(page, "£200,000 to buy or £1,200 a month to rent");
+  }
+  await remove.press("Enter");
+  await expect(remove).toHaveCount(0);
+  await expect(picker).toBeFocused();
+  await page.getByTestId("profile-clear").press("Enter");
+  await expect(page.getByTestId("profile-clear")).toHaveCount(0);
+  await expect(picker).toBeFocused();
+});
+
+test("who keeps a shared profile, or goes back to their own, with a key keeps a place on the page", async ({ page, browser }) => {
+  await open(page);
+  await describeYourself(page);
+  await expect(page).toHaveURL(/#/);
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await open(other);
+  await describeYourself(other, "Retired, we want peace and a pharmacy nearby");
+  const own = await other.getByTestId("preset-select").locator("option:checked").textContent();
+  for (const button of ["profile-back", "profile-keep"]) {
+    await other.goto("about:blank");
+    await other.goto(page.url());
+    await other.getByTestId("tab-weights").click();
+    await other.getByTestId(button).press("Enter");
+    await expect(other.getByTestId(button)).toHaveCount(0);
+    await expect(other.getByTestId("preset-select")).toBeFocused();
+    const chosen = other.getByTestId("preset-select").locator("option:checked");
+    if (button === "profile-back") await expect(chosen).toHaveText(own!);
+    else await expect(chosen).not.toHaveText(own!);
+  }
+  await context.close();
+});
+
 test("who would buy or rent has one line for each, and a list needs one of them", async ({ page }) => {
   const [BUY, RENT] = ["Typical house price £200,000 or less", "Private rent (council average) £1,200 a month or less"];
   await open(page);
