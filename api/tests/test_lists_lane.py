@@ -785,6 +785,32 @@ class TestEveryRowSaysWhichWayIsBetter:
         [row] = [r for r in alike.rows if r.measure == "indicator:council_tax"]
         assert "council_tax" not in alike.across_nations and len(row.best) == 1
 
+    def test_the_bill_of_a_typical_home_comes_with_the_charge_for_band_d(self, cities):
+        """Asked where council tax is lower, York or Cardiff, the assistant compared Band D, said
+        that it cannot be compared, and stopped there in five of six replies (#649)."""
+        from lix_api.agent.brief import as_read
+
+        rate, bill = "indicator:council_tax", "indicator:council_tax_typical"
+        two = ["Headingley, Leeds", "Cardiff"]
+        for refs in (two, [*two, "Morningside, Edinburgh"]):
+            page = compare.compare_areas(cities, refs, measures=["council_tax", "no2"])
+            assert page.measures == [rate, bill, "indicator:no2"]
+            assert page.areas[0].indicators["council_tax_typical"] and not page.not_checked
+            read = as_read("compare_areas", page, cities)
+            assert read["asked_about"][1].startswith("Council tax (typical home here), £ a year: ")
+            assert "is the cheaper: £" in read["asked_about"][1]
+            assert "answer with that row" in read["note"]
+        # One row of it where it was asked for as well, and none where it does not answer
+        both = compare.compare_areas(cities, two, measures=["council_tax_typical", "council_tax"])
+        assert both.measures == [bill, rate] and "answer with that row" in both.note
+        for refs in (["Leeds", "Brighton"], ["Leeds", "Edinburgh"]):
+            page = compare.compare_areas(cities, refs, measures=["council_tax"])
+            assert page.measures == [rate]
+            assert "council_tax_typical" not in page.areas[0].indicators
+            assert "answer with that row" not in (page.note or "")
+        plain = compare.compare_areas(cities, two)
+        assert "council_tax_typical" not in plain.areas[0].indicators
+
     def test_level_stays_level_and_the_years_are_named_where_they_differ(self, cities):
         """The note said to name the lower one of £145,693 and £145,829, which the same text calls
         level; and that a difference "can be that of the years" of two bills of 2026/27."""

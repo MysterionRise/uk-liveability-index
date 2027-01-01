@@ -623,13 +623,18 @@ class TestAPriceIsAPrice:
             said = str(refused.value)
             assert ("£91,001 to £123,000 in 2003 in Wales" in said) == ("W" in named)
             assert ("£45,001 to £58,000 in 1991 in Scotland" in said) == ("S" in named)
-            assert "indicator:council_tax_typical" in said
+            way_out = "by indicator:council_tax_typical (Council tax (typical home here)): answer"
+            assert way_out in said
         assert rank(cities, "England", **by).results
         around = rank(cities, "Cardiff", radius_km=300, **by)
         assert nations(around) == {"W"} and around.one_nation == "W"
         assert "Only areas in Wales are on this list. Council tax" in around.note
         assert "£91,001 to £123,000 in 2003 in Wales, £45,001 to" in around.note
         assert "each nation makes its own" not in around.note
+        assert way_out in around.note
+        # From Scotland there is no such bill to offer
+        around = rank(cities, "Edinburgh", radius_km=600, **by)
+        assert nations(around) == {"S"} and "council_tax_typical" not in around.note
         # Nobody has a limit in pounds taken away, on either side of a border
         limit = [{"measure": "council_tax", "at_most": 2_200}]
         assert len(nations(rank(cities, "UK", conditions=limit))) > 1

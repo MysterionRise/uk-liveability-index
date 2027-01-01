@@ -272,7 +272,8 @@ OWN_INDEXES = frozenset(
 )  # fmt: skip
 # Nor does a list put two nations into one order by the charge for a Band D home, which is another
 # home in each (``BAND_D``), nor by how prices have changed, which is over other years (#655)
-BAND_D_RATE, PRICE_CHANGE = "indicator:council_tax", "indicator:price_change"
+BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
+PRICE_CHANGE = "indicator:price_change"
 WITHIN_ONE = OWN_INDEXES | {BAND_D_RATE, PRICE_CHANGE}
 
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
@@ -982,6 +983,14 @@ def _why_within_one(store: Store, sort_by: str, label: str | None, nations: list
     )
 
 
+def _by_the_bill(store: Store, sort_by: str, nations: Iterable[str]) -> str:
+    """The list to offer in place of one by the charge for a Band D home."""
+    if sort_by != BAND_D_RATE or not {"E", "W"} <= {*nations}:
+        return ""
+    bill = f"{TYPICAL_BILL} ({_facts(store, TYPICAL_BILL)['label']})"
+    return f". England and Wales are in one order by {bill}: answer with that list"
+
+
 def of_one_nation(
     store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
 ) -> str | None:
@@ -997,14 +1006,10 @@ def of_one_nation(
     if home in its:
         return home
     its = [n for n in store.nation_names if n in its]
-    bill = (
-        ". What a typical home is charged is indicator:council_tax_typical, which England and "
-        "Wales have in one order"
-    )
     raise ValueError(
         f"{_why_within_one(store, sort_by, label, its)}. This list would be of "
         f"{_and([store.nation_names[n] for n in its])}. Rank within one of them at a time, and "
-        f"keep the lists apart{bill if sort_by == BAND_D_RATE else ''}"
+        f"keep the lists apart{_by_the_bill(store, sort_by, its)}"
     )
 
 
@@ -1012,10 +1017,13 @@ def own_index_note(store: Store, sort_by: str, label: str | None, nation: str | 
     """That a circle's list is of one nation."""
     if not nation:
         return None
+    # From Scotland the other side is England, and there is no bill of a typical home
+    near = ["E", "S"] if nation == "S" else [*BAND_D]
     return (
         f"Only areas in {store.nation_names[nation]} are on this list. "
-        f"{_why_within_one(store, sort_by, label, [*BAND_D])}. Say so in one line. "
+        f"{_why_within_one(store, sort_by, label, near)}. Say so in one line. "
         "For the other side of the border, rank again within that nation"
+        f"{_by_the_bill(store, sort_by, near)}"
     )
 
 
