@@ -258,13 +258,15 @@ test("a screen reader is told of what was removed, until it is back", async ({ p
   const list = page.getByTestId("shortlist").locator("li");
   const remove = (name: string) => list.filter({ hasText: name }).getByRole("button", { name: en.Shortlist.remove }).click();
   const told = page.locator("#panel-shortlist").getByRole("status");
+  // The line goes by itself after eight seconds, so it has to be gone before that
+  const goesAtOnce = { timeout: 5_000 };
   await remove("First");
   await remove("Second");
   await expect(told).toHaveText("Removed: Second, Leeds");
   // Not of the first one again, which is what it said
   await button(page, en.Shortlist.undoNamed, "Second, Leeds").click();
   await expect(saved(page)).toHaveCount(2);
-  await expect(told).toHaveText("");
+  await expect(told).toHaveText("", goesAtOnce);
   // And saved again from the search list
   await remove("Headingley");
   await expect(told).toHaveText("Removed: Headingley, Leeds");
@@ -272,7 +274,7 @@ test("a screen reader is told of what was removed, until it is back", async ({ p
   await search.locator("input").fill("Headingley");
   await button(search, en.Actions.saveNamed, "Headingley").click({ timeout: 15_000 });
   await expect(list.filter({ hasText: "Headingley" }).getByRole("button", { name: en.Shortlist.remove })).toHaveCount(1);
-  await expect(told).toHaveText("");
+  await expect(told).toHaveText("", goesAtOnce);
 });
 
 test("the line of a removed area keeps its place when an earlier line goes", async ({ page }) => {

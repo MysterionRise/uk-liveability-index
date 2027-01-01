@@ -63,27 +63,54 @@ test("moving a weight slider recolours the map", async ({ page }) => {
   await expect.poll(() => featureValue(page, LSOA)).not.toBe(before);
 });
 
+// A limit in milliseconds said more of the machine than of the page (#563): 170 ms on a quiet Mac
+// were 350 on a busy one, with the same code. So the work is counted, and its time is set against
+// other work of the same size in the same page
 test("recolouring all areas is fast", async ({ page }) => {
+  test.setTimeout(240_000);
   await mapReady(page);
   await page.getByTestId("tab-weights").click();
-  await page.getByTestId("weight-safety").fill("3");
-  await page.waitForTimeout(500);
-  const timings = await page.evaluate(() => ({
-    score: performance.getEntriesByName("lix-score").map((e) => e.duration),
-    recolour: performance
-      .getEntriesByName("lix-recolour")
-      .map((e) => e.duration),
-  }));
-  const last = (xs: number[]) => xs[xs.length - 1];
-  console.log(
-    "score ms",
-    last(timings.score),
-    "recolour ms",
-    last(timings.recolour),
-  );
-  // 62,833 areas on the dev server: 170 ms on an M1 Max with the November pack, so the
-  // bar catches a regression to seconds, not the build's noise
-  expect(last(timings.score) + last(timings.recolour)).toBeLessThan(250);
+  await page.evaluate(() => {
+    const map = (window as any).__map;
+    const set = map.setFeatureState;
+    const coloured: string[] = ((window as any).__coloured = []);
+    map.setFeatureState = function (area: { source: string; id: string }, state: object) {
+      if ("v" in state) coloured.push(`${area.source} ${area.id}`);
+      return set.call(this, area, state);
+    };
+  });
+  const recolourings = () => page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
+  const [took, yardstick]: number[][] = [[], []];
+  for (const weight of ["3", "1", "4", "2", "5"]) {
+    const before = await recolourings();
+    await page.evaluate(() => void ((window as any).__coloured.length = 0));
+    await page.getByTestId("weight-safety").fill(weight);
+    await expect.poll(recolourings, { timeout: 30_000 }).toBeGreaterThan(before);
+    await page.waitForTimeout(500);
+    expect(await recolourings(), "recolourings of one move").toBe(before + 1);
+    const { areas, twice, ms, sorting } = await page.evaluate(() => {
+      const coloured = (window as any).__coloured as string[];
+      const areas = coloured.filter((area) => area.startsWith("lsoa ")).length;
+      const last = (name: string) => performance.getEntriesByName(name).at(-1)!.duration;
+      // Each area's number, twenty times over, put in order
+      const start = performance.now();
+      const values = new Float64Array(areas);
+      for (let round = 0, x = 1; round < 20; round++) {
+        for (let i = 0; i < areas; i++) values[i] = x = (x * 16_807) % 2_147_483_647;
+        values.sort();
+      }
+      return { areas, twice: coloured.length - new Set(coloured).size, ms: last("lix-score") + last("lix-recolour"), sorting: performance.now() - start };
+    });
+    expect(areas).toBeGreaterThan(100);
+    expect(twice, "areas coloured more than once in one move").toBe(0);
+    took.push(ms);
+    yardstick.push(sorting);
+  }
+  // Other work on the machine only ever adds to a time, so the shortest count
+  const ratio = Math.min(...took) / Math.min(...yardstick);
+  console.log("recolouring ms", took.map(Math.round), "yardstick ms", yardstick.map(Math.round), "ratio", ratio.toFixed(2));
+  // 1.4 to 1.9 on the demo and on a full build, on an idle Mac and at a sixth of its speed
+  expect(ratio).toBeLessThan(3);
 });
 
 test("the assistant's set_weights moves the sliders", async ({ page }) => {

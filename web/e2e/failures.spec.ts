@@ -3,6 +3,7 @@ import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
+import { expectReachable } from "./reach";
 import { replay, say, toolCall } from "./replay";
 import { send } from "./send";
 import { largeText } from "./text";
@@ -207,7 +208,7 @@ test("a map that is drawn outlives a manifest refused on the way back from a pag
   await welcomed(page);
   await open(page);
   await page.getByRole("link", { name: en.Header.howScoresWork }).click();
-  await expect(page).toHaveURL(/methodology/);
+  await page.waitForURL(/methodology/);
   await expect(page.getByRole("link", { name: en.Docs.backToMap })).toBeVisible();
   const seen = await refuse(page, MANIFEST);
   await page.getByRole("link", { name: en.Docs.backToMap }).click();
@@ -386,7 +387,9 @@ for (const [what, tier, zoom, up] of [
     const failure = page.getByTestId("load-failure");
     if (up) await expect(failure).toBeVisible({ timeout: 40_000 });
     await page.getByRole("link", { name: en.Header.howScoresWork }).click();
-    await expect(page).toHaveURL(/methodology/);
+    // Without a limit of its own: the page draws the map it has just been moved to first, which
+    // takes the test's browser, with no graphics chip, seconds on a busy machine (#607)
+    await page.waitForURL(/methodology/);
     // As long as the tries that were left would take, with the server as it was
     if (!up) await page.waitForTimeout(17_000);
     await page.unroute(tiles(tier));
@@ -456,7 +459,7 @@ test("on a phone the message about shapes stays until it is pressed, and leaves 
 
 for (const large of [false, true]) {
   test(`on a small phone the legend is clear of the message and its button${large ? ", in large text" : ""}`, async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     await welcomed(page);
     if (large) await largeText(page);
     const failure = page.getByTestId("load-failure");
@@ -477,7 +480,7 @@ for (const large of [false, true]) {
           // Where the map is too low for both, the message has it
           if (width === 360 && !large) await expect(legend, where).toBeVisible();
           if (await legend.isVisible()) expect(await overlap(failure, legend), where).toBe(false);
-          await failure.getByRole("button").click({ trial: true, timeout: 3_000 });
+          await expectReachable(failure.getByRole("button"));
         }
       }
       await page.unroute(tiles("lad"));
@@ -642,13 +645,15 @@ test("on the smallest phone both messages keep to the map's part, and the tabs a
   await expect(map).toContainText(en.Failure.map, { timeout: 40_000 });
   await expect(page.getByTestId("load-failure")).toContainText(en.Failure.noScores, { timeout: 40_000 });
   for (const tab of ["weights", "area", "shortlist", "assistant"]) {
-    await page.getByTestId(`tab-${tab}`).click({ timeout: 3_000 });
+    await expectReachable(page.getByTestId(`tab-${tab}`));
+    await page.getByTestId(`tab-${tab}`).click();
   }
   const again = map.getByRole("button", { name: en.Failure.retry });
+  await expect(again).toBeEnabled();
   await again.scrollIntoViewIfNeeded();
   const [button, column] = [(await again.boundingBox())!, (await page.getByTestId("map-column").boundingBox())!];
   expect(button.y + button.height).toBeLessThanOrEqual(column.y + column.height);
-  await again.click({ trial: true, timeout: 3_000 });
+  await expectReachable(again);
 });
 
 test("a browser that cannot draw the map keeps the search, the cards and the panel", async ({ page }) => {
