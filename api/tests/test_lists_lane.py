@@ -2912,7 +2912,6 @@ class TestExtremesWhereFewLive:
     @pytest.mark.parametrize(
         "by, level, nations, said",
         [
-            ("gp_distance", "msoa", ["S", "N"], "Neighbourhoods in Scotland and Northern Ireland"),
             ("crime_violence", "msoa", ["N"], "Neighbourhoods in Northern Ireland"),
             # Northern Ireland's small areas have more residents than England's
             ("gp_distance", "lsoa", ["S"], "Small areas in Scotland"),
@@ -2938,6 +2937,10 @@ class TestExtremesWhereFewLive:
             ("a theme", "theme:health", {}),
             # It is colder in Scotland, however few live in a neighbourhood
             ("the weather", "indicator:winter_mildness", {"direction": "worst"}),
+            ("the air", "indicator:no2", {"within": "England and Scotland"}),
+            ("the air", "indicator:pm25", {"within": "England and Scotland"}),
+            # Most of the areas to choose from are theirs, whatever the order
+            ("their own number", "indicator:gp_distance", {"within": "Cardiff and Edinburgh"}),
             # Northern Ireland's prices are of a wider area than the neighbourhood
             ("a figure they share", "indicator:house_price", {}),
         ],
@@ -2947,22 +2950,20 @@ class TestExtremesWhereFewLive:
         assert r.results and r.smaller_in == [], why
         assert "fewer residents" not in (r.note or ""), why
 
-    def test_half_of_a_list_is_not_most_of_it(self, cities):
+    def test_half_of_a_list_is_not_most_of_it_and_half_of_the_areas_are_too_many(self, cities):
+        by = ("indicator:gp_distance", "msoa", cities.features)
         codes = [a.code for a in self.listed(cities, "indicator:gp_distance").results]
         english = self.listed(cities, "indicator:gp_distance", "England").results
         small = [c for c in codes if c[0] in "SN"]
 
-        def of(n: int) -> list[str]:
+        def of(n: int, share: int = 40) -> list[str]:
             mixed = small[:n] + [a.code for a in english][: 10 - n]
-            return conditions.smaller_in(
-                cities, "indicator:gp_distance", "msoa", cities.features, mixed
-            )
+            ranked = pl.Series(["S"] * (share // 2) + ["N"] * (share // 2) + ["E"] * (100 - share))
+            return conditions.smaller_in(cities, *by, ranked, mixed)
 
         assert of(5) == [] and of(6) == ["S", "N"]
-        assert (
-            conditions.smaller_in(cities, "indicator:gp_distance", "msoa", cities.features, [])
-            == []
-        )
+        assert of(6, share=48) == ["S", "N"] and of(6, share=50) == [] == of(10, share=80)
+        assert conditions.smaller_in(cities, *by, pl.Series(["E"]), []) == []
 
 
 class TestASectorSpeltLikeADistrict:

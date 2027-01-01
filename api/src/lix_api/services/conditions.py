@@ -880,17 +880,25 @@ def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]
 FEW_RESIDENTS = 0.7
 
 
+# What a grid or a model gives is no count or mean over an area's own residents
+_OF_THE_AIR = frozenset({"no2", "pm25"})
+
+
 def smaller_in(
-    store: Store, sort_by: str, level: str, df: pl.DataFrame, codes: list[str]
+    store: Store, sort_by: str, level: str, df: pl.DataFrame, ranked: pl.Series, codes: list[str]
 ) -> list[str]:
     """The nations whose areas have far fewer residents than another's in the scope, where most of
     a list by one measure is of them. Eight of the UK's ten neighbourhoods nearest to a GP were in
     Scotland and Northern Ireland, and with neighbourhoods of England's size none would be (#654).
-    Empty for the weather, which is no count or mean over an area's own residents, and for a figure
-    that the areas share. ``df``: the small areas of the scope."""
+    Empty for the weather and the air, and for a figure that the areas share; and where half of the
+    areas that the list is chosen from are of those nations: within 60 km of Berwick 33 of 40 are
+    Scottish, in whatever order. ``df``: the small areas of the scope; ``ranked``: the nation of
+    each area in the running."""
     kind, _, ident = sort_by.partition(":")
     column = {"msoa": "msoa21cd", "lsoa": "lsoa21cd"}.get(level)
-    if kind != "indicator" or not column or store.indicators[ident].theme == "climate":
+    if kind != "indicator" or not column or ident in _OF_THE_AIR:
+        return []
+    if store.indicators[ident].theme == "climate":
         return []
     every = store.neighbourhoods if level == "msoa" else store.features
     mean = dict(every.group_by("nation").agg(pl.col("population").mean()).iter_rows())
@@ -902,8 +910,8 @@ def smaller_in(
         listed = listed.filter(own)
     if 2 * listed[column].n_unique() <= len(codes):
         return []
-    its = set(listed["nation"].unique())
-    return [n for n in store.nation_names if n in its]
+    its = [n for n in store.nation_names if n in set(listed["nation"].unique())]
+    return its if 2 * ranked.is_in(its).sum() < ranked.len() else []
 
 
 def smaller_note(store: Store, level: str, nations: list[str]) -> str | None:

@@ -691,8 +691,9 @@ class RankResult(BaseModel):
     smaller_in: list[str] = Field(
         default_factory=list,
         description="Of a list of several nations by one measure, where most of it comes from "
-        "those whose areas have far fewer residents: these nations. The fewer live in an area, "
-        "the more often its figure is very low or very high",
+        "those whose areas have far fewer residents, and less than half of the areas that it is "
+        "chosen from does: these nations. The fewer live in an area, the more often its figure is "
+        "very low or very high",
     )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(

@@ -808,7 +808,7 @@ export type Results = RankedArea[];
  */
 export type Shown = Measured[];
 /**
- * Of a list of several nations by one measure, where most of it comes from those whose areas have far fewer residents: these nations. The fewer live in an area, the more often its figure is very low or very high
+ * Of a list of several nations by one measure, where most of it comes from those whose areas have far fewer residents, and less than half of the areas that it is chosen from does: these nations. The fewer live in an area, the more often its figure is very low or very high
  */
 export type SmallerIn = string[];
 /**

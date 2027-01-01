@@ -891,7 +891,7 @@ def rank_areas(
         for i, r in enumerate(top.iter_rows(named=True))
     ]
     smaller = conds.smaller_in(
-        store, measure.sort_by, level, small_areas, [r.code for r in results]
+        store, measure.sort_by, level, small_areas, df["nation"], [r.code for r in results]
     )
     tie = _tied_at_the_end(measure, df, limit, direction)
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
