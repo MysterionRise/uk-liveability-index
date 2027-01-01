@@ -155,6 +155,8 @@ def _says_figure(reply: str, figures: list[float], unit: str) -> bool:
 
 # "A chemist and a doctor: both are within 1,200 metres"
 _TOGETHER = re.compile(r"\b(?:both|each|all (?:of|two|three|four|five|these|my))\b", re.I)
+# "Chemist: 1,200 m. GP: the same."
+_THE_SAME = re.compile(r"(?<!not )\b(?:the same|same (?:limit|distance)|likewise)\b", re.I)
 
 
 def _says_of_it(
@@ -164,13 +166,16 @@ def _says_of_it(
     the limits of those. "A pharmacy within 1,200 metres" counted for the doctor as well, who had
     the same limit and was left out (#613)."""
     named = any(w in reply.lower() for w in words)
+    before = False  # whether the last sentence gave the figure
     for sentence in _SENTENCE.split(reply):
         own = any(w in sentence.lower() for w in words)
-        for said in _numbers_in(sentence, unit):
-            if _is_one_of(said, figures) and (
-                own or not _is_one_of(said, others) or (named and _TOGETHER.search(sentence))
-            ):
+        given = [said for said in _numbers_in(sentence, unit) if _is_one_of(said, figures)]
+        for said in given:
+            if own or not _is_one_of(said, others) or (named and _TOGETHER.search(sentence)):
                 return True
+        if before and own and _THE_SAME.search(sentence):
+            return True
+        before = bool(given)
     return False
 
 

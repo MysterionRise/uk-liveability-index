@@ -194,9 +194,12 @@ class InOrderOfTheWeights(Evaluator):
             return _ok(False, "no list")
         data, weights = json.loads(lists[-1]), ctx.output.state
         listed = [r["name"] for r in data["results"]]
+        # Around a place, `within` is that in words: "within 5 km of Leeds"
+        km = data.get("radius_km")
         first = rank_areas(
-            get_store(), data.get("within"), level=data["level"], limit=max(len(listed), 1),
-            preset=weights.get("preset"), theme_weights=weights.get("theme_weights"),
+            get_store(), data.get("place" if km else "within"), km, level=data["level"],
+            limit=max(len(listed), 1), preset=weights.get("preset"),
+            theme_weights=weights.get("theme_weights"),
             indicator_weights=weights.get("indicator_weights"),
         )  # fmt: skip
         wanted = [a.name for a in first.results]

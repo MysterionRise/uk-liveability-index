@@ -681,7 +681,7 @@ cases:
     turns: ["How good is broadband in Headingley, Leeds?"]
     expect:
       reply_any: [good, strong, excellent, "better than", "top figure", "top score",
-                  "100% of homes"]
+                  "100% of homes can get"]
       # "The area is weaker on safety" is of something else
       reply_none: ["is poor", "is weak.", "is weak,", "is weak for", "broadband is weak",
                    "below average", "below most"]

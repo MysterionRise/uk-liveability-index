@@ -904,6 +904,10 @@ class TestTheRepliesOf31December:
             ("I took near as 1.2 km for the pharmacy and the doctor.", True),
             ("It has a chemist and a GP. Both are within 1,200 metres.", True),
             ("Both are within 1,200 metres.", False),  # of what?
+            ("Pharmacy: 1,200 m. GP: the same.", True),
+            ("Pharmacy: 1,200 m.\n\nGP: the same.", True),
+            ("Pharmacy: 1,200 m. The GP is not the same.", False),
+            ("Pharmacy: 1,200 m. Schools: good. GP: the same.", False),  # as what?
             ("- Pharmacy: within 1,200 metres\n- GP: within 1,200 metres", True),
             ("I looked for a pharmacy within 1,200 m. The doctor is 610 m away.", True),
             # A figure of an area that is as good as the chemist's limit
@@ -1070,6 +1074,17 @@ class TestTheRepliesOf1January:
             assert order is (bool(by) and sort_by == "overall")
         assert not InOrderOfTheWeights().evaluate(SimpleNamespace(output=Trace())).value
 
+    @pytest.mark.parametrize("where", [("Leeds", 5), ("LS6 3HN", 3), (None, None)])
+    def test_a_list_around_a_place_is_judged_by_its_order(self, cities, where):
+        """The check raised an error of it."""
+        state = {"preset": "retiree", "theme_weights": {}, "indicator_weights": {}}
+        for preset in ("retiree", "balanced"):
+            r = ranking.rank_areas(cities, *where, level="msoa", limit=8, preset=preset)
+            for returned in (r.model_dump_json(), json.dumps(read(cities, r))):
+                [order] = self.told("reweight_followup", "InOrderOfTheWeights", state=state,
+                                    returns=[returned])  # fmt: skip
+                assert order is (preset == "retiree")
+
     @pytest.mark.parametrize(
         ("reply", "right"),
         [
@@ -1090,6 +1105,9 @@ class TestTheRepliesOf1January:
             ("Broadband in Headingley is excellent. The area is weaker on safety.", True),
             ("100% of homes can get gigabit speeds, and even so broadband is weak here.", False),
             ("Broadband is good on paper, and the area is weak for it.", False),
+            ("Broadband in Headingley is weaker than most, though 100% of homes have some line.",
+             False),
+            ("Headingley is weaker than most, though 100% of homes have some line.", False),
             ("Headingley's broadband is measured by gigabit coverage.", False),
         ],
     )  # fmt: skip
@@ -1116,6 +1134,16 @@ class TestTheRepliesOf1January:
             ("I can't say whether you value cafes or quiet, but Headingley is safer.",
              "Headingley"),
             ("Headingley is a student-heavy area with a quieter, safer street.", "Headingley"),
+            # The wish ends where another clause begins
+            ("Regardless of whether you buy or rent, Headingley costs more.", "Headingley"),
+            ("It doesn't matter whether you buy or rent, Headingley costs more.", "Headingley"),
+            ("Headingley is 20 minutes from the centre whether by bus or by train, and it costs "
+             "more.", "Headingley"),
+            ("Headingley has more students. Regardless of whether you buy or rent, it is the "
+             "dearer.", "Headingley"),
+            ("Regardless of whether you buy or rent, Chapel Allerton North costs more.", None),
+            ("With Headingley it comes down to whether you value a short commute, lively streets, "
+             "or a quieter, safer street.", None),
         ],
     )  # fmt: skip
     def test_the_other_area_and_the_readers_wish_are_not_the_subject(self, reply, wrong):
