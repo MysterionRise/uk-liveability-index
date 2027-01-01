@@ -1501,9 +1501,11 @@ def matches_note(
         said += f". Only the first {listed} of the {candidates:,} are listed"
         if order:
             # "594 areas have both a station and fewer than 12 crimes", of a limit on crime alone
-            said += (
-                f", in the order of {order}. That is no condition: the {candidates:,} were not "
-                "chosen by it"
+            dropped = meeting - candidates
+            said += f", in the order of {order}. That is no condition: " + (
+                f"none was left out for it but the {dropped:,} without a figure"
+                if dropped
+                else f"the {candidates:,} were not chosen by it"
             )
         return said
     if candidates < meeting:
