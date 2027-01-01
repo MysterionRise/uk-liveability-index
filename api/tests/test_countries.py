@@ -5,6 +5,7 @@
 leaves out schools and housing in Ireland."""
 
 import json
+import re
 from types import SimpleNamespace
 
 import polars as pl
@@ -629,12 +630,24 @@ class TestAPriceIsAPrice:
         around = rank(cities, "Cardiff", radius_km=300, **by)
         assert nations(around) == {"W"} and around.one_nation == "W"
         assert "Only areas in Wales are on this list. Council tax" in around.note
-        assert "£91,001 to £123,000 in 2003 in Wales, £45,001 to" in around.note
+        assert "£91,001 to £123,000 in 2003 in Wales. Say so" in around.note  # and no Scotland
         assert "each nation makes its own" not in around.note
         assert way_out in around.note
         # From Scotland there is no such bill to offer
         around = rank(cities, "Edinburgh", radius_km=600, **by)
         assert nations(around) == {"S"} and "council_tax_typical" not in around.note
+        # One council's areas have one rate, and the list was "of every one of the 8 areas in within
+        # 60 km of Berwick", with no word of the 36 in Scotland
+        with pytest.raises(ValueError) as refused:
+            rank(cities, "Cardiff", radius_km=300, sort_by="indicator:council_tax", level="msoa")
+        said = str(refused.value)
+        assert re.match(r"Every one of the \d+ areas within 300 km of Cardiff that are in Wales"
+                        r" has the same Council tax", said)  # fmt: skip
+        assert ". Only areas in Wales are on this list. Council tax" in said and way_out in said
+        with pytest.raises(ValueError) as refused:
+            rank(cities, "Leeds and Edinburgh", sort_by="indicator:private_rent", level="msoa")
+        assert "107 areas in Leeds and Edinburgh that are in England has" in str(refused.value)
+        assert "117 of the 224 areas (in Scotland) have no Private rent" in str(refused.value)
         # Nobody has a limit in pounds taken away, on either side of a border
         limit = [{"measure": "council_tax", "at_most": 2_200}]
         assert len(nations(rank(cities, "UK", conditions=limit))) > 1

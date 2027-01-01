@@ -646,9 +646,11 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    there = [n for n in store.nation_names if n in set(df["nation"].unique())]
     own = conds.of_one_nation(
         store, df, measure.sort_by, measure.label, measure.score_column, nation
     )
+    of_one = conds.own_index_note(store, measure.sort_by, measure.label, own, there)
     if own:
         df = df.filter(pl.col("nation") == own)
     here = set(df["nation"].unique())
@@ -795,14 +797,21 @@ def rank_areas(
         # it: 107 Leeds neighbourhoods at £1,148 a month came back in an order that
         # changed from call to call, eight of them highlighted
         same = measure.value(store, df.row(0, named=True))
-        count = unfiltered[measure.raw_column].count()
-        raise ValueError(
-            f"Every one of the {count} areas in {label or 'this scope'} has the same "
-            f"{measure.label} ({same} {measure.unit}): it is "
-            "published for the area they share (a council), so it cannot rank the areas "
-            'inside it. Rank councils instead (level="lad") over a county, a region or a '
-            "nation, or say that the figure is one for the whole area"
-        )
+        its = unfiltered.filter(pl.col(measure.raw_column).is_not_null())
+        where = label if radius_km and label else f"in {label or 'this scope'}"
+        # Within 60 km of Berwick it was said of the 8 areas in England, and nothing of the 36 in
+        # Scotland (#649)
+        if {*its["nation"].unique()} != {*there}:
+            named = [store.nation_names[n] for n in there if n in set(its["nation"].unique())]
+            where += f" that are in {' and '.join(named)}"
+        said = [
+            f"Every one of the {its.height} areas {where} has the same {measure.label} ({same} "
+            f"{measure.unit}): it is published for the area they share (a council), so it cannot "
+            'rank the areas inside it. Rank councils instead (level="lad") over a county, a region '
+            "or a nation, or say that the figure is one for the whole area",
+            of_one, conds.side_note(store, checked, side), *left_out,
+        ]  # fmt: skip
+        raise ValueError(". ".join(s for s in said if s))
     # It means the same in every area of one nation, so there too the list follows the
     # figure it shows (Leeds's neighbourhoods by their student share put 57% seventh,
     # behind 42% and 34%, and the model disowned the list)
@@ -908,7 +917,7 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
-        conds.own_index_note(store, measure.sort_by, measure.label, own),
+        of_one,
         COVERS_NOTE if covers else None,
         conds.matches_note(
             checked, total, meeting, candidates, len(results), spared,

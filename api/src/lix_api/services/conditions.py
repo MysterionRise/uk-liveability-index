@@ -1015,17 +1015,18 @@ def of_one_nation(
     )
 
 
-def own_index_note(store: Store, sort_by: str, label: str | None, nation: str | None) -> str | None:
-    """That a circle's list is of one nation."""
+def own_index_note(
+    store: Store, sort_by: str, label: str | None, nation: str | None, there: list[str]
+) -> str | None:
+    """That a circle's list is of one nation, of those that it has areas in (``there``)."""
     if not nation:
         return None
-    # From Scotland the other side is England, and there is no bill of a typical home
-    near = ["E", "S"] if nation == "S" else [*BAND_D]
+    # There is no bill of a typical home in Scotland
+    bill = _by_the_bill(store, sort_by, there) if nation != "S" else ""
     return (
         f"Only areas in {store.nation_names[nation]} are on this list. "
-        f"{_why_within_one(store, sort_by, label, near)}. Say so in one line. "
-        "For the other side of the border, rank again within that nation"
-        f"{_by_the_bill(store, sort_by, near)}"
+        f"{_why_within_one(store, sort_by, label, there)}. Say so in one line. "
+        f"For the other side of the border, rank again within that nation{bill}"
     )
 
 
