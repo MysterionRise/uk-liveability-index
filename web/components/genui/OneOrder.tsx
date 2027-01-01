@@ -34,10 +34,10 @@ export function useSourcesLine(): (published?: Record<string, string[]>) => stri
 /** What a reader needs to know of an order that several nations are in: that the list is of one of
  * them, for each makes its own index of deprivation; that their scores for a theme are not made
  * from the same measures (all ten of "the best in the UK for health services" were in Northern
- * Ireland, and nothing said that England's are measured by more, #644), or hold an index that each
- * makes for itself, as housing does (#655); that each publishes its own prices, Scotland's two
- * years before England's (#649); or that most of the list is of nations whose areas have few
- * residents, where extremes are more common (#654). */
+ * Ireland, and nothing said that England's are measured by more, #644), or hold what each
+ * measures in its own way, as housing (#655) and the schools (#672) do; that each publishes its
+ * own prices, Scotland's two years before England's (#649); or that most of the list is of nations
+ * whose areas have few residents, where extremes are more common (#654). */
 export function OneOrder({ result }: { result: RankResult }) {
   const t = useTranslations("Ranked");
   const nations = useTranslations("Nations");

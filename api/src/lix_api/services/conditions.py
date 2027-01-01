@@ -877,9 +877,10 @@ def not_in_every_nation(
 def own_in_each(
     store: Store, sort_by: str, nations: Iterable[str], multipliers: dict[str, float]
 ) -> list[str]:
-    """Of such a list: the measures that every one of them has in the score, each by an index of
-    its own. Housing over Great Britain has three of the condition of the homes, and nothing said
-    so (#655)."""
+    """Of such a list: the measures that every one of them has in the score, each made or judged
+    in its own way. Housing over Great Britain has three indexes of the condition of the homes, and
+    nothing said so (#655). Nor was it said of the schools: of England and Wales the ten best by
+    that score were in England, and the ten worst in Wales (#672)."""
     kind, _, theme = sort_by.partition(":")
     if kind != "theme":
         return []
@@ -887,7 +888,9 @@ def own_in_each(
     return [
         f"indicator:{i.id}"
         for i in store.scored
-        if len(made) > 1 and f"indicator:{i.id}" in OWN_INDEXES and all(i.id in of for of in made)
+        if len(made) > 1
+        and f"indicator:{i.id}" in OWN_INDEXES | JUDGED_APART
+        and all(i.id in of for of in made)
     ]
 
 
@@ -906,7 +909,7 @@ def not_alike_note(
     ]
     if own:
         labels = _and([_facts(store, m)["label"] for m in own])
-        said.append(f"each nation has its own index of {labels}")
+        said.append(f"each nation has its own measure of {labels}")
     fewer = "A nation that is measured by fewer can come first for that: say" if counted else "Say"
     return (
         f"The {label} score is not made from the same measures in every nation here: "

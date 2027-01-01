@@ -467,7 +467,7 @@ class TestTheNationsOfTheUK:
         """Housing over Great Britain is made alike, and of three indexes of the homes (#655)."""
         r = rank(cities, "Great Britain", sort_by="theme:housing", limit=5)
         assert r.counted_in == {} and r.own_in_each == ["indicator:housing_condition"]
-        assert "each nation has its own index of Housing condition. Say so in one line" in r.note
+        assert "each nation has its own measure of Housing condition. Say so in one line" in r.note
         assert "measured by fewer" not in r.note
         assert "own_in_each" not in as_read("rank_areas", r, cities)
         more = rank(cities, "UK", sort_by="theme:housing", limit=5)
@@ -484,7 +484,25 @@ class TestTheNationsOfTheUK:
             {"within": "Great Britain", "sort_by": "theme:housing", "indicator_weights": off},
         ):  # fmt: skip
             r = rank(cities, **how)
-            assert r.own_in_each == [] and "its own index of" not in (r.note or ""), how
+            assert r.own_in_each == [] and "its own measure of" not in (r.note or ""), how
+
+    def test_schools_that_each_nation_judges_apart_are_named(self, cities):
+        """A list by the schools' score said only that England alone counts primary schools, and the
+        ten best of England and Wales were in England and the ten worst in Wales (#672)."""
+        theirs = ["secondary_school_quality", "school_choice", "nursery_access"]
+        for within in ("Great Britain", "UK", "England and Wales", "Wales and Scotland"):
+            r = rank(cities, within, sort_by="theme:education", limit=5)
+            assert r.own_in_each == [f"indicator:{i}" for i in theirs], within
+            labels = "Good secondary schools nearby, Choice of good schools and Good nurseries"
+            assert f"each nation has its own measure of {labels} nearby. " in r.note, within
+            assert ("only in England does it count" in r.note) == ("Wales and" not in within)
+        # Northern Ireland has no score for its schools
+        for within in ("England", "Wales", "Scotland and Northern Ireland"):
+            r = rank(cities, within, sort_by="theme:education", limit=5)
+            assert r.own_in_each == [] and "its own measure of" not in (r.note or ""), within
+        off = {"school_choice": 0, "nursery_access": 0}
+        r = rank(cities, "UK", sort_by="theme:education", indicator_weights=off)
+        assert r.own_in_each == ["indicator:secondary_school_quality"]
 
     def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
         no_doctors = {"patients_per_gp": 0, "gp_quality": 0}

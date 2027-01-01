@@ -688,8 +688,8 @@ class RankResult(BaseModel):
     )
     own_in_each: list[str] = Field(
         default_factory=list,
-        description="Of a list of several nations by a theme's score: the measures in it that are "
-        "each nation's own index, which says nothing of one area beside another's",
+        description="Of a list of several nations by a theme's score: the measures in it that each "
+        "nation makes or judges in its own way, such as an index of deprivation or its schools",
     )
     published_by: dict[str, list[str]] = Field(
         default_factory=dict,
