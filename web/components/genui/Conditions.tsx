@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
 import { Chevron } from "@/components/ui";
@@ -151,7 +151,12 @@ export function Figures({ id, figures, filters, area }: {
             <dd className="ml-auto max-w-full text-right tabular-nums">
               <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits, over)}</span>
               {value != null && unit && ` ${unit}`}
-              {marks.length > 0 && <span className="block text-[10px]">{marks.join(" · ")}</span>}
+              {marks.length > 0 && (
+                <span className="block text-[10px]">
+                  {/* A line ends between two of them, and not between a limit and its amount */}
+                  {marks.map((mark, i) => <Fragment key={i}>{i > 0 && " · "}<span className="inline-block">{mark}</span></Fragment>)}
+                </span>
+              )}
             </dd>
           </div>
         );

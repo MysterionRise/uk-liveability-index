@@ -172,3 +172,24 @@ test("the unit beside a row's figure is small print", async ({ page }) => {
   const size = (at: Locator) => at.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(await size(figure.getByText("per 1,000 residents a year"))).toBeLessThan(await size(figure));
 });
+
+test("the limit that a rent is over keeps its amount beside it, in Welsh on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const [price, rent] = ["indicator:house_price", "indicator:private_rent"];
+  const either = [
+    condition(price, "Typical house price", "£", { at_most: 200000, by_default: false, from_profile: true, or_else: rent }),
+    condition(rent, "Private rent (council average)", "£ a month", { at_most: 900, by_default: false, or_else: price }),
+  ];
+  const figures = { [price]: { value: 189000, parts_met: 3, parts: 5 }, [rent]: { value: 1154, parts_met: 3, parts: 5 } };
+  const card = await ask(page, ranking({ filters: either, shown: either, results: [{ ...area(0), sort_value: 300, measures: figures, estimated: [price, rent], meets: [price] }] }), "cy");
+  const limit = card.getByTestId("figures").getByText("terfyn £900 y mis");
+  await expect(limit).toHaveCount(1);
+  const lines = await limit.evaluate((el) => {
+    const range = document.createRange();
+    const node = [...el.childNodes].find((n) => n.textContent!.includes("terfyn"))!;
+    range.setStart(node, node.textContent!.indexOf("terfyn"));
+    range.setEnd(node, node.textContent!.length);
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+  });
+  expect(lines).toBe(1);
+});
