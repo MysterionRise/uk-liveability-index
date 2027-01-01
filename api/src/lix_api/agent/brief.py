@@ -921,13 +921,15 @@ def _to_buy(
     """Which area is the dearer, said once more. With this as its last words a comparison no
     longer ended in "safer and cheaper", said of the dearer of two, nor in "cheaper to reach a
     supermarket". An area without a price is named: of Dublin, Manchester and Leeds, Leeds was
-    "the cheapest", and the data has no price for Dublin.
+    "the cheapest", and the data has no price for Dublin. Where two are about level at an end of
+    the row, both are named, as in the row.
     ``score``: housing's, called ``label`` (``_no_cheaper``)."""
     said = {name: _said(v, "£") for name, v in prices.items()}
-    if len(prices) < 2 or len(_in_levels(prices, near["indicator:house_price"], "£")) < 2:
+    level = _in_levels(prices, near["indicator:house_price"], "£", up=True)
+    if len(level) < 2:
         return None
-    low, high = min(prices, key=prices.get), max(prices, key=prices.get)
-    dear, cheap = ([n for n in prices if said[n] == said[end]] for end in (high, low))
+    # In the order that they were asked in
+    cheap, *_, dear = ([name for name in prices if name in names] for names in level)
     dearer, cheaper = ("dearest", "cheapest") if len(prices) > 2 else ("dearer", "cheaper")
     without = [name for name in areas if name not in prices]
     of_these = f"The data has no price for {_and(without)}. Of the others, " if without else ""
@@ -940,9 +942,9 @@ def _to_buy(
         )
     return (
         f"{of_these}{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy "
-        f"({said[high]}) and "
-        f"{_and(cheap)} the {cheaper} ({said[low]}). {split}Say cheaper only of a price: a "
-        "supermarket or a GP is nearer, a burglary rate lower"
+        f"({_printed(dear, said)}) and "
+        f"{_and(cheap)} the {cheaper} ({_printed(cheap, said)}). {split}Say cheaper only of a "
+        "price: a supermarket or a GP is nearer, a burglary rate lower"
     )
 
 

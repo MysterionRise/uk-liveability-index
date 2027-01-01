@@ -145,6 +145,37 @@ class TestOfThreeAreas:
             f"{B} and {A} are the safest (Safety 50.4 and 50) and {C} the least safe (20)"
         )
 
+    def test_who_leads_on_the_theme_is_named_with_who_is_level(self, read):
+        """Beside a crime that is lower elsewhere."""
+        words = {"crime_violence": (20.0, 21.0, 9.0)}
+        found = read(THREE, safety=(50, 50.4, 20), **words)["rows"]
+        [violence] = [r["in_words"] for label, r in found.items() if label.startswith("Violent")]
+        assert violence.endswith(f", though {B} and {A} score highest on Safety")
+        found = read(THREE, safety=(50, 50.4, 49.9), **words)["rows"]  # nobody leads
+        assert "score highest on Safety" not in str(found)
+
+    @pytest.mark.parametrize(
+        ("prices", "said"),
+        [
+            # "Marks Gate the cheapest (£362,715)", and its row had it level with £363,316
+            ((362_715, 363_316, 450_000),
+             f"{C} is the dearest to buy (£450,000) and {A} and {B} the cheapest "
+             "(£362,715 and £363,316)"),
+            ((450_000, 300_000, 452_000),
+             f"{A} and {C} are the dearest to buy (£450,000 and £452,000) and {B} the cheapest "
+             "(£300,000)"),
+            ((300_000, 300_000, 452_000),
+             f"{C} is the dearest to buy (£452,000) and {A} and {B} the cheapest (£300,000)"),
+            ((300_000, 350_000, 450_000),
+             f"{C} is the dearest to buy (£450,000) and {A} the cheapest (£300,000)"),
+            ((300_000, 302_000, 304_000), None),
+        ],
+    )  # fmt: skip
+    def test_the_line_at_the_end_names_those_that_the_row_calls_level(self, read, prices, said):
+        found = read(THREE, house_price=prices)
+        assert said is None or found["to_buy"].startswith(f"{said}. ")
+        assert ("to_buy" in found) is (said is not None)
+
     def test_steps_that_are_each_small_are_not_one_level(self, read):
         """Level is level with the first of them: 50, 49.2 and 48.4 are two steps."""
         words = read(THREE, safety=(50, 49.2, 48.4))["rows"]["Safety"]["in_words"]
