@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { boxOf, neighbourhoodOf, overallOf, tierOf } from "./areas";
+import { boxOf, neighbourhoodMeans, neighbourhoodOf, neighbourhoodsIn, overallOf, tierOf } from "./areas";
 import { withCouncil } from "./cards";
 import type { AreaProfile } from "./contracts.gen";
 import type { Manifest, ScoreData } from "./data";
@@ -26,8 +26,33 @@ const scores = {
   lad: ["E08000001", "E08000001", "E08000001", "E08000001", "N09000001"],
   population: Float64Array.of(1000, 1000, 2000, 5000, 3000),
   nation: ["E", "E", "E", "E", "N"],
+  rucClass: ["rural", "urban", "rural", "town", "urban"],
   index: new Map(codes.map((c, i) => [c, i])),
 } as unknown as ScoreData;
+
+describe("the neighbourhoods of a build", () => {
+  it("are of the kind that most of their residents live in", () => {
+    const { rucClass, ...rest } = neighbourhoodsIn(scores);
+    expect(rest).toEqual({ codes: ["E02000001", "E02000002", "N21000001"], of: Uint32Array.of(0, 0, 0, 1, 2), nation: ["E", "E", "N"] });
+    expect(rucClass).toEqual(["rural", "town", "urban"]);
+    // Two small areas in the country have fewer people than one in town; and as many as another
+    const where = (people: number[], rucClass: string[]) => neighbourhoodsIn({ ...scores, rucClass, population: Float64Array.from(people) }).rucClass[0];
+    expect(where([1000, 2500, 1000, 1, 1], ["rural", "urban", "rural", "", ""])).toBe("urban");
+    expect(where([1000, 2000, 1000, 1, 1], ["urban", "town", "urban", "", ""])).toBe("town");
+  });
+
+  it("have the mean of their small areas by residents, and none without one", () => {
+    expect([...neighbourhoodMeans(scores.indicators.crime, scores)]).toEqual([40, NaN, 60.26]);
+    // Those without a figure are left out, and not counted as 0
+    expect(neighbourhoodMeans(Float64Array.of(NaN, 40, 20, 5, 5), scores)[0]).toBeCloseTo(80 / 3, 6);
+  });
+
+  it("are level with the same figure, whatever the last digits of their sums", () => {
+    // The mean of the first three comes to 66.66999999999999
+    const same = { ...scores, population: Float64Array.of(1111, 1222, 1333, 905, 3000) };
+    expect([...neighbourhoodMeans(new Float64Array(5).fill(66.67), same)]).toEqual([66.67, 66.67, 66.67]);
+  });
+});
 
 describe("an area of any tier, by its code", () => {
   it("has the tier that the build gives it", () => {

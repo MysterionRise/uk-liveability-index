@@ -241,10 +241,10 @@
     "ownNation": "{nations}: i gcoinne ceantar {in}",
     "level": {
       "lad": "Comhairlí: meán a gceantar beag. Zúmáil isteach le comharsanachtaí a fheiceáil",
-      "msoa": "Comharsanachtaí: meán a gceantar beag. Zúmáil isteach le ceantair bheaga a fheiceáil",
+      "msoa": "Comharsanachtaí, i gcomparáid lena chéile. Zúmáil isteach le ceantair bheaga a fheiceáil",
       "lsoa": "Ceantair bheaga",
-      "msoaOwn": "Comharsanachtaí, a figiúr féin ag gach ceann",
-      "msoaMixed": "Comharsanachtaí: meán a gceantar beag, ach {coverageIn} figiúr gach ceann féin. Zúmáil isteach le ceantair bheaga a fheiceáil"
+      "msoaOwn": "Comharsanachtaí, i gcomparáid le ceantair bheaga",
+      "msoaMixed": "Comharsanachtaí, i gcomparáid lena chéile, ach {coverageIn} le ceantair bheaga. Zúmáil isteach le ceantair bheaga a fheiceáil"
     },
     "noBasemap": "Níorbh fhéidir an léarscáil chúlra a lódáil"
   },

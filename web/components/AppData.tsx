@@ -21,7 +21,7 @@ import {
 } from "react";
 
 import { budgetIn } from "@/lib/api";
-import { boxOf, tierOf } from "@/lib/areas";
+import { boxOf, neighbourhoodMeans, neighbourhoodsIn, tierOf } from "@/lib/areas";
 import {
   LoadError,
   type Manifest,
@@ -396,6 +396,8 @@ export interface LayerValues {
   lsoa: Float64Array;
   /** The layer's 0–100 score per LSOA before ranking (what the histogram shows) */
   score: Float64Array;
+  /** Of a neighbourhood its percentile among the neighbourhoods, of a council the average of its
+   * small areas' percentiles; none without a value */
   msoa: Map<string, number>;
   lad: Map<string, number>;
   result: ScoreResult;
@@ -448,6 +450,7 @@ export function useScores(state: LiveabilityState): LayerValues | null {
 
   return useMemo(() => {
     if (!manifest || !scores || !result) return null;
+    performance.mark("lix-rank-start");
     const layer = state.map.layer || "overall";
     let lsoa: Float64Array;
     let score: Float64Array;
@@ -482,27 +485,39 @@ export function useScores(state: LiveabilityState): LayerValues | null {
     // Every theme at 0 is no weighting: the overall is unknown everywhere, and the legend
     // says why instead of the page falling over
     const notice = Object.values(weights?.themes ?? {}).some((w) => w > 0) ? undefined : t("noWeights");
-    if (layerReading(manifest, layer).eachNation) {
+    const { eachNation } = layerReading(manifest, layer);
+    /** What is left of a build-wide percentile once the base is chosen */
+    const placed = (ranks: Float64Array, { nation, rucClass }: { nation: string[]; rucClass: string[] }) => {
       // Its score is a rank within the nation already: ranked again among several nations,
       // Cardiff's rent was "better than 5% of areas in England and Wales" where 40% of them
       // are dearer (#335). The base is the area's nation on every setting
-      lsoa = percentileWithin(lsoa, scores.nation);
-    } else if (state.compare_within === "uk") {
+      if (eachNation || state.compare_within === "nation") return percentileWithin(ranks, nation);
+      if (state.compare_within === "urban_rural") return percentileWithin(ranks, rucClass);
       // A nation whose data is thinner compares its areas among themselves by default
       // (headline_within in the manifest, #147); the rest keep the build-wide percentile
-      lsoa = headlinePercentile(lsoa, scores.nation, headlineWithin(manifest));
-    } else if (state.compare_within === "nation") {
-      lsoa = percentileWithin(lsoa, scores.nation);
-      label = t("withinNation", { label });
-    } else if (state.compare_within === "urban_rural") {
-      lsoa = percentileWithin(lsoa, scores.rucClass);
-      label = t("withinUrbanRural", { label });
-    }
+      return headlinePercentile(ranks, nation, headlineWithin(manifest));
+    };
+    lsoa = placed(lsoa, scores);
+    if (!eachNation && state.compare_within === "nation") label = t("withinNation", { label });
+    if (!eachNation && state.compare_within === "urban_rural") label = t("withinUrbanRural", { label });
+    // A neighbourhood's place is among the neighbourhoods, as on its card. The mean of its small
+    // areas' places is another: of Skipton 80, where the card says 90 (#651)
+    const around = neighbourhoodsIn(scores);
+    const places = placed(percentileRank(neighbourhoodMeans(score, scores)), around);
+    const msoa = new Map<string, number>();
+    around.codes.forEach((code, row) => {
+      // Northern Ireland's are small areas, and have the one place of those
+      const own = scores.index.get(code);
+      const v = own === undefined ? places[row] : lsoa[own];
+      if (v === v) msoa.set(code, v);
+    });
+    const lad = aggregate(lsoa, scores.lad, scores.population);
+    performance.measure("lix-rank", "lix-rank-start");
     return {
       lsoa,
       score,
-      msoa: aggregate(lsoa, scores.msoa, scores.population),
-      lad: aggregate(lsoa, scores.lad, scores.population),
+      msoa,
+      lad,
       result,
       label,
       measure,

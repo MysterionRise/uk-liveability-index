@@ -29,6 +29,57 @@ export function neighbourhoodOf(scores: ScoreData | null, code: string): string 
   return around && around !== code ? around : null;
 }
 
+/** The neighbourhoods of a build, a row each, in the order of their first small areas. */
+export interface Neighbourhoods {
+  codes: string[];
+  /** The row of the neighbourhood that each small area is in */
+  of: Uint32Array;
+  nation: string[];
+  /** Urban, town or rural: as most of its residents live */
+  rucClass: string[];
+}
+
+const whole = new WeakMap<ScoreData, Neighbourhoods>();
+
+export function neighbourhoodsIn(scores: ScoreData): Neighbourhoods {
+  const known = whole.get(scores);
+  if (known) return known;
+  const rows = new Map<string, number>();
+  const nation: string[] = [];
+  const living: Map<string, number>[] = [];
+  const of = Uint32Array.from(scores.msoa, (code, i) => {
+    let row = rows.get(code);
+    if (row === undefined) {
+      rows.set(code, (row = rows.size));
+      nation.push(scores.nation[i]);
+      living.push(new Map());
+    }
+    const kind = scores.rucClass[i];
+    living[row].set(kind, (living[row].get(kind) ?? 0) + scores.population[i]);
+    return row;
+  });
+  // The first by its letters where as many live in another, as the API has it
+  const most = (people: Map<string, number>) => [...people].reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a))[0];
+  const found = { codes: [...rows.keys()], of, nation, rucClass: living.map(most) };
+  whole.set(scores, found);
+  return found;
+}
+
+/** A score of each neighbourhood, the mean of its small areas' by residents: what the API ranks
+ * for a card (`services/whole.py`). To seven decimals, as it does too: the last digits of a sum
+ * put areas with the same figure one behind the other. NaN where none has one. */
+export function neighbourhoodMeans(values: Float64Array, scores: ScoreData): Float64Array {
+  const { codes, of } = neighbourhoodsIn(scores);
+  const [sums, people] = [new Float64Array(codes.length), new Float64Array(codes.length)];
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v !== v) continue;
+    sums[of[i]] += v * scores.population[i];
+    people[of[i]] += scores.population[i];
+  }
+  return sums.map((sum, row) => (people[row] > 0 ? Math.round((sum / people[row]) * 1e7) / 1e7 : NaN));
+}
+
 /** The overall of each of these small areas (rows of the scores file) under a weighting. */
 export function overallsOf(rows: number[], weighting: Weighting, manifest: Manifest, scores: ScoreData): Float64Array {
   const weights = effectiveWeights(manifest, { ...DEFAULT_STATE, ...weighting });

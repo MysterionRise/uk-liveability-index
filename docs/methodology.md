@@ -283,7 +283,8 @@ comparison, and its percentiles are among the neighbourhoods. An average of seve
 often at either end than one small area is, so a percentile of the one is not set beside that of
 the other. What is said of a figure (an estimate, few sales) and whether the area is urban or
 rural are what holds for most of its residents. Northern Ireland's small areas are the
-neighbourhoods themselves.
+neighbourhoods themselves. The map's colour and text for a neighbourhood are by the same rank among
+the neighbourhoods; a council's are the average of its small areas' percentiles.
 
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's

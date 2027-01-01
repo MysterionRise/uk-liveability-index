@@ -141,7 +141,7 @@ test("with an area open the neighbourhoods' map still answers for neighbourhoods
   const at = await pointAtCentre(page);
   const drawn = (await nameAt(page, at, "msoa"))!;
   expect(drawn).toBeTruthy();
-  await expect(page.getByTestId("map-hover")).toHaveText(new RegExp(`^${literal(drawn)}: its small areas average better than \\d+% of `));
+  await expect(page.getByTestId("map-hover")).toHaveText(new RegExp(`^${literal(drawn)}: better than \\d+% of `));
   expect(await page.evaluate(() => (window as any).__map.getCanvas().style.cursor)).toBe("pointer");
   // The outline itself is where it was
   expect(await marked(page)).toEqual([LSOA]);
@@ -189,7 +189,7 @@ test.describe("by touch", () => {
   });
 });
 
-test("a council's and a neighbourhood's hover is an average, and the legend names the tier drawn", async ({ page }) => {
+test("a council's hover is an average, a neighbourhood's is its own place, and the legend names the tier drawn", async ({ page }) => {
   await open(page);
   const hover = page.getByTestId("map-hover");
   const legend = page.getByTestId("legend");
@@ -203,10 +203,10 @@ test("a council's and a neighbourhood's hover is an average, and the legend name
   await look(page, LEEDS, 8);
   await expect(legend).toContainText(en.Legend.level.msoa);
   await expect(legend).not.toContainText(en.Legend.level.lad);
-  await expect(hover).toHaveText(/: its small areas average better than \d+% of /);
+  await expect(legend).not.toContainText("average");
+  await expect(hover).toHaveText(/^[^:]+: better than \d+% of (neighbourhoods in|the demo's areas)/);
   await look(page, LEEDS, 11);
   await expect(legend).toContainText(en.Legend.level.lsoa);
-  await expect(legend).not.toContainText("average");
   await expect(hover).toHaveText(/^Leeds \d+\w: better than \d+% of /);
   // Northern Ireland has no tier between: its areas are the same ones at both zooms, and the
   // legend says so of all in view, or of its own where others are beside them
@@ -348,6 +348,78 @@ test("a build without Ireland says nothing of Eircodes", async ({ page }) => {
   // "No matches", in the words of the build or of the demo
   await expect(list).toContainText(/No matches|demo/i, { timeout: 15_000 });
   await expect(list).not.toContainText("Eircode");
+});
+
+test("a neighbourhood has the place on the map that it has on its card", async ({ page }) => {
+  test.setTimeout(120_000);
+  const card = page.waitForRequest("**/api/v1/areas/**");
+  await open(page, hash({ p: "balanced", s: LSOA }));
+  const api = (await card).url().split("/areas/")[0];
+  // Some of each nation's that are in view, with the one under the mouse
+  const codes: string[] = [];
+  for (const city of [LEEDS, [-3.18, 51.49], EDINBURGH, BELFAST, [-6.26, 53.35]] as [number, number][]) {
+    await look(page, city, 9);
+    const inView = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f: { id: string }) => f.id) as string[]);
+    const all = [...new Set(inView)].sort();
+    codes.push(...all.filter((_, i) => i % Math.ceil(all.length / 12) === 0));
+  }
+  expect(new Set(codes.map((code) => code[0]))).toEqual(new Set("EWSNI"));
+
+  type Place = Record<"percentile" | "percentile_nation" | "percentile_urban_rural", number | null>;
+  const safety = { uk: "percentile", nation: "percentile_nation", urban_rural: "percentile_urban_rural" } as const;
+  let [same, all] = [0, 0];
+  for (const { p, w } of [{ p: "family", w: {} }, { p: "balanced", w: { safety: 3, education: 0.25 } }]) {
+    const cards = new Map<string, Record<string, number | null> & { themes: (Place & { theme: string })[] }>();
+    for (const code of codes) {
+      const reply = await page.request.get(`${api}/areas/${code}`, { params: { preset: p, theme_weights: JSON.stringify(w) } });
+      if (reply.ok()) cards.set(code, await reply.json());
+    }
+    expect(cards.size).toBeGreaterThan(30);
+    for (const [c, key] of Object.entries(safety)) for (const l of ["overall", "theme:safety"]) {
+      const before = await page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
+      await page.evaluate((view) => void (location.hash = encodeURIComponent(JSON.stringify(view))), { p, w, l, ...(c === "uk" ? {} : { c }) });
+      await page.waitForFunction((n) => performance.getEntriesByName("lix-recolour").length > n, before);
+      const places = await page.evaluate((ids) => ids.map((id) => (window as any).__map.getFeatureState({ source: "msoa", sourceLayer: "msoa", id }).v as number | null), [...cards.keys()]);
+      [...cards].forEach(([code, card], i) => {
+        const said = l === "overall" ? card[`overall_${key}`] : card.themes.find(({ theme }) => theme === "safety")![key];
+        const place = places[i] == null ? null : Math.min(99, Math.floor(places[i] + 0.5));
+        const what = `${code}, ${p}, ${c}, ${l}: ${place} on the map, ${said} on the card`;
+        if (said === null || place === null) return expect(place, what).toBe(said);
+        // The page's copy of the data has two decimals, which now and then moves one by a place
+        expect(Math.abs(place - said), what).toBeLessThanOrEqual(1);
+        all++;
+        if (place === said) same++;
+      });
+    }
+  }
+  expect(same / all).toBeGreaterThan(0.95);
+});
+
+test("the text of a neighbourhood and its card say the same of it", async ({ page }) => {
+  await open(page);
+  await page.getByTestId("tab-weights").click();
+  await look(page, LEEDS, 9);
+  const { x, y } = await pointAtCentre(page);
+  const hover = page.getByTestId("map-hover");
+  const code = await page.evaluate((at) => (window as any).__map.queryRenderedFeatures(at, { layers: ["msoa-fill"] })[0].id as string, [x, y]);
+  const place = (text: string | null) => {
+    const [, pct, among] = text!.match(/better than (\d+)% (of .*)$/)!;
+    return { pct: Number(pct), among };
+  };
+  const view = (c?: string) => hash({ p: "balanced", s: code, ...(c ? { c } : {}) });
+  for (const [base, among] of [["uk", ""], ["nation", "in England"], ["urban_rural", "similar urban/rural areas"]]) {
+    await page.getByTestId("compare-within").selectOption(base);
+    await expect(hover).toContainText(among);
+    const onMap = place(await hover.textContent());
+    const other = await page.context().newPage();
+    await other.goto(view(base === "uk" ? undefined : base));
+    const band = other.getByTestId("area-profile").getByTestId("band");
+    await expect(band).toContainText("better than", { timeout: 30_000 });
+    const onCard = place(await band.textContent());
+    await other.close();
+    expect(onCard.among).toBe(onMap.among);
+    expect(Math.abs(onCard.pct - onMap.pct), `${onMap.pct} on the map, ${onCard.pct} on the card`).toBeLessThanOrEqual(1);
+  }
 });
 
 test("the legend and the hover name the nations that have a figure on the layer", async ({ page }) => {

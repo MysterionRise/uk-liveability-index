@@ -84,20 +84,22 @@ export type HoverKey = Sentences[keyof Sentences];
  * The hover's sentence (a key of the "Map" catalogue) and its percentile for an area at
  * `value` on the layer. `ownHeadline`: the area's nation compares its areas among
  * themselves by default (#147); `limited`: the layer covers some of the build's nations;
- * `average`: the area is a council or a neighbourhood, whose value is the mean of its small
- * areas' percentiles and no rank among councils (#358).
- * The `of` keys take what the area is compared against as `of`.
+ * `of`: a council's value is the mean of its small areas' percentiles and no rank among councils
+ * (#358), and a neighbourhood's is its place among the neighbourhoods (#651).
+ * The `of` keys take what the area is compared against as `of`: for a neighbourhood that is
+ * `useOfNeighbourhoods` with its nation, or else with the nations of the layer.
  */
 export function hoverWording(
   { eachNation, top }: LayerReading,
   value: number,
   compare: CompareWithin,
-  { ownHeadline, limited, average }: { ownHeadline: boolean; limited: boolean; average: boolean },
+  { ownHeadline, limited, of }: { ownHeadline: boolean; limited: boolean; of: "small area" | "neighbourhood" | "council" },
 ): { key: HoverKey; pct: number; ownNation: boolean } {
-  const ownNation = eachNation || (compare === "uk" && ownHeadline);
-  const against = ownNation ? "of" : compare !== "uk" ? compare : limited ? "in" : "of";
+  const named = of === "neighbourhood";
+  const ownNation = eachNation || (compare === "uk" && ownHeadline) || (compare === "nation" && named);
+  const against = ownNation ? "of" : compare !== "uk" ? compare : limited && !named ? "in" : "of";
   return {
-    key: HOVER[`${top === "better" ? "better" : "figure"}${average ? "Average" : ""}`][against],
+    key: HOVER[`${top === "better" ? "better" : "figure"}${of === "council" ? "Average" : ""}`][against],
     pct: pctRank(top === "lower" ? 100 - value : value),
     ownNation,
   };

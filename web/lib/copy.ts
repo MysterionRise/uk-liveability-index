@@ -50,6 +50,19 @@ export function useDemoCities(): { council: string; city: DemoCity; name: string
   return demoCities(manifest).map((c) => ({ ...c, name: t(`cities.${c.city}`) }));
 }
 
+/** "of neighbourhoods in Wales", and in the demo "of the demo's areas in Wales": what the
+ * percentile of a neighbourhood is among, in a nation or some of them, or in all of the build. */
+export function useOfNeighbourhoods(): (coverageIn?: string) => string {
+  const { manifest } = useData();
+  const tn = useTranslations("Nations");
+  const td = useTranslations("Demo");
+  const all = useCoverageIn();
+  return (coverageIn) => {
+    if (!manifest?.demo) return tn("ofNeighbourhoods", { coverageIn: coverageIn ?? all });
+    return coverageIn ? td("ofAreasIn", { coverageIn }) : td("ofAreas");
+  };
+}
+
 /** "Leeds, Brighton, Cardiff, Edinburgh, Belfast and Dublin": the demo's cities as a
  * list in the interface language, or null when there are none to name. */
 export function useDemoCityList(): string | null {

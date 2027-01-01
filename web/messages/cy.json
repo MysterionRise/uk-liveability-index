@@ -241,10 +241,10 @@
     "ownNation": "{nations}: yn erbyn ardaloedd {in}",
     "level": {
       "lad": "Cynghorau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld cymdogaethau",
-      "msoa": "Cymdogaethau: cyfartaledd eu hardaloedd bach. Chwyddwch i mewn i weld ardaloedd bach",
+      "msoa": "Cymdogaethau, o'u cymharu â'i gilydd. Chwyddwch i mewn i weld ardaloedd bach",
       "lsoa": "Ardaloedd bach",
-      "msoaOwn": "Cymdogaethau, pob un â'i ffigur ei hun",
-      "msoaMixed": "Cymdogaethau: cyfartaledd eu hardaloedd bach, ond {coverageIn} ffigur pob un ei hun. Chwyddwch i mewn i weld ardaloedd bach"
+      "msoaOwn": "Cymdogaethau, o'u cymharu ag ardaloedd bach",
+      "msoaMixed": "Cymdogaethau, o'u cymharu â'i gilydd, ond {coverageIn} ag ardaloedd bach. Chwyddwch i mewn i weld ardaloedd bach"
     },
     "noBasemap": "Methwyd llwytho'r map cefndir"
   },
