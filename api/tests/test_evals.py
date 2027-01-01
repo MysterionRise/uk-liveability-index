@@ -341,6 +341,7 @@ async def test_harness_reads_a_model_profiles_usage_without_a_deprecated_call(st
     from pydantic_ai.models.function import FunctionModel
 
     from lix_api.agent import models as agent_models
+    from lix_api.services import profiles
 
     def answer(messages, info):
         return ModelResponse(parts=[ToolCallPart(info.output_tools[0].name, {
@@ -349,6 +350,10 @@ async def test_harness_reads_a_model_profiles_usage_without_a_deprecated_call(st
         })])  # fmt: skip
 
     monkeypatch.setattr(agent_models, "model_name", lambda: "openrouter:some/paid-model")
+    # The profile agent is built here on a model without a key, and both would stay for the tests
+    # that run after this one: /health then says that only recordings answer
+    monkeypatch.setattr(agent_models, "MODEL_PROBLEM", None)
+    monkeypatch.setattr(profiles, "_AGENT", None)
     trace = await run_case(
         CaseInput(turns=["sun please"], kind="profile"), model=FunctionModel(answer)
     )
