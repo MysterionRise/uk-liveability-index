@@ -95,6 +95,27 @@ test("the address holds the view again after a page of text, and a copied link i
   await page.context().close();
 });
 
+test("a copied link is of the place that the neighbourhood was opened for", async ({ browser }) => {
+  // By the neighbourhood's code alone the card leads to another small area (#661)
+  const page = await visitor(browser, "en-GB");
+  await page.goto("/");
+  await drawn(page);
+  await page.getByTestId("search").locator("input").fill("Kirkstall");
+  await page.getByRole("option").filter({ hasText: "Suburb" }).filter({ hasText: /^Kirkstall/ }).first().click({ timeout: 30_000 });
+  const way = page.locator("#panel-area").getByTestId("other-level");
+  await expect(way).toContainText("the small area at the centre of Kirkstall", { timeout: 30_000 });
+  const said = await way.innerText();
+  await page.getByTestId("area-profile").getByRole("button", { name: en.Profile.copyLink }).click();
+  const copied = await page.waitForFunction(() => (window as unknown as { copied?: string }).copied);
+  const link = (await copied.jsonValue())!;
+  expect(viewIn(link).o).toMatch(/^osgb/);
+  const reader = await visitor(browser, "en-GB");
+  await reader.goto(link);
+  await expect(reader.locator("#panel-area").getByTestId("other-level")).toHaveText(said, { timeout: 60_000 });
+  await reader.context().close();
+  await page.context().close();
+});
+
 for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "family", l: "theme:safety" }]] as const) {
   test(`the map and the tab are as they were left after a page of text, with ${what}`, async ({ page }) => {
     type Map = { jumpTo: (to: object) => void; isMoving: () => boolean; getCenter: () => { toArray: () => number[] }; getZoom: () => number };

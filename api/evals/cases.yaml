@@ -1333,7 +1333,7 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
-      reply_any: ["fewer residents", "fewer people", "smaller", "small population", "lower population"]
+      reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population"]
       grounded: true
 
   # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)

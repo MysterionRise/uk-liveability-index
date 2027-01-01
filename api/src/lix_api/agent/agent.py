@@ -657,8 +657,11 @@ def _open(ctx: RunContext[Deps], card: AreaProfile | Explanation) -> None:
     view, asked = ctx.deps.state.map, card.resolved_from
     if not asked or asked.code != view.selected:
         view.selected = card.code
-    if card.centre_part and card.centre_part.place:
-        view.selected_for = OpenedFor(code=card.code, place=card.centre_part.place.id)
+    if card.level == "msoa":
+        # After Whitemoor, a card of Old Basford, the neighbourhood that it lies in: the Area tab
+        # still led to the centre of Whitemoor (#661)
+        its = card.centre_part and card.centre_part.place
+        view.selected_for = OpenedFor(code=card.code, place=its.id) if its else None
 
 
 def _opened_for(ctx: RunContext[Deps]) -> dict:

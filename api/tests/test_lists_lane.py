@@ -1783,6 +1783,10 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
             return math.dist(*(search.to_bng(p.lon, p.lat) for p in points))
 
         assert away(card["code_to_look_around"]) < 1_000 and away(card["code"]) > 4_000
+        # Alwoodley lies next door to the neighbourhood of its name, whose card this is
+        card = asyncio.run(ask(tool, area="Alwoodley"))
+        assert (card["code"], card["code_to_look_around"]) == ("E02002341", "E01011558")
+        assert cities.features["msoa21cd"][cities.lsoa_index["E01011558"]] != card["code"]
         for ref in ("Leeds", "LS6 3HN"):  # of one small area anyway
             card = asyncio.run(ask(tool, area=ref))
             assert card["code_to_look_around"] == card["code_to_explain"] == card["lsoa21cd"]
@@ -1970,6 +1974,26 @@ class TestWhatFollowsACard:
     def test_a_ranking_around_it_is_the_one_around_the_place(self, card):
         found = self.call(card, "rank_areas", within=self.LARGER)
         assert found.within == "within 10 km of Wester Hailes"
+
+    @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])
+    def test_the_next_card_of_the_neighbourhood_is_not_for_the_place_before(self, cities, tool):
+        """After Whitemoor came Old Basford, the neighbourhood that it lies in: the card in the chat
+        led to the small area nearest its middle, and the Area tab to Whitemoor's (#661)."""
+        ctx = self.after((tool, {"area": "Black Moor, Leeds"}))
+        view = ctx.deps.state.map
+        assert view.selected == view.selected_for.code == "E02002341"
+        shown = self.call(ctx, tool, area="Alwoodley")
+        assert (shown.code, shown.centre_part.place) == (view.selected, None)
+        tab = areas.area_profile(
+            cities, view.selected, place=view.selected_for and view.selected_for.place
+        )
+        assert tab.centre_part.code == shown.centre_part.code
+        # The small area on the way keeps it: from there the page leads back to the neighbourhood
+        ctx = self.after((tool, {"area": "Black Moor, Leeds"}))
+        before = ctx.deps.state.map.selected_for
+        part = self.call(ctx, tool, area="E02002341").centre_part.code
+        self.call(ctx, tool, area=part)
+        assert ctx.deps.state.map.selected == part and ctx.deps.state.map.selected_for == before
 
     def test_the_words_are_found_behind_an_explanation_by_code(self):
         ctx = self.after(
