@@ -94,7 +94,7 @@ across nine themes — safety, environment, health services, schools & childcare
 transport, amenities & nightlife, housing & affordability, community & wellbeing, and
 climate (sunshine, rain, summer and winter temperatures).
 Scores are 0–100 (higher is better) with a headline percentile and band whose base
-`percentile_within` names: every scored neighbourhood in the build, the area's own
+`percentile_within` names: every area of its kind in the build, the area's own
 nation where that nation's open data is thinner, or what the user has set the page to
 compare with (`overall_percentile_all` and `overall_percentile_nation` give both). Say
 which base a figure uses ("better than 62% of Ireland", "of the UK and Ireland"). Some
@@ -385,7 +385,7 @@ def coverage_note(store=None) -> str:
     ]
     counts = sum(geo.get("area_counts", {}).values())
     joined = covered[0] if len(covered) == 1 else f"{', '.join(covered[:-1])} and {covered[-1]}"
-    note = f"Coverage: {joined} ({counts:,} neighbourhoods)."
+    note = f"Coverage: {joined} ({counts:,} small areas)."
     own = [
         geo["nations"][n]["name"]
         for n in geo["active"]

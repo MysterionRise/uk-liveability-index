@@ -2820,7 +2820,7 @@ class TestTheEvalsJudgeARightReplyRight:
         assert self.judge(Grounded(), reply=reply, returns=[self.PROFILE]).value is right, reply
 
     async def test_a_figure_of_the_runs_own_instructions_is_grounded(self, store):
-        """ "Better than 72% of all 62,833 scored neighbourhoods": the coverage line is added
+        """ "Better than 72% of all 62,833 scored small areas": the coverage line is added
         to the instructions as the run begins, and the check read the fixed text alone."""
         from evals.evaluators import Grounded
         from evals.harness import CaseInput, run_case
@@ -2831,10 +2831,10 @@ class TestTheEvalsJudgeARightReplyRight:
             CaseInput(turns=["Compare Headingley and Chapel Allerton"]), model=scripted_model()
         )
         assert trace.error is None and "Coverage: " in trace.instructions
-        [areas_covered] = re.findall(r"\(([\d,]+) neighbourhoods", trace.instructions)
-        said = f"Better than 72% of all {areas_covered} scored neighbourhoods."
+        [areas_covered] = re.findall(r"\(([\d,]+) small areas", trace.instructions)
+        said = f"Better than 72% of all {areas_covered} scored small areas."
         told = {"returns": ['{"pct": 72}'], "instructions": trace.instructions}
-        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 neighbourhoods)"}
+        lots = {"returns": ['{"pct": 72}'], "instructions": "Coverage: (62,833 small areas)"}
         assert self.judge(Grounded(), reply=said, **told).value
         assert self.judge(Grounded(), reply="All 62,833 of them.", **lots).value
         assert not self.judge(Grounded(), reply="All 62,833 of them.", returns=[]).value

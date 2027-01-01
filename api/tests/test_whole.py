@@ -3,12 +3,14 @@ in 42 of 186 towns the card named a strength or a weak spot that is on the other
 for the whole neighbourhood, and the comparison beside it had other figures."""
 
 import json
+import sys
 from pathlib import Path
 
 import polars as pl
 import pytest
 
 from lix_api.agent.brief import as_read
+from lix_api.models import AreaProfile, ThemeScore
 from lix_api.services import areas, compare, explain, ranking, search
 from lix_api.services.scoring import percentile, resolve_weights, scores_for
 from lix_api.services.whole import neighbourhoods
@@ -16,6 +18,7 @@ from lix_api.store import Store
 from lix_core.scoring import percentile_rank
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "api"))  # for evals
 
 # A suburb, a place in a neighbourhood of another name, and one by its code
 REFS = ["Headingley, Leeds", "Wester Hailes, Edinburgh", "S02002685", "Rathmines, Dublin"]
@@ -519,6 +522,35 @@ class TestWhatItSaysOfItsFigures:
         assert (rows["M1"]["ruc_class"], rows["M1"]["urban"]) == ("rural", False)
         assert (rows["M1"]["population"], rows["M1"]["pwc_lat"]) == (4_000, 0.25)
         assert [rows["M1"][c] for c in ("bbox_w", "bbox_e")] == [0, 1]
+
+
+class TestANeighbourhoodIsNoSmallArea:
+    """The index has 62,833 small areas, and the assistant and the API called them neighbourhoods,
+    which are the larger areas that they lie in (#651)."""
+
+    def test_the_assistant_counts_small_areas(self, cities):
+        from lix_api.agent.agent import INSTRUCTIONS, coverage_note
+
+        small = cities.features.height
+        assert small > cities.neighbourhoods.height
+        assert f"({small:,} small areas)" in coverage_note(cities)
+        assert "every scored neighbourhood" not in INSTRUCTIONS
+
+    def test_a_percentile_is_among_the_areas_of_its_kind(self):
+        """Of a card that is a small area's or a whole neighbourhood's."""
+        for model in (AreaProfile, ThemeScore):
+            for name, field in model.model_fields.items():
+                if "percentile" in name and (says := field.description):
+                    among = says.replace("(small areas, or neighbourhoods", "")
+                    assert "neighbourhood" not in among, name
+        for name in ("overall_percentile_all", "overall_percentile_nation"):
+            assert "areas of its kind" in AreaProfile.model_fields[name].description
+
+    def test_a_level_has_one_name_in_every_tool(self):
+        from lix_api.mcp_server import rank_areas
+
+        says = " ".join(rank_areas.__doc__.split())
+        assert "lsoa (small area), msoa (neighbourhood, the default)" in says
 
 
 class TestTheModelReadsIt:
