@@ -718,7 +718,7 @@ export type Covers = CoveredCouncil[] | null;
  */
 export type Direction1 = "best" | "worst";
 /**
- * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one. With the worst first, a condition without a number on the measure of the order is none
+ * What the list was limited by, beside its scope: empty when by nothing. Every listed area meets all of them, and of two that have `or_else` at least one. With the worst first, a condition without a number on the measure of the order is none; with the best first, none where too few areas meet it to fill the list (the `note` has how many do)
  */
 export type Filters = RankFilter[];
 /**

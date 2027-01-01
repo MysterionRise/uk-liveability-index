@@ -72,7 +72,9 @@ PRICE_CAP_DOC = (
 )
 CONDITIONS_DOC = (
     "What every listed area has to meet, on any measure: a limit in the measure's own unit, or "
-    "none for the measure's default (a station within 1,200 metres). A word is taken at the end "
+    "none for the measure's default (a station within 1,200 metres). The measure that the list is "
+    "sorted by needs none: there the default holds only with the best first, and only where enough "
+    "areas meet it to fill the list. A word is taken at the end "
     "it means: flat or hilly, quiet or noisy, urban or rural; a phrase is not read. One that "
     "cannot be applied is left out and named in `not_checked`"
 )
@@ -586,7 +588,8 @@ def rank_areas(
     if direction == "worst" and conds.match_measure(store, sort_by) not in conds.NOT_CONDITIONS:
         given = conds.worst_of_all(given, sort_measure(store, sort_by).sort_by)
     call, no_budget = conds.the_dearest(store, given, sort_by, direction)
-    asked, in_order = conds.with_the_order(store, call, budget, sort_by)
+    asked, in_order = conds.with_the_order(store, call, () if no_budget else budget, sort_by)
+    set_aside = conds.not_held(store, asked, budget, sort_by) if direction == "worst" else ()
     if not in_order:
         sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
@@ -677,7 +680,7 @@ def rank_areas(
     if df["nation"].n_unique() > 1:
         cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
     small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
-    checked = conds.check(store, asked, df, no_budget)
+    checked = conds.check(store, asked, df, set_aside)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
@@ -746,8 +749,12 @@ def rank_areas(
     off = switched_off(store, multipliers, df["nation"].to_list())
     _refuse_switched_off(measure.sort_by, measure.label, off)
     _check_available(store, measure, df)
-    unfiltered = df
-    df = conds.apply(checked, df)
+    unfiltered, usual = df, None
+    if direction == "best":
+        by = (measure.sort_by, measure.raw_higher_better, limit)
+        df, usual = conds.best_of(checked, df, *by)
+    else:
+        df = conds.apply(checked, df)
     meeting = df.height
     if df.height and df[measure.score_column].null_count() == df.height:
         # 1,007 areas of Ireland met a limit on the rain, and an empty list of them was given:
@@ -926,7 +933,7 @@ def rank_areas(
             checked, total, meeting, candidates, len(results), spared,
             None if measure.sort_by == "overall" or measure.sort_by in held else measure.label,
         ),
-        conds.either_note(checked, total, level),
+        usual, conds.either_note(checked, total, level),
         conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
         conds.dearest_within_note(checked, call, measure.sort_by) if direction == "worst" else None,
         conds.over_the_budget_note(store, checked, budget, measure.sort_by)

@@ -279,6 +279,8 @@ JUDGED_APART = frozenset(
 )
 BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typical"
 PRICE_CHANGE = "indicator:price_change"
+# What a budget is for, to buy or to rent
+PRICES = ("indicator:house_price", PRIVATE_RENT)
 # In pounds, and nobody is the cheaper by them: what the homes that an area has are charged, which
 # are smaller in one than in another, and what people earn
 NO_PRICES = frozenset({TYPICAL_BILL, "indicator:domestic_rates", "indicator:household_income"})
@@ -513,8 +515,8 @@ def match_measure(store: Store, asked: str) -> str | None:
 
 def _names_an_end(asked: str) -> bool:
     """Whether a condition is a word for one end of a measure, "cheap" or "hilly", and not a
-    name of the measure."""
-    return _fold(_kind_and_name(asked)[1]) in _ENDED
+    name of the measure. "Cheap rent" is the one of them that has no word for its other end."""
+    return _fold(_kind_and_name(asked)[1]) in (*_ENDED, "cheap rent")
 
 
 def _means_the_other_end(asked: str, measure: str | None) -> bool:
@@ -1123,11 +1125,12 @@ def side_note(
 
 
 def check(
-    store: Store, asked: Sequence[Asked], df: pl.DataFrame, no_budget: bool = False
+    store: Store, asked: Sequence[Asked], df: pl.DataFrame, set_aside: Sequence[Asked] = ()
 ) -> Checked:
     """What of ``asked`` can be applied to ``df``, the small areas of a ranking's scope. One
     that can't neither fails the ranking nor empties it: it is said, with the reason and the
-    closest measure that would do. ``no_budget``: that of the user's profile is set aside."""
+    closest measure that would do. ``set_aside``: of the budget of the user's profile, what
+    ``asked`` is without (``not_held``)."""
     nations = set(df["nation"].unique().to_list())
     limited: dict[str, list[Asked]] = {}
     shown: dict[str, Measured] = {}
@@ -1147,7 +1150,7 @@ def check(
             limited.setdefault(a.measure, []).append(a)
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
-    aside = _over_the_budget(store, limited, nations, no_budget)
+    aside = [*_over_the_budget(store, limited, nations), *set_aside]
     limited = {
         m: kept for m, those in limited.items() if (kept := [a for a in those if a not in aside])
     }
@@ -1171,12 +1174,15 @@ def worst_of_all(given: list[Asked], by: str) -> list[Asked]:
     """``given`` for a list with the worst first ``by`` a measure: without a condition on that one
     that has no limit. "The furthest from a GP" came with one, and was the furthest of those that
     have a GP within our own usual 1,200 m (#671). A word is one that they said: "the dearest of
-    the cheap"."""
+    the cheap". A price and a rent, both without one, are the two things that the dearest places are
+    asked by: the rent alone stayed, and the budget for the price went without a word (#678)."""
 
     def empty(a: Asked) -> bool:
-        return a.limited and a.at_most is None and a.at_least is None
+        without = a.at_most is None and a.at_least is None
+        return a.limited and without and not _names_an_end(a.asked)
 
-    return [a for a in given if a.measure != by or not empty(a) or _names_an_end(a.asked)]
+    both = by in PRICES and any(empty(a) and a.measure == by for a in given)
+    return [a for a in given if not empty(a) or a.measure not in (PRICES if both else (by,))]
 
 
 def the_dearest(
@@ -1186,30 +1192,46 @@ def the_dearest(
     dearest that I can afford" has the budget as its own condition. A limit that no area's price
     reaches is none and is left out. The model lifted the budget with "at most £10,000,000", read
     that 107 of 107 meet it, and called the tenth of the list the cheapest of the 107 (#646)."""
-    prices = ("indicator:house_price", "indicator:private_rent")
-    if direction != "worst" or match_measure(store, sort_by) not in prices:
+    if direction != "worst" or match_measure(store, sort_by) not in PRICES:
         return call, False
 
     def holds(a: Asked) -> bool:
         highest = store.features[column_of(a.measure)].max()
         return a.at_most is None or a.at_least is not None or a.at_most < (highest or 0)
 
-    limits = [a for a in call if a.limited and a.measure in prices]
+    limits = [a for a in call if a.limited and a.measure in PRICES]
     if any(holds(a) for a in limits):
         return call, False
     return [a for a in call if a not in limits], True
 
 
+def not_held(
+    store: Store, asked: Sequence[Asked], budget: Iterable[Condition | dict], sort_by: str
+) -> list[Asked]:
+    """Of the budget of the user's profile, what a list of the dearest goes without, for each part
+    to be held or named. All of it where the call has no limit on them: "the dearest places in
+    Leeds" were the dearest of those under £250,000 (#646). The price, where the call has a limit
+    on the rent alone, and the other way round (#678). Nothing where the list is within the part
+    that is for its order, but for "expensive", nor what has a new number
+    (``over_the_budget_note``)."""
+    order, told = match_measure(store, sort_by), read(store, budget, None)
+    if order not in PRICES:
+        return []
+    limits = [a for a in asked if a.limited and a.measure in PRICES]
+    most = next((a.at_most for a in told if a.measure == order), 0)
+    within = [a for a in limits if a.measure == order and a.at_most and a.at_most <= most]
+    if within and not any(a.other_end for a in limits):
+        return []
+    named = {a.measure for a in limits if a.at_most is not None or a.at_least is not None}
+    return [a for a in told if a.measure not in named]
+
+
 def _over_the_budget(
-    store: Store, limited: dict[str, list[Asked]], nations: set[str], no_budget: bool
+    store: Store, limited: dict[str, list[Asked]], nations: set[str]
 ) -> list[Asked]:
     """The budget of the user's profile where the question asks for "expensive" places and no price
     is both: "£400,000 – £250,000" stood over an empty list (#641). What they ask for now holds,
-    and a budget to buy or to rent goes as a whole. £900,000 and "expensive" are a range.
-    "The dearest places in Leeds" has none either (``no_budget``): they were the dearest of those
-    under £250,000 (#646)."""
-    if no_budget:
-        return [a for every in limited.values() for a in every if a.from_profile]
+    and a budget to buy or to rent goes as a whole. £900,000 and "expensive" are a range."""
     for measure, those in limited.items():
         words = [a for a in those if a.other_end and a.at_most is None and a.at_least is None]
         if words and any(a.from_profile for a in those):
@@ -1353,6 +1375,31 @@ def apply(checked: Checked, df: pl.DataFrame) -> pl.DataFrame:
         ]  # fmt: skip
         return apply(checked, df)
     return df.filter(tests.select(pl.all_horizontal(needs)).to_series())
+
+
+def best_of(
+    checked: Checked, areas: pl.DataFrame, by: str, highest_first: bool, limit: int
+) -> tuple[pl.DataFrame, str | None]:
+    """``apply``, for a list with the best first ``by`` a measure, and what to say of it. Our own
+    limit on that measure leaves out only what the order has last. Where too few meet it to fill
+    the list it holds nobody, and is said beside it: "the cleanest air in London" had no area at
+    all, for none has the 6 µg/m³ that we would call clean (#678). With other conditions it gives
+    way only where no area is left: that four places are near the sea and dry is the answer."""
+    met = apply(checked, areas)
+    ours = next((f for f in checked.filters if f.measure == by and f.by_default), None)
+    if ours is None or (ours.at_least is not None) != highest_first:
+        return met, None
+    others = [f for f in checked.filters if f is not ours]
+    every = apply(replace(checked, filters=others), areas)
+    listed = every.height - every[column_of(by)].null_count()
+    if met.height >= min(1 if others else limit, listed):
+        return met, None
+    checked.filters = others
+    return every, (
+        f"{met.height or 'None'} of these {listed:,} areas {'is' if met.height < 2 else 'are'} "
+        f"within our usual limit for {ours.label}, {limit_in_words(ours)}. Nobody gave that limit, "
+        "so the list is in its order and none was left out for it: say both in one sentence"
+    )
 
 
 def _under_every_council(f: RankFilter) -> bool:
@@ -1745,15 +1792,21 @@ def over_the_budget_note(
 ) -> str | None:
     """That a list of the dearest goes above the budget of the user's profile, by a limit of the
     call: of those up to £1,000,000, or from £300,000 on, and nothing said that £250,000 had been
-    told (#655, #673). For a word, "expensive", it is named with what was not checked."""
-    f = next((f for f in checked.filters if f.measure == sort_by and not f.from_profile), None)
-    told = next((a.at_most for a in read(store, budget, None) if a.measure == sort_by), None)
-    if not f or f.by_default or told is None or (f.at_most is not None and f.at_most <= told):
+    told (#655, #673). With a new one for the price and for the rent, both are named (#678). For a
+    word, "expensive", it is named with what was not checked."""
+    told = {a.measure: a.at_most for a in read(store, budget, None)}
+    over = [
+        f for f in checked.filters
+        if sort_by in PRICES and f.measure in told and not (f.from_profile or f.by_default)
+        and (f.at_most is None or f.at_most > told[f.measure])
+    ]  # fmt: skip
+    if not over:
         return None
-    limit = f"£{f.at_most:,.0f}" if f.at_most is not None else limit_in_words(f)
+    limits = [limit_in_words(f) if f.at_most is None else f"£{f.at_most:,.0f}" for f in over]
+    was = " or ".join(f"£{told[f.measure]:,.0f}" for f in over)
     return (
-        f"The limit of {limit} took the place of the user's budget of £{told:,.0f} in this list: "
-        "say so in one line"
+        f"The limit{'s' * (len(over) > 1)} of {_and(limits)} took the place of the user's budget "
+        f"of {was} in this list: say so in one line"
     )
 
 

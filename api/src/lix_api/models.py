@@ -654,7 +654,9 @@ class RankResult(BaseModel):
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
         "Every listed area meets all of them, and of two that have `or_else` at least one. With "
-        "the worst first, a condition without a number on the measure of the order is none",
+        "the worst first, a condition without a number on the measure of the order is none; with "
+        "the best first, none where too few areas meet it to fill the list (the `note` has how "
+        "many do)",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,
