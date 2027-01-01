@@ -620,6 +620,11 @@ class RankResult(BaseModel):
         description="Of a list of several nations by a theme's score: each measure that not all of "
         "them have in it → the nations that do. Who is measured by fewer can come first for that",
     )
+    published_by: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Of a list of several nations in the order of one figure that they do not all "
+        "publish together (a price): the source → the nations that it is of",
+    )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(
         description="How many of the `total` passed the filters and have the measure ranked by; "

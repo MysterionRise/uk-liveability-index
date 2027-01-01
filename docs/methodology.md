@@ -264,6 +264,14 @@ still ranked on its own), inspection frameworks and school results, deprivation 
 nation, so a Welsh neighbourhood's crime score says where it stands among Welsh
 neighbourhoods. The profile shows which benchmark each indicator uses.
 
+A list in the order of one such measure over several nations goes by the figure where that is one
+measure, and by the score within each nation where it is not. Money is money: the house price and
+the council tax go by the pounds, though the nations publish them apart and for different years,
+which the result says. One source has the rents, and one the crime, of the nations that have them:
+police.uk is England's, Wales's and Northern Ireland's, by one set of rules. Crime beside Ireland's
+count, the share of students, the change in prices (Scotland's is of other years than England's)
+and the schools go by the score.
+
 Theme and overall percentiles are reported three ways: against every scored
 neighbourhood, within the nation and within the urban/rural class ("compare against" on
 the map and in profiles). Scores themselves do not change with the comparison.

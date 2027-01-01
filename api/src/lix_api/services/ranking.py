@@ -19,8 +19,8 @@ from lix_api.models import (
     RankedArea,
     RankResult,
 )
+from lix_api.services import compare, scopes
 from lix_api.services import conditions as conds
-from lix_api.services import scopes
 from lix_api.services.areas import left_out_of_each
 from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
@@ -282,9 +282,6 @@ class Measure:
     unit: str | None = None
     raw_column: str | None = None
     raw_higher_better: bool = True
-    # The raw figure means the same in every nation (benchmark "uk"), so a list can be
-    # ordered by it; a within-nation measure (an index of deprivation) cannot
-    raw_comparable: bool = False
 
     def value(self, store: Store, row: dict) -> float | None:
         """The figure to show beside the rank: the indicator's raw value, or the theme's
@@ -380,7 +377,6 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
                 unit=spec.unit,
                 raw_column=raw if raw in columns else None,
                 raw_higher_better=spec.direction == "higher_better",
-                raw_comparable=spec.benchmark != "nation",
             )
     if hint := conds.what_to_sort_by(store, sort_by):
         raise ValueError(hint)
@@ -439,6 +435,25 @@ def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str)
     return (
         f"{without.height} of the {df.height} areas ({mostly}in {where}) have no {label} and are "
         "left out for that, not for their figure: say so"
+    )
+
+
+def _published_note(store: Store, label: str | None, published: dict[str, list[str]]) -> str | None:
+    """Whose figures a list goes by, where the nations on it each have their own, and of when:
+    Scotland's prices are two years older than England's."""
+    if not published:
+        return None
+    said = []
+    for source, nations in published.items():
+        known = store.manifest["sources"][source]
+        period = (known.get("period") or {}).get("label")
+        said.append(
+            f"{' and '.join(store.nation_names[n] for n in nations)}: "
+            f"{known['title'].partition(' (')[0]}{f' ({period})' if period else ''}"
+        )
+    return (
+        f"{label} is in one order here, and the figures come from different sources: "
+        f"{'; '.join(said)}. Say in one line that they are not all published in the same way"
     )
 
 
@@ -528,9 +543,10 @@ def rank_areas(
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
 
     ``sort_by`` ranks by one measure instead of the weighted overall: ``theme:<id>`` by a
-    theme's score, ``indicator:<id>`` by an indicator's 0–100 score (so "lower is better"
-    indicators rank their lowest values first); the weights still give the overall shown
-    beside it. Areas without the measure are left out rather than sorted first.
+    theme's score, ``indicator:<id>`` by an indicator's figure, the better end first (the lowest
+    of a "lower is better" one), or by its 0–100 score over nations that do not take it alike
+    (``compare.in_one_order``); the weights still give the overall shown beside it. Areas
+    without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
     ``also_show`` beside it (``services.conditions``). Without a place, a list by a score that
@@ -742,8 +758,8 @@ def rank_areas(
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
     # score and value are each averaged over its small areas, and for a skewed measure
     # the two orders differ ("the most protected land" put 148 ha fourth behind 109 ha,
-    # v0.7.0 release pass). A within-nation measure, whose raw scales differ by nation,
-    # keeps the score across nations; a threshold score saturates, so the raw value
+    # v0.7.0 release pass). A measure that two nations do not take alike (the quality of
+    # schools) keeps the score across them; a threshold score saturates, so the raw value
     # breaks its ties.
     best = direction == "best"
     raw_desc = best if measure.raw_higher_better else not best
@@ -766,13 +782,20 @@ def rank_areas(
             'inside it. Rank councils instead (level="lad") over a county, a region or a '
             "nation, or say that the figure is one for the whole area"
         )
-    # A within-nation measure means the same in every area of one nation, so there too
-    # the list follows the figure it shows (Leeds's neighbourhoods by their student
-    # share put 57% seventh, behind 42% and 34%, and the model disowned the list)
-    one_nation = df["nation"].n_unique() <= 1 if "nation" in df.columns else False
-    by_figure = bool(measure.raw_column) and (measure.raw_comparable or one_nation)
+    # It means the same in every area of one nation, so there too the list follows the
+    # figure it shows (Leeds's neighbourhoods by their student share put 57% seventh,
+    # behind 42% and 34%, and the model disowned the list)
+    ident = measure.sort_by.partition(":")[2]
+    ranked_in = [n for n in store.nation_names if n in set(df["nation"].unique())]
+    by_figure = bool(measure.raw_column) and compare.in_one_order(store, ident, ranked_in)
+    published = {}
     if by_figure:
         by, descending = [measure.raw_column, measure.score_column], [raw_desc, best]
+        if len(ranked_in) > 1 and store.indicators[ident].benchmark == "nation":
+            # One price in two nations has two scores, and is a tie all the same
+            by, descending = by[:1], descending[:1]
+            published = compare.published_by(store, ident, ranked_in)
+            published = published if len(published) > 1 else {}
     else:
         by, descending = [measure.score_column], [best]
         if measure.raw_column:
@@ -867,6 +890,7 @@ def rank_areas(
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in),
+        _published_note(store, measure.label, published),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
@@ -884,6 +908,7 @@ def rank_areas(
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
         contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
+        published_by=published,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,
@@ -909,6 +934,10 @@ def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list)
         said += (
             ", and not by the other measures shown: do not call the first area the best in those"
         )
+    if measure.sort_by == "overall" and not best:
+        # The remote Highlands stood for "the most deprived in the UK", with "the index has no
+        # direct deprivation measure" (#644)
+        said += ". This is no order of deprivation: that is indicator:imd, within one nation"
     return said
 
 
@@ -934,10 +963,6 @@ def _without(
     for row in top.iter_rows(named=True):
         for t, gone in gaps[row["code"]].items():
             # A theme without a score is said to be one, and is in no overall
-    if measure.sort_by == "overall" and not best:
-        # The remote Highlands stood for "the most deprived in the UK", with "the index has no
-        # direct deprivation measure" (#644)
-        said += ". This is no order of deprivation: that is indicator:imd, within one nation"
             if t in themes and row[f"theme__{t}"] is not None:
                 out.setdefault(row["code"], {}).update(gone)
     return out

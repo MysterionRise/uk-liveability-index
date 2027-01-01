@@ -2319,6 +2319,17 @@
           "title": "Preset",
           "type": "string"
         },
+        "published_by": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Of a list of several nations in the order of one figure that they do not all publish together (a price): the source \u2192 the nations that it is of",
+          "title": "Published By",
+          "type": "object"
+        },
         "radius_km": {
           "anyOf": [
             {

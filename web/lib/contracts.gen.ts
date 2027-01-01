@@ -1385,6 +1385,7 @@ export interface RankResult {
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
+  published_by?: PublishedBy;
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
@@ -1412,6 +1413,12 @@ export interface CountedIn {
  * Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) → the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it. Ranked by the overall, it is of all the candidates: a list of one nation's areas was still ranked against the others'
  */
 export interface OverallExcludes1 {
+  [k: string]: string[];
+}
+/**
+ * Of a list of several nations in the order of one figure that they do not all publish together (a price): the source → the nations that it is of
+ */
+export interface PublishedBy {
   [k: string]: string[];
 }
 /**
