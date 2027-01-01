@@ -453,3 +453,27 @@ class TestAnIndexOfEachNation:
             own = {p for p in publishers for s in spec.sources if s.startswith(p)}
             if spec.benchmark == "nation" and len(own) > 1:
                 assert f"indicator:{spec.id}" in {*conds.OWN_INDEXES, *conds.COUNTED_APART}, spec.id
+
+
+class TestDeprivationIsNoLowScore:
+    """ "Where are the most deprived places in the UK?" had the remote Highlands twice in six
+    times, the lowest by the overall score, and "the index has no direct deprivation measure"
+    (#644)."""
+
+    def test_the_lowest_overall_scores_say_what_they_are_not(self, cities):
+        r = rank(cities, "UK", direction="worst", limit=5, also_show=["no2"])
+        assert r.order.endswith("no order of deprivation: that is indicator:imd, within one nation")
+        for how in ({}, {"direction": "worst", "sort_by": "theme:housing"}):
+            assert "deprivation" not in rank(cities, "UK", limit=5, **how).order
+
+    async def test_the_words_of_both_tools_name_the_index(self):
+        from fastmcp import Client
+
+        from lix_api.mcp_server import mcp
+
+        tool = assistant.agent._function_toolset.tools["rank_areas"]
+        own = tool.function_schema.json_schema["properties"]["sort_by"]["description"]
+        async with Client(mcp) as c:
+            [other] = [t.description for t in await c.list_tools() if t.name == "rank_areas"]
+        for said in (own, " ".join(other.split())):
+            assert "indicator:imd" in said and "one nation at a time" in said

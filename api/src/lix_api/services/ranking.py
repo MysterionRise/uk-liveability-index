@@ -934,6 +934,10 @@ def _without(
     for row in top.iter_rows(named=True):
         for t, gone in gaps[row["code"]].items():
             # A theme without a score is said to be one, and is in no overall
+    if measure.sort_by == "overall" and not best:
+        # The remote Highlands stood for "the most deprived in the UK", with "the index has no
+        # direct deprivation measure" (#644)
+        said += ". This is no order of deprivation: that is indicator:imd, within one nation"
             if t in themes and row[f"theme__{t}"] is not None:
                 out.setdefault(row["code"], {}).update(gone)
     return out

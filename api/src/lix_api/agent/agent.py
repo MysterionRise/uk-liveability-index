@@ -733,11 +733,11 @@ def rank_areas(
             list_indicators has the rest
         also_show: more measures to give beside each area
         limit: how many to return (max 20)
-        sort_by: "overall" (the weighted score) or one measure: "theme:<id>" (e.g.
-            "theme:safety") or "indicator:<id>" (e.g. "indicator:noise_exposure" for the
-            quietest areas by day, "indicator:night_noise" for quiet at night,
-            "indicator:house_price" for the cheapest); the map is then
-            coloured by that measure and the weights are left alone
+        sort_by: "overall" (the weighted score) or one measure: "theme:<id>" or
+            "indicator:<id>" ("indicator:noise_exposure" for quiet by day,
+            "indicator:night_noise" at night, "indicator:house_price" for the cheapest,
+            "indicator:imd" for deprivation, one nation at a time: a low overall is not that);
+            the map then shows it and the weights stay
         direction: "best" (highest scores first) or "worst" (lowest first: the most
             polluted, the furthest from a hospital, the hilliest)
         any_price: true if the user wants their budget left out
