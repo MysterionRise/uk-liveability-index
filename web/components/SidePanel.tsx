@@ -172,7 +172,10 @@ export function SidePanel() {
       <div role="status" data-testid="shortlist-full" className="shrink-0">
         <ShortlistFull />
       </div>
-      <div className="min-h-7 grow basis-7 overflow-y-auto">
+      {/* Under a map that is brought back to a conversation it asks for the height of the chat's row
+          and its whole box: on a small phone in large text the box had ten pixels (#638). On a
+          phone on its side the map is low as it is */}
+      <div className={`min-h-7 grow basis-7 overflow-y-auto ${tab === "assistant" && conversation.questions > 0 ? "max-md:not-turned:basis-26" : ""}`}>
         {/* Keep the chat mounted so the conversation survives tab switches */}
         <div
           ref={chat}

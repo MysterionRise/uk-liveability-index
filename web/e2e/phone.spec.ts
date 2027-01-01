@@ -269,6 +269,14 @@ const shows = (page: Page, at: [number, number]) =>
     return !m.isMoving() && m.getZoom() > 8 && m.getBounds().contains(place);
   }, at);
 
+/** Whether the map, in sight or not, has come to rest and is near a place that is all on it. */
+const hasAll = (page: Page, place: number[]) =>
+  page.evaluate(([west, south, east, north]) => {
+    const m = (window as any).__map;
+    const on = m.getBounds();
+    return !m.isMoving() && m.getZoom() > 7 && on.contains([west, south]) && on.contains([east, north]);
+  }, place);
+
 /** An answer that sends the map to Leeds, as a ranking or a card of an area does. */
 const toLeeds = (state: { map: object }) => ({ type: "STATE_SNAPSHOT", snapshot: { ...state, map: { ...state.map, bbox: LEEDS } } });
 
@@ -382,6 +390,31 @@ for (const [width, height, percent, locale] of [
     await again.tap();
     await expect(page.getByTestId("copilot-user-message")).toHaveCount(0);
     expect(runs).toHaveLength(1);
+  });
+}
+
+for (const percent of [100, 110]) {
+  test(`with the map brought back on the smallest phone, the whole box is in view, in every language at ${percent}%`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await largeText(page, percent);
+    for (const locale of LOCALES) {
+      await open(page, { locale });
+      await replay(page, async function* (n, { state }) {
+        yield* say(`${locale}${n}`, ANSWER);
+        yield toLeeds(state);
+      });
+      await send(box(page), "Where is Leeds?");
+      await expect(page.getByTestId("map-moved"), locale).not.toHaveText("", { timeout: 15_000 });
+      await expect.poll(() => hasAll(page, LEEDS), { message: locale, timeout: 15_000 }).toBe(true);
+      await fold(page).tap();
+      await expect(map(page)).toBeVisible();
+      await expect(page.getByTestId("copilot-chat-input"), locale).toBeInViewport({ ratio: 1 });
+      // The map is lower for it, and still has all of the place that the answer sent it to
+      expect((await map(page).boundingBox())!.height, locale).toBeGreaterThan(100);
+      await expect.poll(() => hasAll(page, LEEDS), locale).toBe(true);
+      await page.goto("about:blank");
+    }
   });
 }
 

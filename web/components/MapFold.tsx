@@ -79,13 +79,13 @@ export function MapFoldProvider({ children }: { children: React.ReactNode }) {
  * with it, for a screen reader alone: in Gaelic, or in a wide or large font, it takes three rows
  * of a small phone, and an answer had two lines left. On a phone on its side the whole header
  * goes: an answer had no line there at all. From 768 px of width the panel takes the map's
- * column. The map is then as high as a header of two rows leaves it, so that all of the place
- * it was sent to is on it when both come back. */
+ * column. All of the place that the map was sent to is on it when it comes back: out of sight it
+ * is about as high as what stands around it will leave it, on a low phone less than 45%. */
 export function useFoldedMap(): { parts: string; map: string; header: string; title: string } {
   return useMapFold().folded
     ? {
         parts: "max-md:grid-rows-1 turned:grid-cols-[minmax(0,1fr)]",
-        map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[45dvh] md:turned:invisible md:turned:absolute md:turned:left-0 md:turned:top-0 md:turned:h-[calc(100dvh-5.5rem)] md:turned:w-[calc(100%-440px)]",
+        map: "max-md:invisible max-md:absolute max-md:inset-x-0 max-md:top-0 max-md:h-[clamp(5rem,100dvh-23rem,45dvh)] md:turned:invisible md:turned:absolute md:turned:left-0 md:turned:top-0 md:turned:h-[calc(100dvh-5.5rem)] md:turned:w-[calc(100%-440px)]",
         header: "turned:hidden",
         title: "max-md:sr-only",
       }
