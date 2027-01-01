@@ -2087,14 +2087,29 @@ class TestWhatFollowsACard:
             store.__dict__["features"] = cities.features.with_columns(
                 pl.when(here).then(pl.lit(own)).otherwise("msoa_name").alias("msoa_name")
             )
-            assert assistant._no_such_area(store, town, "en") == other, own
+            assert assistant._no_such_area(store, town) == other, own
             # A suburb or a village in a larger neighbourhood has its own name in the list
             suburb = town.model_copy(update={"place_type": "Suburban Area"})
-            assert not assistant._no_such_area(store, suburb, "en")
+            assert not assistant._no_such_area(store, suburb)
         # Nor is anything said of a town that lies in no area of the pack
         for where in (None, "E01999999"):
             nowhere = town.model_copy(update={"lsoa21cd": where})
-            assert not assistant._no_such_area(store, nowhere, "en")
+            assert not assistant._no_such_area(store, nowhere)
+
+    @pytest.mark.parametrize("language", ["msoa_name", "msoa_name_cy"])
+    def test_its_name_in_the_other_language_is_its_name(self, cities, language):
+        """ "Save Bargod": "has no area of its own", and the area is Bargoed (#662)."""
+        store = Store(serve_dir=cities.serve_dir)
+        here, other = pl.col("lsoa21cd") == "W01001896", {"msoa_name", "msoa_name_cy"} - {language}
+        store.__dict__["features"] = cities.features.with_columns(
+            pl.when(~here).then(pl.col(c)).alias(c) for c in other
+        )
+        for name in ("Whitchurch, Cardiff", "Yr Eglwys Newydd"):
+            town = search.one_area(cities, name).model_copy(update={"place_type": "Town"})
+            assert town.lsoa21cd == "W01001896" and not assistant._no_such_area(store, town)
+            for saved in ("Whitchurch, Cardiff", "Yr Eglwys Newydd, Caerdydd"):
+                assert assistant._is_called(store, town, saved)
+            assert not assistant._is_called(store, town, "Llandaff, Cardiff")
 
     def test_the_council_of_a_city_has_its_name_in_the_language_of_the_page(self, cities):
         ctx = self.after(says="Sàbhail Dùn Èideann")
