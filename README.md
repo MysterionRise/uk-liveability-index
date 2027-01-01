@@ -95,7 +95,7 @@ providers, costs and the MCP server.
 council, nation and UK medians, its strengths and weak spots, key facts, and how much
 the result depends on the weights.
 
-![Searching for Hebden Bridge: its profile shows flood risk as a weak spot, with theme scores against the Calderdale and UK medians](docs/media/search-profile.gif)
+![Searching for Hebden Bridge: its profile shows its strengths and weak spots, with theme scores against the Calderdale and UK medians](docs/media/search-profile.gif)
 
 **Ask the assistant** to rank, compare or explain areas, or find well-run pubs, GPs and
 schools nearby. Its answers are live components that move the map.
