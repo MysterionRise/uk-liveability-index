@@ -156,11 +156,11 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
 }
 
 /** A link that came while the page was being made: after its first look at the address, and
- * before it listens. Next.js writes the address that it began with over such a one, so only the
- * browser's event still has it (#674). */
+ * before it listens. Next.js writes the address that it began with over such a one (#674), so the
+ * newest is kept as it comes: `popstate` is told with the change, `hashchange` later (#681). */
 let missed: string | null = null;
-const keepMissed = (e: HashChangeEvent) => void (missed = new URL(e.newURL).hash);
-if (typeof window !== "undefined") window.addEventListener("hashchange", keepMissed);
+const keepMissed = () => void (missed = window.location.hash);
+if (typeof window !== "undefined") window.addEventListener("popstate", keepMissed);
 
 /**
  * The page owns the view state (preset, weights, map, shortlist) and mirrors it into the
@@ -289,8 +289,17 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
       flyToSelected();
       window.dispatchEvent(new CustomEvent(LINK_ARRIVED, { detail: next.map.selected }));
     };
+    // Back or Forward to a view of the page's own, which has the notes: followed as the address
+    // changes. What the page wrote before `hashchange` came went over the step (#681)
+    const onStep = () => {
+      if (window.history.state && known.current !== null) onHash();
+    };
     window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onStep);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onStep);
+    };
   }, [commit, flyToSelected, write]);
 
   // Snapshots from the assistant replace the page state (adjusted during render, not in an
@@ -378,7 +387,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // After the effects above, like the saved list, and for the same reason. The address has the
   // link again before Next.js's own first effect, which goes to what it finds there
   useEffect(() => {
-    window.removeEventListener("hashchange", keepMissed);
+    window.removeEventListener("popstate", keepMissed);
     if (!missed) return;
     writeHash(missed.slice(1));
     missed = null;

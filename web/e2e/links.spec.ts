@@ -179,6 +179,72 @@ for (const moment of ["the page has read its address", "the page begins to liste
   });
 }
 
+test("of two links that come while the page starts the newer one is followed", async ({ browser }) => {
+  // The older had been told of, and went over the newer, which had not (#681)
+  const page = await visitor(browser, "en-GB");
+  await page.addInitScript(
+    ([older, newer]) => {
+      // The saved profile is read right after the address, and the saved list as the page is mounted
+      const links: Record<string, string> = { "lix.profile": older, "lix.shortlist": newer };
+      const { getItem } = Storage.prototype;
+      Storage.prototype.getItem = function (key) {
+        const link = links[key];
+        delete links[key];
+        if (link) location.hash = link;
+        return getItem.call(this, key);
+      };
+    },
+    [hash({ p: "family", s: LSOA }), hash({ p: "balanced", l: "theme:safety", s: OTHER })] as const,
+  );
+  await page.goto("/");
+  await drawn(page);
+  await expect(page.getByTestId("area-profile")).toContainText("Headingley", { timeout: 30_000 });
+  await expect.poll(() => viewIn(page.url())).toEqual({ p: "balanced", l: "theme:safety", s: OTHER });
+  await page.context().close();
+});
+
+for (const step of ["Back", "Forward"] as const) {
+  test(`${step} is not lost when the page writes its own view to the address`, async ({ browser }) => {
+    // The browser changes the address, and tells of its text some milliseconds later. The page
+    // wrote the view before over the step in between, and stayed where it was (#681)
+    const page = await visitor(browser, "en-GB");
+    await page.goto(`/${hash(VIEW)}`);
+    await drawn(page);
+    const other = { p: "balanced", l: "theme:safety", s: OTHER };
+    await page.evaluate((link) => void (location.hash = link), hash(other));
+    await expect(page.getByTestId("area-profile")).toContainText("Headingley", { timeout: 30_000 });
+    if (step === "Forward") {
+      await page.goBack();
+      await expect.poll(() => viewIn(page.url())).toEqual(VIEW);
+      await expect(page.getByTestId("area-profile")).toContainText("Chapel Allerton", { timeout: 30_000 });
+    }
+    // The press of a control that comes right after the step, and has the page write
+    await page.getByTestId("analyst-toggle").evaluate((toggle: HTMLElement, by) => {
+      window.addEventListener("popstate", () => toggle.click(), { once: true });
+      history.go(by);
+    }, step === "Back" ? -1 : 1);
+    await expect(page.getByTestId("area-profile")).toContainText(step === "Back" ? "Chapel Allerton" : "Headingley", { timeout: 30_000 });
+    await expect.poll(() => viewIn(page.url())).toEqual(step === "Back" ? VIEW : other);
+    await expect(page.getByTestId("analyst-toggle")).toBeChecked();
+    await page.context().close();
+  });
+}
+
+test("the address follows the page in an entry that lost the notes of Next.js", async ({ browser }) => {
+  // By that the page knows a new link, which it leaves alone until it is told of it. This one has
+  // the address that the page wrote, and nobody will tell of it (#681)
+  const page = await visitor(browser, "en-GB");
+  await page.goto(`/${hash({ p: "balanced" })}`);
+  await drawn(page);
+  await page.getByTestId("tab-weights").click();
+  // The browser's own function: Next.js puts its notes into what goes through `history`
+  await page.evaluate(() => History.prototype.replaceState.call(history, null, "", location.href));
+  expect(await page.evaluate(() => history.state)).toBeNull();
+  await page.getByTestId("preset-select").selectOption("family");
+  await expect.poll(() => viewIn(page.url())).toEqual({ p: "family" });
+  await page.context().close();
+});
+
 for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "family", l: "theme:safety" }]] as const) {
   test(`the map and the tab are as they were left after a page of text, with ${what}`, async ({ page }) => {
     type Map = { jumpTo: (to: object) => void; isMoving: () => boolean; getCenter: () => { toArray: () => number[] }; getZoom: () => number };
