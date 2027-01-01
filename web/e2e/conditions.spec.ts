@@ -168,7 +168,7 @@ test("where the card is wide the facts of a row stand in two columns", async ({ 
 test("the unit beside a row's figure is small print", async ({ page }) => {
   const card = await ask(page, crimes());
   const figure = card.getByTestId("sort-value");
-  await expect(figure).toContainText("12.4");
+  await expect(figure).toContainText("12.4 per 1,000 residents a year");
   const size = (at: Locator) => at.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
   expect(await size(figure.getByText("per 1,000 residents a year"))).toBeLessThan(await size(figure));
 });
