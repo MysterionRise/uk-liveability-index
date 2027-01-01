@@ -213,6 +213,37 @@ test("an answer that comes after the reader has asked for more changes nothing",
   await expect(card(page).getByRole("alert")).toBeVisible();
 });
 
+test("the rows that are read later are marked as those that it came with", async ({ page }) => {
+  await open(page);
+  const note = "Not one measure. England: this. Wales: that.";
+  await page.route("**/api/v1/compare?**", (route) => {
+    const ids = new URL(route.request().url()).searchParams.getAll("measures").map((m) => m.replace("indicator:", ""));
+    const of = <T>(value: T) => Object.fromEntries(ids.map((id) => [id, value]));
+    return route.fulfill({ json: {
+      ...result,
+      areas: result.areas.map((a, i) => ({ ...a, indicators: of(i ? 1500 : 1200) })),
+      rows: ids.map((id) => ({ measure: `indicator:${id}`, label: id, unit: "", better: "lower", best: [AREAS[0].code] })),
+      indicator_labels: of("a label"), across_nations: of(note), estimated: of([AREAS[1].code]),
+    } });
+  });
+  await compared(page, { across_nations: { students_share: "Not one measure either." } });
+  const tax = row(page, "Health and disability");
+  await expect(tax).toHaveCount(1);
+  await expect(card(page).locator("tr[aria-busy]")).toHaveCount(0);
+  const [better, worse] = [tax.getByRole("cell").nth(1), tax.getByRole("cell").nth(2)];
+  await expect(better).toHaveCSS("font-weight", "600");
+  await expect(worse).toHaveCSS("font-weight", "400");
+  await expect(worse).toContainText(en.Quality.imputed);
+  await expect(better).not.toContainText(en.Quality.imputed);
+  await expect(tax.getByTestId("across-nations-mark")).toHaveCount(1);
+  // The notes are those of the rows that can be seen
+  const notes = card(page).getByTestId("across-nations");
+  await expect(notes).toContainText(`Health and disability: ${note}`);
+  await expect(notes).not.toContainText(STUDENTS);
+  await moreRows(page).click();
+  await expect(notes).toContainText(`${STUDENTS}: Not one measure either.`);
+});
+
 test("the order is that of the weights it was made with, when the reader has others since", async ({ page }) => {
   const theme_weights = { climate: 3, safety: 0 };
   await page.addInitScript((w) => {

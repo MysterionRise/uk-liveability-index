@@ -147,7 +147,7 @@ export function Figures({ id, figures, filters, area }: {
         ].filter(Boolean);
         return (
           <div key={m.measure} className="flex flex-wrap items-baseline gap-x-2">
-            <dt className="max-w-full grow basis-24 wrap-break-word">{words.name(m.measure, m.label)}</dt>
+            <dt className="max-w-full grow basis-24">{words.name(m.measure, m.label)}</dt>
             <dd className="ml-auto max-w-full text-right tabular-nums">
               <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits, over)}</span>
               {value != null && unit && ` ${unit}`}

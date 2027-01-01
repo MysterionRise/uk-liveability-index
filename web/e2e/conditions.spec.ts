@@ -33,7 +33,7 @@ const ranking = (rest: object = {}) => ({
   results: [0, 1, 2].map((i) => ({ ...area(i), sort_value: 300 + i })), ...rest,
 });
 
-async function ask(page: Page, result: object, locale: "en" | "cy" | "gd" = "en") {
+async function ask(page: Page, result: object, locale: "en" | "cy" | "gd" | "ga" = "en") {
   await page.addInitScript((l) => {
     localStorage.setItem("lix.welcomed", "1");
     localStorage.setItem("lix.locale", l);
@@ -157,6 +157,19 @@ for (const [width, locale] of [[390, "cy"], [320, "cy"], [320, "gd"], [1400, "cy
     expect(await card.evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
   });
 }
+
+test("a figure with a long unit goes under its name, and does not squeeze it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const patients = "indicator:patients_per_gp";
+  const card = await ask(page, crimes({
+    shown: [condition(patients, "Patients per GP (practices nearby)", "patients per FTE GP", {})],
+    results: [{ ...area(0), sort_value: 12.4, measures: { [patients]: { value: 25719 } } }],
+  }), "ga");
+  const name = card.getByTestId("figures").locator("dt");
+  await expect(name).toContainText("Othair");
+  // Beside the figure it would have eight lines, of a word each
+  expect(await name.evaluate((dt) => dt.getBoundingClientRect().height / parseFloat(getComputedStyle(dt).lineHeight))).toBeLessThan(4);
+});
 
 test("where the card is wide the facts of a row stand in two columns", async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 900 });
