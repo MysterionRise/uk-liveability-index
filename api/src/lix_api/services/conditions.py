@@ -877,10 +877,12 @@ def side_note(
     )
 
 
-def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
+def check(
+    store: Store, asked: Sequence[Asked], df: pl.DataFrame, no_budget: bool = False
+) -> Checked:
     """What of ``asked`` can be applied to ``df``, the small areas of a ranking's scope. One
     that can't neither fails the ranking nor empties it: it is said, with the reason and the
-    closest measure that would do."""
+    closest measure that would do. ``no_budget``: that of the user's profile is set aside."""
     nations = set(df["nation"].unique().to_list())
     limited: dict[str, list[Asked]] = {}
     shown: dict[str, Measured] = {}
@@ -900,7 +902,7 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
             limited.setdefault(a.measure, []).append(a)
         else:
             shown.setdefault(a.measure, Measured(**_facts(store, a.measure)))
-    aside = _over_the_budget(store, limited, nations)
+    aside = _over_the_budget(store, limited, nations, no_budget)
     limited = {
         m: kept for m, those in limited.items() if (kept := [a for a in those if a not in aside])
     }
@@ -920,10 +922,24 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
 
 
-def _over_the_budget(store: Store, limited: dict[str, list[Asked]], nations: set[str]) -> list:
+def dearest(call: Sequence[Asked], sort_by: str, direction: str) -> bool:
+    """Whether a call asks for the highest prices or rents and for no limit on them: "the dearest
+    that I can afford" has the budget as its own condition."""
+    prices = ("indicator:house_price", "indicator:private_rent")
+    limited = any(a.limited and a.measure in prices for a in call)
+    return direction == "worst" and sort_by in prices and not limited
+
+
+def _over_the_budget(
+    store: Store, limited: dict[str, list[Asked]], nations: set[str], no_budget: bool
+) -> list[Asked]:
     """The budget of the user's profile where the question asks for "expensive" places and no price
     is both: "£400,000 – £250,000" stood over an empty list (#641). What they ask for now holds,
-    and a budget to buy or to rent goes as a whole. £900,000 and "expensive" are a range."""
+    and a budget to buy or to rent goes as a whole. £900,000 and "expensive" are a range.
+    "The dearest places in Leeds" has none either (``no_budget``): they were the dearest of those
+    under £250,000 (#646)."""
+    if no_budget:
+        return [a for every in limited.values() for a in every if a.from_profile]
     for measure, those in limited.items():
         words = [a for a in those if a.other_end and a.at_most is None and a.at_least is None]
         if words and any(a.from_profile for a in those):

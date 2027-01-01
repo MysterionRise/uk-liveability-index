@@ -505,8 +505,8 @@ def rank_areas(
         )
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
-    asked, in_order = conds.with_the_order(store, asked, budget, sort_by)
+    call = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    asked, in_order = conds.with_the_order(store, call, budget, sort_by)
     if not in_order:
         sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
@@ -581,7 +581,7 @@ def rank_areas(
         listed_of = set(df["nation"].unique())
         countries = [n for n in store.nation_names if n in listed_of]
     small_areas = df = df.with_columns(conds.URBAN_COLUMN)
-    checked = conds.check(store, asked, df)
+    checked = conds.check(store, asked, df, conds.dearest(call, measure.sort_by, direction))
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(

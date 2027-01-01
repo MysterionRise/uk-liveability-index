@@ -702,6 +702,29 @@ class TestThePriceOrTheRent:
         assert [(n.measure, n.reason) for n in r.not_checked] == [(PRICE, "budget_set_aside")]
         assert r.results and all(a.median_price >= 400_000 for a in r.results)
 
+    @pytest.mark.parametrize("told", ["£250,000 to buy", "£250,000 to buy or £900 a month to rent"])
+    def test_the_dearest_places_are_not_the_dearest_within_it(self, cities, on_the_page, told):
+        """They were the dearest of those under £250,000 (#646)."""
+        by_price = {"sort_by": "indicator:house_price", "limit": 5}
+        r = ranked(on_the_page(told), direction="worst", **by_price)
+        plain = ranking.rank_areas(cities, "Leeds", level="msoa", direction="worst", **by_price)
+        assert [a.code for a in r.results] == [a.code for a in plain.results] and not r.filters
+        assert {n.measure for n in r.not_checked} == ({PRICE, RENT} if "rent" in told else {PRICE})
+        assert {n.reason for n in r.not_checked} == {"budget_set_aside"}
+        assert "was left out of this list, for they ask for expensive places" in r.note
+        # The cheapest first is within it, and so is the worst by another measure
+        for how in ({"direction": "best", **by_price}, {"direction": "worst", "sort_by": "no2"}):
+            r = ranked(on_the_page(told), **how)
+            assert r.filters and not r.not_checked
+
+    def test_a_price_that_the_question_gives_holds_for_the_dearest_too(self, on_the_page):
+        """ "The dearest that I can afford" repeats the budget, and is the budget."""
+        for most in (300_000, 250_000):
+            call = {"conditions": [{"measure": PRICE, "at_most": most}], "direction": "worst"}
+            r = ranked(on_the_page("£250,000 to buy"), sort_by="indicator:house_price", **call)
+            assert limits(r) == {PRICE: (most, most == 250_000, False)} and not r.not_checked
+            assert most - 50_000 < r.results[0].median_price <= most
+
     def test_expensive_is_by_the_nation_and_nothing_is_left_out_where_no_price_is(
         self, on_the_page
     ):
