@@ -55,18 +55,19 @@ mcp = FastMCP(
         "percentiles; how good an area is in one measure is that measure's percentile, for each "
         "is scored on a scale of its own. Use search_place to resolve names, then profile, rank, "
         "compare or explain areas. Refer to an area a tool has returned by its code: its name "
-        "can be another area's. A profile or an explanation of a town, a neighbourhood or a "
-        "council is of one small area of it, and has a code for each use: `code_to_compare`, the "
-        "area asked for, goes to compare_areas; `code_to_explain`, the small area, goes to "
-        "explain_score, nearest_pois and get_area_profile."
+        "can be another area's. A profile or an explanation of a town or a neighbourhood is of "
+        "the whole neighbourhood; one of a council or a postcode district is of one small area of "
+        "it. Each has a code for each use: `code_to_compare`, the area asked for, goes to "
+        "compare_areas; `code_to_explain`, the area the figures are of, goes to explain_score, "
+        "nearest_pois and get_area_profile."
     ),
 )
 
 
 class CodeToExplain(BaseModel):
     code_to_explain: str = Field(
-        description="The small area these figures are of: for explain_score, nearest_pois and "
-        "another get_area_profile. By the other code they may take another small area"
+        description="The area these figures are of: for explain_score, nearest_pois and "
+        "another get_area_profile. By the other code they may take another area"
     )
 
 
@@ -101,9 +102,11 @@ class BesideAnExplanation(Codes):
 def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
     """Asked by the small area's own code after a profile, the code to compare is the first
     profile's, and one of the small area would take its place."""
-    larger = result.resolved_from
-    codes = {"code_to_explain": result.lsoa21cd}
-    return codes | ({"code_to_compare": larger.code} if larger else {})
+    named = result.resolved_from
+    codes = {"code_to_explain": result.code}
+    if result.level == "msoa":
+        return codes | {"code_to_compare": result.code}
+    return codes | ({"code_to_compare": named.code} if named else {})
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -175,10 +178,7 @@ def compare_areas(
     ] = None,
 ) -> Comparison:
     """Compare 2–5 areas side by side."""
-    try:
-        return compare.compare_areas(get_store(), areas, preset=preset, measures=measures)
-    except compare.OneArea as err:
-        raise compare.OneArea(err.name, "code_to_explain") from None
+    return compare.compare_areas(get_store(), areas, preset=preset, measures=measures)
 
 
 @mcp.tool(annotations=READ_ONLY)

@@ -209,14 +209,14 @@ class TestThisOne:
 
         from lix_api.agent.cards import open_card
 
-        cards = [areas.area_profile(store, name) for name in ("Headingley", "Cardiff")]
+        cards = [areas.area_profile(store, name) for name in ("LS6 3HN", "Headingley", "Cardiff")]
         shown = [
             ModelRequest(parts=[ToolReturnPart("get_area_profile", c.model_dump_json(), str(i))])
             for i, c in enumerate(cards)
         ]
-        first, last = (c.lsoa21cd for c in cards)
-        assert first == area != last
-        assert [open_card(shown, code).small_area for code in (first, last)] == [first, last]
+        codes = [c.code for c in cards]
+        assert codes[0] == area and len(set(codes)) == 3
+        assert [open_card(shown, code).small_area for code in codes] == codes
         assert open_card(shown, "E01099999") is None
 
     def test_one_that_a_card_of_the_conversation_opened_is_not_the_users(self, store, area):
@@ -251,10 +251,13 @@ class TestATownInNorthernIreland:
         return place, code
 
     def named(self, cities, place, code):
-        from lix_api.services.scoring import resolve_weights, scores_for
+        from lix_api.services.scoring import resolve_weights
+        from lix_api.services.whole import card_of
 
         _, themes, multipliers = resolve_weights(cities)
-        return areas.resolved_from(cities, place, code, scores_for(cities, themes, multipliers))
+        card = card_of(cities, code, place, themes, multipliers)
+        assert (card.level, card.code) == ("lsoa", code)
+        return areas.resolved_from(cities, place, code, card)
 
     @pytest.mark.parametrize("kind", ["Town", "City"])
     def test_the_card_says_it_is_one_small_area_of_the_town(self, cities, town, kind):
@@ -273,7 +276,6 @@ class TestATownInNorthernIreland:
         _, code = town
         assert areas.area_profile(cities, code).resolved_from is None
         assert areas.area_profile(cities, "Belfast").resolved_from.kind == "lad"
-        # Elsewhere a town is in a neighbourhood, which is named with its score
         assert areas.area_profile(cities, "Leeds").resolved_from.kind == "lad"
 
     def test_the_model_reads_which_part_it_is(self, cities, town, monkeypatch):

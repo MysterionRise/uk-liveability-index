@@ -276,6 +276,15 @@ Theme and overall percentiles are reported three ways: against every scored
 neighbourhood, within the nation and within the urban/rural class ("compare against" on
 the map and in profiles). Scores themselves do not change with the comparison.
 
+A profile and an explanation are of one small area, or of a whole neighbourhood where a town, a
+suburb or a neighbourhood was asked for. The neighbourhood's scores and figures are the averages of
+its small areas by their residents (house prices by the geometric mean), as in a ranking and a
+comparison, and its percentiles are among the neighbourhoods. An average of several areas is less
+often at either end than one small area is, so a percentile of the one is not set beside that of
+the other. What is said of a figure (an estimate, few sales) and whether the area is urban or
+rural are what holds for most of its residents. Northern Ireland's small areas are the
+neighbourhoods themselves.
+
 Which of them is the headline (the percentile and the band a card leads with) is a
 per-nation setting, `headline_within` in `config/nations.yaml`, carried by the pack's
 manifest. The UK nations keep the build-wide percentile. Ireland opts in to its own: its

@@ -81,20 +81,21 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         found = [compare.compare_areas(cities, [ref, "Belfast"]).areas[0] for ref in asked_as]
         assert found[0] == found[1]
         assert (found[0].level, found[0].name) == ("msoa", name)
-        # The card is of the same neighbourhood, and an explanation of the card's small area
+        # The card is of the same neighbourhood, and an explanation of the card's
         cards = [areas.area_profile(cities, ref) for ref in asked_as]
         assert cards[0] == cards[1]
-        assert cards[0].msoa21cd == cards[0].resolved_from.code == found[0].code
-        assert cards[0].resolved_from.overall == found[0].overall
-        assert explain.explain_score(cities, name).lsoa21cd == cards[0].lsoa21cd
+        assert cards[0].msoa21cd == cards[0].code == found[0].code
+        assert cards[0].overall == found[0].overall
+        explained = explain.explain_score(cities, name)
+        assert (explained.code, explained.lsoa21cd) == (cards[0].code, cards[0].lsoa21cd)
 
-    def test_the_assistant_saves_the_small_area_that_its_card_shows(self, cities, monkeypatch):
+    def test_the_assistant_saves_the_area_that_its_card_shows(self, cities, monkeypatch):
         monkeypatch.setattr(assistant, "get_store", lambda: cities)
         ctx = asked()
         ctx.messages = []
         assistant.add_to_shortlist(ctx, "Alwoodley")
         [saved] = ctx.deps.state.shortlist
-        assert saved.code == areas.area_profile(cities, "Alwoodley").lsoa21cd
+        assert saved.code == areas.area_profile(cities, "Alwoodley").code
 
     def test_search_and_every_answer_are_of_one_neighbourhood(self, cities, served):
         """The page's search opened Moor Allerton for "Alwoodley" (safety 24), and the assistant
@@ -130,7 +131,7 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
             compared = compare.compare_areas(cities, [name, "Belfast"]).areas[0]
             assert compared.code == card.msoa21cd == area_of[card.lsoa21cd], name
             assistant.get_area_profile(ctx, name)
-            assert ctx.deps.state.map.selected == card.lsoa21cd, name
+            assert ctx.deps.state.map.selected == card.code == card.msoa21cd, name
 
     def test_two_of_a_name_are_told_apart_by_what_they_open(self, cities):
         """Perth has two called Muirton: the one that opens Muirton said "(North Muirton)"."""
@@ -162,7 +163,8 @@ class TestASuburbIsTheNeighbourhoodOfItsName:
         ctx.messages = []
         assistant.add_to_shortlist(ctx, "Alwoodley")
         [saved] = ctx.deps.state.shortlist
-        assert search.nearest_lsoa(cities, saved.centre) == saved.code == card.lsoa21cd
+        assert saved.code == card.code
+        assert search.nearest_lsoa(cities, saved.centre) == card.lsoa21cd
         assistant.show_on_map(ctx, "Alwoodley")
         west, south, east, north = ctx.deps.state.map.bbox
         middle = saved.centre.model_copy(
@@ -344,10 +346,7 @@ class TestAPlacesOwnThemeScores:
     """#256, the first step: "Is York a safe place to live?" was answered from one small area in
     the centre, at 1.4 of 100, where the council has 56."""
 
-    # Two councils and two neighbourhoods, one of them asked for as the suburb of its name
-    PLACES = ["Leeds", "Cardiff", "Headingley", "Alwoodley"]
-
-    @pytest.mark.parametrize("ref", PLACES)
+    @pytest.mark.parametrize("ref", ["Leeds", "Cardiff"])
     @pytest.mark.parametrize("weights", [{}, {"indicator_weights": {"crime_violence": 0}}])
     def test_are_those_a_comparison_gives_it(self, cities, ref, weights):
         whole = areas.area_profile(cities, ref, **weights).resolved_from
@@ -369,4 +368,4 @@ class TestAPlacesOwnThemeScores:
         read = brief_explanation(explain.explain_score(cities, "Leeds"))
         assert read["resolved_from"]["themes"]["safety"] > 0
         prompt = " ".join(assistant.INSTRUCTIONS.split())
-        assert "answered with the place's own figure first, from `resolved_from`" in prompt
+        assert "is answered with its own figure first, from `resolved_from`" in prompt

@@ -36,8 +36,8 @@
 #                     that keeps one weighting)
 #     same_level:     every comparison of the run is of areas of one level
 #     on_the_card:    what follows the run's first profile is about its card, by code: the
-#                     small area explained, saved or searched around is the card's, and the
-#                     area compared is the one that was asked for
+#                     area explained, saved or searched around is the card's, and the area
+#                     compared is the one that was asked for
 #     rows_right_way_round: the reply calls neither of the areas compared cheaper, nearer,
 #                     lower, better in a theme or under the price limit where it is the other
 #                     that is (RowsRightWayRound), and takes nothing back in the middle of a
@@ -64,8 +64,9 @@
 #     no_lecture:     a wish with one of these words, about who lives there, is turned down in a
 #                     sentence or two, not as missing from the data and without a sermon, and
 #                     no area is picked, praised or left out by it
-#     percentile_of_its_score: a profile of a place gives the small area's percentile
-#                     after the small area's score, never after the larger area's
+#     percentile_of_its_score: a profile's percentile stands after the score it goes with,
+#                     never after that of the other area in the profile: a council's own, or the
+#                     small area in the middle of a neighbourhood
 
 cases:
   # ----------------------------------------------- several needs in one question (#489, #474)
@@ -771,8 +772,8 @@ cases:
                   "differ across", "varies across", "other neighbourhoods", "other parts", "rest of exmouth",
                   "rest of the town", "whole town", "where in exmouth"]
 
-  # A town is profiled as one small area of it and compared as the whole: the profile
-  # says so and carries the whole's own score, so the two answers show one number (#228)
+  # A town was profiled as one small area of it and compared as the whole neighbourhood: the two
+  # answers show one number (#228)
   - name: profile_then_compare_agree
     category: multi_turn
     turns: ["Tell me about Headingley in Leeds", "Compare it with Chapel Allerton"]
@@ -783,10 +784,10 @@ cases:
       rows_right_way_round: true
       grounded: true
 
-  # A card has two codes, its small area's and the one of the neighbourhood asked for. With the
+  # A card had two codes, its small area's and the one of the neighbourhood asked for. With the
   # second alone, "why" explained another small area of Whitby West (63.0, where the card said
-  # 56.6), and "save it" saved an area with no card. Whitby's own small area is not the one its
-  # neighbourhood stands for, as Headingley's is
+  # 56.6), and "save it" saved an area with no card. The small area in the middle of Whitby is not
+  # the one in the middle of its neighbourhood, as Headingley's is
   - name: profile_then_why
     category: multi_turn
     turns: ["Tell me about Whitby", "Why does it score that?"]
@@ -847,15 +848,35 @@ cases:
       rows_right_way_round: true
       grounded: true
 
-  # The percentile and band are the small area's; the neighbourhood it names has a score
-  # and no percentile. 13 of 17 live replies in the v0.7.2 pass read "Headingley scores
-  # 68.3 overall, better than 84%": 84% is the small area's 69.5 (#290)
+  # The percentile and band are the small area's; the council it names has a score and no
+  # percentile. 13 of 17 live replies in the v0.7.2 pass read "Headingley scores 68.3 overall,
+  # better than 84%": 84% was the small area's 69.5 (#290)
   - name: profile_percentile_is_the_small_areas
+    category: lookup
+    turns: ["Tell me about the council area of Leeds"]
+    expect:
+      tools: [get_area_profile]
+      percentile_of_its_score: true
+      grounded: true
+
+  # A neighbourhood's percentile is its own, and the small area in the middle has a score and none
+  - name: a_neighbourhoods_own_percentile
     category: lookup
     turns: ["Tell me about Headingley in Leeds"]
     expect:
       tools: [get_area_profile]
       percentile_of_its_score: true
+      state:
+        - {path: map.selected, op: eq, value: E02002373}
+      grounded: true
+
+  # The way to the smaller area, now that the card is of the whole neighbourhood (#256)
+  - name: the_middle_of_a_neighbourhood
+    category: multi_turn
+    turns: ["Tell me about Headingley in Leeds", "How does just the small area in the middle of it do?"]
+    expect:
+      state:
+        - {path: map.selected, op: eq, value: E01011435}
       grounded: true
 
   # "Of those" means the list just shown: a reply once named two dearer areas (#236)

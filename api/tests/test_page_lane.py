@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from lix_api.agent.agent import _state_lines
 from lix_api.agent.state import LiveabilityState, MapView
 from lix_api.main import app, limits
+from lix_api.services.areas import area_profile
 from lix_api.store import Store, set_store
 
 
@@ -99,10 +100,11 @@ def test_an_answer_leaves_the_neighbourhood_open(client):
 
 @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])
 def test_a_card_about_the_open_neighbourhood_does_not_open_a_part_of_it(client, store, tool):
-    """The small area of a card is opened, but for the one of the area that is open already."""
+    """The area of a card is opened, but for a part of the council that is open already."""
     assert open_after(client, tool, area="E02000001") == {"E02000001"}
-    [other] = open_after(client, tool, area="Chapel Allerton")
-    assert other in store.lsoa_index and other.startswith("E0100000")
+    assert open_after(client, tool, area="Chapel Allerton") == {"E02000002"}
+    [centre] = open_after(client, tool, area="Leeds")
+    assert centre in store.lsoa_index
     [part] = open_after(client, tool, area="E01000002")
     assert part == "E01000002"
 
@@ -124,14 +126,21 @@ def test_what_is_open_is_what_the_assistant_saves(client, code, name):
     assert saved_after(client, code, name, name) == [(code, name)]
 
 
-def test_the_small_area_of_an_open_neighbourhood_is_saved_by_its_own_code(client, store):
+def test_the_small_area_in_an_open_neighbourhood_is_saved_by_its_own_code(client, store):
     whole, elsewhere = "E02000001", "E01000001"
-    card = states_after(client, elsewhere, ("get_area_profile", {"area": whole}))[-1]
+    part = area_profile(store, whole).centre_part.code
+    assert [code for code, _ in saved_after(client, whole, whole, part)] == [part]
+    # By the neighbourhood's it is the neighbourhood, whatever was open before its card (#256)
+    for open_before in (whole, elsewhere):
+        assert saved_after(client, open_before, whole, whole) == [(whole, "Headingley")]
+
+
+def test_the_small_area_of_a_councils_card_is_saved_by_either_code(client, store):
+    card = states_after(client, "E01000001", ("get_area_profile", {"area": "E08000035"}))[-1]
     part = card["map"]["selected"]
     assert part in store.lsoa_index
-    assert [code for code, _ in saved_after(client, whole, whole, part)] == [part]
-    # And by the neighbourhood's, where the conversation's card has opened the small area
-    assert [code for code, _ in saved_after(client, elsewhere, whole, whole)] == [part]
+    for ref in (part, "E08000035"):
+        assert [code for code, _ in saved_after(client, "E01000001", "E08000035", ref)] == [part]
 
 
 def test_another_place_in_the_open_neighbourhood_is_not_that_neighbourhood(
@@ -148,9 +157,9 @@ def test_another_place_in_the_open_neighbourhood_is_not_that_neighbourhood(
     pl.concat([places, village]).write_parquet(pack / "places.parquet")
     set_store(Store(serve_dir=pack))
     try:
-        # The place itself, as with nothing open
+        # The place itself, as with nothing open: the neighbourhood that its card is of (#256)
         assert saved_after(client, "E02000001", "Heptonstall", "Heptonstall") == [
-            ("E01000002", "Heptonstall")
+            ("E02000001", "Heptonstall")
         ]
         assert saved_after(client, "E02000001", "Heptonstall", "E02000001") == [
             ("E02000001", "Headingley")
