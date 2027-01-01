@@ -307,10 +307,10 @@ test("a card opened by a district or a place says what was searched for", async 
   // A village is in a neighbourhood of another name, and the press leads to the small area that
   // it is in, and not to the one in the middle of the neighbourhood
   const found = page.waitForResponse((r) => r.url().includes("/api/v1/search") && r.url().includes("Bramhope"));
-  const asked = page.waitForResponse((r) => /\/api\/v1\/areas\/E02/.test(r.url()) && r.url().includes("part="));
+  const asked = page.waitForResponse((r) => /\/api\/v1\/areas\/E02/.test(r.url()) && r.url().includes("place="));
   await choose(page, "Bramhope", en.Search.types.village);
-  await expect(line).toHaveText("The centre of Bramhope, Leeds is in this neighbourhood.", { timeout: 30_000 });
-  await expect(other).toContainText("the small area at the centre of Bramhope, Leeds");
+  await expect(line).toHaveText("The centre of Bramhope is in this neighbourhood.", { timeout: 30_000 });
+  await expect(other).toContainText("the small area at the centre of Bramhope (scores ");
   const village = (await (await found).json()).find((p: { place_type: string }) => p.place_type === "Village");
   expect((await (await asked).json()).centre_part.code).toBe(village.lsoa21cd);
   // The same small area clicked on the map is not an answer to that search

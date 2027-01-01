@@ -43,6 +43,7 @@ from lix_api.agent.state import (
     MAX_SHORTLIST,
     MAX_WEIGHT,
     LiveabilityState,
+    OpenedFor,
     ProfileRef,
     ShortlistItem,
 )
@@ -656,6 +657,15 @@ def _open(ctx: RunContext[Deps], card: AreaProfile | Explanation) -> None:
     view, asked = ctx.deps.state.map, card.resolved_from
     if not asked or asked.code != view.selected:
         view.selected = card.code
+    if card.centre_part and card.centre_part.place:
+        view.selected_for = OpenedFor(code=card.code, place=card.centre_part.place.id)
+
+
+def _opened_for(ctx: RunContext[Deps]) -> dict:
+    """The place that the open neighbourhood was asked for by, for the services that make its
+    card: by the neighbourhood's own code, the card names the same small area in it again."""
+    opened = ctx.deps.state.map.selected_for
+    return {"place": opened.place if opened else None}
 
 
 def _with_state(ctx: RunContext[Deps], value) -> ToolReturn:
@@ -686,7 +696,7 @@ def get_area_profile(ctx: RunContext[Deps], area: str) -> ToolReturn:
             place resolves to the neighbourhood of its name, or the one it sits in)
     """
     profile: AreaProfile = areas.area_profile(
-        get_store(), _as_read(ctx, area), **_weights(ctx), **_locale(ctx)
+        get_store(), _as_read(ctx, area), **_weights(ctx), **_locale(ctx), **_opened_for(ctx)
     )
     _open(ctx, profile)
     ctx.deps.state.map.bbox = profile.bbox
@@ -844,7 +854,12 @@ def explain_score(ctx: RunContext[Deps], area: str, theme: str | None = None) ->
     """
     store = get_store()
     result: Explanation = explain.explain_score(
-        store, _as_read(ctx, area), theme=theme, **_weights(ctx), **_locale(ctx)
+        store,
+        _as_read(ctx, area),
+        theme=theme,
+        **_weights(ctx),
+        **_locale(ctx),
+        **_opened_for(ctx),
     )
     # The map follows the conversation: select and show the area being explained
     _open(ctx, result)

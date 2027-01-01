@@ -75,11 +75,11 @@ test("a row of a ranking opens the card of its own area, and not of one small ar
   // The card's own star keeps the neighbourhood too
   await card(page).getByRole("button", { name: en.Profile.addToShortlist }).click();
   expect((await stored(page)).map((i: { code: string }) => i.code)).toEqual([profile.code]);
-  // The small area at its centre is one press away, with a card that says what it is a part of
+  // The small area nearest its middle is one press away, with a card that says what it is a part of
   const part = profile.centre_part;
   const figure = (c: Locator) => c.getByTestId("overall");
   const other = card(page).getByTestId("other-level");
-  await expect(other).toContainText(`${part.name}, the small area at the centre of ${name} (scores ${part.overall.toFixed(0)})`);
+  await expect(other).toContainText(`${part.name}, the small area nearest its middle (scores ${part.overall.toFixed(0)})`);
   await other.click();
   await expect(card(page).getByTestId("resolved-from")).toHaveText(`This is one small area of ${name}, which scores ${score} as a whole.`, { timeout: 30_000 });
   await expect(card(page)).toContainText(part.name);
@@ -96,16 +96,44 @@ test("a row of a ranking opens the card of its own area, and not of one small ar
   await expect(page.getByTestId("histogram")).toContainText(say(en.Histogram.selected, { value: String(Math.round(profile.overall)) }));
 });
 
+test("a place has one card: in the chat, in the Area tab, and for whoever gets the link", async ({ page }) => {
+  // Kirkstall's centre is not in the small area in the middle of its neighbourhood. The page holds
+  // the neighbourhood's code, and by that alone it named another one (#256)
+  await open(page);
+  await ask(page, "Tell me about Kirkstall");
+  const chat = page.getByTestId("chat").getByTestId("area-profile").last();
+  await expect(chat).toContainText("Kirkstall, Leeds", { timeout: 30_000 });
+  const way = async (where: Locator) => where.getByTestId("other-level").innerText();
+  const said = await way(chat);
+  expect(said).toContain("the small area at the centre of Kirkstall (scores ");
+  await page.getByTestId("tab-area").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 30_000 });
+  // There and back again
+  await card(page).getByTestId("other-level").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText("See Kirkstall as a whole", { timeout: 30_000 });
+  await card(page).getByTestId("other-level").click();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 30_000 });
+  // The address is the link
+  const code = await opened(page);
+  await expect.poll(() => page.url()).toContain("osgb");
+  await page.reload();
+  await expect(card(page).getByTestId("other-level")).toHaveText(said, { timeout: 60_000 });
+  // By the neighbourhood's code it is another one, and the words are others
+  await page.evaluate((h) => void (location.hash = h), hash({ s: code }).slice(2));
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
+  expect((await way(card(page))).split(",")[0]).not.toBe(said.split(",")[0]);
+});
+
 test("an opened neighbourhood is still open after the assistant's next answer", async ({ page }) => {
   await open(page, { path: hash({ s: HEADINGLEY }) });
-  await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Headingley", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   // A link to one takes the map there
   await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 15_000 }).toBeGreaterThan(10);
   await page.getByTestId("tab-assistant").click();
   await ranking(page);
   await expect.poll(async () => (await numbers(page)).length).toBeGreaterThan(1);
   await page.getByTestId("tab-area").click();
-  await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Headingley", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   expect(await opened(page)).toBe(HEADINGLEY);
 });
 
@@ -351,12 +379,12 @@ test("a neighbourhood in the search list can be opened and saved", async ({ page
   await expect(option).toBeVisible({ timeout: 15_000 });
   await button(search, en.Actions.openNamed, "Headingley").focus();
   await page.keyboard.press("Enter");
-  await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Headingley", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   await expect(page.getByTestId("tab-area")).toBeFocused();
   expect(await opened(page)).toBe(HEADINGLEY);
   await input.fill("Chapel Allerton");
   await page.getByRole("option").filter({ hasText: "Neighbourhood" }).first().click({ timeout: 15_000 });
-  await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Chapel Allerton", { timeout: 30_000 });
+  await expect(card(page).getByTestId("other-level")).toContainText("the small area nearest its middle", { timeout: 30_000 });
   expect(await opened(page)).toMatch(/^E02/);
 });
 

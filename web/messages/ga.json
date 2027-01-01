@@ -31,6 +31,7 @@
     "of_uk": "den RA",
     "of_I": "d'Éirinn",
     "of_uk_I": "den RA agus d'Éirinn",
+    "ofNeighbourhoods": "de chomharsanachtaí {coverageIn}",
     "of_E_W": "de Shasana agus den Bhreatain Bheag"
   },
   "Demo": {
@@ -348,6 +349,7 @@
     "partAndWhole": "Cuid: {part}, an ceantar beag ar an gcárta seo. Iomlán: {whole}.",
     "neighbourhoodWith": "Tá lár {name} sa chomharsanacht seo.",
     "lookCloser": "Féach níos grinne: {part}, an ceantar beag i lár {name}{overall, select, none {} other { (scór {overall})}}",
+    "lookCloserMiddle": "Féach níos grinne: {part}, an ceantar beag is gaire dá lár{overall, select, none {} other { (scór {overall})}}",
     "wholeOf": "Féach ar {name} ina iomláine",
     "subtitleWhole": "{level} · {ruc} · {population, number} cónaitheoir",
     "leftOutPart": "Fágadh as an áireamh do {share, number}% de na cónaitheoirí, gan sonraí ansin: {measure}"

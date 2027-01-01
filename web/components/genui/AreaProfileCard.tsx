@@ -12,7 +12,7 @@ import { LeftOut } from "@/components/genui/LeftOut";
 import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, useQualityNote } from "@/components/ui";
 import { comparesWithinNation } from "@/lib/cards";
 import { boxOf } from "@/lib/areas";
-import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
+import type { AreaProfile, IndicatorValue, OpenedFor, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
 import { headlineWithin } from "@/lib/data";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { hoverWording, layerReading } from "@/lib/layerWording";
@@ -89,7 +89,7 @@ function Facts({ items }: { items: IndicatorValue[] }) {
 /** A measure that the area does best or worst in. Over it, how the area compares there, in the
  * words of the map's tooltip on that layer: the percentile is by what the page compares with, and
  * a measure that the nations take each their own way stays within the area's nation (#579). */
-function Standing({ measure, nation, nationOf }: { measure: IndicatorValue; nation: string; nationOf: string }) {
+function Standing({ measure, nation, nationOf, coverageOf }: { measure: IndicatorValue; nation: string; nationOf: string; coverageOf: string }) {
   const { state } = useLiveability();
   const { manifest } = useData();
   const t = useTranslations("Map");
@@ -98,7 +98,6 @@ function Standing({ measure, nation, nationOf }: { measure: IndicatorValue; nati
   const covered = active.filter((n) => manifest?.indicators.find((i) => i.id === measure.id)?.coverage?.includes(n));
   const limited = covered.length > 0 && covered.length < active.length;
   const coverageIn = useCoverageIn(limited ? covered : undefined);
-  const coverageOf = useCoverageOf();
   const base = state.compare_within;
   const value = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
   if (value == null) return <div>{label}</div>;
@@ -112,7 +111,7 @@ function Standing({ measure, nation, nationOf }: { measure: IndicatorValue; nati
 
 /** Copies a link that opens this area in the current view: made from the state, whatever the
  * address happens to hold (#371). */
-function CopyLink({ code }: { code: string }) {
+function CopyLink({ code, openedFor }: { code: string; openedFor: OpenedFor | null }) {
   const { state } = useLiveability();
   const t = useTranslations("Profile");
   const [copied, setCopied] = useState(false);
@@ -124,7 +123,7 @@ function CopyLink({ code }: { code: string }) {
       title={label}
       onClick={async () => {
         const url = new URL(window.location.href);
-        url.hash = encodeHash({ ...state, map: { ...state.map, selected: code } });
+        url.hash = encodeHash({ ...state, map: { ...state.map, selected: code, selected_for: openedFor } });
         try {
           await navigator.clipboard.writeText(url.toString());
           setCopied(true);
@@ -173,15 +172,22 @@ export function AreaProfileCard({
   const withinUrbanRural = state.compare_within === "urban_rural";
   const nationName = tn(profile.nation as "E" | "W" | "S" | "N" | "I");
   const td = useTranslations("Demo");
-  // "of Ireland"; on the demo "of the demo's areas in Ireland", which is what it is among
+  // A town, a suburb and a neighbourhood have a card of all of it (#256), a postcode and a click
+  // on a small area one of that small area. A card in the chat from before is of a small area too,
+  // and its API gave no level
+  const ofAll = profile.level === "msoa" && profile.code ? profile.code : null;
+  // "of Ireland"; on the demo "of the demo's areas in Ireland", which is what it is among; and "of
+  // neighbourhoods in Ireland", where it is one of them: a small area's is among the small areas
+  const nationIn = tn(`in_${profile.nation}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I");
   const nationOf = manifest?.demo
-    ? td("ofAreasIn", {
-        coverageIn: tn(`in_${profile.nation}` as "in_E" | "in_W" | "in_S" | "in_N" | "in_I"),
-      })
-    : tn(`of_${profile.nation}` as "of_E" | "of_W" | "of_S" | "of_N" | "of_I");
+    ? td("ofAreasIn", { coverageIn: nationIn })
+    : ofAll
+      ? tn("ofNeighbourhoods", { coverageIn: nationIn })
+      : tn(`of_${profile.nation}` as "of_E" | "of_W" | "of_S" | "of_N" | "of_I");
   // "of the UK and Ireland", "in the UK and Ireland": what the build's percentiles span
-  const coverageOf = useCoverageOf();
+  const allOf = useCoverageOf();
   const coverageIn = useCoverageIn();
+  const coverageOf = ofAll && !manifest?.demo ? tn("ofNeighbourhoods", { coverageIn }) : allOf;
   // The second marker on the theme bars: the middle of what the card compares against. The
   // API gives none for the areas of one urban/rural class, and the whole build's under that
   // choice was named for a base the card does not use (#357): there the marker is left out
@@ -221,10 +227,6 @@ export function AreaProfileCard({
     | (Omit<ResolvedFrom, "median_price"> & { median_price?: number | null; asked_for?: string | null })
     | null
     | undefined;
-  // A town, a suburb and a neighbourhood have a card of all of it (#256), a postcode and a click
-  // on a small area one of that small area. A card in the chat from before is of a small area too,
-  // and its API gave no level
-  const ofAll = profile.level === "msoa" && profile.code ? profile.code : null;
   // What a small area's card is one small area of. The title is the neighbourhood's and the
   // figures are this small area's, so every such card says so and gives the neighbourhood's own
   // score, which is the figure a ranking or a comparison shows for it (#228, #404)
@@ -239,7 +241,7 @@ export function AreaProfileCard({
   // A card that something else was asked for (a council, a town, a postcode district) names
   // that first. In the Area tab the page knows what that was, not the API, which was asked for
   // the small area by its code (#353)
-  const found = !asked && searched && (profile.level === "msoa" || !searched.within) ? searched.name : null;
+  const found = !asked && searched && !searched.within ? searched.name : null;
   const town = asked?.asked_for ?? found;
   const other =
     asked && !own
@@ -249,18 +251,20 @@ export function AreaProfileCard({
         : null;
   const neighbourhood = named("msoa", around.name);
   const partOf = other ?? { ...around, name: neighbourhood };
-  // The place that was asked for, where its neighbourhood has another name: Newport's card is
-  // headed by Fishguard
-  const sought = asked?.kind === "place" ? asked.name : town;
-  const place = sought && !hasNameOf(sought, around.name) ? sought : null;
+  // A neighbourhood that is no larger than this small area: there is no whole to tell it from. One
+  // in Belfast that has no name is a part of Belfast all the same
+  const all = Boolean(profile.neighbourhood) && profile.neighbourhood_parts === 1;
   const lines = ofAll ? [
-    place && t("neighbourhoodWith", { name: place }),
+    // The place that was asked for, where its neighbourhood has another name: Newport's card is
+    // headed by Fishguard. The API knows both names in every language, and whether the place's
+    // centre is in there
+    asked?.kind === "place" && t("neighbourhoodWith", { name: asked.name }),
   ] : [
-    partOf.overall == null
+    all && !other ? null : partOf.overall == null
       ? t("partOf", { name: partOf.name })
       : // The digits a ranking and a comparison print for it
         t("oneSmallArea", { name: partOf.name, overall: partOf.overall.toFixed(0) }),
-    other && around.overall != null && t("asAWhole", { name: neighbourhood, overall: around.overall.toFixed(0) }),
+    other && !all && around.overall != null && t("asAWhole", { name: neighbourhood, overall: around.overall.toFixed(0) }),
     // The small area's own price is among the facts below; a list and a comparison give the
     // larger place's (#284)
     asked?.median_price != null &&
@@ -268,15 +272,16 @@ export function AreaProfileCard({
     searched?.within && t("smallAreaWith", { name: searched.name }),
   ];
   const line = lines.filter(Boolean).join(" ");
-  // The one press from all of a neighbourhood to the small area in its middle, or to the one that
-  // the place is in, and back
+  // The one press from all of a neighbourhood to the small area that has the centre of the place, or
+  // that is nearest to the middle of the neighbourhood, and back. None where that is all of it
   const centre = ofAll ? profile.centre_part : null;
-  const way = centre
+  const closer = centre && { part: centre.name, overall: centre.overall?.toFixed(0) ?? "none" };
+  const way = centre && closer
     ? {
         code: centre.code,
-        says: t("lookCloser", { part: centre.name, name: place ?? neighbourhood, overall: centre.overall?.toFixed(0) ?? "none" }),
+        says: centre.place ? t("lookCloser", { ...closer, name: centre.place.name }) : t("lookCloserMiddle", closer),
       }
-    : profile.level === "lsoa" && profile.neighbourhood && profile.msoa21cd && profile.msoa21cd !== profile.lsoa21cd
+    : profile.level === "lsoa" && !all && profile.neighbourhood && profile.msoa21cd && profile.msoa21cd !== profile.lsoa21cd
       ? { code: profile.msoa21cd, says: t("wholeOf", { name: neighbourhood }) }
       : null;
   // The percentile of the area, and of a theme, against what the card compares with
@@ -321,7 +326,10 @@ export function AreaProfileCard({
   const saveLabel = subject.wider
     ? ta(saved ? "savedNamed" : "saveNamed", { name: subject.name })
     : t(saved ? "inShortlist" : "addToShortlist");
-  const show = (selected: string, bbox: Bbox | null) => update((s) => ({ ...s, map: { ...s.map, selected, bbox } }));
+  // The Area tab then has the small area of this card, and so has whoever gets the link
+  const openedFor = ofAll && centre?.place ? { code: ofAll, place: centre.place.id } : null;
+  const show = (selected: string, bbox: Bbox | null) =>
+    update((s) => ({ ...s, map: { ...s.map, selected, selected_for: ofAll ? openedFor : s.map.selected_for, bbox } }));
 
   return (
     <Card
@@ -361,7 +369,7 @@ export function AreaProfileCard({
             <Icon of="star" filled={saved} />
             <span className="sr-only">{saveLabel}</span>
           </button>
-          <CopyLink code={subject.code} />
+          <CopyLink code={subject.code} openedFor={openedFor} />
         </>
       }
     >
@@ -383,6 +391,7 @@ export function AreaProfileCard({
         <div className="mt-1 turned:mt-0">
           <Band
             percentile={rankOf.overall}
+            coverageOf={coverageOf}
             nationOf={withinNation ? nationOf : undefined}
             urbanRural={withinUrbanRural}
           />
@@ -392,7 +401,7 @@ export function AreaProfileCard({
         <p className="mt-1 text-xs text-[var(--text-secondary)]" data-testid="extremes">
           {t("bandOverall", { band: tb(String(bandOf(rankOf.overall)) as "1") })}{" "}
           {withinNation
-            ? t("comparedNation", { nationIn: tn(`in_${profile.nation as "E" | "W" | "S" | "N" | "I"}`), parts: compared })
+            ? t("comparedNation", { nationIn, parts: compared })
             : t(withinUrbanRural ? "comparedUrbanRural" : "comparedAll", { parts: compared })}
         </p>
       )}
@@ -502,7 +511,7 @@ export function AreaProfileCard({
               <div key={side}>
                 <div className="mb-1 font-medium text-[var(--text-secondary)]">{t(side)}</div>
                 {measures.map((s) => (
-                  <Standing key={s.id} measure={s} nation={profile.nation} nationOf={nationOf} />
+                  <Standing key={s.id} measure={s} nation={profile.nation} nationOf={nationOf} coverageOf={coverageOf} />
                 ))}
               </div>
             ),

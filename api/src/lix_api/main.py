@@ -302,11 +302,12 @@ def area_profile(
     locale: QueryLocale = None,
     theme_weights: str | None = Query(None, description=WEIGHTS_DOC),
     indicator_weights: str | None = Query(None, description=MULTIPLIERS_DOC),
-    part: str | None = Query(
+    place: str | None = Query(
         None,
         max_length=MAX_REF,
-        description="Of a neighbourhood: the code of the small area in it to give as its "
-        "`centre_part`, such as the one that a village is in. Any other code is passed over",
+        description="Of a neighbourhood: the id of the town, the suburb or the village that it was "
+        "asked for by (see `centre_part`): the profile is then the one that the place has. The id "
+        "of a place somewhere else is passed over",
     ),
 ) -> AreaProfile:
     """``locale`` (en, cy, gd, ga) picks the language of the area names; ``theme_weights``
@@ -319,7 +320,7 @@ def area_profile(
         theme_weights=_weights_json("theme_weights", theme_weights),
         indicator_weights=_weights_json("indicator_weights", indicator_weights),
         locale=locale,
-        part=part,
+        place=place,
     )
 
 

@@ -2,6 +2,7 @@
 are and what the map beside it shows (v0.7.4)."""
 
 import json
+import math
 import re
 import sys
 from types import SimpleNamespace
@@ -1723,8 +1724,41 @@ class TestAProfileIsPassedOnAsWhatWasAskedFor:
         assert "code_to_compare" not in again
         again = asyncio.run(ask("get_area_profile", area=first["code_to_explain"]))
         assert (again["code_to_explain"], again["code_to_compare"]) == (small, None)
-        for code in ("code_to_compare", "code_to_explain"):
+        # A neighbourhood of the very name that was asked for: nothing says that it has another
+        for ref in ("Headingley, Leeds", "E02002373"):
+            same = asyncio.run(ask(tool, area=ref))
+            assert same.get("resolved_from") is None
+            assert same["code_to_explain"] == same["code_to_compare"] == "E02002373"
+        for code in ("code_to_compare", "code_to_explain", "code_to_look_around"):
             assert f"`{code}`" in mcp_server.mcp.instructions
+
+    def test_an_outside_client_looks_around_the_place_itself(self, cities, tool, monkeypatch):
+        """ "What is near it": of a neighbourhood the search began a median of 4 km from the
+        village that was asked for."""
+        import asyncio
+
+        from fastmcp import Client
+
+        from lix_api import mcp_server
+
+        async def ask(name: str, **arguments):
+            async with Client(mcp_server.mcp) as client:
+                return (await client.call_tool(name, arguments)).structured_content
+
+        monkeypatch.setattr(mcp_server, "get_store", lambda: cities)
+        village = "Thorner, Leeds"
+        [found, *_] = search.search_place(cities, village)
+        card = asyncio.run(ask(tool, area=village))
+        assert card["code"].startswith("E02") and card["code_to_look_around"] == found.lsoa21cd
+
+        def away(ref):
+            points = (search.resolve_point(cities, ref)[0], found.centre)
+            return math.dist(*(search.to_bng(p.lon, p.lat) for p in points))
+
+        assert away(card["code_to_look_around"]) < 1_000 and away(card["code"]) > 4_000
+        for ref in ("Leeds", "LS6 3HN"):  # of one small area anyway
+            card = asyncio.run(ask(tool, area=ref))
+            assert card["code_to_look_around"] == card["code_to_explain"] == card["lsoa21cd"]
 
     def test_it_is_read_alike_from_the_page_and_from_a_kept_history(self, cities, tool):
         from lix_api.agent.brief import as_read
@@ -1957,14 +1991,14 @@ class TestWhatFollowsACard:
         assert around.within == "within 2 km of Wester Hailes"
 
     def test_a_councils_card_and_then_its_middle_neighbourhoods(self, cities):
-        """One small area stands for Cardiff and is in the middle of the neighbourhood at its
-        centre: by its code after the second card it was still "Cardiff, which was asked for"."""
-        council, middle, small = self.COUNCIL, "W02000398", self.CENTRE
+        """One small area stands for Dublin and is in the middle of the neighbourhood at its
+        centre: by its code after the second card it was still "Dublin, which was asked for"."""
+        council, middle, small = "I06000007", "I02003350", "I01018068"
         assert [search.resolve_area(cities, x)[0] for x in (council, middle)] == [small, small]
-        ctx = self.after(("get_area_profile", {"area": "Cardiff"}))
+        ctx = self.after(("get_area_profile", {"area": council}))
         assert self.call(ctx, "compare_areas", areas=[small, "Leeds"]).areas[0].code == council
         ctx = self.after(
-            ("get_area_profile", {"area": "Cardiff"}), ("get_area_profile", {"area": middle})
+            ("get_area_profile", {"area": council}), ("get_area_profile", {"area": middle})
         )
         assert self.call(ctx, "compare_areas", areas=[small, "LS6 3HN"]).areas[0].code == small
         assert self.call(ctx, "compare_areas", areas=[council, "Leeds"]).areas[0].code == council
@@ -2083,6 +2117,29 @@ class TestWhatFollowsACard:
         found = self.call(ctx, "compare_areas", areas=[self.SMALL, "Leith"])
         assert found.areas[0].level == "lsoa"
 
+    def test_the_area_tab_names_the_same_small_area_as_the_card_in_the_chat(self, cities, card):
+        """The page holds the neighbourhood's code. By that alone "the small area at the centre"
+        was another: 001F in the chat and 001B in the Area tab, of Whitby."""
+        view = card.deps.state.map
+        assert (view.selected, view.selected_for.code) == (self.LARGER, self.LARGER)
+        opened = areas.area_profile(cities, view.selected, place=view.selected_for.place)
+        assert opened == areas.area_profile(cities, self.REF)
+        assert opened.centre_part.code == self.SMALL
+        assert areas.area_profile(cities, view.selected).centre_part.code != self.SMALL
+
+    @pytest.mark.parametrize("tool", ["get_area_profile", "explain_score"])
+    def test_and_so_does_the_chat_after_the_search_box(self, cities, tool):
+        """ "Tell me about this one", with the neighbourhood opened for a suburb in it."""
+        [place, *_] = search.search_place(cities, self.REF)
+        opened = {"code": self.LARGER, "place": place.code}
+        ctx = asked(map={"selected": self.LARGER, "selected_for": opened})
+        assert self.call(ctx, tool, area=self.LARGER).centre_part.code == self.SMALL
+        assert ctx.deps.state.map.selected_for.model_dump() == opened
+        # Another area has nothing of it
+        [other] = (areas.area_profile(cities, "E02002373").centre_part,)
+        assert self.call(ctx, tool, area="E02002373").centre_part == other
+        assert ctx.deps.state.map.selected == "E02002373"
+
     def test_another_place_of_the_neighbourhood_asked_for_later_is_the_card(self, cities):
         ctx = self.after(
             ("get_area_profile", {"area": self.REF}), ("get_area_profile", {"area": self.LARGER})
@@ -2090,6 +2147,7 @@ class TestWhatFollowsACard:
         # As it was after a list that the code came from
         later = areas.area_profile(cities, self.LARGER)
         ctx.messages[-2].parts[0].content = later.model_dump_json()
+        ctx.deps.state.map.selected_for = None
         middle = search.resolve_area(cities, self.LARGER)[0]
         assert self.call(ctx, "explain_score", area=self.LARGER).lsoa21cd == middle
 

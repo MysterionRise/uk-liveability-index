@@ -87,7 +87,7 @@
             }
           ],
           "default": null,
-          "description": "Of a neighbourhood: the small area in the middle of the place asked for"
+          "description": "Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area"
         },
         "code": {
           "anyOf": [
@@ -226,6 +226,19 @@
           "default": null,
           "description": "Its English name when `neighbourhood` is another language's",
           "title": "Neighbourhood En"
+        },
+        "neighbourhood_parts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How many small areas the neighbourhood has",
+          "title": "Neighbourhood Parts"
         },
         "overall": {
           "anyOf": [
@@ -412,8 +425,28 @@
       "title": "AreaProfile",
       "type": "object"
     },
+    "AskedPlace": {
+      "description": "A place of the gazetteer that an area was asked for by.",
+      "properties": {
+        "id": {
+          "description": "For `place` of /areas, beside the neighbourhood's code",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "AskedPlace",
+      "type": "object"
+    },
     "CentrePart": {
-      "description": "The small area in the middle of a neighbourhood, by the same weighting. It has a profile of\nits own, by its code.",
+      "description": "A small area in the middle of a neighbourhood, by the same weighting. It has a profile of\nits own, by its code.",
       "properties": {
         "code": {
           "title": "Code",
@@ -434,6 +467,18 @@
             }
           ],
           "title": "Overall"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AskedPlace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The town, the suburb or the village asked for, which has its centre in this small area. None where the neighbourhood itself was asked for, and where the place's centre lies beside it: this is then the one nearest to where the residents live"
         },
         "themes": {
           "additionalProperties": {
@@ -991,7 +1036,7 @@
             }
           ],
           "default": null,
-          "description": "Of a neighbourhood: the small area in the middle of the place asked for"
+          "description": "Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area"
         },
         "code": {
           "anyOf": [
@@ -1550,6 +1595,18 @@
           "default": null,
           "description": "Code of the open area profile: LSOA, or MSOA or council opened as such",
           "title": "Selected"
+        },
+        "selected_for": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenedFor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The place that an open neighbourhood was asked for by, if by one"
         }
       },
       "title": "MapView",
@@ -1776,6 +1833,27 @@
         "why"
       ],
       "title": "OneSide",
+      "type": "object"
+    },
+    "OpenedFor": {
+      "description": "Which place a neighbourhood was opened for: its card then leads to the small area that has\nthe place's centre. By its code alone it named another small area than the card in the chat\n(#256).",
+      "properties": {
+        "code": {
+          "description": "Code of the neighbourhood: holds while that is `selected`",
+          "title": "Code",
+          "type": "string"
+        },
+        "place": {
+          "description": "The place's id: see `centre_part` of a profile",
+          "title": "Place Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "place"
+      ],
+      "title": "OpenedFor",
       "type": "object"
     },
     "Place": {

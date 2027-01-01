@@ -48,8 +48,9 @@ class TestEverythingTheUserCanSet:
     }
     ON_THE_MAP = {"layer": "theme:safety", "selected": None}
     # The first is kept for older pages; the others are the assistant's own work on the map,
-    # and where the user has moved it
-    NOT_TOLD = {"compare_within_urban_rural", "highlighted", "pois", "bbox"}
+    # and where the user has moved it. Which place the open neighbourhood was opened for goes to
+    # the services that make its card, and the assistant has it from the card (#256)
+    NOT_TOLD = {"compare_within_urban_rural", "highlighted", "pois", "bbox", "selected_for"}
 
     def test_every_field_is_told_or_is_left_out_on_purpose(self):
         """`compare_within` was in the state for a month and in no line."""

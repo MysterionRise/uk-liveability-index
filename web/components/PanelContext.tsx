@@ -13,8 +13,6 @@ export interface Searched {
    * the small area of a postcode district. For a council, a region or a nation, which open none,
    * its own code; null for a county, which has none */
   code: string | null;
-  /** The small area in that neighbourhood that the place's own point is in */
-  part?: string;
   /** The place is no larger than one small area (a village) */
   within: boolean;
 }

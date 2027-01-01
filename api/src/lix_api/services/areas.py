@@ -6,6 +6,7 @@ import polars as pl
 
 from lix_api.models import (
     AreaProfile,
+    AskedPlace,
     CentrePart,
     IndicatorValue,
     Place,
@@ -322,14 +323,29 @@ def box_of(store: Store, codes: list[str]) -> tuple[float, float, float, float] 
     return (of["bbox_w"].min(), of["bbox_s"].min(), of["bbox_e"].max(), of["bbox_n"].max())
 
 
-def centre_part(store: Store, code: str, card: Card, locale: str | None = None) -> CentrePart:
-    """The small area ``code`` that a card is of, or in the middle of: its name and scores."""
+def _small_area_name(store: Store, code: str, card: Card, locale: str | None) -> str | None:
+    """The name of the small area ``code`` that a card is of, or has in the middle."""
     row = card.parts.row(by_predicate=pl.col("lsoa21cd") == code, named=True)
-    scores = card.part_scores.row(by_predicate=pl.col("lsoa21cd") == code, named=True)
     name = localised(row, "lsoa21nm", locale)
+    return distinct_name(store, "lsoa", name, row.get("lad_nm"), code, row.get("lsoa21nm"))
+
+
+def centre_part(
+    store: Store, code: str, card: Card, named: Place | None, locale: str | None = None
+) -> CentrePart | None:
+    """The small area ``code`` in the middle of a neighbourhood's card, with its scores, and the
+    place ``named`` whose centre it has. None for the card of a small area, and for that of a
+    neighbourhood that is one small area: "look closer" led to the same ground, with a percentile
+    among other areas (#256)."""
+    if card.level != "msoa" or card.parts.height < 2:
+        return None
+    scores = card.part_scores.row(by_predicate=pl.col("lsoa21cd") == code, named=True)
+    # (the centre of a place can lie beside the neighbourhood that is called by its name)
+    has_its_centre = named and named.kind == "place" and named.code and named.lsoa21cd == code
     return CentrePart(
+        place=AskedPlace(id=named.code, name=named.name) if has_its_centre else None,
         code=code,
-        name=distinct_name(store, "lsoa", name, row.get("lad_nm"), code, row.get("lsoa21nm")),
+        name=_small_area_name(store, code, card, locale),
         overall=area_score(store, code, scores.get("overall")),
         themes={t: area_score(store, code, scores.get(f"theme__{t}")) for t in store.themes},
     )
@@ -354,7 +370,10 @@ def resolved_from(
     if named and named.kind in ("postcode_district", "postcode_sector"):
         return ResolvedFrom(kind=named.kind, code=named.code, name=named.name)
     if card.level == "msoa":
-        if named.kind != "place" or _called(card.row, "msoa_name", named.name):
+        # A place can lie beside the neighbourhood of its name: in Welsh and Irish the two names
+        # can differ, and "the centre of Blackwood is in this neighbourhood" was untrue (#565)
+        inside = named.lsoa21cd in set(card.parts["lsoa21cd"])
+        if named.kind != "place" or not inside or _called(card.row, "msoa_name", named.name):
             return None
         return ResolvedFrom(kind="place", code=card.code, name=named.name)
     area = named_area(store, named) if named else None
@@ -392,16 +411,13 @@ def area_profile(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
-    part: str | None = None,
+    place: str | None = None,
 ) -> AreaProfile:
     """What an area is like: a whole neighbourhood where the reference names one or a place in
-    it, and else one small area (``whole.card_of``). ``part`` is the small area to give as the
-    ``centre_part`` of a neighbourhood that has it."""
-    code, named = resolve_area(store, ref)
+    it, and else one small area (``whole.card_of``). ``place``: see ``resolve_area``."""
+    code, named = resolve_area(store, ref, place, locale)
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     card = card_of(store, code, named, themes, multipliers)
-    if card.level == "msoa" and part in set(card.parts["lsoa21cd"]):
-        code = part
     row, scores, every = card.row, card.scores, card.every
     local = every.filter(card.areas["lad_cd"] == row["lad_cd"])
     nation = every.filter(card.areas["nation"] == row["nation"])
@@ -465,14 +481,13 @@ def area_profile(
     flags = flag_texts(store, flag_codes, row["nation"], locale, off)
     pct = scores.get("overall_pct")
     lo, hi = (None, None) if theme_weights or indicator_weights else card.range_by(name, themes)
-    centre = centre_part(store, code, card, locale)
     return AreaProfile(
         level=card.level,
         code=card.code,
-        centre_part=centre if card.level == "msoa" else None,
+        centre_part=centre_part(store, code, card, named, locale),
         lsoa21cd=code,
         resolved_from=resolved_from(store, named, code, card, locale),
-        lsoa_name=centre.name,
+        lsoa_name=_small_area_name(store, code, card, locale),
         # A nation whose small areas are their own mid tier (Northern Ireland) has no
         # separate neighbourhood to name
         neighbourhood=distinct_name(
@@ -489,6 +504,7 @@ def area_profile(
         if row["msoa21cd"] != code
         else None,
         msoa21cd=row["msoa21cd"],
+        neighbourhood_parts=(store.features["msoa21cd"] == row["msoa21cd"]).sum(),
         local_authority=localised(row, "lad_nm", locale),
         local_authority_en=english_if_different(row, "lad_nm", locale),
         region=row["rgn_nm"],

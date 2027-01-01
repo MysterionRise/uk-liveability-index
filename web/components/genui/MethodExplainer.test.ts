@@ -43,3 +43,15 @@ describe("the larger place an explanation is of one small area of", () => {
     expect(line(null, "msoa")).toBeUndefined();
   });
 });
+
+it("names a measure that some of a neighbourhood's residents have no figure for, with their share", () => {
+  const health = { theme: "health", label: "Health", weight_share: 1, score: 60, contribution: 60, indicators: [], left_out: [], left_out_in_part: { gp_distance: 0.34 } };
+  const explanation = {
+    level: "msoa", lsoa21cd: "E01011435", name: "Headingley", preset: "balanced", overall: 60, resolved_from: null, contributions: [health], caveats: [], sources: [],
+  } as unknown as Explanation;
+  const html = renderToStaticMarkup(
+    createElement(NextIntlClientProvider, { locale: "en", messages: en, timeZone: "Europe/London" } as never, createElement(MethodExplainer, { explanation })),
+  );
+  expect(html.replace(/<[^>]+>/g, " ")).toMatch(/gp_distance|GP/);
+  expect(html).toContain("34%");
+});

@@ -69,6 +69,20 @@ class TestItHasTheFiguresOfEveryOtherAnswer:
         assert sum(points) == pytest.approx(why.overall, abs=0.05 * len(points) + 0.01)
         assert sum(c.weight_share for c in why.contributions) == pytest.approx(1, abs=0.01)
 
+    def test_its_points_add_up_where_a_small_area_has_no_score(self, cities):
+        """Its overall is that of the others, and so are its points."""
+        inside = cities.features.filter(pl.col("msoa21cd") == "E02002373")
+        store = Store(serve_dir=cities.serve_dir)
+        gone = pl.when(pl.col("lsoa21cd") != inside["lsoa21cd"][0])
+        store.__dict__["features"] = cities.features.with_columns(
+            gone.then(pl.col(c)).alias(c) for c in cities.features.columns if c.startswith("n__")
+        )
+        why = explain.explain_score(store, "E02002373")
+        assert why.overall != explain.explain_score(cities, "E02002373").overall
+        points = [c.contribution for c in why.contributions if c.contribution is not None]
+        assert sum(points) == pytest.approx(why.overall, abs=0.05 * len(points) + 0.01)
+        assert sum(c.weight_share for c in why.contributions) == pytest.approx(1, abs=0.01)
+
     def test_it_is_all_of_its_people(self, cities, ref):
         card = areas.area_profile(cities, ref)
         inside = cities.features.filter(pl.col("msoa21cd") == card.code)
@@ -117,6 +131,7 @@ class TestItIsComparedWithTheOtherNeighbourhoods:
     def test_each_percentile_is_among_them(self, cities, ranked):
         codes = [c for c in ranked["all"] if c not in cities.lsoa_index][::7]
         assert len(codes) > 30
+        seen = set()
         for code in codes:
             card = areas.area_profile(cities, code)
             assert card.code == code
@@ -132,9 +147,17 @@ class TestItIsComparedWithTheOtherNeighbourhoods:
                 same(t.percentile_nation, "nation", f"theme__{t.theme}")
                 same(t.percentile_urban_rural, "type", f"theme__{t.theme}")
             own = cities.headline_rules.get(card.nation) == "nation"
+            # The headline's: Ireland's is within Ireland
+            headline = "nation" if own else "all"
+            assert card.percentile_within == headline
+            same(card.overall_percentile, headline, "overall")
+            for t in card.themes:
+                same(t.percentile, headline, f"theme__{t.theme}")
+            seen.add(headline)
             for v in (*card.strengths, *card.weaknesses):
                 base = "nation" if own or v.benchmark == "nation" else "all"
                 same(v.percentile, base, f"n__{v.id}")
+        assert seen == {"nation", "all"}
 
     def test_no_strength_is_below_the_middle_of_them(self, cities, ranked):
         """For the whole neighbourhood: this is what was untrue in 42 of 186 towns."""
@@ -187,30 +210,69 @@ class TestTheWayToTheSmallerArea:
         assert card.centre_part.overall == part.overall
         assert card.centre_part.themes == {t.theme: t.score for t in part.themes}
 
-    def test_it_is_in_the_middle_of_the_place_that_was_asked_for(self, cities):
-        """Not of the neighbourhood, where the two differ."""
-        place, whole = (
-            areas.area_profile(cities, ref) for ref in ("Wester Hailes, Edinburgh", "S02002685")
+    def test_it_has_the_centre_of_the_place_that_was_asked_for(self, cities):
+        """And says which place that is."""
+        for ref in ("Wester Hailes, Edinburgh", "Headingley, Leeds"):
+            [found, *_] = search.search_place(cities, ref)
+            card = areas.area_profile(cities, ref)
+            assert found.kind == "place" and found.lsoa21cd == card.centre_part.code
+            assert card.centre_part.place.model_dump() == {"id": found.code, "name": found.name}
+
+    def test_of_the_neighbourhood_itself_it_is_the_nearest_to_where_its_residents_live(
+        self, cities
+    ):
+        """It was the one with the most residents, and called "the small area at the centre": in
+        14% of them it is the farthest from that middle."""
+        most_people = 0
+        for code in [c for c in cities.neighbourhood_index if c not in cities.lsoa_index]:
+            inside = cities.features.filter(pl.col("msoa21cd") == code)
+            people = inside["population"]
+            east, north = ((inside[c] * people).sum() / people.sum() for c in ("pwc_x", "pwc_y"))
+            away = (inside["pwc_x"] - east) ** 2 + (inside["pwc_y"] - north) ** 2
+            card = areas.area_profile(cities, code)
+            assert card.centre_part.place is None
+            assert card.centre_part.code == inside["lsoa21cd"][away.arg_min()], code
+            most_people += people[away.arg_min()] == people.max()
+        assert 0 < most_people < len(cities.neighbourhood_index) / 2
+
+    def test_by_its_name_it_is_the_same_as_by_its_code(self, cities):
+        by_name = search.resolve_area(cities, "The Calders, Edinburgh")
+        assert by_name[1].kind == "msoa"
+        assert by_name[0] == search.resolve_area(cities, by_name[1].code)[0]
+
+    @pytest.mark.parametrize("place", ["Wester Hailes, Edinburgh", "Headingley, Leeds", "Roath"])
+    def test_the_page_has_the_card_of_the_place_by_the_neighbourhoods_code(self, cities, place):
+        """It holds that code, and with it the id of the place: Whitby's card named one small area
+        in the chat and another in the Area tab."""
+        card = areas.area_profile(cities, place)
+        opened_for = card.centre_part.place.id if card.centre_part.place else None
+        if opened_for is None:  # its centre lies beside the neighbourhood of its name
+            [opened_for] = [p.code for p in search.search_place(cities, place)[:1]]
+        assert areas.area_profile(cities, card.code, place=opened_for) == card
+        explained = explain.explain_score(cities, card.code, place=opened_for)
+        assert explained == explain.explain_score(cities, place)
+
+    def test_a_city_has_its_centre_in_a_neighbourhood_too(self, cities):
+        """Edinburgh is a council, and the search box opens the neighbourhood at its centre: its
+        card led to "the small area nearest its middle"."""
+        [city, *_] = search.search_place(cities, "Edinburgh")
+        around = cities.features["msoa21cd"][cities.lsoa_index[city.lsoa21cd]]
+        card = areas.area_profile(cities, around, place=city.code)
+        assert (card.code, card.centre_part.code) == (around, city.lsoa21cd)
+        assert card.centre_part.place.name == card.resolved_from.name == "Edinburgh"
+        assert areas.area_profile(cities, OTHER, place=city.code) == areas.area_profile(
+            cities, OTHER
         )
-        assert place.centre_part.code != whole.centre_part.code
-        assert place.code == whole.code and place.overall == whole.overall
-        assert place.resolved_from.name == "Wester Hailes"
+        assert areas.area_profile(cities, "Edinburgh").level == "lsoa"  # by name, as before
 
-    def test_the_page_asks_for_the_one_that_a_village_is_in(self, cities):
-        """It holds the neighbourhood's code, and knows the small area from the search."""
-        place = areas.area_profile(cities, "Wester Hailes, Edinburgh")
-        whole = areas.area_profile(cities, place.code, part=place.centre_part.code)
-        assert whole.centre_part == place.centre_part
-        assert (whole.lsoa21cd, whole.lsoa_name) == (place.lsoa21cd, place.lsoa_name)
-        assert whole.overall == place.overall and whole.resolved_from is None
-
-    def test_a_small_area_of_somewhere_else_is_passed_over(self, cities):
+    def test_a_place_of_somewhere_else_is_passed_over(self, cities):
         whole = areas.area_profile(cities, "S02002685")
-        elsewhere = areas.area_profile(cities, OTHER).centre_part.code
-        for part in (elsewhere, "E01999999", "", whole.code):
-            assert areas.area_profile(cities, "S02002685", part=part) == whole
-        small = whole.centre_part.code
-        assert areas.area_profile(cities, small, part=elsewhere).lsoa21cd == small
+        elsewhere = areas.area_profile(cities, OTHER).centre_part.place.id
+        for place in (elsewhere, "osgb0", "", whole.code):
+            assert areas.area_profile(cities, "S02002685", place=place) == whole
+        here = areas.area_profile(cities, "Wester Hailes, Edinburgh").centre_part.place.id
+        for ref in (whole.centre_part.code, "Leeds", "LS6"):
+            assert areas.area_profile(cities, ref, place=here) == areas.area_profile(cities, ref)
 
     def test_it_can_be_asked_for_over_the_api(self, cities):
         from fastapi.testclient import TestClient
@@ -218,17 +280,106 @@ class TestTheWayToTheSmallerArea:
         from lix_api import main
         from lix_api.store import set_store
 
-        place = areas.area_profile(cities, "Wester Hailes, Edinburgh")
+        card = areas.area_profile(cities, "Wester Hailes, Edinburgh")
         set_store(cities)
         try:
             with TestClient(main.app) as client:
-                url = f"/api/v1/areas/{place.code}"
-                r = client.get(url, params={"part": place.centre_part.code}).json()
-                long = client.get(url, params={"part": "E" * 2_000})
+                url = f"/api/v1/areas/{card.code}"
+                r = client.get(url, params={"place": card.centre_part.place.id}).json()
+                long = client.get(url, params={"place": "E" * 2_000})
         finally:
             set_store(None)
-        assert r["centre_part"]["code"] == place.centre_part.code
+        assert r == json.loads(card.model_dump_json())
         assert long.status_code == 422
+
+    def test_a_place_that_lies_beside_its_neighbourhood_has_no_centre_in_it(self, cities):
+        """Alwoodley's point is in Moor Allerton, and its name is the neighbourhood's (#565). In
+        Welsh and Irish the two names can differ: "The centre of Splott is in this neighbourhood"
+        was said of Y Sblot, which it is not in."""
+        for name, locale in (("Alwoodley", "en"), ("Splott", "en"), ("Splott", "cy")):
+            [found, *_] = search.search_place(cities, name)
+            card = areas.area_profile(cities, name, locale=locale)
+            assert cities.own_neighbourhoods[found.code] == card.code
+            assert found.lsoa21cd != card.centre_part.code
+            assert card.resolved_from is None and card.centre_part.place is None
+            assert (
+                card.centre_part == areas.area_profile(cities, card.code, locale=locale).centre_part
+            )
+            page = areas.area_profile(cities, card.code, locale=locale, place=found.code)
+            assert page == card
+
+    def test_nor_where_the_neighbourhood_has_another_name_in_that_language(self, cities):
+        """Y Coed Duon's point is beside the neighbourhood of Blackwood, which is Coed-duon in
+        Welsh: "The centre of Y Coed Duon is in this neighbourhood" was untrue."""
+        store = Store(serve_dir=cities.serve_dir)
+        welsh = pl.when(pl.col("msoa_name") == "Roath").then(pl.lit("Y Rhath Isaf"))
+        store.__dict__["features"] = cities.features.with_columns(
+            welsh.otherwise(pl.col("msoa_name_cy")).alias("msoa_name_cy")
+        )
+        [roath] = [p for p, its in store.own_neighbourhoods.items() if its == "W02000396"]
+        card = areas.area_profile(store, "W02000396", locale="cy", place=roath)
+        assert search.resolve_area(store, card.code, roath, "cy")[1].name == "Y Rhath"
+        assert card.neighbourhood == "Y Rhath Isaf" and card.resolved_from is None
+        assert card.centre_part.place is None
+
+    def test_its_own_name_in_another_language_is_no_other_name(self, cities):
+        """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""
+        card = areas.area_profile(cities, "Whitchurch, Cardiff")
+        for locale, name in (("en", "Whitchurch"), ("cy", "Yr Eglwys Newydd")):
+            page = areas.area_profile(
+                cities, card.code, locale=locale, place=card.centre_part.place.id
+            )
+            assert (page.neighbourhood, page.centre_part.place.name) == (name, name)
+            assert page.resolved_from is None and page.centre_part.code == card.centre_part.code
+
+
+@pytest.fixture(scope="module")
+def alone(cities):
+    """Headingley with one small area only, as 868 neighbourhoods of Ireland are."""
+    store = Store(serve_dir=cities.serve_dir)
+    gone = (pl.col("msoa21cd") == "E02002373") & (pl.col("lsoa21cd") != "E01011435")
+    store.__dict__["features"] = cities.features.filter(~gone)
+    return store
+
+
+class TestOneThatIsNoLargerThanASmallArea:
+    """ "Look closer" led from Rathclooney (better than 69%) to the same ground (33%)."""
+
+    def test_it_has_nothing_smaller_in_it(self, alone):
+        for ref in ("E02002373", "Headingley, Leeds"):
+            card, why = areas.area_profile(alone, ref), explain.explain_score(alone, ref)
+            assert (card.level, card.code, card.neighbourhood_parts) == ("msoa", "E02002373", 1)
+            assert card.centre_part is None and why.centre_part is None
+            assert (card.lsoa21cd, card.lsoa_name) == ("E01011435", "Leeds 044A")
+
+    def test_every_card_says_how_many_it_has(self, alone, cities):
+        assert areas.area_profile(alone, "E01011435").neighbourhood_parts == 1
+        inside = cities.features.filter(pl.col("msoa21cd") == "E02002373").height
+        for ref in ("E01011435", "Headingley, Leeds"):
+            assert areas.area_profile(cities, ref).neighbourhood_parts == inside > 1
+
+    def test_the_model_reads_it_as_any_other(self, alone):
+        for tool, ask in (
+            ("get_area_profile", areas.area_profile), ("explain_score", explain.explain_score),
+        ):  # fmt: skip
+            read = as_read(tool, ask(alone, "Headingley, Leeds"), alone, earlier=False)
+            assert next(iter(read)) == "code" and read["code"] == "E02002373"
+            assert not {"centre_part", "small_area_code", "lsoa_name", "msoa21cd"} & read.keys()
+            assert as_read(tool, read, alone, earlier=False) == read
+
+    def test_it_is_a_card_of_the_conversation(self, alone):
+        from lix_api.agent.cards import _card
+
+        card = areas.area_profile(alone, "Headingley, Leeds")
+        found = _card(card.model_dump_json(), "Headingley, Leeds")
+        assert (found.larger, found.small_area, found.part) == ("E02002373",) * 3
+
+    def test_the_evals_read_it_as_the_whole(self, alone):
+        from evals.evaluators import card_codes
+
+        card = areas.area_profile(alone, "Headingley, Leeds")
+        for form in (json.loads(card.model_dump_json()), as_read("get_area_profile", card, alone)):
+            assert card_codes(form) == ("E02002373", "E02002373")
 
 
 class TestAMeasureThatSomeOfItsPeopleLack:
@@ -293,6 +444,29 @@ class TestWhatItSaysOfItsFigures:
         rows = self.tier(**raw, q__x=["ok", "imputed", "imputed"])
         assert [rows[m]["q__x"] for m in ("M1", "M2")] == ["ok", "imputed"]
 
+    @pytest.mark.parametrize("level", ["low_n", "capped", "broadcast_lad"])
+    def test_so_is_what_else_is_said_of_a_figure(self, level):
+        rows = self.tier(raw__x=[1.0, 2.0, 3.0], q__x=[level, "ok", "ok"])
+        assert [rows[m]["q__x"] for m in ("M1", "M2")] == [level, "ok"]
+
+    def test_crime_in_ireland_is_of_a_wider_area(self):
+        """A rate is of a Garda sub-district, which most often holds several neighbourhoods. In
+        Britain a rate that was copied down is the neighbourhood's own."""
+        copied = {"raw__crime_theft": [1.0] * 3, "q__crime_theft": ["broadcast_msoa"] * 3}
+        for nation, said in (("I", "broadcast_msoa"), ("E", "ok")):
+            rows = self.tier(**{**copied, "nation": [nation] * 3})
+            assert {rows[m]["q__crime_theft"] for m in ("M1", "M2")} == {said}
+        other = {"raw__imd": [1.0] * 3, "q__imd": ["broadcast_msoa"] * 3}
+        assert self.tier(**other, nation=["I"] * 3)["M1"]["q__imd"] == "ok"
+
+    def test_and_its_card_says_so(self, cities):
+        card = areas.area_profile(cities, "Rathmines, Dublin")
+        small = areas.area_profile(cities, card.centre_part.code)
+        for of in (card, small):
+            [theft] = [v for c in explain.explain_score(cities, of.code).contributions
+                       for v in c.indicators if v.id == "crime_theft"]  # fmt: skip
+            assert theft.quality == "broadcast_msoa", of.level
+
     def test_a_figure_that_was_its_own_is_no_copy_here(self):
         rows = self.tier(raw__x=[1.0, 1.0, 3.0], q__x=["broadcast_msoa", "broadcast_msoa", "ok"])
         assert rows["M1"]["q__x"] == "ok"
@@ -326,6 +500,22 @@ class TestTheModelReadsIt:
             kind = cities.neighbourhoods["ruc21nm"][cities.neighbourhood_index[card.code]]
             assert read["percentile_within"] == f"areas of the same type: {kind}"
 
+    def test_by_the_type_of_the_whole_and_not_of_its_middle(self, cities):
+        """Of one in which the two differ."""
+        kind = dict(zip(cities.features["lsoa21cd"], cities.features["ruc21nm"], strict=True))
+        whole = zip(
+            cities.neighbourhoods["msoa21cd"], cities.neighbourhoods["ruc21nm"], strict=True
+        )
+        seen = 0
+        for code, of_most in whole:
+            why = explain.explain_score(cities, code) if code not in cities.lsoa_index else None
+            if why is None or kind[why.centre_part.code] == of_most:
+                continue
+            read = as_read("explain_score", why, cities, earlier=False, base="urban_rural")
+            assert read["percentile_within"] == f"areas of the same type: {of_most}"
+            seen += 1
+        assert seen
+
     def test_one_part_of_a_town_is_still_said(self, cities, monkeypatch):
         card = areas.area_profile(cities, "Headingley, Leeds")
         parts = {card.code: ("Headingley", ["Headingley North", "Headingley South"])}
@@ -347,26 +537,3 @@ class TestTheModelReadsIt:
             assert read["code"] == small.msoa21cd and read["small_area_code"] == "E01011435"
             assert read["resolved_from"]["overall"] == 68.5 and read["overall"] == small.overall
             assert read.get("centre_part") is None
-    @pytest.mark.parametrize("level", ["low_n", "capped", "broadcast_lad"])
-    def test_so_is_what_else_is_said_of_a_figure(self, level):
-        rows = self.tier(raw__x=[1.0, 2.0, 3.0], q__x=[level, "ok", "ok"])
-        assert [rows[m]["q__x"] for m in ("M1", "M2")] == [level, "ok"]
-
-    def test_crime_in_ireland_is_of_a_wider_area(self):
-        """A rate is of a Garda sub-district, which most often holds several neighbourhoods. In
-        Britain a rate that was copied down is the neighbourhood's own."""
-        copied = {"raw__crime_theft": [1.0] * 3, "q__crime_theft": ["broadcast_msoa"] * 3}
-        for nation, said in (("I", "broadcast_msoa"), ("E", "ok")):
-            rows = self.tier(**{**copied, "nation": [nation] * 3})
-            assert {rows[m]["q__crime_theft"] for m in ("M1", "M2")} == {said}
-        other = {"raw__imd": [1.0] * 3, "q__imd": ["broadcast_msoa"] * 3}
-        assert self.tier(**other, nation=["I"] * 3)["M1"]["q__imd"] == "ok"
-
-    def test_and_its_card_says_so(self, cities):
-        card = areas.area_profile(cities, "Rathmines, Dublin")
-        small = areas.area_profile(cities, card.centre_part.code)
-        for of in (card, small):
-            [theft] = [v for c in explain.explain_score(cities, of.code).contributions
-                       for v in c.indicators if v.id == "crime_theft"]  # fmt: skip
-            assert theft.quality == "broadcast_msoa", of.level
-

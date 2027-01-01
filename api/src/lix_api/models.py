@@ -203,10 +203,23 @@ class StrongAndWeak(BaseModel):
     weaknesses: list[IndicatorValue]
 
 
+class AskedPlace(BaseModel):
+    """A place of the gazetteer that an area was asked for by."""
+
+    id: str = Field(description="For `place` of /areas, beside the neighbourhood's code")
+    name: str
+
+
 class CentrePart(BaseModel):
-    """The small area in the middle of a neighbourhood, by the same weighting. It has a profile of
+    """A small area in the middle of a neighbourhood, by the same weighting. It has a profile of
     its own, by its code."""
 
+    place: AskedPlace | None = Field(
+        None,
+        description="The town, the suburb or the village asked for, which has its centre in this "
+        "small area. None where the neighbourhood itself was asked for, and where the place's "
+        "centre lies beside it: this is then the one nearest to where the residents live",
+    )
     code: str
     name: str = Field(description="In the locale asked for")
     overall: float | None
@@ -222,7 +235,9 @@ OF_LEVEL = Field(
 )
 OF_CODE = Field(None, description="The code of the area that the figures are of (see `level`)")
 ITS_CENTRE = Field(
-    None, description="Of a neighbourhood: the small area in the middle of the place asked for"
+    None,
+    description="Of a neighbourhood: the small area in the middle of the place asked for, or of "
+    "the neighbourhood. None where that is no larger than one small area",
 )
 
 
@@ -247,6 +262,9 @@ class AreaProfile(BaseModel):
         None, description="Its English name when `neighbourhood` is another language's"
     )
     msoa21cd: str
+    neighbourhood_parts: int | None = Field(
+        None, description="How many small areas the neighbourhood has"
+    )
     local_authority: str = Field(description="In the locale asked for")
     local_authority_en: str | None = Field(None, description="Its English name when it differs")
     region: str

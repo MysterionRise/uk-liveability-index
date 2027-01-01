@@ -58,16 +58,17 @@ mcp = FastMCP(
         "can be another area's. A profile or an explanation of a town or a neighbourhood is of "
         "the whole neighbourhood; one of a council or a postcode district is of one small area of "
         "it. Each has a code for each use: `code_to_compare`, the area asked for, goes to "
-        "compare_areas; `code_to_explain`, the area the figures are of, goes to explain_score, "
-        "nearest_pois and get_area_profile."
+        "compare_areas; `code_to_explain`, the area the figures are of, goes to explain_score "
+        "and get_area_profile; `code_to_look_around`, where the place itself is, goes to "
+        "nearest_pois."
     ),
 )
 
 
 class CodeToExplain(BaseModel):
     code_to_explain: str = Field(
-        description="The area these figures are of: for explain_score, nearest_pois and "
-        "another get_area_profile. By the other code they may take another area"
+        description="The area these figures are of: for explain_score and another "
+        "get_area_profile. By the other codes they may take another area"
     )
 
 
@@ -81,6 +82,11 @@ class Codes(CodeToExplain):
         description="The neighbourhood or council that was asked for: for compare_areas. None "
         "where a small area was asked for: compare that by `code_to_explain`, or, where the code "
         "is from an earlier profile, by the `code_to_compare` of that profile",
+    )
+    code_to_look_around: str | None = Field(
+        default=None,
+        description="The small area that has the centre of the place asked for: for nearest_pois. "
+        "From the middle of the neighbourhood a village can be kilometres away",
     )
 
 
@@ -103,7 +109,7 @@ def _codes(result: AreaProfile | Explanation) -> dict[str, str]:
     """Asked by the small area's own code after a profile, the code to compare is the first
     profile's, and one of the small area would take its place."""
     named = result.resolved_from
-    codes = {"code_to_explain": result.code}
+    codes = {"code_to_explain": result.code, "code_to_look_around": result.lsoa21cd}
     if result.level == "msoa":
         return codes | {"code_to_compare": result.code}
     return codes | ({"code_to_compare": named.code} if named else {})

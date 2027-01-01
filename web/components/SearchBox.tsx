@@ -171,6 +171,7 @@ export function SearchBox() {
         // must not stay beside it (#353). Nor must an outline: a county has no code that the
         // map could outline instead
         selected: card,
+        selected_for: around && place.code ? { code: around, place: place.code } : null,
         highlighted: !card && place.code ? [place.code] : [],
       },
     }));
@@ -182,7 +183,6 @@ export function SearchBox() {
         ? {
             name: [place.name, place.kind === "place" && place.detail !== place.name && place.detail].filter(Boolean).join(", "),
             code: card ?? place.code ?? null,
-            part: around && point ? point : undefined,
             // The card says of a village that its centre is in the small area, unless the card
             // is of the neighbourhood of its name and the centre is next door (#565)
             within: SMALL_PLACES.includes(place.place_type ?? "") && !place.next_door,

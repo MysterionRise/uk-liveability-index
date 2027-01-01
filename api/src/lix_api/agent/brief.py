@@ -1069,10 +1069,12 @@ def with_its_code(content: object) -> dict | None:
         return None
     rest = {k: v for k, v in content.items() if k not in ("lsoa21cd", "code", "centre_part")}
     part = content.get("centre_part")
-    if content.get("level") == "msoa" and isinstance(part, dict):
+    rest.pop("neighbourhood_parts", None)
+    if content.get("level") == "msoa":
         rest = {k: v for k, v in rest.items() if k not in ("lsoa_name", "msoa21cd")}
-        part = {k: part.get(k) for k in ("code", "name", "overall")}
-        return {"code": content.get("code")} | rest | {"centre_part": part}
+        if isinstance(part, dict):  # None of one that is no larger than a small area
+            rest["centre_part"] = {k: part.get(k) for k in ("code", "name", "overall")}
+        return {"code": content.get("code")} | rest
     named = content.get("resolved_from")
     code = named.get("code") if isinstance(named, dict) else None
     return {"code": code or small, "small_area_code": small} | rest
@@ -1086,8 +1088,10 @@ def _as_returned(content: object) -> object:
     if "small_area_code" in content:
         rest = {k: v for k, v in content.items() if k not in ("code", "small_area_code")}
         return {"lsoa21cd": content["small_area_code"]} | rest
-    if content.get("level") == "msoa" and isinstance(part := content.get("centre_part"), dict):
-        return {"lsoa21cd": part.get("code")} | content
+    if content.get("level") == "msoa":
+        part = content.get("centre_part")
+        small = part if isinstance(part, dict) else content
+        return {"lsoa21cd": small.get("code")} | content
     return content
 
 

@@ -75,7 +75,8 @@ def _card(content: object, asked: str | None) -> Card | None:
     content = as_object(content) or {}
     if content.get("level") == "msoa":
         code, part = content.get("code"), content.get("centre_part")
-        part = part.get("code") if isinstance(part, dict) else None
+        # None of one that is no larger than a small area
+        part = part.get("code") if isinstance(part, dict) else code
         whole = isinstance(code, str) and isinstance(part, str)
         return Card(asked or code, code, code, part) if whole else None
     named = content.get("resolved_from")

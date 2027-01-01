@@ -3,7 +3,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { type ComponentProps, type ReactNode, createContext, useContext, useId } from "react";
 
 import { bandVar } from "@/lib/colors";
-import { useCoverageOf } from "@/lib/copy";
 import { classOf, formatValue, pctRank, unitCode, unitSuffix } from "@/lib/format";
 import { useLabels } from "@/lib/labels";
 import { themeVar } from "@/lib/palette";
@@ -160,9 +159,8 @@ export function ScoreBar({
 /** The fifth a percentile falls in, as a word and five boxes, beside the percentile itself.
  * The fifth is worked out here: the API's `band` is for one base, and the percentile shown
  * follows "Compare against" (#359). */
-export function Band({ percentile, nationOf, urbanRural }: { percentile?: number | null; nationOf?: string; urbanRural?: boolean }) {
+export function Band({ percentile, coverageOf, nationOf, urbanRural }: { percentile?: number | null; coverageOf: string; nationOf?: string; urbanRural?: boolean }) {
   const t = useTranslations("Band");
-  const coverageOf = useCoverageOf();
   if (percentile == null) return null;
   const band = bandOf(percentile);
   return (

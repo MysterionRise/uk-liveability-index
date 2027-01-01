@@ -22,8 +22,8 @@ test("a suburb in the search box opens the neighbourhood of its name", async ({ 
   const card = page.locator("#panel-area").getByTestId("area-profile");
   await expect(card).toContainText("Alwoodley, Leeds", { timeout: 30_000 });
   await expect(card).not.toContainText("Moor Allerton");
-  // All of it, and not one small area (#256)
-  await expect(card.getByTestId("other-level")).toContainText("the small area at the centre of Alwoodley");
+  // All of it, and not one small area (#256). The suburb's own point lies beside it
+  await expect(card.getByTestId("other-level")).toContainText("the small area nearest its middle");
   await expect(card.getByTestId("resolved-from")).toHaveCount(0);
   // The map is over the area that the card is of
   const { centre } = await (await asked).json();

@@ -34,10 +34,11 @@ def explain_score(
     theme_weights: ThemeWeights | None = None,
     locale: str | None = None,
     indicator_weights: dict[str, float] | None = None,
+    place: str | None = None,
 ) -> Explanation:
     """``locale`` names the area in the interface language where the pack has it. The area is the
     one that a profile of the same reference has (``whole.card_of``)."""
-    code, named = resolve_area(store, ref)
+    code, named = resolve_area(store, ref, place, locale)
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     card = card_of(store, code, named, themes, multipliers)
     row, scores = card.row, card.scores
@@ -125,7 +126,7 @@ def explain_score(
     return Explanation(
         level=card.level,
         code=card.code,
-        centre_part=centre_part(store, code, card, locale) if card.level == "msoa" else None,
+        centre_part=centre_part(store, code, card, named, locale),
         lsoa21cd=code,
         resolved_from=resolved_from(store, named, code, card, locale),
         name=distinct_name(

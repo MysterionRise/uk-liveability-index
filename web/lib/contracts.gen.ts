@@ -35,6 +35,11 @@ export type Code = string;
 export type Name = string;
 export type Overall = number | null;
 /**
+ * For `place` of /areas, beside the neighbourhood's code
+ */
+export type Id = string;
+export type Name1 = string;
+/**
  * The code of the area that the figures are of (see `level`)
  */
 export type Code1 = string | null;
@@ -46,7 +51,7 @@ export type Benchmark = "uk" | "nation";
  * What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure
  */
 export type Caveats = string | null;
-export type Id = string;
+export type Id1 = string;
 export type Label = string;
 /**
  * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
@@ -126,6 +131,10 @@ export type Neighbourhood = string | null;
  * Its English name when `neighbourhood` is another language's
  */
 export type NeighbourhoodEn = string | null;
+/**
+ * How many small areas the neighbourhood has
+ */
+export type NeighbourhoodParts = number | null;
 export type Overall1 = number | null;
 export type OverallPercentile = number | null;
 /**
@@ -167,7 +176,7 @@ export type MedianPrice = number | null;
 /**
  * The area's own name, in the locale asked for
  */
-export type Name1 = string;
+export type Name2 = string;
 /**
  * Its own overall score under the same weighting: the population-weighted mean of its small areas, the figure compare_areas and rank_areas give for it. A postcode district or sector and a `place` have none
  */
@@ -226,7 +235,7 @@ export type UrbanRuralLabel = string | null;
 export type Weaknesses1 = IndicatorValue[];
 export type Code3 = string;
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
-export type Name2 = string;
+export type Name3 = string;
 /**
  * One decimal for a small area, as its profile gives it; two for an average of several, as a ranking gives it. The theme scores likewise
  */
@@ -354,7 +363,7 @@ export type Outside = string[];
 /**
  * The council's name in the locale asked for, as a row's `local_authority`
  */
-export type Name3 = string;
+export type Name4 = string;
 export type AtLeast1 = number | null;
 export type AtMost1 = number | null;
 export type Caveats1 = string[];
@@ -371,7 +380,7 @@ export type Level2 = "lsoa" | "msoa";
  * The small area explained, or of a neighbourhood the one in the middle
  */
 export type Lsoa21Cd1 = string;
-export type Name4 = string;
+export type Name5 = string;
 /**
  * Which themes the weights switch off, so that they have no score (English)
  */
@@ -396,7 +405,7 @@ export type Attribution = string;
  * When the build downloaded it (ISO 8601)
  */
 export type FetchedAt = string | null;
-export type Id1 = string;
+export type Id2 = string;
 export type Licence = string;
 /**
  * Last day of the period (ISO date)
@@ -436,7 +445,7 @@ export type Caveats2 = string | null;
 export type Coverage1 = string[];
 export type Description = string;
 export type Direction = string;
-export type Id2 = string;
+export type Id3 = string;
 export type Label7 = string;
 export type Normalise = string;
 export type Role1 = string;
@@ -469,7 +478,7 @@ export type Layer = string;
 export type Category = string;
 export type DistanceM = number;
 export type Licence1 = string;
-export type Name5 = string | null;
+export type Name6 = string | null;
 export type Source = string;
 /**
  * Markers to show
@@ -479,6 +488,14 @@ export type Pois = Poi[];
  * Code of the open area profile: LSOA, or MSOA or council opened as such
  */
 export type Selected = string | null;
+/**
+ * Code of the neighbourhood: holds while that is `selected`
+ */
+export type Code5 = string;
+/**
+ * The place's id: see `centre_part` of a profile
+ */
+export type PlaceId = string;
 export type Mode = "consumer" | "analyst";
 export type Preset3 = string;
 /**
@@ -489,10 +506,10 @@ export type Conditions = Condition[] | null;
  * What the user typed; kept on the page, never stored
  */
 export type Description1 = string;
-export type Name6 = string;
-export type Rationale = string;
-export type Code5 = string;
 export type Name7 = string;
+export type Rationale = string;
+export type Code6 = string;
+export type Name8 = string;
 export type Note2 = string | null;
 export type Shortlist = ShortlistItem[];
 /**
@@ -503,7 +520,7 @@ export type Measure4 = string;
  * The area's figure
  */
 export type Value2 = number;
-export type Code6 = string;
+export type Code7 = string;
 /**
  * The measures in `misses` whose figure here is an estimate and no count, as in Comparison
  */
@@ -516,7 +533,7 @@ export type Misses = Miss[];
 /**
  * In the locale asked for
  */
-export type Name8 = string;
+export type Name9 = string;
 /**
  * The English name when `name` is another language's
  */
@@ -538,7 +555,7 @@ export type Around = string | null;
  * west, south, east, north
  */
 export type Bbox2 = [unknown, unknown, unknown, unknown] | null;
-export type Code7 = string | null;
+export type Code8 = string | null;
 /**
  * Disambiguation, e.g. the local authority
  */
@@ -558,7 +575,7 @@ export type Lsoa21Cd2 = string | null;
 /**
  * The form that matched (Welsh or Gaelic when the query was)
  */
-export type Name9 = string;
+export type Name10 = string;
 /**
  * The English name when `name` is another language's
  */
@@ -697,7 +714,7 @@ export type Preset4 = string;
  * Set when the scope is a radius around `place` rather than an area
  */
 export type RadiusKm = number | null;
-export type Code8 = string;
+export type Code9 = string;
 /**
  * The measures in `measures` and the one ranked by whose figure here is an estimate and no count, as in Comparison
  */
@@ -715,7 +732,7 @@ export type Meets = string[];
 /**
  * In the locale asked for
  */
-export type Name10 = string;
+export type Name11 = string;
 /**
  * The English name when `name` is another language's
  */
@@ -790,7 +807,7 @@ export type Engine = "model" | "rules";
  */
 export type EngineReason = ("free_model" | "no_key" | "budget" | "model_error") | null;
 export type Locale1 = "en" | "cy" | "gd" | "ga";
-export type Name11 = string;
+export type Name12 = string;
 /**
  * Base preset id
  */
@@ -820,7 +837,7 @@ export interface AreaProfile {
   bbox: Bbox;
   centre: Point;
   /**
-   * Of a neighbourhood: the small area in the middle of the place asked for
+   * Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area
    */
   centre_part?: CentrePart | null;
   code?: Code1;
@@ -839,6 +856,7 @@ export interface AreaProfile {
   nation_name: NationName;
   neighbourhood?: Neighbourhood;
   neighbourhood_en?: NeighbourhoodEn;
+  neighbourhood_parts?: NeighbourhoodParts;
   overall: Overall1;
   overall_percentile: OverallPercentile;
   overall_percentile_all?: OverallPercentileAll;
@@ -868,7 +886,7 @@ export interface Point {
   lon: Lon;
 }
 /**
- * The small area in the middle of a neighbourhood, by the same weighting. It has a profile of
+ * A small area in the middle of a neighbourhood, by the same weighting. It has a profile of
  * its own, by its code.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -878,7 +896,21 @@ export interface CentrePart {
   code: Code;
   name: Name;
   overall: Overall;
+  /**
+   * The town, the suburb or the village asked for, which has its centre in this small area. None where the neighbourhood itself was asked for, and where the place's centre lies beside it: this is then the one nearest to where the residents live
+   */
+  place?: AskedPlace | null;
   themes?: Themes;
+}
+/**
+ * A place of the gazetteer that an area was asked for by.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "AskedPlace".
+ */
+export interface AskedPlace {
+  id: Id;
+  name: Name1;
 }
 /**
  * Theme id → 0–100
@@ -909,7 +941,7 @@ export interface StrongAndWeak {
 export interface IndicatorValue {
   benchmark?: Benchmark;
   caveats?: Caveats;
-  id: Id;
+  id: Id1;
   label: Label;
   percentile?: Percentile;
   percentile_nation?: PercentileNation;
@@ -938,7 +970,7 @@ export interface ResolvedFrom {
   code: Code2;
   kind: Kind;
   median_price?: MedianPrice;
-  name: Name1;
+  name: Name2;
   overall?: Overall2;
   themes?: Themes1;
 }
@@ -981,7 +1013,7 @@ export interface ComparedArea {
   indicators: Indicators;
   left_out?: LeftOut1;
   level: Level1;
-  name: Name2;
+  name: Name3;
   overall: Overall3;
   overall_percentile: OverallPercentile1;
   percentile_within?: PercentileWithin1;
@@ -1159,7 +1191,7 @@ export interface CouncilPart {
  * via the `definition` "CoveredCouncil".
  */
 export interface CoveredCouncil {
-  name: Name3;
+  name: Name4;
   /**
    * Set when only a part of the council is inside the scope (Stockton-on-Tees lies in County Durham and in North Yorkshire): a list of small areas has that part alone; null when all of the council is inside
    */
@@ -1190,14 +1222,14 @@ export interface ByNation {
 export interface Explanation {
   caveats: Caveats1;
   /**
-   * Of a neighbourhood: the small area in the middle of the place asked for
+   * Of a neighbourhood: the small area in the middle of the place asked for, or of the neighbourhood. None where that is no larger than one small area
    */
   centre_part?: CentrePart | null;
   code?: Code4;
   contributions: Contributions;
   level?: Level2;
   lsoa21cd: Lsoa21Cd1;
-  name: Name4;
+  name: Name5;
   note?: Note1;
   overall: Overall4;
   overall_percentile: OverallPercentile2;
@@ -1218,7 +1250,7 @@ export interface Explanation {
 export interface SourceRef {
   attribution: Attribution;
   fetched_at?: FetchedAt;
-  id: Id1;
+  id: Id2;
   licence: Licence;
   /**
    * What period the data is for
@@ -1255,7 +1287,7 @@ export interface IndicatorInfo {
   coverage?: Coverage1;
   description: Description;
   direction: Direction;
-  id: Id2;
+  id: Id3;
   label: Label7;
   normalise: Normalise;
   role: Role1;
@@ -1300,6 +1332,10 @@ export interface MapView {
   layer?: Layer;
   pois?: Pois;
   selected?: Selected;
+  /**
+   * The place that an open neighbourhood was asked for by, if by one
+   */
+  selected_for?: OpenedFor | null;
 }
 /**
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -1310,12 +1346,24 @@ export interface Poi {
   detail?: Detail;
   distance_m: DistanceM;
   licence: Licence1;
-  name: Name5;
+  name: Name6;
   point: Point;
   source: Source;
 }
 export interface Detail {
   [k: string]: unknown;
+}
+/**
+ * Which place a neighbourhood was opened for: its card then leads to the small area that has
+ * the place's centre. By its code alone it named another small area than the card in the chat
+ * (#256).
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "OpenedFor".
+ */
+export interface OpenedFor {
+  code: Code5;
+  place: PlaceId;
 }
 /**
  * The generated weighting profile the sliders start from, as the page keeps it.
@@ -1326,7 +1374,7 @@ export interface Detail {
 export interface ProfileRef {
   conditions?: Conditions;
   description?: Description1;
-  name: Name6;
+  name: Name7;
   rationale?: Rationale;
 }
 /**
@@ -1335,8 +1383,8 @@ export interface ProfileRef {
  */
 export interface ShortlistItem {
   centre?: Point | null;
-  code: Code5;
-  name: Name7;
+  code: Code6;
+  name: Name8;
   note?: Note2;
 }
 /**
@@ -1360,11 +1408,11 @@ export interface Miss {
  * via the `definition` "NearMiss".
  */
 export interface NearMiss {
-  code: Code6;
+  code: Code7;
   estimated?: Estimated1;
   local_authority: LocalAuthority1;
   misses: Misses;
-  name: Name8;
+  name: Name9;
   name_en?: NameEn;
 }
 /**
@@ -1386,11 +1434,11 @@ export interface Place {
   around?: Around;
   bbox?: Bbox2;
   centre?: Point | null;
-  code?: Code7;
+  code?: Code8;
   detail?: Detail1;
   kind: Kind2;
   lsoa21cd?: Lsoa21Cd2;
-  name: Name9;
+  name: Name10;
   name_en?: NameEn1;
   next_door?: NextDoor;
   place_type?: PlaceType;
@@ -1503,7 +1551,7 @@ export interface PublishedBy {
  */
 export interface RankedArea {
   centre: Point;
-  code: Code8;
+  code: Code9;
   estimated?: Estimated2;
   left_out?: LeftOut3;
   level: Level4;
@@ -1511,7 +1559,7 @@ export interface RankedArea {
   measures?: Measures1;
   median_price?: MedianPrice1;
   meets?: Meets;
-  name: Name10;
+  name: Name11;
   name_en?: NameEn2;
   overall: Overall5;
   overall_percentile: OverallPercentile3;
@@ -1554,7 +1602,7 @@ export interface WeightProfile {
   engine_reason?: EngineReason;
   indicator_weights?: IndicatorWeights2;
   locale?: Locale1;
-  name: Name11;
+  name: Name12;
   preset: Preset5;
   rationale: Rationale1;
   theme_weights?: ThemeWeights3;

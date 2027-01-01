@@ -46,6 +46,26 @@ def test_an_area_without_a_card_cannot(store, code):
     assert MapView(selected=code).selected is None
 
 
+@pytest.mark.parametrize("place", ["osgb4000000074574457", "osm:24905097"])
+def test_the_place_an_area_was_opened_for_is_kept(place):
+    given = {"code": "E02002373", "place": place}
+    assert MapView(selected_for=given).selected_for.model_dump() == given
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "osgb4000000074574457", 7, [], {}, {"code": "E02002373"},
+        {"code": "E02002373", "place": None}, {"code": "E02002373", "place": "x" * 41},
+        {"code": "E02002373", "place": "a place\nby name"}, {"code": {}, "place": "osm:1"},
+        {"code": "e" * 400, "place": "osm:1"},
+    ],
+)  # fmt: skip
+def test_what_is_no_place_is_dropped(given):
+    """The page's state is text from anywhere, and a shared link can hold it."""
+    assert MapView(selected="E01011435", selected_for=given).selected_for is None
+
+
 def test_the_assistant_is_told_which_neighbourhood_is_open(store):
     assert told("E02000001") == (
         "Neighbourhood open on the page: Headingley (E02000001), Leeds. "

@@ -41,10 +41,10 @@ export function AreaPanel() {
   const code = state.map.selected;
   const weightsKey = JSON.stringify(state.theme_weights ?? {});
   const multipliersKey = JSON.stringify(state.indicator_weights ?? {});
-  // The small area that a searched village is in is the one its neighbourhood's card leads to
   const found = searched?.code === code ? searched : null;
-  const at = found?.part;
-  const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}|${at ?? ""}`;
+  // By the place that a neighbourhood was opened for, its card is the one the place has in the chat
+  const place = state.map.selected_for?.code === code ? state.map.selected_for.place : undefined;
+  const key = `${code}|${state.preset}|${locale}|${weightsKey}|${multipliersKey}|${place ?? ""}`;
 
   // The weights are the manifest's themes and measures once it is here, and the API refuses
   // any other
@@ -54,7 +54,7 @@ export function AreaPanel() {
     let cancelled = false;
     const themeWeights = JSON.parse(weightsKey) as Record<string, number>;
     const indicatorWeights = JSON.parse(multipliersKey) as Record<string, number>;
-    fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights, at)
+    fetchProfile(code, state.preset, locale, themeWeights, indicatorWeights, place)
       .then((profile) => {
         if (cancelled) return;
         setLoaded({ key, profile });
@@ -71,7 +71,7 @@ export function AreaPanel() {
     return () => {
       cancelled = true;
     };
-  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, at, asked, setPart]);
+  }, [ready, code, state.preset, key, locale, weightsKey, multipliersKey, place, asked, setPart]);
 
   if (!code) {
     // The search box outlines what it found; once something else is, this is no longer about it

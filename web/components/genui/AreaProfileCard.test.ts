@@ -107,37 +107,72 @@ describe("the card of all of a neighbourhood (#256)", () => {
   const said = (html: string) => html.match(/data-testid="resolved-from">(.*?)<\/p>/s)?.[1];
   const way = (html: string) => html.match(/data-testid="other-level"[^>]*>(.*?)<\/button>/s)?.[1];
   const under = (html: string) => html.replace(/<[^>]+>/g, "\n").split(/\n+/).find((text) => text.endsWith("residents"));
-  const centre_part = { code: "S01015000", name: "Pilrig - 05", overall: 61.2, themes: {} };
+  const centre_part = { place: null, code: "S01015000", name: "Pilrig - 05", overall: 61.2, themes: {} };
+  const of = (name: string) => ({ centre_part: { ...centre_part, place: { id: "osgb1", name } } });
   const whole = { level: "msoa" as const, code: "S02002000", msoa21cd: "S02002000", population: 4200, centre_part } as Partial<AreaProfile>;
 
-  it("says what it is of, and leads to the small area at its centre", () => {
+  it("says what it is of, and leads to the small area in its middle", () => {
     const html = card(whole);
     expect(under(html)).toBe("Area · Large Urban Areas · 4,200 residents");
     // It was "one small area of Pilrig", over that one's figures
     expect(said(html)).toBeUndefined();
     expect(html).not.toContain("part-and-whole");
-    expect(way(html)).toBe("Look closer: Pilrig - 05, the small area at the centre of Pilrig (scores 61)");
-    expect(way(card({ ...whole, centre_part: { ...centre_part, overall: null } }))).toBe("Look closer: Pilrig - 05, the small area at the centre of Pilrig");
+    // The one nearest to where its residents live. "At the centre of Pilrig" is a place's
+    expect(way(html)).toBe("Look closer: Pilrig - 05, the small area nearest its middle (scores 61)");
+    expect(way(card({ ...whole, centre_part: { ...centre_part, overall: null } }))).toBe("Look closer: Pilrig - 05, the small area nearest its middle");
+    expect(way(card({ ...whole, ...of("Pilrig") }))).toBe("Look closer: Pilrig - 05, the small area at the centre of Pilrig (scores 61)");
   });
 
   it("names the place that was asked for, where the neighbourhood has another name", () => {
     const place = { kind: "place" as const, code: "S02002000", name: "Bonnington", overall: null, themes: {} };
-    const asked = card({ ...whole, resolved_from: place } as Partial<AreaProfile>);
+    const asked = card({ ...whole, ...of("Bonnington"), resolved_from: place } as Partial<AreaProfile>);
     expect(said(asked)).toBe("The centre of Bonnington is in this neighbourhood.");
     expect(way(asked)).toContain("the small area at the centre of Bonnington (scores 61)");
-    // And so for the search box, of a suburb and of a village
-    for (const within of [false, true]) {
-      const found = (name: string) => card(whole, { name, code: "S02002000", part: "S01015000", within });
-      expect(said(found("Bonnington, City of Edinburgh"))).toBe("The centre of Bonnington, City of Edinburgh is in this neighbourhood.");
-      expect(said(found("Pilrig, City of Edinburgh"))).toBeUndefined();
-      expect(way(found("Pilrig, City of Edinburgh"))).toContain("the small area at the centre of Pilrig (scores 61)");
-    }
+    // Only the API knows whether its centre is in there: Y Sblot's card said so of Splott
+    for (const within of [false, true]) expect(said(card(whole, { name: "Bonnington, City of Edinburgh", code: "S02002000", within }))).toBeUndefined();
   });
 
   it("is not told twice of a place whose name is only written in another way", () => {
-    const by = { ...whole, neighbourhood: "Portslade by Sea", local_authority: "Brighton and Hove" };
-    expect(said(card(by, { name: "Portslade-by-Sea, Brighton and Hove", code: "S02002000", within: true }))).toBeUndefined();
-    expect(said(card(by, { name: "Portslade, Brighton and Hove", code: "S02002000", within: false }))).toContain("The centre of Portslade, ");
+    const by = (name: string) => said(card({ neighbourhood: "Portslade by Sea", local_authority: "Brighton and Hove" }, { name, code: "S01015000", within: false }));
+    expect(by("Portslade-by-Sea, Brighton and Hove")).toBe("This is one small area of Portslade by Sea.");
+    expect(by("Portslade, Brighton and Hove")).toBe("This is one small area of Portslade, Brighton and Hove.");
+  });
+
+  it("leads nowhere where it is one small area, and that one's card has no whole to tell it from", () => {
+    // Rathclooney: better than 69%, and "look closer" led to the same ground with 33%
+    const alone = { neighbourhood_parts: 1 };
+    expect(way(card({ ...whole, ...alone, centre_part: null }))).toBeUndefined();
+    const small = card({ level: "lsoa", msoa21cd: "S02002000", ...alone });
+    expect([way(small), said(small)]).toEqual([undefined, undefined]);
+    // Without a name for the neighbourhood the whole is the council
+    const nameless = card({ level: "lsoa", ...alone, neighbourhood: null, local_authority: "Belfast" });
+    expect(said(nameless)).toBe("This is one small area of Belfast.");
+    // What it was asked for by is still said
+    const council = { kind: "lad", code: "S12000036", name: "City of Edinburgh", overall: 63.4 };
+    expect(said(card({ level: "lsoa", ...alone, resolved_from: council } as Partial<AreaProfile>))).toBe("This is one small area of City of Edinburgh, which scores 63 as a whole.");
+  });
+
+  it("says that it is compared with neighbourhoods", () => {
+    page.manifest = { indicators: [], themes: { safety: { label: "Safety" } }, presets: { balanced: { label: "Balanced", themes: { safety: 1 }, indicators: {} } }, geography: { active: ["E", "W", "S", "N", "I"], nations: {} } };
+    const theme = { theme: "safety", label: "Safety", score: 60, percentile: 55, percentile_nation: 45 };
+    const range = { overall_percentile_range: [60, 72] as [number, number] };
+    const texts = (rest: Partial<AreaProfile>) => {
+      const html = card({ themes: [theme], ...range, ...rest } as Partial<AreaProfile>);
+      return [pill(html).text, html.match(/data-testid="percentile-range"[^>]*>([^<]*)</)?.[1], html.match(/Better than [^"<]*/)?.[0]];
+    };
+    expect(texts(whole)).toEqual([
+      "Above average · better than 68% of neighbourhoods in the UK and Ireland",
+      "With slightly different weights: better than 60–72% of neighbourhoods in the UK and Ireland",
+      "Better than 55% of neighbourhoods in the UK and Ireland",
+    ]);
+    expect(texts({})[0]).toBe("Above average · better than 68% of the UK and Ireland");
+    page.compare_within = "nation";
+    expect(texts(whole)[0]).toBe("Top fifth · better than 80% of neighbourhoods in Scotland");
+    expect(texts(whole)[2]).toBe("Better than 45% of neighbourhoods in Scotland");
+    expect(texts({})[0]).toBe("Top fifth · better than 80% of Scotland");
+    // The demo's are among its own areas (#239)
+    page.manifest = { ...page.manifest, demo: true };
+    expect(texts(whole)[0]).toContain("of the demo&#x27;s areas in Scotland");
   });
 
   it("is one press from the card of a small area in it, where that is not all of it", () => {
@@ -155,11 +190,13 @@ describe("the card of all of a neighbourhood (#256)", () => {
   it("is said in every language in its own words", () => {
     const place = { resolved_from: { kind: "place", code: "S02002000", name: "Bonnington", overall: null, themes: {} } } as unknown as Partial<AreaProfile>;
     const all = ([["en", en], ["cy", cy], ["gd", gd], ["ga", ga]] as [string, object][]).map((language) => {
-      const html = card({ ...whole, ...place }, undefined, language);
+      const html = card({ ...whole, ...of("Bonnington"), ...place }, undefined, language);
       expect(way(html)).toMatch(/Pilrig - 05.*Bonnington.*61\)$/);
-      return [said(html), way(html), way(card({ level: "lsoa", msoa21cd: "S02002000" }, undefined, language))];
+      const middle = way(card(whole, undefined, language));
+      expect(middle).toMatch(/Pilrig - 05.*61\)$/);
+      return [said(html), way(html), way(card({ level: "lsoa", msoa21cd: "S02002000" }, undefined, language)), middle, pill(card(whole, undefined, language)).text];
     });
-    for (const i of [0, 1, 2]) expect(new Set(all.map((texts) => texts[i])).size).toBe(4);
+    for (const i of [0, 1, 2, 3, 4]) expect(new Set(all.map((texts) => texts[i])).size).toBe(4);
   });
 });
 

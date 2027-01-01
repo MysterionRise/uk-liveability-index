@@ -634,7 +634,7 @@ def card_codes(data: dict) -> tuple[str, str] | None:
     """Of a profile or an explanation, as the page is given it or as the model is
     (`brief.with_its_code`): the code of the area that its figures are of, and the one of the area
     that was asked for. Another result has none."""
-    if data.get("level") == "msoa" and data.get("centre_part"):
+    if data.get("level") == "msoa" and data.get("code"):
         return data["code"], data["code"]
     if small := data.get("lsoa21cd") or data.get("small_area_code"):
         return small, (data.get("resolved_from") or {}).get("code") or small
