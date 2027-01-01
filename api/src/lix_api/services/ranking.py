@@ -318,7 +318,30 @@ COVERS_NOTE = (
 )
 
 
-def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
+def _order_of_equals(tied: pl.DataFrame, score: str, best: bool) -> str:
+    """In what order those with one ``score`` are listed: by what it would be without its limits
+    where that tells them apart (``_beyond_enough``). The ten worst of Ireland for health began
+    with the one furthest from a doctor, called "the furthest past what the score counts as good
+    enough"."""
+    names = "by their names"
+    if BEYOND not in tied.columns:
+        return names
+    uncut, [figure, *_] = (
+        tied.select(_key(BEYOND)).to_series(),
+        tied.select(_key(score)).to_series(),
+    )
+    if uncut.n_unique() < 2:
+        return names
+    past, short = (uncut >= figure).all(), (uncut <= figure).all()
+    if past or short:
+        end = ("furthest past" if past else "furthest short of") if past == best else "nearest to"
+        by = f"the {end} what the score counts as good enough first"
+    else:
+        by = f"by the figures behind the score, the {'better' if best else 'worse'} first"
+    return f"{by}, then {names}"
+
+
+def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int, direction: Direction) -> dict:
     """How many areas have exactly the last listed row's figure, how many of them are
     listed and a line that says so, when the list leaves some of them off (#334). By the
     figure before any rounding: eight areas that read 99 in education may be eight
@@ -332,9 +355,7 @@ def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     tied, listed = int(same.sum()), int(same[:limit].sum())
     if tied == listed:
         return {}
-    how = "by their names"
-    if BEYOND in df.columns:
-        how = "the furthest past what the score counts as good enough first, then by their names"
+    how = _order_of_equals(df.filter(same), measure.score_column, direction == "best")
     return {
         "tied_with_last": tied,
         "tied_listed": listed,
@@ -876,7 +897,7 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
-    tie = _tied_at_the_end(measure, df, limit)
+    tie = _tied_at_the_end(measure, df, limit, direction)
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top

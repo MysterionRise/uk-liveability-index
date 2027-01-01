@@ -378,6 +378,62 @@ class TestTheNationsOfTheUK:
         worst = rank(cities, "Edinburgh", sort_by="theme:health", direction="worst")
         assert [a.code for a in worst.results[-len(same) :]] == [a.code for a in reversed(same)]
         assert "the furthest past what the score counts as good enough first" in few.note
+        # The last of the worst are near enough as well, and the first of them only just
+        last = rank(cities, "Edinburgh", sort_by="theme:health", direction="worst",
+                    limit=len(worst.results) - 1)  # fmt: skip
+        assert last.results[-1].sort_score == 100
+        assert "the nearest to what the score counts as good enough first" in last.note
+
+    @pytest.mark.parametrize(
+        ("uncut", "best", "said"),
+        [
+            # Ireland's worst for health, first the one 20.7 km from a doctor
+            ([-52.3, -2.1], False, "the furthest short of what the score counts as good enough "
+             "first, then by their names"),
+            ([-2.1, -52.3], True, "the nearest to what the score counts as good enough first, "
+             "then by their names"),
+            ([0, 0], False, "by their names"),
+            ([-52.3, 8.4], False, "by the figures behind the score, the worse first, then by "
+             "their names"),
+        ],
+    )  # fmt: skip
+    def test_the_worst_are_not_past_what_is_good_enough(self, uncut, best, said):
+        """ "The furthest past what the score counts as good enough first" was said of those too."""
+        tied = pl.DataFrame({"s": [0.0, 0.0], ranking.BEYOND: [float(v) for v in uncut]})
+        assert ranking._order_of_equals(tied, "s", best) == said
+
+    def test_how_far_past_is_by_the_scale_and_the_weights_of_the_score(self, cities):
+        """Of a distance on a scale of proportions, and with a measure that counts for three."""
+        doctor, chemist = (
+            cities.indicators[i].model_copy(update={"weight": w, "log1p": log, "good": good,
+                                                    "bad": bad})
+            for i, w, log, good, bad in (("gp_distance", 1, True, 9, 99),
+                                         ("pharmacy_distance", 3, False, 10, 110))
+        )  # fmt: skip
+        small = pl.DataFrame({
+            "raw__gp_distance": [0.0, 99.0, None], "n__gp_distance": [100.0, 0.0, None],
+            "raw__pharmacy_distance": [60.0, 10.0, 10.0], "n__pharmacy_distance": [50.0, 100, 100],
+        })  # fmt: skip
+        # log(1 + 0), log(10), log(100) are as far apart as 200, 100 and 0
+        for multipliers, expected in (({}, [87.5, 75, 100]), ({"gp_distance": 3}, [125, 50, 100])):
+            got = small.select(ranking._beyond_enough([doctor, chemist], multipliers))
+            assert got.to_series().to_list() == pytest.approx(expected)
+
+    def test_a_score_without_such_a_limit_has_no_order_past_it(self, cities):
+        def cut(theme: str, **multipliers) -> list[str]:
+            measure = ranking.sort_measure(cities, f"theme:{theme}")
+            return [i.id for i in ranking._cut_off(cities, measure, multipliers)]
+
+        assert cut("safety") == cut("housing") == cut("community") == []
+        assert "supermarket_distance" in cut("amenities") and len(cut("amenities")) == 5
+        assert cut("amenities", supermarket_distance=0) == []  # the only one with a limit
+
+    def test_a_nation_without_the_score_is_not_one_that_counts_by_less(self, cities):
+        """Northern Ireland has no score for schools, and two of its measures."""
+        r = rank(cities, "England and Northern Ireland", sort_by="theme:education", limit=5)
+        assert nations(r) == {"E"} and r.counted_in == {}
+        over = conds.not_in_every_nation(cities, r.sort_by, ["E", "W", "N"], {})
+        assert over and all(its in (["E"], ["W"]) for its in over.values())
 
     @pytest.mark.parametrize("theme", ["health", "safety", "transport", "environment"])
     def test_a_score_that_is_not_made_alike_says_so(self, cities, theme):
@@ -445,6 +501,14 @@ class TestAnIndexOfEachNation:
             assert f"Only areas in {name} are on this list: each nation makes its own" in r.note
         assert rank(cities, "Belfast", sort_by="imd", radius_km=10).one_nation is None
         assert rank(cities, "Belfast", sort_by="no2", radius_km=200).one_nation is None
+
+    def test_a_nation_without_a_figure_is_no_second_one(self, cities):
+        """Nothing to choose between where one nation's areas are the only ones to rank."""
+        df = pl.DataFrame({"nation": ["E", "E", "W"], "raw__imd": [0.4, 0.2, None]})
+        asked = (cities, df, "indicator:imd", "Deprivation", "raw__imd", None)
+        assert conds.of_one_nation(*asked) is None
+        with pytest.raises(ValueError, match="This list would be of England and Wales"):
+            conds.of_one_nation(cities, df.fill_null(0.1), *asked[2:])
 
     def test_the_list_has_every_index_of_the_catalogue(self, cities):
         """A measure that two nations' own indexes are sources of is one of them."""
