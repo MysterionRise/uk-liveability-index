@@ -11,6 +11,7 @@ from pydantic_evals.evaluators import EvaluationReason, Evaluator, EvaluatorCont
 
 from evals.harness import Trace
 from evals.needs import Ranking, checks_of_needs
+from evals.pubs import CountsWellRun, last_places
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 from lix_api.services.profiles import WIDER
@@ -96,8 +97,8 @@ def _check(actual: Any, op: str, value: Any) -> bool:
         return bool(actual)
     if actual is None:
         return False
-    if op == "eq":
-        return str(actual).lower() == str(value).lower()
+    if op == "eq":  # 2.0 km is 2 km
+        return actual == value or str(actual).lower() == str(value).lower()
     if op == "contains":
         return str(value).lower() in str(actual).lower()
     if op == "approx":
@@ -921,14 +922,7 @@ class CountsWithin(Evaluator):
     ``within`` and not the length of its list (#355)."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        for raw in reversed(ctx.output.returns):
-            try:
-                result = json.loads(raw)
-            except (TypeError, ValueError):
-                continue
-            if isinstance(result, dict) and "pois" in result and "within" in result:
-                break
-        else:
+        if not (result := last_places(ctx.output.returns)):
             return _ok(False, "no list of places to count")
         numbers = {n.replace(",", "") for n in re.findall(r"\d[\d,]*", ctx.output.reply)}
         within = str(result["within"])
@@ -1150,6 +1144,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         )
     if expect.get("counts_within"):
         out.append(CountsWithin())
+    if expect.get("counts_well_run"):
+        out.append(CountsWellRun())
     if expect.get("counts_of_the_index"):
         out.append(CountsOfTheIndex())
     if expect.get("cheapest_named"):

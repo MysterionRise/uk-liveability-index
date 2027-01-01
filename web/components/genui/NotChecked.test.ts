@@ -59,6 +59,7 @@ const BY_REASON: Record<NotChecked["reason"], NotChecked> = {
   },
   budget_set_aside: { asked: "at most £250,000", ...HOUSE_PRICE, reason: "budget_set_aside" },
   budget_not_asked: { asked: "at most £250,000", ...HOUSE_PRICE, reason: "budget_not_asked" },
+  budget_any_price: { asked: "at most £250,000", ...HOUSE_PRICE, reason: "budget_any_price" },
 };
 const ALL = Object.values(BY_REASON);
 
@@ -90,6 +91,7 @@ describe("what a ranking could not check (#489)", () => {
       "Your budget for “Private rent (council average)” is under the average of every council here, so the list is not held to it.",
       "Your budget for “Typical house price” was left out of this list, because you asked for expensive places.",
       "Your budget for “Typical house price” was left out of this list, because you asked about something else.",
+      "Your budget for “Typical house price” was left out of this list: it has places at any price.",
     ]);
     expect(html.lastIndexOf('data-testid="not-checked"')).toBeLessThan(html.indexOf("<ol"));
   });

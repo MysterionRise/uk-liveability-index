@@ -653,16 +653,38 @@ class Store:
     def pois(self) -> pl.DataFrame:
         return pl.read_parquet(self.serve_dir / "pois.parquet")
 
+    @staticmethod
+    def _with_hygiene(pubs: pl.DataFrame) -> pl.DataFrame:
+        """Each pub as well_run, rated_lower or no_rating, by its last result (docs/methodology.md):
+        the one rule for the category of well-run pubs and for the counts beside a list of pubs,
+        which said 17 and 26 of one place (#686). The number comes first. Without one the mark of
+        Scotland's pass stands, and its "false" is a fail only in a pack that has marked every 4
+        and 5 as well run. One built before #570 denies the mark to an old result and to a pub that
+        waits for its first: of 859 such pubs in Scotland 186 had failed."""
+        rating = pl.col("detail").str.json_path_match("$.rating").cast(pl.Float64, strict=False)
+        mark = pl.col("detail").str.json_path_match("$.well_run")
+        doubtful = pubs.select(((rating >= 4) & (mark == "false")).any()).item()
+        return pubs.with_columns(
+            pl.when(rating >= 4).then(pl.lit("well_run"))
+            .when(rating < 4).then(pl.lit("rated_lower"))
+            .when(mark == "true").then(pl.lit("well_run"))
+            .when((mark == "false") & (not doubtful)).then(pl.lit("rated_lower"))
+            .otherwise(pl.lit("no_rating"))
+            .alias("hygiene")
+        )  # fmt: skip
+
     @cached_property
     def poi_trees(self) -> dict[str, tuple[cKDTree, pl.DataFrame]]:
         """A KD-tree per category, and one for the well-run pubs alone, so a nearest query
         over them finds every one within reach rather than a share of the nearest pubs."""
         trees = {}
         for (category,), df in self.pois.partition_by("category", as_dict=True).items():
+            if category == "pub":
+                df = self._with_hygiene(df)
             xy = np.column_stack([df["x"].to_numpy(), df["y"].to_numpy()])
             trees[category] = (cKDTree(xy), df)
             if category == "pub":
-                well_run = df.filter(pl.col("detail").str.contains(r'"well_run": ?true'))
+                well_run = df.filter(pl.col("hygiene") == "well_run")
                 if well_run.height:
                     xy = np.column_stack([well_run["x"].to_numpy(), well_run["y"].to_numpy()])
                     trees["well_run_pub"] = (cKDTree(xy), well_run)

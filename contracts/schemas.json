@@ -1373,6 +1373,33 @@
       "title": "FoundPlace",
       "type": "object"
     },
+    "HygieneCounts": {
+      "description": "How many pubs are of each kind, by the last food hygiene result that is known.",
+      "properties": {
+        "no_rating": {
+          "description": "No result is known for sure, which says nothing of the pub",
+          "title": "No Rating",
+          "type": "integer"
+        },
+        "rated_lower": {
+          "description": "Rated 0 to 3, or in Scotland not passed",
+          "title": "Rated Lower",
+          "type": "integer"
+        },
+        "well_run": {
+          "description": "Rated 4 or 5, or in Scotland passed: no number there",
+          "title": "Well Run",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "well_run",
+        "rated_lower",
+        "no_rating"
+      ],
+      "title": "HygieneCounts",
+      "type": "object"
+    },
     "IndicatorInfo": {
       "properties": {
         "benchmark": {
@@ -2037,7 +2064,7 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area \u00b7 budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places \u00b7 budget_not_asked: the same, where it asks about something else, such as a rent above theirs or where most students live. Neither where the list is within one part of a budget to buy or to rent",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area \u00b7 budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places \u00b7 budget_not_asked: the same, where it asks about something else, such as a rent above theirs or where most students live \u00b7 budget_any_price: the same, where the call asked for places at any price. None of the three where the list is within one part of a budget to buy or to rent",
           "enum": [
             "not_in_nation",
             "unknown_measure",
@@ -2046,7 +2073,8 @@
             "no_figure",
             "under_every_council",
             "budget_set_aside",
-            "budget_not_asked"
+            "budget_not_asked",
+            "budget_any_price"
           ],
           "title": "Reason",
           "type": "string"
@@ -2348,7 +2376,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of not_covered (English)",
+          "description": "How to speak of not_covered, or of pubs none of which has a rating (English)",
           "title": "Note"
         },
         "origin": {
@@ -2364,6 +2392,18 @@
           },
           "title": "Pois",
           "type": "array"
+        },
+        "ratings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PubRatings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the category `pub`: how many are well run, rated lower or without a rating. Give these, each with what it is of, and count nothing in `pois`"
         },
         "within": {
           "description": "How many there are within max_km. `pois` has only the nearest of them, up to the limit asked for: its length is not a count of what is there",
@@ -2442,6 +2482,24 @@
         "name"
       ],
       "title": "ProfileRef",
+      "type": "object"
+    },
+    "PubRatings": {
+      "properties": {
+        "all_within": {
+          "$ref": "#/$defs/HygieneCounts",
+          "description": "Of all that `within` counts"
+        },
+        "listed": {
+          "$ref": "#/$defs/HygieneCounts",
+          "description": "Of those in `pois` alone"
+        }
+      },
+      "required": [
+        "all_within",
+        "listed"
+      ],
+      "title": "PubRatings",
       "type": "object"
     },
     "RankFilter": {

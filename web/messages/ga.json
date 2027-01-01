@@ -407,6 +407,10 @@
     "notCovered": "Níl sonraí ag an innéacs faoi áiteanna den chineál seo {where}: ní hionann liosta fholamh agus gan aon cheann a bheith ann.",
     "notCoveredPart": "Níl sonraí ag an innéacs faoi áiteanna den chineál seo {where}: níl siad sin ar an liosta.",
     "notRated": "Níl rátálacha sláinteachais bia ag an innéacs do thithe tábhairne {where}, mar sin ní féidir leis a rá cé acu atá dea-reáchtáilte.",
+    "noneRated": "Níl rátáil sláinteachais bia ag an innéacs d'aon cheann de na tithe tábhairne seo, mar sin ní féidir leis a rá cé acu atá dea-reáchtáilte.",
+    "hygieneAll": "Sláinteachas bia, iad go léir ({total, number}): {counts}.",
+    "hygieneListed": "Ar an liosta ({count, number}): {counts}.",
+    "hygieneCounts": "{well, number} dea-reáchtáilte, {lower, number} le rátáil níos ísle, {none, number} gan rátáil",
     "hygiene": "Rátáil sláinteachais bia {rating}/5",
     "realAle": "fíorleann",
     "inspection": "Cáilíocht chigireachta {score}/100",
@@ -486,6 +490,7 @@
       "under_every_council": "Tá do bhuiséad do “{label}” faoi bhun mheán gach comhairle anseo, agus mar sin níl an liosta teoranta aige.",
       "budget_set_aside": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’iarr tú áiteanna daora.",
       "budget_not_asked": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo, mar d’fhiafraigh tú faoi rud éigin eile.",
+      "budget_any_price": "Níor úsáideadh do bhuiséad do “{label}” don liosta seo: tá áiteanna ar aon phraghas uirthi.",
       "closest": "An tomhas is gaire anseo: “{label}”."
     }
   },

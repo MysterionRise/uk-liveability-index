@@ -775,10 +775,10 @@ def rank_areas(
     if within and not (level == "lsoa" and radius_km is None):
         within = _as_asked(ctx, within)
     shown = not_to_pick_by(get_store(), conditions or (), also_show, sort_by)
-    told = None if any_price else _told_profile(ctx.deps.state)
+    told = _told_profile(ctx.deps.state)
     rank = functools.partial(
         ranking.rank_areas, get_store(), within=within, radius_km=radius_km, level=level,
-        conditions=conditions, budget=told.budget if told else (),
+        conditions=conditions, budget=told.budget if told else (), any_price=any_price,
         limit=max(1, min(limit, MAX_LISTED)), **_weights(ctx), **_locale(ctx),
     )  # fmt: skip
     try:
@@ -824,7 +824,9 @@ def nearest_pois(
 ) -> ToolReturn:
     """Find the nearest places of a category and show them on the map.
 
-    Give `within` as the number there are in the radius: `pois` has only the nearest few.
+    The result's `within` is how many there are in the radius; `pois` has only the nearest few.
+    Of pubs, `ratings` is how many are well run, rated lower or without a rating, of all within
+    and of those listed: give these, each with what it is of, and never count `pois` yourself.
 
     Args:
         category: well_run_pub (a hygiene rating of 4–5; in Scotland a pass, which has no

@@ -1,10 +1,12 @@
 """Nearest points of interest of a category around a place."""
 
 import json
+from collections import Counter
+from collections.abc import Iterable
 
 import polars as pl
 
-from lix_api.models import Poi, Point, PoiResult
+from lix_api.models import HygieneCounts, Poi, Point, PoiResult, PubRatings
 from lix_api.services.names import main_nations
 from lix_api.services.search import resolve_point
 from lix_api.store import Store, to_bng
@@ -50,6 +52,30 @@ def _not_covered_note(store: Store, category: str, nations: list[str], within: i
     return f"The index holds {held}. Say {instead}, and don't suggest a larger radius"
 
 
+NONE_RATED = (
+    "No food hygiene rating is known for any of these pubs. If you speak of ratings, say that, and "
+    "not that none of them is well run"
+)
+
+
+def _hygiene_counts(kinds: Iterable[str]) -> HygieneCounts:
+    """Counted here, for the reader of a list counted its rows by eye: of 20 pubs that have 12 well
+    run, replies said 10, 11 and 15, and called that a number of all 40 (#686)."""
+    found = Counter(kinds)
+    return HygieneCounts(**{kind: found[kind] for kind in HygieneCounts.model_fields})
+
+
+def _detail(row: dict) -> dict:
+    """What the pack says of a place. The mark of a well-run pub is by the rule of the counts
+    (``Store._with_hygiene``), so that no row of a list speaks against them."""
+    detail = json.loads(row["detail"]) if row["detail"] else {}
+    if "hygiene" in row:
+        detail.pop("well_run", None)
+        if row["hygiene"] != "no_rating":
+            detail["well_run"] = row["hygiene"] == "well_run"
+    return detail
+
+
 def nearest_pois(
     store: Store, category: str, near: str, max_km: float = 2.0, limit: int = 10
 ) -> PoiResult:
@@ -59,11 +85,12 @@ def nearest_pois(
     if not 0 < max_km <= MAX_KM:
         raise ValueError(f"max_km is a radius of up to {MAX_KM} km, and more than 0")
     origin, label, nation = resolve_point(store, near)
-    pois, within = [], 0
+    pois, kinds, within, ratings = [], [], 0, None
     at = to_bng(origin.lon, origin.lat)
     if base in store.poi_trees:
         tree, df = store.poi_trees[base]
-        within = int(tree.query_ball_point(at, max_km * 1000, return_length=True))
+        inside = tree.query_ball_point(at, max_km * 1000)
+        within = len(inside)
         if nearest := range(1, min(within, limit) + 1):
             for d, i in zip(*tree.query(at, k=nearest), strict=True):
                 row = df.row(int(i), named=True)
@@ -75,17 +102,26 @@ def nearest_pois(
                         point=Point(lat=row["lat"], lon=row["lon"]),
                         source=row["source"],
                         licence=row["licence"],
-                        detail=json.loads(row["detail"]) if row["detail"] else {},
+                        detail=_detail(row),
                     )
                 )
+                kinds.append(row.get("hygiene"))
+        if base == "pub" and within:
+            ratings = PubRatings(
+                all_within=_hygiene_counts(df["hygiene"][inside]), listed=_hygiene_counts(kinds)
+            )
     missing = _not_covered(store, base, at, max_km * 1000, nation)
+    note = _not_covered_note(store, base, missing, within) if missing else None
+    if ratings and ratings.all_within.no_rating == within:
+        note = f"{note}. {NONE_RATED}" if note else NONE_RATED
     return PoiResult(
         category=category,
         origin=origin,
         origin_label=label,
         max_km=max_km,
         within=within,
+        ratings=ratings,
         not_covered=missing,
-        note=_not_covered_note(store, base, missing, within) if missing else None,
+        note=note,
         pois=pois,
     )

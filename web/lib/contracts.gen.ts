@@ -331,7 +331,7 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area · budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places · budget_not_asked: the same, where it asks about something else, such as a rent above theirs or where most students live. Neither where the list is within one part of a budget to buy or to rent
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area · budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places · budget_not_asked: the same, where it asks about something else, such as a rent above theirs or where most students live · budget_any_price: the same, where the call asked for places at any price. None of the three where the list is within one part of a budget to buy or to rent
  */
 export type Reason =
   | "not_in_nation"
@@ -341,7 +341,8 @@ export type Reason =
   | "no_figure"
   | "under_every_council"
   | "budget_set_aside"
-  | "budget_not_asked";
+  | "budget_not_asked"
+  | "budget_any_price";
 /**
  * What was asked about and has no row: no area here has a figure for it, or no measure has that name
  */
@@ -507,6 +508,18 @@ export type NextDoor = boolean;
  * A place's settlement type as the gazetteer words it (City, Town, Village…)
  */
 export type PlaceType = string | null;
+/**
+ * No result is known for sure, which says nothing of the pub
+ */
+export type NoRating = number;
+/**
+ * Rated 0 to 3, or in Scotland not passed
+ */
+export type RatedLower = number;
+/**
+ * Rated 4 or 5, or in Scotland passed: no number there
+ */
+export type WellRun = number;
 export type Benchmark1 = "uk" | "nation";
 export type Caveats2 = string | null;
 /**
@@ -668,7 +681,7 @@ export type MaxKm = number;
  */
 export type NotCovered = string[];
 /**
- * How to speak of not_covered (English)
+ * How to speak of not_covered, or of pubs none of which has a rating (English)
  */
 export type Note3 = string | null;
 export type OriginLabel = string;
@@ -1388,6 +1401,17 @@ export interface FoundPlace {
   place_type?: PlaceType;
 }
 /**
+ * How many pubs are of each kind, by the last food hygiene result that is known.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "HygieneCounts".
+ */
+export interface HygieneCounts {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "IndicatorInfo".
  */
@@ -1569,7 +1593,35 @@ export interface PoiResult {
   origin: Point;
   origin_label: OriginLabel;
   pois: Pois1;
+  /**
+   * Of the category `pub`: how many are well run, rated lower or without a rating. Give these, each with what it is of, and count nothing in `pois`
+   */
+  ratings?: PubRatings | null;
   within: Within;
+}
+/**
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "PubRatings".
+ */
+export interface PubRatings {
+  all_within: HygieneCounts1;
+  listed: HygieneCounts2;
+}
+/**
+ * Of all that `within` counts
+ */
+export interface HygieneCounts1 {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
+}
+/**
+ * Of those in `pois` alone
+ */
+export interface HygieneCounts2 {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
 }
 /**
  * One condition a ranking was limited by, as it was applied: a measure and the figure

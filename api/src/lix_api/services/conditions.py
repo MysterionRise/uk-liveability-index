@@ -281,10 +281,11 @@ BAND_D_RATE, TYPICAL_BILL = "indicator:council_tax", "indicator:council_tax_typi
 PRICE_CHANGE = "indicator:price_change"
 # What a budget is for, to buy or to rent
 PRICES = ("indicator:house_price", PRIVATE_RENT)
-# Why a list goes without the budget of the user's profile, or a part of it → what they ask for
+# Why a list goes without the budget of the user's profile, or a part of it
 OF_THE_BUDGET = {
-    "budget_set_aside": "expensive places",
-    "budget_not_asked": "something else",
+    "budget_set_aside": "they ask for expensive places",
+    "budget_not_asked": "they ask for something else",
+    "budget_any_price": "it has places at any price",
 }
 # In pounds, and nobody is the cheaper by them: what the homes that an area has are charged, which
 # are smaller in one than in another, and what people earn
@@ -777,6 +778,9 @@ class Checked:
     either: int = 0  # the areas that meet one of the two filters that have `or_else`
     # The parts of the user's budget that have no figure here, by measure, for ``account`` to name
     lacking: dict[str, NotChecked] = field(default_factory=dict)
+    # Why no area here has a figure for a part of it, whether this list was to be held to it or not
+    blank: dict[str, NotCheckedReason] = field(default_factory=dict)
+    apart: set[str] = field(default_factory=set)  # the parts that the question goes without
 
     def needs(self) -> list[list[RankFilter]]:
         """The filters by need: each is one by itself, but for the two that will do in place of
@@ -1131,11 +1135,13 @@ def side_note(
     )
 
 
-def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
+def check(
+    store: Store, asked: Sequence[Asked], df: pl.DataFrame, budget: Sequence[Asked] = ()
+) -> Checked:
     """What of ``asked`` can be applied to ``df``, the small areas of a ranking's scope. One
     that can't neither fails the ranking nor empties it: it is said, with the reason and the
     closest measure that would do. What is not held of the numbers that were given is told by
-    ``account``, when the list is made."""
+    ``account``, when the list is made, and of the user's ``budget`` whether it could be."""
     nations = set(df["nation"].unique().to_list())
     limited: dict[str, list[Asked]] = {}
     shown: dict[str, Measured] = {}
@@ -1169,7 +1175,8 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
     shown = list((first | shown).values())
-    return Checked(filters, shown, list(left.values()), nations, lacking=lacking)
+    blank = {b.measure: why for b in budget if (why := _why_not(store, b, df, nations))}
+    return Checked(filters, shown, list(left.values()), nations, lacking=lacking, blank=blank)
 
 
 def worst_of_all(given: list[Asked], by: str) -> list[Asked]:
@@ -1693,7 +1700,9 @@ def matches_note(
             "Say so, and what the near misses miss"
         )
     said = f"{meeting:,} of the {total:,} areas meet{'s' * (meeting == 1)} every condition"
-    if any(n.reason not in ("about_people", *OF_THE_BUDGET) for n in checked.not_checked):
+    if any(
+        n.reason != "about_people" and n.measure not in checked.apart for n in checked.not_checked
+    ):
         # "Meets all three of your needs", and the rent had not been checked
         said += " that could be checked, which is not all that was asked"
     if candidates < meeting:
@@ -1773,14 +1782,18 @@ def account(
     given: Sequence[Asked],
     budget: Iterable[Condition | dict],
     dear: bool,
+    any_price: bool = False,
 ) -> list[str]:
     """What became of every number that a ranking was given, told once, at its end, whatever its
     order and its conditions. The user's budget, which may be to buy or to rent, is held where every
     area listed is within one part of it, whoever gave the limit, and then nothing is said of it.
     Else each part is left out, and in ``not_checked`` with the reason, or replaced, and named here
     with what holds instead. So is each limit of the call that no filter has. Each way to lose a
-    budget had a sentence of its own, and the next way had none (#641, #655, #673, #678). ``dear``:
-    as ``asks_for_dear`` says."""
+    budget had a sentence of its own, and the next way had none (#641, #655, #673, #678). That there
+    is no figure comes before what was asked: the rent was left out in Belfast "because you asked
+    about something else" (#685). ``dear``: as ``asks_for_dear`` says. ``any_price``: the call left
+    the budget out by itself, which the model does without being asked to, and nothing said so
+    (#689). The reason is true of both, but not of a list that a price or a rent limits."""
 
     def alone(a: Asked) -> RankFilter:
         ends = {"at_most": a.at_most, "at_least": a.at_least}
@@ -1810,9 +1823,14 @@ def account(
         if (f := held.get(b.measure)) and not f.by_default:
             replaced.append((words(f), words(b)))
         else:
-            reason = "budget_set_aside" if dear else "budget_not_asked"
+            at_any = any_price and not any(m in PRICES for m in held)
+            reason = "budget_any_price" if at_any else "budget_not_asked"
+            reason = "budget_set_aside" if dear else reason
+            reason = checked.blank.get(b.measure, reason)
+            checked.apart.add(b.measure)
             checked.not_checked.append(NotChecked(
-                asked=limit_in_words(b), measure=b.measure, label=b.label, reason=reason
+                asked=limit_in_words(b), measure=b.measure, label=b.label, reason=reason,
+                nations=sorted(checked.nations) if reason == "not_in_nation" else [],
             ))  # fmt: skip
     said = []
     if replaced:
@@ -1921,7 +1939,7 @@ def not_checked_note(
     if aside:
         budget = " or ".join(f"{n.label} {n.asked}" for n in aside)
         said.append(
-            f"The user's own budget ({budget}) was left out of this list, for they ask for "
+            f"The user's own budget ({budget}) was left out of this list, for "
             f"{OF_THE_BUDGET[aside[0].reason]}: say so in one sentence"
         )
     for n in left:

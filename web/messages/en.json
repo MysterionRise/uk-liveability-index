@@ -407,6 +407,10 @@
     "notCovered": "The index has no data on places of this kind {where}: an empty list doesn't mean there are none.",
     "notCoveredPart": "The index has no data on places of this kind {where}: the list leaves them out.",
     "notRated": "The index has no food hygiene ratings for pubs {where}, so it can't tell which of them are well run.",
+    "noneRated": "The index has no food hygiene rating for any of these pubs, so it can't tell which of them are well run.",
+    "hygieneAll": "Food hygiene, all {total, number}: {counts}.",
+    "hygieneListed": "The {count, number} listed: {counts}.",
+    "hygieneCounts": "{well, number} well run, {lower, number} rated lower, {none, number} without a rating",
     "hygiene": "Food hygiene rating {rating}/5",
     "realAle": "real ale",
     "inspection": "Inspection quality {score}/100",
@@ -486,6 +490,7 @@
       "under_every_council": "Your budget for “{label}” is under the average of every council here, so the list is not held to it.",
       "budget_set_aside": "Your budget for “{label}” was left out of this list, because you asked for expensive places.",
       "budget_not_asked": "Your budget for “{label}” was left out of this list, because you asked about something else.",
+      "budget_any_price": "Your budget for “{label}” was left out of this list: it has places at any price.",
       "closest": "The closest measure here: “{label}”."
     }
   },
