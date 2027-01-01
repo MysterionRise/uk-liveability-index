@@ -588,8 +588,20 @@ def _measure_of(said: _Said, a: _Amount) -> tuple[str, bool] | None:
 
 
 def budget_in(description: str) -> list[Condition]:
-    """The limits that ``description`` sets on what a home costs, to buy and to rent: the highest
-    amount named as one, or the one that corrects it."""
+    """The limit that ``description`` sets on what a home costs. "£320,000 to buy or £1,000 a month
+    to rent" means one or the other, and a list is held to all that it has: Leeds had 86 of 107
+    areas for the price and none for both. So the price holds, and the rent is ``not_held_to``."""
+    return amounts_in(description)[:1]
+
+
+def not_held_to(description: str) -> list[Condition]:
+    """The rent of somebody who would buy or rent, to be told that no list goes by it."""
+    return amounts_in(description)[1:]
+
+
+def amounts_in(description: str) -> list[Condition]:
+    """What ``description`` says can be paid for a home, to buy and to rent: the highest amount
+    named as one, or the one that corrects it."""
     text = _plain(description[:2_000])
     found: dict[tuple[str, bool], float] = {}
     last = None  # what the amount before was a budget of, though they have another now

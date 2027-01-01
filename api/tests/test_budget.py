@@ -21,7 +21,7 @@ from lix_api.agent.brief import as_read
 from lix_api.agent.models import scripted_model
 from lix_api.agent.state import LiveabilityState, ProfileRef
 from lix_api.services import profiles, ranking
-from lix_api.services.budget import budget_in
+from lix_api.services.budget import budget_in, not_held_to
 from lix_api.store import Store, set_store
 from lix_core.paths import get_project_root
 
@@ -212,9 +212,10 @@ class TestWhatIsABudget:
             ("We pay £1,100 a month rent at the moment, budget £275,000", 275_000, None),
         ],
     )
-    def test_who_can_buy_or_rent_has_both(self, words, price, rent):
-        got = {c.measure: c.at_most for c in budget_in(words)}
-        assert got == {PRICE: price} | ({RENT: rent} if rent else {})
+    def test_who_can_buy_or_rent_is_held_to_the_price(self, words, price, rent):
+        """Every neighbourhood of Leeds has the council's rent, and none was left."""
+        assert [(c.measure, c.at_most) for c in budget_in(words)] == [(PRICE, price)]
+        assert [(c.measure, c.at_most) for c in not_held_to(words)] == [(RENT, rent)] * bool(rent)
 
     @pytest.mark.parametrize(
         ("words", "measure", "amount"),
@@ -268,7 +269,7 @@ class TestWhatIsABudget:
         texts = ["".join(pick.choices(bits, k=pick.randint(1, 400))) for _ in range(300)]
         texts += [w * (100_000 // len(w)) for w in ("1 ", "£1,000 to ", " ", "9", "more than ")]
         started = time.process_time()
-        assert all(len(budget_in(t)) <= 2 for t in texts)
+        assert all(len(budget_in(t)) <= 1 and len(not_held_to(t)) <= 1 for t in texts)
         assert time.process_time() - started < 20
 
 
@@ -373,9 +374,29 @@ class TestARanking:
         assert "their budget" not in said_of(ctx)
         assert "limit" not in said_of(on_the_page("Two kids", conditions=[]))
 
+    def test_a_rent_that_is_not_used_is_said(self, cities, on_the_page):
+        """Every list is held to the price, and the rent would be gone without a word."""
+        ctx = on_the_page("£320,000 to buy or £1,000 a month to rent")
+        said = "They also wrote Private rent (council average) at most £1,000 a month, and that was"
+        r = ranked(ctx)
+        assert r.results and limits(r) == {PRICE: (320_000, True, False)}
+        assert said in as_read("rank_areas", r, cities)["note"] and said in said_of(ctx)
+        # Not where the price holds no list, or none was written
+        for asked in ({"any_price": True}, {"conditions": [{"measure": PRICE, "at_most": 4e5}]}):
+            assert "They also wrote" not in (ranked(ctx, **asked).note or "")
+        for other in (
+            on_the_page(),
+            on_the_page(ctx.deps.state.profile.description, conditions=[]),
+        ):
+            assert "They also wrote" not in said_of(other) + (ranked(other).note or "")
+        new = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        made = asyncio.run(assistant.set_profile(new, ctx.deps.state.profile.description))
+        assert said in made.return_value["budget"]
+
     def test_of_two_limits_the_harder_is_named(self, on_the_page):
         """A rent is the council's, and the same in all of Leeds."""
-        r = ranked(on_the_page("£320,000 to buy or £500 a month to rent"))
+        both = [{"measure": PRICE, "at_most": 320_000}, {"measure": RENT, "at_most": 500}]
+        r = ranked(on_the_page(conditions=both))
         assert {m: kept[0] for m, kept in limits(r).items()} == {PRICE: 320_000, RENT: 500}
         met = {f.measure: f.met for f in r.filters}
         assert not r.results and met[RENT] == 0 < met[PRICE] and r.hardest == RENT
