@@ -48,14 +48,14 @@
   },
   "Header": {
     "title": "Innéacs Inchónaitheachta na RA",
-    "blurb": "{count, number} comharsanacht {coverageIn}, scóráilte ó shonraí oscailte",
-    "demoBlurb": "Tacar sonraí taispeána: {count, number} comharsanacht, scóráilte ó shonraí oscailte",
+    "blurb": "{count, number} ceantar beag {coverageIn}, scóráilte ó shonraí oscailte",
+    "demoBlurb": "Tacar sonraí taispeána: {count, number} ceantar beag, scóráilte ó shonraí oscailte",
     "demoBadge": "sonraí taispeána",
     "demoBadgeTitle": "Píosa beag den tógáil iomlán; tá na peircintílí ar an léarscáil i gcomparáid leis na ceantair seo",
     "howScoresWork": "Conas a oibríonn na scóir",
     "sources": "Foinsí",
     "about": "Maidir leis",
-    "loading": "Na comharsanachtaí á lódáil…",
+    "loading": "Na ceantair bheaga á lódáil…",
     "language": "Teanga",
     "theme": "Dreach",
     "linkUnread": "Níorbh fhéidir linn an nasc sin a léamh."
@@ -528,7 +528,7 @@
     "showing": "Ag taispeáint 200 sraith; tá gach ceann sa CSV."
   },
   "AreaPanel": {
-    "empty": "Cliceáil ar cheantar ar an léarscáil (zúmáil isteach le comharsanachtaí a fheiceáil) nó fiafraigh den chúntóir faoi áit.",
+    "empty": "Cliceáil ar cheantar ar an léarscáil (zúmáil isteach le ceantair bheaga a fheiceáil) nó fiafraigh den chúntóir faoi áit.",
     "loading": "Á lódáil…",
     "error": "Níorbh fhéidir linn an ceantar seo a lódáil: {error}",
     "emptyFor": "Níl cárta dá chuid féin ag {name}: zúmáil isteach agus cliceáil ar cheann dá cheantair bheaga ar an léarscáil."
@@ -552,13 +552,13 @@
     "run": "Rith an cheist"
   },
   "Histogram": {
-    "caption": "{label}: comharsanachtaí de réir scóir",
+    "caption": "{label}: ceantair bheaga de réir scóir",
     "aria": "Histeagram de {label}",
     "selected": "roghnaithe {value, number}",
-    "hover": "{lo}–{hi}: {count, plural, one {# chomharsanacht} two {# chomharsanacht} few {# chomharsanacht} many {# gcomharsanacht} other {# comharsanacht}}"
+    "hover": "{lo}–{hi}: {count, plural, one {# cheantar beag} two {# cheantar bheaga} few {# cheantar bheaga} many {# gceantar bheaga} other {# ceantar beag}}"
   },
   "Heatmap": {
-    "caption": "Cé chomh mór is a fhorluíonn táscairí scóráilte (ρ Spearman thar gach comharsanacht scóráilte)",
+    "caption": "Cé chomh mór is a fhorluíonn táscairí scóráilte (ρ Spearman thar gach ceantar beag scóráilte)",
     "aria": "Maitrís comhghaolaithe na dtáscairí scóráilte",
     "legendHint": "Grúpálann boscaí gach téama",
     "pair": "{a} × {b}: ρ {rho}"

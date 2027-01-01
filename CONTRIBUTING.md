@@ -32,7 +32,7 @@ make schemas     # after changing API models: regenerate contracts/ and web type
 ```
 
 `uv run lix docs --check` also runs in CI. It fails when the generated source list is
-stale (`make docs`) and when a count the README or the docs state (neighbourhoods,
+stale (`make docs`) and when a count the README or the docs state (small areas,
 indicators, datasets, eval cases and results, the review's places and checks) no longer
 matches the config and the committed eval reports: it names the file, the line and what
 the repository says, and the sentence is corrected by hand.

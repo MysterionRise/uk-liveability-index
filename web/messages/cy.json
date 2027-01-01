@@ -48,14 +48,14 @@
   },
   "Header": {
     "title": "Mynegai Byw yn y DU",
-    "blurb": "{count, number} o gymdogaethau {coverageIn}, wedi'u sgorio o ddata agored",
-    "demoBlurb": "Set ddata enghreifftiol: {count, number} o gymdogaethau, wedi'u sgorio o ddata agored",
+    "blurb": "{count, number} o ardaloedd bach {coverageIn}, wedi'u sgorio o ddata agored",
+    "demoBlurb": "Set ddata enghreifftiol: {count, number} o ardaloedd bach, wedi'u sgorio o ddata agored",
     "demoBadge": "data enghreifftiol",
     "demoBadgeTitle": "Toriad bach o'r adeiladwaith llawn; mae canraddau'r map yn gymharol â'r ardaloedd hyn",
     "howScoresWork": "Sut mae'r sgoriau'n gweithio",
     "sources": "Ffynonellau",
     "about": "Ynglŷn â",
-    "loading": "Yn llwytho'r cymdogaethau…",
+    "loading": "Yn llwytho'r ardaloedd bach…",
     "language": "Iaith",
     "theme": "Thema",
     "linkUnread": "Doedd dim modd darllen y ddolen honno."
@@ -528,7 +528,7 @@
     "showing": "Yn dangos 200 rhes; mae'r CSV yn cynnwys pob un."
   },
   "AreaPanel": {
-    "empty": "Cliciwch ar ardal ar y map (chwyddwch i mewn i weld cymdogaethau) neu gofynnwch i'r cynorthwyydd am le.",
+    "empty": "Cliciwch ar ardal ar y map (chwyddwch i mewn i weld ardaloedd bach) neu gofynnwch i'r cynorthwyydd am le.",
     "loading": "Yn llwytho…",
     "error": "Methwyd llwytho'r ardal hon: {error}",
     "emptyFor": "Nid oes gan {name} gerdyn ei hun: chwyddwch i mewn a chliciwch ar un o'i ardaloedd bach ar y map."
@@ -552,13 +552,13 @@
     "run": "Rhedeg yr ymholiad"
   },
   "Histogram": {
-    "caption": "{label}: cymdogaethau yn ôl sgôr",
+    "caption": "{label}: ardaloedd bach yn ôl sgôr",
     "aria": "Histogram o {label}",
     "selected": "dewiswyd {value, number}",
-    "hover": "{lo}–{hi}: {count, plural, zero {# cymdogaeth} one {# gymdogaeth} two {# gymdogaeth} few {# cymdogaeth} many {# cymdogaeth} other {# cymdogaeth}}"
+    "hover": "{lo}–{hi}: {count, plural, zero {# ardal fach} one {# ardal fach} two {# ardal fach} few {# ardal fach} many {# ardal fach} other {# ardal fach}}"
   },
   "Heatmap": {
-    "caption": "Faint mae dangosyddion a sgoriwyd yn gorgyffwrdd (ρ Spearman ar draws pob cymdogaeth a sgoriwyd)",
+    "caption": "Faint mae dangosyddion a sgoriwyd yn gorgyffwrdd (ρ Spearman ar draws pob ardal fach a sgoriwyd)",
     "aria": "Matrics cydberthynas y dangosyddion a sgoriwyd",
     "legendHint": "Mae'r blychau'n grwpio pob thema",
     "pair": "{a} × {b}: ρ {rho}"

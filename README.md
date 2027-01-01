@@ -12,7 +12,7 @@ assistant that answers with maps, profiles and comparisons instead of walls of t
 
 ![Choosing "family with children", raising the weight on safety, then asking the assistant where to look around Leeds on a £350k budget: it sets the weights, ranks neighbourhoods and outlines them on the map](docs/media/hero.gif)
 
-- **62,833 neighbourhoods** across the UK and Ireland (2021 LSOAs in England and Wales,
+- **62,833 small areas** across the UK and Ireland (2021 LSOAs in England and Wales,
   2022 Data Zones in Scotland, 2021 Super Data Zones in Northern Ireland, 2022 Small Areas
   in Ireland; from a few hundred residents in Ireland and Scotland to a few thousand
   elsewhere), scored 0–100 on nine themes from **about 224 open datasets** (239 in the
@@ -103,13 +103,13 @@ schools nearby. Its answers are live components that move the map.
 ![Asking the assistant to compare Far Headingley with Chapel Allerton, then for well-run pubs near LS6 3AA](docs/media/assistant.gif)
 
 **Analyst mode** adds distributions, an overlap heatmap of the indicators, read-only SQL
-over every neighbourhood and CSV export.
+over every small area and CSV export.
 
 ![Analyst mode: the indicator overlap heatmap and a SQL query ranking local authorities](docs/media/analyst.gif)
 
 **On your phone** it works the same way: pick who you are, ask, tap, search.
 
-<img src="docs/media/tiktok.gif" width="320" alt="The phone layout: choosing family with children recolours the UK, the assistant ranks family areas in Leeds under £350k, a tap opens a neighbourhood's scores, and a search for Hebden Bridge shows its flood risk">
+<img src="docs/media/tiktok.gif" width="320" alt="The phone layout: choosing family with children recolours the UK, the assistant ranks family areas in Leeds under £350k, a tap opens a small area's scores, and a search for Hebden Bridge shows its flood risk">
 
 Also: a shortlist with side-by-side comparison, shareable links, light and dark mode, and
 the interface in English, Cymraeg, Gàidhlig or Gaeilge (drafts, until fluent speakers have
@@ -120,7 +120,7 @@ A full walkthrough video comes with each feature
 
 ## How the scores work
 
-Each neighbourhood gets up to 119 indicators. The 44 that count towards the score are
+Each small area gets up to 119 indicators. The 44 that count towards the score are
 turned into 0–100 scores, averaged within nine themes (safety, environment, health
 services, schools and childcare, transport, amenities, housing, community and climate), and
 the themes are weighted by what you choose. Measures that are the same everywhere
@@ -204,7 +204,7 @@ Claude Desktop (`claude_desktop_config.json`) reaches a local URL through `mcp-r
   its schools theme is shown as limited data and left out of its overall score; Ireland's
   schools and housing themes are gaps too, and its homes are building footprints rather
   than postcodes, since Eircode is licensed.
-- **Neighbourhoods, not streets.** Scores describe areas of a few hundred to a few
+- **Small areas, not streets.** Scores describe areas of a few hundred to a few
   thousand residents, and distances are straight-line.
 - **Data has dates.** Each source's data period is shown on the explainer card and in
   [docs/data-sources.md](docs/data-sources.md); the pack comes from a dated data release

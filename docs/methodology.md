@@ -1,7 +1,7 @@
 # Methodology
 
 How the UK Liveability Index turns open data into a score for each of the 62,833
-neighbourhoods of the UK and Ireland (2021 LSOAs in England and Wales; 2022 Data Zones
+small areas of the UK and Ireland (2021 LSOAs in England and Wales; 2022 Data Zones
 in Scotland; 2021 Super Data Zones in Northern Ireland; 2022 Small Areas in Ireland). The indicator list
 itself lives in [`config/indicators.yaml`](../config/indicators.yaml), the presets in
 [`config/weights.yaml`](../config/weights.yaml), the nations in
@@ -20,7 +20,7 @@ areas. Ireland's published Small Area ids carry "/" for areas split or merged si
 so its codes are minted here (`I01` and a six-digit rank: `I01000001`…, with the
 Electoral Divisions as `I02`… and the councils as `I06`…) and the publisher's id travels
 with every area as `source_code`. Scores describe an area as a whole, not any one street or household in it; the
-interface calls them small areas, data zones and neighbourhoods according to the nation
+interface calls them small areas, data zones and super data zones according to the nation
 (`levels` in `config/nations.yaml`).
 
 Above the council there is one more name people use, the county, and it is a scope, not
@@ -242,7 +242,7 @@ Every indicator is converted to 0–100, higher always better, by one of three m
 
 | Method | Used for | How |
 |---|---|---|
-| `rank` | relative measures with no "good enough" level: crime rates, prices, deprivation | percentile, ties averaged, across every scored neighbourhood or within the nation (see [benchmarks](#benchmarks-the-whole-country-or-the-nation)) |
+| `rank` | relative measures with no "good enough" level: crime rates, prices, deprivation | percentile, ties averaged, across every scored small area or within the nation (see [benchmarks](#benchmarks-the-whole-country-or-the-nation)) |
 | `scale` | indices already on a bounded scale: access indices (0–1), DfT connectivity (0–100) | mapped linearly to 0–100 |
 | `threshold` | distances and pollution | 100 at or better than `good`, 0 at or worse than `bad`, linear between (log scale for distances) |
 
@@ -255,14 +255,14 @@ supermarket within 1km, NO₂ at the WHO guideline of 10 µg/m³.
 
 Each indicator declares a `benchmark`. `uk` means the measure is the same wherever it
 is taken (a distance, a pollution level, an OpenStreetMap count, a broadband share), so
-a `rank` indicator is ranked against every scored neighbourhood in the index. `nation`
+a `rank` indicator is ranked against every scored small area in the index. `nation`
 means the nations measure it differently or publish it from different sources: recorded
 crime (Ireland counts it by its own rules and Scotland's rate comes from its deprivation
 index; Northern Ireland's police follow the rules of England and Wales, but each nation is
 still ranked on its own), inspection frameworks and school results, deprivation indices
 (IoD in England, WIMD in Wales), house prices and council tax. Those are ranked within the
-nation, so a Welsh neighbourhood's crime score says where it stands among Welsh
-neighbourhoods. The profile shows which benchmark each indicator uses.
+nation, so a Welsh small area's crime score says where it stands among Welsh
+small areas. The profile shows which benchmark each indicator uses.
 
 A list in the order of one such measure over several nations goes by the figure where that is one
 measure, and by the score within each nation where it is not. Money is money: the house price and
@@ -273,7 +273,7 @@ count, the share of students, the change in prices (Scotland's is of other years
 and the schools go by the score.
 
 Theme and overall percentiles are reported three ways: against every scored
-neighbourhood, within the nation and within the urban/rural class ("compare against" on
+small area, within the nation and within the urban/rural class ("compare against" on
 the map and in profiles). Scores themselves do not change with the comparison.
 
 A profile and an explanation are of one small area, or of a whole neighbourhood where a town, a
@@ -346,7 +346,7 @@ answers the practical problem.
   (4.0% and 13.9%): Cambridge's sales have a median of £476,000, the plain mean gives
   £572,635 and the geometric mean £540,310.
 - **Percentiles** of each theme and of the overall score are reported alongside
-  ("better than 72% of neighbourhoods in the index"), and again within the nation. The
+  ("better than 72% of the UK and Ireland"), and again within the nation. The
   consumer view shows a band of 1–5 (fifths of the headline percentile, derived from
   the percentile as shown) rather than a rank: a "#1 of 62,833" would claim far more
   precision than the data have.
@@ -396,7 +396,7 @@ for. How friendly the neighbours are has no measure in the index, and a profile 
 | Flood-risk file includes pseudo-postcodes that aren't in NSPL | Dropped; they hold under 0.1% of the homes at high or medium risk | — |
 | An indicator is not built for a nation (OHID life expectancy, Ofsted childcare, GP capacity and ratings and primary school quality are England-only; the DfT connectivity metric and police.uk crime stop at the border, where the SIMD, the PSNI and NIMDM, and the Garda statistics, Pobal and bus frequency stand in) | No value; the profile says "not available in this nation" unless a substitute stands in, and the theme uses the indicators it has | `not_available` |
 | Nothing within a distance indicator's search (50 km, or the indicator's own cap: 20 km for libraries and post offices, 100 km for bathing waters, 200 km for the coast) | The home counts as that distance, so the area's mean is a floor, not a measurement | `capped` (most of the area's homes) |
-| Wales publishes no per-school results or inspection grades | Secondary school quality takes the local authority's Capped 9 points score, as a percentile among Welsh authorities, copied to its neighbourhoods; primary school quality has no Welsh value (Scotland publishes per-school leaver tariffs, so its secondaries are scored one by one, without grades) | `broadcast_lad` |
+| Wales publishes no per-school results or inspection grades | Secondary school quality takes the local authority's Capped 9 points score, as a percentile among Welsh authorities, copied to its small areas; primary school quality has no Welsh value (Scotland publishes per-school leaver tariffs, so its secondaries are scored one by one, without grades) | `broadcast_lad` |
 
 Where an area has no value for a measure that its nation has (`missing` above), the theme's score
 is the mean of the measures it has: health in Portlaoise rests on three distances and not on a

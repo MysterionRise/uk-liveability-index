@@ -48,14 +48,14 @@
   },
   "Header": {
     "title": "UK Liveability Index",
-    "blurb": "{count, number} neighbourhoods {coverageIn}, scored from open data",
-    "demoBlurb": "Demo dataset: {count, number} neighbourhoods, scored from open data",
+    "blurb": "{count, number} small areas {coverageIn}, scored from open data",
+    "demoBlurb": "Demo dataset: {count, number} small areas, scored from open data",
     "demoBadge": "demo data",
     "demoBadgeTitle": "A small cut of the full build; percentiles on the map are relative to these areas",
     "howScoresWork": "How scores work",
     "sources": "Sources",
     "about": "About",
-    "loading": "Loading the neighbourhoods…",
+    "loading": "Loading the small areas…",
     "language": "Language",
     "theme": "Theme",
     "linkUnread": "That link couldn't be read."
@@ -528,7 +528,7 @@
     "showing": "Showing 200 rows; the CSV has all."
   },
   "AreaPanel": {
-    "empty": "Click an area on the map (zoom in to see neighbourhoods) or ask the assistant about a place.",
+    "empty": "Click an area on the map (zoom in to see small areas) or ask the assistant about a place.",
     "loading": "Loading…",
     "error": "Couldn't load this area: {error}",
     "emptyFor": "{name} has no card of its own: zoom in and click one of its small areas on the map."
@@ -552,13 +552,13 @@
     "run": "Run query"
   },
   "Histogram": {
-    "caption": "{label}: neighbourhoods by score",
+    "caption": "{label}: small areas by score",
     "aria": "Histogram of {label}",
     "selected": "selected {value, number}",
-    "hover": "{lo}–{hi}: {count, plural, one {# neighbourhood} other {# neighbourhoods}}"
+    "hover": "{lo}–{hi}: {count, plural, one {# small area} other {# small areas}}"
   },
   "Heatmap": {
-    "caption": "How much scored indicators overlap (Spearman ρ across every scored neighbourhood)",
+    "caption": "How much scored indicators overlap (Spearman ρ across every scored small area)",
     "aria": "Correlation matrix of scored indicators",
     "legendHint": "Boxes group each theme",
     "pair": "{a} × {b}: ρ {rho}"

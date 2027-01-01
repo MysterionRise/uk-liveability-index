@@ -239,7 +239,7 @@ for (const [what, status, says] of [
     await expect(failure).toContainText(says);
     await expect(page.getByTestId("search")).toHaveCount(0);
     await expect(page.getByRole("tab")).toHaveCount(0);
-    await expect(page.locator("header")).not.toContainText("0 neighbourhoods");
+    await expect(page.locator("header")).not.toContainText("0 small areas");
     // The pages of text need no data
     await expect(page.getByRole("link", { name: en.Header.howScoresWork })).toBeVisible();
 

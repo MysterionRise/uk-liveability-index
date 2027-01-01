@@ -48,14 +48,14 @@
   },
   "Header": {
     "title": "Clàr-amais Càileachd Beatha na RA",
-    "blurb": "{count, number} nàbachdan {coverageIn}, le sgòr bho dhàta fosgailte",
-    "demoBlurb": "Seata dàta taisbeanaidh: {count, number} nàbachdan, le sgòr bho dhàta fosgailte",
+    "blurb": "{count, number} sgìrean beaga {coverageIn}, le sgòr bho dhàta fosgailte",
+    "demoBlurb": "Seata dàta taisbeanaidh: {count, number} sgìrean beaga, le sgòr bho dhàta fosgailte",
     "demoBadge": "dàta taisbeanaidh",
     "demoBadgeTitle": "Pìos beag den togail shlàn; tha na ceudadan air a' mhapa an coimeas ris na sgìrean seo",
     "howScoresWork": "Mar a dh'obraicheas na sgòran",
     "sources": "Tùsan",
     "about": "Mu dheidhinn",
-    "loading": "A' luchdachadh nan nàbachdan…",
+    "loading": "A' luchdachadh nan sgìrean beaga…",
     "language": "Cànan",
     "theme": "Dreach",
     "linkUnread": "Cha b' urrainn dhuinn an ceangal sin a leughadh."
@@ -528,7 +528,7 @@
     "showing": "A' sealltainn 200 sreath; tha a h-uile gin sa CSV."
   },
   "AreaPanel": {
-    "empty": "Briog air sgìre air a' mhapa (sùm a-steach airson nàbachdan fhaicinn) no faighnich dhen chuidiche mu àite.",
+    "empty": "Briog air sgìre air a' mhapa (sùm a-steach airson sgìrean beaga fhaicinn) no faighnich dhen chuidiche mu àite.",
     "loading": "A' luchdachadh…",
     "error": "Cha b' urrainn dhuinn an sgìre seo a luchdachadh: {error}",
     "emptyFor": "Chan eil cairt aig {name} fhèin: sùm a-steach agus briog air tè de na sgìrean beaga ann air a' mhapa."
@@ -552,13 +552,13 @@
     "run": "Ruith a' cheist"
   },
   "Histogram": {
-    "caption": "{label}: nàbachdan a rèir sgòr",
+    "caption": "{label}: sgìrean beaga a rèir sgòr",
     "aria": "Histogram de {label}",
     "selected": "air a thaghadh {value, number}",
-    "hover": "{lo}–{hi}: {count, plural, one {# nàbachd} two {# nàbachd} few {# nàbachdan} other {# nàbachd}}"
+    "hover": "{lo}–{hi}: {count, plural, one {# sgìre bheag} two {# sgìre bheag} few {# sgìrean beaga} other {# sgìre bheag}}"
   },
   "Heatmap": {
-    "caption": "Dè cho mòr 's a tha taisbeanairean le sgòr a' tar-lùbadh (ρ Spearman thar gach nàbachd le sgòr)",
+    "caption": "Dè cho mòr 's a tha taisbeanairean le sgòr a' tar-lùbadh (ρ Spearman thar gach sgìre bheag le sgòr)",
     "aria": "Matrags co-dhàimh thaisbeanairean le sgòr",
     "legendHint": "Tha bogsaichean a' buidhneachadh gach cuspair",
     "pair": "{a} × {b}: ρ {rho}"
