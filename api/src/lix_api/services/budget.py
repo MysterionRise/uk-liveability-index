@@ -374,6 +374,12 @@ _WHERE = re.compile(
     rf"(?P<said>#[^#]*?)(?:{_NEAR}|\bsomewhere\b).*"  # "£300,000 max near a park with ducks"
     rf"|{_NEAR}(?! an? #| #)[^#]*?(?=\b(?:for|at|of|around|about|between) #|{_LIMIT.pattern}|#)"
 )
+# What is paid with the rent: a home "£550 a month all in", and "rent plus council tax up to £900"
+_ALL_IN = re.compile(r"\ball in\b|\b(?:all )?bills incl|\bincl\w*\.? (?:all )?(?:the )?bills\b")
+_WITH_THE_RENT = re.compile(
+    r"\brent(?:(?:,| and| plus| with| \+| &|,? incl\w*\.?) (?:all |the |my |our )?"
+    r"(?:bills|council tax|utilities|service charge|energy|water|heating)\b)+"
+)
 _BILLS = re.compile(r"\b(?:incl(?:uding|uded)?\.?|plus|before) (?:all )?bills\b|\bbills incl\w*")
 _AS_ONE = re.compile(
     r"\bin the region of\b|\bin (?:total|all|cash|the bank|hand)\b|\bup north\b|\ball in\b"
@@ -416,7 +422,7 @@ def _plain(text: str) -> str:
     for c in text.replace("’", "'"):
         base = unicodedata.normalize("NFKD", c.lower())[:1]
         out.append(base if len(base) == 1 else " ")
-    return "".join(out)
+    return _WITH_THE_RENT.sub(lambda m: "rent".ljust(len(m[0])), "".join(out))
 
 
 class _Amount(NamedTuple):
@@ -567,7 +573,8 @@ def _measure_of(said: _Said, a: _Amount) -> tuple[str, bool] | None:
         of_rent = rent or near[_RENT] or (settled and _RENTING.search(said.sentence))
         if of_rent and (settled or limited or (bare and (monthly or a.pounds))):
             return PRIVATE_RENT, True
-        so_much = settled or (bare and (limited or home or near[_HOME]))
+        all_in = a.pounds and _ALL_IN.search(f"{clause} {said.behind}")
+        so_much = settled or (bare and (limited or home or near[_HOME] or all_in))
         return (PRIVATE_RENT, True) if monthly and so_much else None
     low, high = RANGES[HOUSE_PRICE]
     if not low <= value <= high or monthly or (rent and not (buy or budget or spend)):
@@ -594,20 +601,9 @@ def _measure_of(said: _Said, a: _Amount) -> tuple[str, bool] | None:
 
 
 def budget_in(description: str) -> list[Condition]:
-    """The limit that ``description`` sets on what a home costs. "£320,000 to buy or £1,000 a month
-    to rent" means one or the other, and a list is held to all that it has: Leeds had 86 of 107
-    areas for the price and none for both. So the price holds, and the rent is ``not_held_to``."""
-    return amounts_in(description)[:1]
-
-
-def not_held_to(description: str) -> list[Condition]:
-    """The rent of somebody who would buy or rent, to be told that no list goes by it."""
-    return amounts_in(description)[1:]
-
-
-def amounts_in(description: str) -> list[Condition]:
-    """What ``description`` says can be paid for a home, to buy and to rent: the highest amount
-    named as one, or the one that corrects it."""
+    """The limits that ``description`` sets on what a home costs: the highest amount named as one,
+    or the one that corrects it. Who would buy or rent has two, and an area needs one of them
+    (``conditions.with_the_budget``)."""
     text = _plain(description[:LONGEST])
     found: dict[tuple[str, bool], float] = {}
     last = None  # what the amount before was a budget of, though they have another now

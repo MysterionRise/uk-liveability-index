@@ -3,10 +3,12 @@
 import math
 import re
 from functools import lru_cache
+from typing import Literal
 
 import polars as pl
 
 from lix_api.store import Store
+from lix_core.config import IndicatorSpec
 from lix_core.scoring import (
     RANKED_DIGITS,
     headline_within,
@@ -15,6 +17,8 @@ from lix_core.scoring import (
 )
 
 ThemeWeights = dict[str, float]
+# What the page can be set to compare an area with ("Compare against"; `compare_within`)
+Base = Literal["uk", "nation", "urban_rural"]
 # Weightings kept: a conversation reuses a handful, and each is about 13 MB of float32
 MAX_CACHED = 16
 
@@ -143,16 +147,27 @@ def percentile(v: float | None) -> float | None:
     return shown_percentile_of(v)
 
 
-def better_than(store: Store, row: dict) -> dict[str, float]:
+def in_each_nation(store: Store, spec: IndicatorSpec) -> bool:
+    """Whether a measure is ranked within each of several nations, whatever the page compares
+    with. One that a single nation has is compared as any other: England's GP ratings are among
+    areas of one urban/rural class where the page is set to that (``layerReading``)."""
+    built = store.geography.get("active") or store.geography["nations"]
+    return spec.benchmark == "nation" and len({*store.applicable[spec.id]} & {*built}) > 1
+
+
+def better_than(store: Store, row: dict, base: Base = "uk") -> dict[str, float]:
     """Each scored measure that a small area (``row`` of the features) has a figure for → the
     percentile that the map gives it when it is coloured by that measure ("better than 72% of
     areas"): among every area of the build, or those of its nation where the measure is ranked
     there or the nation compares its areas among themselves (``hoverWording``, #147).
+    With another ``base``, among those of its nation or of its urban/rural class, as the map has
+    it then (``in_each_nation``, #579).
 
     A score is on the measure's own scale. The middle of all areas has 3 of 100 for rail
     service and 97 for gigabit broadband, so a rail score of 16 was called weak where it beats
     72% of areas, and 79 for broadband strong where it beats 13% (#566)."""
     here = pl.col("nation") == row["nation"]
+    alike = pl.col("ruc_class") == row.get("ruc_class")
     own_rule = store.headline_rules.get(row["nation"]) == "nation"
     ranks = {}
     for spec in store.scored:
@@ -160,7 +175,9 @@ def better_than(store: Store, row: dict) -> dict[str, float]:
             continue
         scores = pl.col(f"n__{spec.id}")
         value = pl.lit(value).round_sig_figs(RANKED_DIGITS)
-        if own_rule or spec.benchmark == "nation":
+        if base == "urban_rural":
+            scores = scores.filter(here if in_each_nation(store, spec) else alike)
+        elif base == "nation" or own_rule or spec.benchmark == "nation":
             scores = scores.filter(here)
         # `lix_core.scoring.percentile_rank` for one value, ties averaged: without sorting
         # forty measures of every area for each card

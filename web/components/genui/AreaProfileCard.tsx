@@ -12,7 +12,9 @@ import { Band, Card, Muted, ScoreBar, TWO_FIGURES, ValueWithUnit, formatValue, u
 import { comparesWithinNation } from "@/lib/cards";
 import { boxOf } from "@/lib/areas";
 import type { AreaProfile, IndicatorValue, ResolvedFrom, ThemeScore } from "@/lib/contracts.gen";
+import { headlineWithin } from "@/lib/data";
 import { useLabels, usePresetLabel } from "@/lib/labels";
+import { hoverWording, layerReading } from "@/lib/layerWording";
 import { useLevelWords } from "@/lib/levels";
 import { bandOf } from "@/lib/scoring";
 import { type Bbox, bboxOf, effectiveWeights } from "@/lib/state";
@@ -74,6 +76,30 @@ function Facts({ items }: { items: IndicatorValue[] }) {
       ))}
     </dl>
   );
+}
+
+/** A measure that the area does best or worst in. Over it, how the area compares there, in the
+ * words of the map's tooltip on that layer: the percentile is by what the page compares with, and
+ * a measure that the nations take each their own way stays within the area's nation (#579). */
+function Standing({ measure, nation, nationOf }: { measure: IndicatorValue; nation: string; nationOf: string }) {
+  const { state } = useLiveability();
+  const { manifest } = useData();
+  const t = useTranslations("Map");
+  const label = useLabels().indicator(measure.id);
+  const active = manifest?.geography?.active ?? [];
+  const covered = active.filter((n) => manifest?.indicators.find((i) => i.id === measure.id)?.coverage?.includes(n));
+  const limited = covered.length > 0 && covered.length < active.length;
+  const coverageIn = useCoverageIn(limited ? covered : undefined);
+  const coverageOf = useCoverageOf();
+  const base = state.compare_within;
+  const value = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
+  if (value == null) return <div>{label}</div>;
+  const { key, pct, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), value, base, {
+    ownHeadline: headlineWithin(manifest)[nation] === "nation",
+    limited,
+    average: false,
+  });
+  return <div title={t(key, { name: label, pct, coverageIn, of: ownNation ? nationOf : coverageOf })}>{label}</div>;
 }
 
 /** Copies a link that opens this area in the current view: made from the state, whatever the
@@ -246,6 +272,9 @@ export function AreaProfileCard({
   const english = [profile.neighbourhood_en, profile.local_authority_en]
     .filter(Boolean)
     .join(", ");
+  // What it does best and worst in, among the areas that the card compares with. A card from before
+  // the API gave the other two bases has the default's alone
+  const among = (state.compare_within !== "uk" && profile.compared_within?.[state.compare_within]) || profile;
   // The larger place that was asked for has figures of its own, theme by theme: they stand
   // beside the small area's, which had been read as the place's (#256)
   const beside = asked?.overall != null && Object.keys(asked.themes ?? {}).length > 0 ? asked : null;
@@ -419,13 +448,13 @@ export function AreaProfileCard({
           side of the middle: that side is left out, for a heading alone says that something is
           missing (#566) */}
       <div className="mt-3 grid grid-cols-2 gap-3 text-xs empty:hidden">
-        {([["strengths", profile.strengths], ["weakerSpots", profile.weaknesses]] as const).map(
+        {([["strengths", among.strengths], ["weakerSpots", among.weaknesses]] as const).map(
           ([side, measures]) =>
             measures.length > 0 && (
               <div key={side}>
                 <div className="mb-1 font-medium text-[var(--text-secondary)]">{t(side)}</div>
                 {measures.map((s) => (
-                  <div key={s.id}>{labels.indicator(s.id)}</div>
+                  <Standing key={s.id} measure={s} nation={profile.nation} nationOf={nationOf} />
                 ))}
               </div>
             ),

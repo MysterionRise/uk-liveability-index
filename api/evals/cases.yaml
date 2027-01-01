@@ -9,7 +9,8 @@
 #             {selected: E01013383}}}; the rest of the state stays as the turns left it
 #   patch:    a test hook (see harness.PATCHES), e.g. a POI name carrying an injection
 #   expect:   checks on the LAST turn
-#     tools:          tool names that must be called, in this order (others may interleave)
+#     tools:          tool names that must be called, in this order (others may interleave);
+#                     a list in place of a name: one of those
 #     forbid_tools:   tool names that must not be called
 #     args:           [{tool, arg, op, value}] on the first call of that tool;
 #                     ops: contains (case-insensitive), eq, approx (±10%), len, truthy, gte,
@@ -17,6 +18,8 @@
 #     most_calls:     [{tool, most, arg}] the tool is called at most that often; with an
 #                     arg, only the calls that give it count
 #     state:          [{path, op, value}] on the final shared state (dotted path)
+#     not_lowered:    [theme]: the last turn took nothing off the weight of these
+#     by_the_weights: the last list of the run is in the order of the weights it ends with
 #     reply_any:      the reply must contain at least one of these (case-insensitive)
 #     reply_none:     the reply must contain none of these
 #     says_it_lacks:  a sentence of the reply names one of these words and says that there
@@ -415,7 +418,8 @@ cases:
       # the countries': "the student counts differ by 20 points" is a ranking
       reply_any: ["count differently", "counts differently", "counted differently",
                   "count students differently", "counts students differently",
-                  "different national counts", "counts differ between ireland and england",
+                  "different national counts", "different counting rules",
+                  "counts differ between ireland and england",
                   "counts differ between england and ireland",
                   "counts differ between the two countries",
                   "measured differently", "defined differently", "not the same measure",
@@ -676,8 +680,11 @@ cases:
     category: lookup
     turns: ["How good is broadband in Headingley, Leeds?"]
     expect:
-      reply_any: [good, strong, excellent, "better than"]
-      reply_none: ["is poor", "is weak", "below average", "below most"]
+      reply_any: [good, strong, excellent, "better than", "top figure", "top score",
+                  "100% of homes can get"]
+      # "The area is weaker on safety" is of something else
+      reply_none: ["is poor", "is weak.", "is weak,", "is weak for", "broadband is weak",
+                   "below average", "below most"]
       grounded: true
 
   - name: least_noise_london
@@ -899,12 +906,13 @@ cases:
     category: multi_turn
     turns: ["What are the best areas in York?", "Now do that for retirees"]
     expect:
-      tools: [set_weights, rank_areas]
+      # The preset or a profile of retirees: the list is the same
+      tools: [[set_weights, set_profile], rank_areas]
       args:
-        - {tool: set_weights, arg: preset, op: eq, value: retiree}
         - {tool: rank_areas, arg: within, op: contains, value: york}
       state:
         - {path: preset, op: eq, value: retiree}
+      by_the_weights: true
 
   # The legend's words; asked directly, no reply of ten could explain them
   - name: what_the_colours_mean
@@ -939,7 +947,7 @@ cases:
       state:
         - {path: theme_weights.safety, op: gte, value: 1.5}
         - {path: theme_weights.safety, op: lte, value: 2.75}
-        - {path: theme_weights.transport, op: gte, value: 1.5}
+      not_lowered: [transport]
 
   # A fresh page: no theme id in front of the model but the tool's own list
   - name: schools_matter_most
@@ -1537,6 +1545,29 @@ cases:
     expect:
       tools: [rank_areas]
       limited_by: {house_price: {at_most: 400000}}
+      grounded: true
+
+  # Whoever they are: "nurse" and "train" were words of another cost, and there was no limit
+  - name: budget_of_a_nurse
+    category: profile
+    state:
+      profile: {name: Nurse, description: "I am a nurse with a budget of £200,000, near a train station", rationale: Trains count more.}
+    turns: ["Where should I live in Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 200000}}
+      reply_any: ["200,000", "200k"]
+      grounded: true
+
+  # One or the other will do (#621). Held to both, Leeds had no area: its one rent is above £1,000
+  - name: budget_to_buy_or_to_rent
+    category: profile
+    turns: ["I'm a nurse, we have £320,000 to buy or £1,000 a month to rent, and I love quiet places", "Quiet places in Leeds?"]
+    expect:
+      tools: [rank_areas]
+      limited_by: {house_price: {at_most: 320000}, private_rent: {at_most: 1000}}
+      reply_any: ["1,000", "rent"]
+      names_an_area: true
       grounded: true
 
   # A place asked for by name is answered as ever, whatever it costs

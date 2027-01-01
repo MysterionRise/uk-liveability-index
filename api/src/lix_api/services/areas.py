@@ -1,10 +1,21 @@
 """One area's profile: scores, strengths, weaknesses, key facts and caveats."""
 
+from typing import get_args
+
 import polars as pl
 
-from lix_api.models import AreaProfile, IndicatorValue, Place, Point, ResolvedFrom, ThemeScore
+from lix_api.models import (
+    AreaProfile,
+    IndicatorValue,
+    Place,
+    Point,
+    ResolvedFrom,
+    StrongAndWeak,
+    ThemeScore,
+)
 from lix_api.services.names import base_locale, english_if_different, localised, ruc_label
 from lix_api.services.scoring import (
+    Base,
     ThemeWeights,
     area_score,
     better_than,
@@ -254,11 +265,21 @@ def indicator_value(
     )  # fmt: skip
 
 
-def compared(ranks: dict[str, float], values: list[IndicatorValue]) -> list[IndicatorValue]:
+Ranks = dict[Base, dict[str, float]]
+
+
+def ranks_of(store: Store, row: dict) -> Ranks:
+    """``better_than`` for each base that the page can be set to."""
+    return {base: better_than(store, row, base) for base in get_args(Base)}
+
+
+def compared(ranks: Ranks, values: list[IndicatorValue]) -> list[IndicatorValue]:
     """The values, each with how the area compares in it (``better_than``): the score alone
     says nothing of whether it is a good one."""
     for v in values:
-        v.percentile = _pct(ranks.get(v.id))
+        v.percentile = _pct(ranks["uk"].get(v.id))
+        v.percentile_nation = _pct(ranks["nation"].get(v.id))
+        v.percentile_urban_rural = _pct(ranks["urban_rural"].get(v.id))
     return values
 
 
@@ -272,12 +293,11 @@ def strong_and_weak(
 ) -> tuple[list[IndicatorValue], list[IndicatorValue]]:
     """What an area does best and worst in among other areas, the furthest from the middle
     first: up to three above it and up to three below. By the scores, rail service was a weaker
-    spot of 91 areas of 120 in Leeds, also where it beat most of the country (#566)."""
-    known = sorted(
-        (v for v in values if v.percentile is not None), key=lambda v: (ranks[v.id], v.score)
-    )
-    strong = [v for v in reversed(known) if v.percentile > MIDDLE]
-    weak = [v for v in known if v.percentile < MIDDLE]
+    spot of 91 areas of 120 in Leeds, also where it beat most of the country (#566). ``ranks``:
+    for one base."""
+    known = sorted((v for v in values if v.id in ranks), key=lambda v: (ranks[v.id], v.score))
+    strong = [v for v in reversed(known) if _pct(ranks[v.id]) > MIDDLE]
+    weak = [v for v in known if _pct(ranks[v.id]) < MIDDLE]
     return strong[:MOST_NAMED], weak[:MOST_NAMED]
 
 
@@ -380,9 +400,13 @@ def area_profile(
         )  # fmt: skip
         for t, spec in store.themes.items()
     ]
-    ranks = better_than(store, row)
+    ranks = ranks_of(store, row)
     scored = compared(ranks, [indicator_value(store, row, i.id) for i in store.scored])
-    strengths, weaknesses = strong_and_weak(ranks, scored)
+    strengths, weaknesses = strong_and_weak(ranks["uk"], scored)
+    within = {}
+    for base in ("nation", "urban_rural"):
+        strong, weak = strong_and_weak(ranks[base], scored)
+        within[base] = StrongAndWeak(strengths=strong, weaknesses=weak)
     unavailable = [
         v for v in scored if v.quality == "not_available" and v.id not in _covered(store, scored)
     ]
@@ -464,6 +488,7 @@ def area_profile(
         themes=theme_scores,
         strengths=strengths,
         weaknesses=weaknesses,
+        compared_within=within,
         key_facts=compared(ranks, key_facts(store, row)),
         flags=flags,
         flag_codes=flag_codes,

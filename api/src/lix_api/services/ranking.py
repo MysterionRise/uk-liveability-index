@@ -618,25 +618,28 @@ def rank_areas(
         measure, direction = sort_measure(store, "overall"), "best"
     # Of the whole scope, as a filter's; one on the same measure has counted them already
     unranked = unfiltered.filter(pl.col(measure.score_column).is_null())
-    if any(f.measure == measure.sort_by for f in checked.filters):
+    if any(f.measure == measure.sort_by and not f.or_else for f in checked.filters):
         unranked = unranked.clear()
     # A cap of ten million took 34 Irish neighbourhoods out of a circle around Newry in
     # silence (#409)
     left_out = [
-        _left_out(store, unfiltered, unfiltered.filter(pl.col(column).is_null()), f.label)
-        for f in checked.filters
-        if f.missing and (column := conds.column_of(f.measure))
-    ]
+        _left_out(
+            store, unfiltered, unfiltered.filter(conds.no_figure(need)),
+            " or ".join(f.label for f in need),
+        )
+        for need in checked.needs()
+        if need[0].missing
+    ]  # fmt: skip
     if unranked.height:
         label_of = measure.label or "overall score"
         left_out.append(_left_out(store, unfiltered, unranked, label_of))
-    near = []
-    if checked.filters and df.height < conds.FEW:
+    near, apart = [], conds.contradictory(checked)
+    if checked.filters and df.height < conds.FEW and not apart:
         near = conds.near_misses(
             store, scores, checked, unfiltered, lambda r: _ranked_name(store, level, r)
         )
     spared = 0 if df.height else conds.without_the_budget(checked, unfiltered)
-    hardest = None if df.height else conds.hardest(checked, spared)
+    hardest = None if df.height or apart else conds.hardest(checked, spared)
     df = df.filter(pl.col(measure.score_column).is_not_null())
     candidates = df.height
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
@@ -701,8 +704,11 @@ def rank_areas(
         shares = top_share(theme_scores, {t: themes[t] for t in present}, top_n=limit)
     else:
         shares = np.ones(df.height)
-    top = df.head(limit).with_columns(pl.Series("stability", shares[:limit]))
+    top = df.head(limit).with_columns(
+        pl.Series("stability", shares[:limit]), *conds.which_it_meets(checked)
+    )
     without = _without(store, measure, level, top, present, multipliers)
+    held = {f.measure for f in checked.filters}
     results = [
         RankedArea(
             rank=i + 1,
@@ -734,10 +740,11 @@ def rank_areas(
                 m.measure: AreaFigure(
                     value=conds.value_in(store, m.measure, r),
                     parts=r.get(f"parts__{m.measure}", 1),
-                    parts_met=r.get(f"parts_met__{m.measure}"),
+                    parts_met=r.get(f"parts_met__{m.measure}") if m.measure in held else None,
                 )
                 for m in checked.shown
             },
+            meets=conds.one_of(r, checked),
             estimated=conds.estimated_of(
                 r, dict.fromkeys([*(m.measure for m in checked.shown), measure.sort_by])
             ),
@@ -752,6 +759,7 @@ def rank_areas(
     notes = [
         unanswered, COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
+        conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,
         conds.pounds_note(checked),
         conds.council_note(store, checked, small_areas, level),
@@ -771,6 +779,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
+        contradictory=apart,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

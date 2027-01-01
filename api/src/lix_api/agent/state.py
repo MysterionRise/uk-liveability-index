@@ -161,8 +161,9 @@ class ProfileRef(_Kept):
     rationale: str = Field("", max_length=MAX_RATIONALE)
     conditions: list[Condition] | None = Field(
         None,
-        description="The user's budget, which every ranking is held to: at most a home's price "
-        "and a month's rent. An empty list: they took it off. None: they gave none",
+        description="The user's budget, which every ranking is held to: at most a home's price, "
+        "or a month's rent. An area meets a budget of both with one of them. An empty list: they "
+        "took it off. None: they gave none",
     )
 
     @field_validator("conditions", mode="before")

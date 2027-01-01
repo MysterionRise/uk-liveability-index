@@ -20,7 +20,9 @@ NATIONS = ["E", "I", "E", "E", "I", "I", "E", "E", "E"]
 def store(benchmark: str | None, own_rule: str, scores=WET_DAYS, nations=NATIONS) -> Store:
     kept = Store(serve_dir=Path("no pack"))
     vars(kept).update(
-        features=pl.DataFrame({"nation": nations, "n__wet_days": scores}),
+        features=pl.DataFrame(
+            {"nation": nations, "ruc_class": ["urban"] * len(nations), "n__wet_days": scores}
+        ),
         scored=[SimpleNamespace(id="wet_days", benchmark=benchmark)],
         headline_rules={"E": "all", "I": own_rule},
     )

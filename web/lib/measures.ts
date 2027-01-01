@@ -18,6 +18,9 @@ export const heldTo = (f: RankFilter, code: string): RankFilter => {
   return own == null ? f : { ...f, at_most: own };
 };
 
+/** Whether the limit, or one end of a range, is our choice and nobody's who asked (#616) */
+export const isOurs = (f: Pick<RankFilter, "by_default" | "default_end">): boolean => !!f.by_default || f.default_end != null;
+
 export interface MeasureWords {
   name: (measure: string, english: string) => string;
   /** How many decimals more than usual a figure takes to read as meeting its limits, or, with
@@ -29,6 +32,8 @@ export interface MeasureWords {
   unit: (m: Pick<Measured, "measure" | "unit">) => string;
   /** "Typical house price £300,000 or less", "rural areas only" */
   condition: (f: RankFilter) => string;
+  /** The end of a range that is our choice, where the other was given: "8%" */
+  ourEnd: (f: RankFilter) => string | null;
   /** The limit that a figure misses, without the measure's name: "limit £300,000" */
   missed: (f: RankFilter, value: number) => string;
 }
@@ -89,6 +94,10 @@ export function useMeasureWords(): MeasureWords {
         .filter(([, value]) => value !== most)
         .map(([nation, value]) => `${nations(nation as "I" | "N")}: ${formatLimit(value, f.unit, locale)}`);
       return most != null ? t("atMost", { label, value: limit(f, most) }) + (own.length ? ` (${own.join(", ")})` : "") : label;
+    },
+    ourEnd: (f) => {
+      const end = f.default_end && f[f.default_end];
+      return end == null ? null : limit(f, end);
     },
     missed: (f, value) => {
       const edge = f.at_least != null && value < f.at_least ? f.at_least : (f.at_most ?? f.at_least);

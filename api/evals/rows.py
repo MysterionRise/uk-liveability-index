@@ -102,6 +102,15 @@ OTHER_SIDE = re.compile(
 OF_OTHERS = re.compile(
     r"\bthan (?:many|most|some|other|average|the (?:uk|national|average|rest))\b"
 )
+# "It comes down to whether you value cafes or a quieter, safer street": what a reader may want.
+# It ends where a clause begins that has its own subject and verb: "regardless of whether you buy
+# or rent, {name} costs more"
+THE_READERS = (
+    r"(?<=\w )whether\b(?:(?!\b(?:but|while|whereas|though|although)\b"
+    r"|, (?:(?:and|so|then|yet|still) )?(?:the )?(?:it's|they're|(?:{name}|it|they|both)\b"
+    r"[^,;:!?()]{{0,40}}? (?:is|are|has|have|costs?|scores?|offers?|sits?|wins?|leads?|comes?"
+    r"|remains?|stays?|looks?)\b))[^;:!?()])*"
+)
 UNSAID = re.compile(r"^for (?:an?|the)\b|\bwhether\b|\b(?:not|neither|nor|no|never)\b|n't\b")
 # "It has lower house prices... actually it is dearer": what came before is taken back
 TAKEN_BACK = re.compile(
@@ -129,7 +138,8 @@ _FIGURE = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 def table(data: dict) -> dict[str, dict[str, float]]:
     """The rows of a comparison as the model reads it: label → area → figure. A row of two
     areas is said on each one's side ("Typical house price: dearer, £211,277 against
-    £135,399"), its own figure first (`lix_api.agent.brief`)."""
+    £135,399"), its own figure first, and one that is as good as level once, with both
+    ("Overall: 72.1 in Headingley and 72 in Whitby") (`lix_api.agent.brief`)."""
     out: dict[str, dict[str, float]] = {}
     for label, row in (data.get("rows") or {}).items():
         out[label] = dict(row.get("figures") or {})
@@ -138,8 +148,9 @@ def table(data: dict) -> dict[str, dict[str, float]]:
         said = [x for key in (BETTER, WORSE, UNJUDGED) for x in a.get(key) or []]
         for line in said + (data.get("level_in_both") or []):
             label, _, figures = line.rpartition(": ")
-            if mine := _FIGURE.search(figures):
-                value = float(mine[0].replace(",", ""))
+            its = re.search(rf"({_FIGURE.pattern})(?:%| m)? in {re.escape(a['name'])}", figures)
+            if mine := its or _FIGURE.search(figures):
+                value = float(mine[its is not None].replace(",", ""))
                 out.setdefault(label, {}).setdefault(a["name"], value)
     return out
 
@@ -290,10 +301,14 @@ def wrong_way_round(reply: str, areas: dict[str, dict[str, float]], limit=None) 
     text = reply.lower().replace("’", "'").replace("*", "")
     for full in sorted(areas, key=len, reverse=True):
         text = text.replace(full.lower().replace("’", "'"), re.sub(r"[()]", " ", full.lower()))
+    # "Against a family-oriented Chapel Allerton that costs more": which costs more
+    the_readers = re.compile(THE_READERS.format(name=name.pattern))
+    of_the_last = re.compile(rf"({name.pattern}(?: (?:{'|'.join(COMMON)}))?) that\b")
     subject: list[str] = []  # what the sentence is about: a clause without a name goes on with it
     last: list[str] = []  # the area named last, which "which" speaks of
     for sentence in re.split(r"(?<=[.!])(?<!\.\.\.)\s+|(?<=\?)\s+(?!no\b)|\n+", text):
         sentence = re.split(r"\bif\b", sentence)[0]  # "if you want a lower price, choose X"
+        sentence = of_the_last.sub(r"\1 which", the_readers.sub("whether ", sentence))
         back = 0
         for m in TAKEN_BACK.finditer(sentence):
             back = m.end()

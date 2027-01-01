@@ -11,8 +11,9 @@ the object holds each area's figures apart, without units or which way is better
 """
 
 import json
-from collections import Counter
-from collections.abc import Mapping
+from collections import Counter, defaultdict
+from collections.abc import Callable, Collection, Mapping
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -29,11 +30,18 @@ from lix_api.models import (
     RankResult,
     ResolvedFrom,
 )
-from lix_api.services.conditions import FEW, NOT_CONDITIONS, end_wanted, ends_of, limit_in_words
+from lix_api.services.conditions import (
+    FEW,
+    NOT_CONDITIONS,
+    end_wanted,
+    ends_of,
+    limit_in_words,
+    spread_of,
+)
 from lix_api.services.measures import SCORE, URBAN, compared_rows, in_unit, measured
 from lix_api.services.names import told_apart
 from lix_api.services.ranking import the_place_itself
-from lix_api.services.scoring import resolve_weights
+from lix_api.services.scoring import in_each_nation, resolve_weights
 from lix_core.config import IndicatorSpec
 
 if TYPE_CHECKING:
@@ -64,6 +72,8 @@ class BriefIndicator(BaseModel):
     value: float | None = None
     score: float | None = None
     percentile: float | None = Field(None, description="Better than this % of areas")
+    percentile_nation: float | None = None
+    percentile_urban_rural: float | None = None
     quality: str
     benchmark: Literal["uk", "nation"] | None = Field(
         None, description="nation: its score is a rank within the area's own nation"
@@ -89,6 +99,8 @@ class BriefExplanation(BaseModel):
     overall: float | None
     overall_percentile: float | None
     percentile_within: Literal["all", "nation"] | None = None
+    overall_percentile_nation: float | None = None
+    overall_percentile_urban_rural: float | None = None
     contributions: list[BriefContribution]
     note: str
     source_ids: list[str] | None = Field(
@@ -96,24 +108,34 @@ class BriefExplanation(BaseModel):
     )
 
 
-def _row(v: IndicatorValue) -> dict:
-    row = v.model_dump(include={"id", "label", "unit", "value", "score", "percentile", "quality"})
+# What the page can be set to compare with besides every area, and a measure's percentile there
+PAGE_BASES = ("nation", "urban_rural")
+OF_A_BASE = {f"percentile_{base}" for base in PAGE_BASES}
+
+
+def _row(v: IndicatorValue, every_base: bool) -> dict:
+    kept = {"id", "label", "unit", "value", "score", "percentile", "quality"}
+    row = v.model_dump(include=kept | (OF_A_BASE if every_base else set()))
     row["stands_in_for"] = v.stands_in_for
     row["benchmark"] = "nation" if v.benchmark == "nation" else None
     row["caveats"] = None if v.quality in PLAIN_QUALITIES else v.caveats
     return {k: value for k, value in row.items() if value is not None}
 
 
-def _brief(e: Explanation, sources: bool) -> dict:
+def _brief(e: Explanation, sources: bool, every_base: bool) -> dict:
+    left_out = {"contributions", "caveats", "sources", "note"}
+    left_out |= set() if every_base else {f"overall_{name}" for name in OF_A_BASE}
     brief = BriefExplanation(
-        **e.model_dump(exclude={"contributions", "caveats", "sources", "note"}, exclude_none=True)
+        **e.model_dump(exclude=left_out, exclude_none=True)
         | {"overall": e.overall, "overall_percentile": e.overall_percentile},
         contributions=[
             {
                 **c.model_dump(exclude={"indicators"}),
                 # A substitute is a context measure that stands where a scored one is missing
                 "indicators": [
-                    _row(v) for v in c.indicators if v.role == "scored" or v.stands_in_for
+                    _row(v, every_base)
+                    for v in c.indicators
+                    if v.role == "scored" or v.stands_in_for
                 ],
             }
             for c in e.contributions
@@ -125,13 +147,13 @@ def _brief(e: Explanation, sources: bool) -> dict:
 
 
 def brief_explanation(
-    content: object, *, one_theme: bool = True, sources: bool = False
+    content: object, *, one_theme: bool = True, sources: bool = False, every_base: bool = False
 ) -> dict | None:
     """The short form of an explanation, given as the object, a dictionary or JSON text
     (the page sends an earlier turn's results back as text); None for anything else, a
     short form included. ``one_theme`` False leaves an explanation of a single theme alone:
     somebody asked for it in full. ``sources`` adds the sources' ids, for a reader without
-    the page's card."""
+    the page's card. ``every_base`` keeps the percentiles that `on_the_pages_base` picks from."""
     try:
         if isinstance(content, str):
             content = Explanation.model_validate_json(content)
@@ -141,12 +163,20 @@ def brief_explanation(
         return None
     if len(content.contributions) < 2 and not one_theme:
         return None
-    return _brief(content, sources)
+    return _brief(content, sources, every_base)
 
 
 # What a reader of a ranking's words has no use for: a box and points for the map, and what the
 # words say (`_shown_in_words`, and the note for the rest)
-_FOR_THE_PAGE = {"bbox", "filters", "not_checked", "shown", "near_misses", "hardest"}
+_FOR_THE_PAGE = {
+    "bbox",
+    "filters",
+    "not_checked",
+    "shown",
+    "near_misses",
+    "hardest",
+    "contradictory",
+}
 
 
 def _the_place_itself(r: RankResult, store: "Store") -> dict | None:
@@ -251,7 +281,8 @@ def brief_ranking(
             facts = measured(content.sort_by, store.indicators, {}) if store else {}
             facts |= {"measure": content.sort_by, "label": label, "unit": unit}
             shown = [*shown, Measured(**facts)]
-    rows = [_ranked_row(a, shown, content.sort_by) for a in content.results]
+    either = {f.measure for f in content.filters if f.or_else}
+    rows = [_ranked_row(a, shown, content.sort_by, either) for a in content.results]
     if content.covers:
         said["covers"] = [c.model_dump(mode="json", exclude_none=True) for c in content.covers]
     said = {k: v for k, v in said.items() if v not in (None, [], {}) and k != "results"}
@@ -287,8 +318,10 @@ def _shown_in_words(r: RankResult, shown: list[Measured], store: "Store | None")
     out = {}
     for m in shown:
         if f := limits.get(m.measure):
-            whose = ", your own choice" * f.by_default or ", the user's budget" * f.from_profile
-            words = f"{m.label}: {limit_in_words(f)}{whose}"
+            words = f"{m.label}: {limit_in_words(f, whose=True)}"
+            if f.or_else:
+                other = next((o.label for o in r.filters if o.measure == f.or_else), f.or_else)
+                words += f", or else {other}"
             if f.met is not None:
                 words += f"; {f.met:,} of {r.total:,} areas meet it"
         else:
@@ -353,11 +386,14 @@ def _ends_of_the_list(
 AN_ESTIMATE = ", an estimate"  # after a figure that is no count
 
 
-def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
+def _ranked_row(
+    a: RankedArea, shown: list[Measured], sort_by: str, either: Collection[str] = ()
+) -> dict:
     """An area of a ranking. A theme without a score and an area without a price keep their
     null: that is a gap in the data. Where not every small area of it meets a limit, the figure
-    says how many do."""
-    for_the_page = {"centre", "measures", "sort_value", "sort_score", "estimated"}
+    says how many do. ``either``: the price and the rent of somebody who would buy or rent, of
+    which a row says which one is within the budget."""
+    for_the_page = {"centre", "measures", "sort_value", "sort_score", "estimated", "meets"}
     row = a.model_dump(mode="json", exclude=for_the_page)
     row = {k: v for k, v in row.items() if v not in (None, {}) or k == "median_price"}
     units = {m.measure: m.unit for m in shown}
@@ -365,6 +401,8 @@ def _ranked_row(a: RankedArea, shown: list[Measured], sort_by: str) -> dict:
     for measure, f in a.measures.items():
         words = "no figure" if f.value is None else _figure(f.value, units.get(measure, ""))
         words += AN_ESTIMATE * (measure in a.estimated)
+        if measure in either and f.value is not None:
+            words += ", within the budget" if measure in a.meets else ", over the budget"
         if f.parts_met is not None and f.parts_met < f.parts:
             words += f"; {f.parts_met} of {f.parts} parts meet it"
         figures[_short_id(measure)] = words
@@ -439,9 +477,39 @@ def _most(word: str) -> str:
     return "furthest" if word == "further" else word.removesuffix("er") + "est"
 
 
+# Two figures no further apart than this are level: 3% of the measure's spread over the small areas
+# of all nations (from the 5th percentile to the 95th), and 2% of the figure itself. "A much better
+# primary-school score" was said of 0.652 against 0.659 (#633).
+# From the neighbourhoods of each council, two by two, in the releases of November and December
+# 2026: of those this close on a measure that had new figures, 23% were the other way round in the
+# release before (42% on the results of primary schools, 28% on prices), and of those a little
+# further apart 15%. Of two in one council, two rows of 27 are level by it. Either alone is too
+# wide: by the first £140,000 and £155,000 are level, for prices go up to millions, and by the
+# second 1,500 and 1,530 hours of sun. £280,631 and £288,542 are not level: the dearer of those two
+# was called the more affordable
+LEVEL_OF_SPREAD, LEVEL_OF_FIGURE = 0.03, 0.02
+Close = Callable[[float, float], bool]
+
+
+def _closer_than(spread: float) -> Close:
+    """Whether two figures of a measure that has this ``spread`` are level."""
+
+    def close(a: float, b: float) -> bool:
+        gap = abs(a - b)
+        return gap <= LEVEL_OF_SPREAD * spread and gap <= LEVEL_OF_FIGURE * max(abs(a), abs(b))
+
+    return close
+
+
+def _as_printed(a: float, b: float) -> bool:
+    """Of a measure whose spread is not known, those are level that read alike (`_level`)."""
+    return False
+
+
 def _in_words(
-    row: ComparedRow, figures: dict[str, float], lead: list[str], theme: str, without: list[str]
-) -> str | None:
+    row: ComparedRow, figures: dict[str, float], lead: list[str], theme: str, without: list[str],
+    close: Close = _as_printed,
+) -> str | None:  # fmt: skip
     """A row said out loud, with the area it favours first. ``figures``: by the areas' names;
     ``lead``: the areas with the best score on the measure's ``theme``; ``without``: those
     that have no figure. None where every figure is the same."""
@@ -453,51 +521,80 @@ def _in_words(
     order = sorted(figures, key=figures.get, reverse=down)
     word = high if down else low
     said = {name: _said(figures[name], row.unit) for name in order}
-    level = _level(order, said)
+    level = _level(order, figures, said, close)
     if len(level) == 1:
-        return f"{_and(order)} are level at {said[order[0]]}"
+        return f"{_and(order)} are {_level_at(order, said)}"
     if len(order) == 2:
         words = f"{order[0]} is the {word}: {said[order[0]]} against {said[order[1]]} in {order[1]}"
     else:
-        words = f"From the {_most(word)}: {', '.join(_places(level))}"
+        words = f"From the {_most(word)}: {', '.join(_places(level, said))}"
     # Walkley leads Crookes on safety and has the more violent crime: a reply that knows the
     # one says the other of it. An area with no figure in the row is not part of it
     lead = [name for name in lead if name in figures]
-    if lead and said[order[0]] not in [said[name] for name in lead]:
+    if lead and not {*level[0]} & {*lead}:
         verb = "score" if len(lead) > 1 else "scores"
         words += f", though {_and(lead)} {verb} {'higher' if len(order) == 2 else 'highest'}"
         words += f" on {theme}"
     return f"{words}; {_no_figure(without)}" if without else words
 
 
-def _level(order: list[str], said: dict[str, str]) -> dict[str, list[str]]:
-    """The areas by their figure as it is printed: "2.97 against 2.97" is no difference to a
-    reader."""
-    level: dict[str, list[str]] = {}
+def _level(
+    order: list[str], figures: dict[str, float], said: dict[str, str], close: Close
+) -> list[list[str]]:
+    """The areas of a row, those together that are level with the first of them: "2.97 against
+    2.97" is no difference to a reader, and 0.652 against 0.659 says next to nothing."""
+    level: list[list[str]] = []
     for name in order:
-        level.setdefault(said[name], []).append(name)
+        first = level[-1][0] if level else None
+        if first and (said[first] == said[name] or close(figures[first], figures[name])):
+            level[-1].append(name)
+        else:
+            level.append([name])
     return level
 
 
-def _places(level: dict[str, list[str]]) -> list[str]:
+def _in_levels(
+    figures: dict[str, float], close: Close, unit: str = SCORE, *, up: bool = False
+) -> list[list[str]]:
+    """The areas from the highest figure, or ``up`` from the lowest, those together that are
+    level."""
+    order = sorted(figures, key=figures.get, reverse=not up)
+    return _level(order, figures, {name: _said(v, unit) for name, v in figures.items()}, close)
+
+
+def _printed(names: list[str], said: dict[str, str]) -> str:
+    """The figures of areas that are level, each once: "74 and 73.5"."""
+    return _and(list(dict.fromkeys(said[name] for name in names)))
+
+
+def _level_at(names: list[str], said: dict[str, str]) -> str:
+    printed = _printed(names, said)
+    return f"{'level' if printed == said[names[0]] else 'about level'} at {printed}"
+
+
+def _places(level: list[list[str]], said: dict[str, str]) -> list[str]:
     return [
-        f"{_and(names)} level at {figure}" if names[1:] else f"{names[0]} {figure}"
-        for figure, names in level.items()
+        f"{_and(names)} {_level_at(names, said)}" if names[1:] else f"{names[0]} {said[names[0]]}"
+        for names in level
     ]
 
 
-def _best_and_worst(figures: dict[str, float], without: list[str]) -> str | None:
+def _best_and_worst(
+    figures: dict[str, float], without: list[str], close: Close = _as_printed
+) -> str | None:
     """A row of scores with the best area and the worst named. ``without`` as in ``_in_words``.
-    None where they are level or fewer than two have one."""
+    None where they read alike or fewer than two have one."""
     order = sorted(figures, key=figures.get, reverse=True)
-    level = _level(order, {name: _said(v, SCORE) for name, v in figures.items()})
-    if len(level) < 2:
+    said = {name: _said(v, SCORE) for name, v in figures.items()}
+    level = _level(order, figures, said, close)
+    if len({*said.values()}) < 2:
         return None
-    if len(order) == 2:
-        (high, _), (low, _) = level.items()
-        words = f"{order[0]} is the better: {high} against {low} in {order[1]}"
+    if len(level) == 1:
+        words = f"{_and(order)} are {_level_at(order, said)}"
+    elif len(order) == 2:
+        words = f"{order[0]} is the better: {said[order[0]]} against {said[order[1]]} in {order[1]}"
     else:
-        best, *between, worst = _places(level)
+        best, *between, worst = _places(level, said)
         words = ", ".join([f"Best {best}", *(f"then {p}" for p in between), f"worst {worst}"])
     return f"{words}; {_no_figure(without)}" if without else words
 
@@ -510,7 +607,7 @@ def _asked_about(
     row's own, or its bare ``figures`` where no area is to be put before another."""
     if not words:
         said = {name: _said(v, row.unit) for name, v in figures.items()}
-        words = _and(_places(_level([*figures], said)))
+        words = _and(_places(_level([*figures], figures, said, _as_printed), said))
         words += f"; {_no_figure(without)}" if without else ""
     if why:
         words += "; not one measure in all of them, so none has more or less of it"
@@ -530,7 +627,10 @@ def _and(names: list[str]) -> str:
 # residents' ages), which are higher in one of them and no better
 BETTER, WORSE = "better_than_the_other_on", "worse_than_the_other_on"
 UNJUDGED = "neither_better_nor_worse"
-SCORES = "Overall and the themes are scores from 0 to 100, higher is better"
+SCORES = (
+    "Overall and the themes are scores from 0 to 100, higher is better. A theme's score does not "
+    "speak for each of its measures: go by the measure's own row"
+)
 
 
 class _Sides:
@@ -547,12 +647,16 @@ class _Sides:
         self.of = {name: {key: [] for key in (BETTER, WORSE, UNJUDGED)} for name in names}
         self.level: list[str] = []
 
-    def add(self, row: ComparedRow, label: str, figures: dict[str, float]) -> None:
+    def add(self, row: ComparedRow, label: str, figures: dict[str, float], close: Close) -> None:
         said = {name: _said(v, row.unit) for name, v in figures.items()}
         score = _is_score(row)
         rest = "" if score else _rest_of(row.unit)
         if len(set(said.values())) == 1:
             self.level.append(f"{label}: {said[self.names[0]]}{rest}")
+            return
+        if close(*figures.values()):
+            each = _and([f"{said[name]} in {name}" for name in self.names])
+            self.level.append(f"{label}: {each}{rest and f',{rest}'}")
             return
         low, high = _comparatives(row)
         for name, other in (self.names, self.names[::-1]):
@@ -565,7 +669,10 @@ class _Sides:
 
 
 def brief_comparison(
-    content: object, specs: Mapping[str, IndicatorSpec], nations: Mapping[str, dict] | None = None
+    content: object,
+    specs: Mapping[str, IndicatorSpec],
+    nations: Mapping[str, dict] | None = None,
+    spread: Callable[[str], float] | None = None,
 ) -> dict | None:
     """A comparison as a reply goes through it, area by area: of two, what each is better and
     worse on (``_Sides``); of more, the rows each is best and worst on, and the rows with
@@ -575,7 +682,8 @@ def brief_comparison(
     wrong area as the best for schools, or as the one with less crime, in about one
     comparison in three (#455). The rows that a reply still turned round are said once more
     at the end. ``nations``: the geography's, whose levels tell two areas of one name
-    apart. None for anything that is not a comparison."""
+    apart. ``spread``: how far a measure's figures lie apart, for what is level
+    (``LEVEL_OF_SPREAD``). None for anything that is not a comparison."""
     try:
         if isinstance(content, str):
             content = Comparison.model_validate_json(content)
@@ -601,9 +709,18 @@ def brief_comparison(
     # Worked out from the figures again and not read from ``content.rows``: an earlier turn's
     # result comes back from the page
     table = compared_rows(content, specs)
-    # Theme → the areas that score best on it
-    leads = {r.measure.partition(":")[2]: [name_of[c] for c in r.best] for r in table
-             if r.measure.startswith("theme:")}  # fmt: skip
+    near: dict[str, Close] = defaultdict(lambda: _as_printed)
+    if spread:
+        near |= {r.measure: _closer_than(spread(r.measure)) for r in table}
+    leads: dict[str, list[str]] = {}  # theme → the areas that score best on it
+    for r in table:
+        if r.measure.startswith("theme:") and r.best:
+            theme = r.measure.partition(":")[2]
+            level = _in_levels(
+                {n: s for n, a in zip(called, content.areas, strict=True)
+                 if (s := a.themes.get(theme)) is not None}, near[r.measure],
+            )  # fmt: skip
+            leads[theme] = level[0] if len(level) > 1 else []
     for r in table:
         kind, _, ident = r.measure.partition(":")
         spec = specs.get(ident) if kind == "indicator" else None
@@ -637,23 +754,23 @@ def brief_comparison(
         # A rent is nobody's score, and is cheaper in one of them all the same
         words, about = None, r.measure in content.measures
         if _is_score(r):
-            words = _best_and_worst(known, without) if r.better else None
+            words = _best_and_worst(known, without, near[r.measure]) if r.better else None
         elif not why and (about or r.better or r.unit.startswith("£")):
             theme = spec and content.theme_labels.get(spec.theme, spec.theme)
             lead = leads.get(spec.theme, []) if spec and r.better else []
-            words = _in_words(r, known, lead, theme, without)
+            words = _in_words(r, known, lead, theme, without, near[r.measure])
         if about:
             asked.append(_asked_about(r, label, known, words, without, why))
         if sides:
             unlike = {"not_one_measure", "leaves_out"} & row.keys()
             if len(known) == 2 and not unlike:
-                sides.add(r, label, known)
+                sides.add(r, label, known, near[r.measure])
             if len(known) < 2 or unlike or "stands_in_for" in row:
                 rows[label] = row
             continue
         rows[label] = row | ({"in_words": words} if words and not about else {})
         if not why:
-            _stand(stands, r, label, known, first, without)
+            _stand(stands, r, label, known, first, without, near[r.measure])
     kept = {"code", "level", "overall_percentile", "percentile_within"}
     kept |= {"overall"} if sides else set()  # of more areas it is a row, with its decimals
     areas = [
@@ -668,19 +785,19 @@ def brief_comparison(
     brief |= {"rows": rows} | ({"note": content.note} if content.note else {})
     # Last, where a reply still has them in mind
     estimated = {i: [name_of.get(c) for c in codes] for i, codes in content.estimated.items()}
-    if sides and (split := _split_on_crime(alike, estimated)):
+    if sides and (split := _split_on_crime(alike, estimated, near)):
         brief["on_crime"] = split
     # Two nations' crimes are not one count, and the note says to call nobody safer by them
     unlike = {*CRIMES} & {*content.across_nations, *content.stand_ins.values()}
-    if not (sides or unlike) and (safest := _on_safety(alike)):
+    if not (sides or unlike) and (safest := _on_safety(alike, near["theme:safety"])):
         brief["on_safety"] = safest
     prices, housing = alike.get("house_price") or {}, content.theme_labels.get("housing", "housing")
-    if sides and (dearer := _no_cheaper(prices, alike.get("housing") or {})):
+    if sides and (dearer := _no_cheaper(prices, alike.get("housing") or {}, near)):
         better = sides.of[dearer][BETTER]
         better[:] = [
             f"{x}, yet dearer to buy" if x.startswith(f"{housing}: ") else x for x in better
         ]
-    if to_buy := _to_buy(prices, called, alike.get("housing"), housing):
+    if to_buy := _to_buy(prices, called, near, alike.get("housing"), housing):
         brief["to_buy"] = to_buy
     return brief
 
@@ -690,14 +807,17 @@ CRIMES = {"crime_violence": "fewer violent and sexual offences", "crime_burglary
 
 
 def _split_on_crime(
-    figures: dict[str, dict[str, float]], estimated: dict[str, list[str | None]]
+    figures: dict[str, dict[str, float]],
+    estimated: dict[str, list[str | None]],
+    near: Mapping[str, Close],
 ) -> str | None:
     """Of two areas, the crime that is lower in the one with the worse Safety score. Gosforth
     has the better score and the more violent crime, and one reply in seven gave it "fewer
     violent offences" too. ``figures``: Safety's under "safety" and each crime's by its id;
-    ``estimated``: the areas whose figure is no count, likewise."""
+    ``estimated``: the areas whose figure is no count, likewise; ``near``: what is level in a
+    row, by its measure."""
     score = figures.get("safety") or {}
-    if len({_said(v, "score") for v in score.values()}) < 2:
+    if len(_in_levels(score, near["theme:safety"])) < 2:
         return None
     safer, other = sorted(score, key=score.get, reverse=True)
     against, guessed = [], set()
@@ -705,7 +825,7 @@ def _split_on_crime(
         crime = figures.get(ident) or {}
         if len(crime) == 2 and crime[other] < crime[safer]:
             here, there = _said(crime[other], ""), _said(crime[safer], "")
-            if here != there:
+            if here != there and not near[f"indicator:{ident}"](*crime.values()):
                 against.append(f"{words} ({here} against {there})")
                 guessed |= {*estimated.get(ident, [])}
     if not against:
@@ -716,22 +836,22 @@ def _split_on_crime(
     return split
 
 
-def _on_safety(figures: dict[str, dict[str, float]]) -> str | None:
+def _on_safety(figures: dict[str, dict[str, float]], close: Close) -> str | None:
     """Which of three areas or more is the safest, and what may be said of one in between. Of
     Brighton (5), Bristol (33) and Bath (28) two replies of three gave safety to Bath, which is
     safer than the one that the sentence before was about (#573). ``figures`` as in
     ``_split_on_crime``."""
     score = figures.get("safety") or {}
-    order = sorted(score, key=score.get, reverse=True)
-    level = _level(order, {name: _said(v, SCORE) for name, v in score.items()})
+    level = _in_levels(score, close)
     if len(level) < 2:
         return None
-    (high, safest), *middle, (low, least) = level.items()
+    safest, *middle, least = level
+    said = {name: _said(v, SCORE) for name, v in score.items()}
     words = (
-        f"{_and(safest)} {'are' if safest[1:] else 'is'} the safest (Safety {high}) and "
-        f"{_and(least)} the least safe ({low})"
+        f"{_and(safest)} {'are' if safest[1:] else 'is'} the safest (Safety "
+        f"{_printed(safest, said)}) and {_and(least)} the least safe ({_printed(least, said)})"
     )
-    between = [name for _, names in middle for name in names]
+    between = [name for names in middle for name in names]
     if not between:
         return words
     fewest = {min(of, key=of.get) for i in CRIMES if (of := figures.get(i))}
@@ -776,41 +896,45 @@ def estimated_crime(content: object) -> str | None:
     return None
 
 
-def _no_cheaper(prices: dict[str, float], score: dict[str, float]) -> str | None:
+def _no_cheaper(
+    prices: dict[str, float], score: dict[str, float], near: Mapping[str, Close]
+) -> str | None:
     """The area that has the best score on housing without being the cheapest to buy, if one has:
     the score counts the homes' condition and the tax too. Of Garforth East, dearer than Far
     Headingley by £8,000 and with the better score on "Housing & affordability", 6 replies of 21
     said "more affordable"."""
-    said = {name: _said(v, "score") for name, v in score.items() if name in prices}
-    low = _said(min(prices.values(), default=0), "£")
-    cheapest = {said.get(name) for name, v in prices.items() if _said(v, "£") == low}
-    first = max(said, key=score.get, default="")
-    if not first or None in cheapest or said[first] in cheapest:
+    scored = {name: v for name, v in score.items() if name in prices}
+    if not scored:
         return None
-    return first
+    cheapest = {*_in_levels(prices, near["indicator:house_price"], "£", up=True)[0]}
+    best = _in_levels(scored, near["theme:housing"])[0]
+    return None if cheapest & {*best} or not cheapest <= scored.keys() else best[0]
 
 
 def _to_buy(
     prices: dict[str, float],
     areas: list[str],
+    near: Mapping[str, Close],
     score: dict[str, float] | None = None,
     label: str = "",
 ) -> str | None:
     """Which area is the dearer, said once more. With this as its last words a comparison no
     longer ended in "safer and cheaper", said of the dearer of two, nor in "cheaper to reach a
     supermarket". An area without a price is named: of Dublin, Manchester and Leeds, Leeds was
-    "the cheapest", and the data has no price for Dublin.
+    "the cheapest", and the data has no price for Dublin. Where two are about level at an end of
+    the row, both are named, as in the row.
     ``score``: housing's, called ``label`` (``_no_cheaper``)."""
     said = {name: _said(v, "£") for name, v in prices.items()}
-    if len(set(said.values())) < 2:
+    level = _in_levels(prices, near["indicator:house_price"], "£", up=True)
+    if len(level) < 2:
         return None
-    low, high = min(prices, key=prices.get), max(prices, key=prices.get)
-    dear, cheap = ([n for n in prices if said[n] == said[end]] for end in (high, low))
+    # In the order that they were asked in
+    cheap, *_, dear = ([name for name in prices if name in names] for names in level)
     dearer, cheaper = ("dearest", "cheapest") if len(prices) > 2 else ("dearer", "cheaper")
     without = [name for name in areas if name not in prices]
     of_these = f"The data has no price for {_and(without)}. Of the others, " if without else ""
     split = ""
-    if first := _no_cheaper(prices, score or {}):
+    if first := _no_cheaper(prices, score or {}, near):
         higher = "highest" if len(prices) > 2 else "higher"
         split = (
             f"{first} scores {higher} on {label}, a score and not a price: don't call it more "
@@ -818,9 +942,9 @@ def _to_buy(
         )
     return (
         f"{of_these}{_and(dear)} {'are' if dear[1:] else 'is'} the {dearer} to buy "
-        f"({said[high]}) and "
-        f"{_and(cheap)} the {cheaper} ({said[low]}). {split}Say cheaper only of a price: a "
-        "supermarket or a GP is nearer, a burglary rate lower"
+        f"({_printed(dear, said)}) and "
+        f"{_and(cheap)} the {cheaper} ({_printed(cheap, said)}). {split}Say cheaper only of a "
+        "price: a supermarket or a GP is nearer, a burglary rate lower"
     )
 
 
@@ -831,18 +955,26 @@ def _stand(
     known: dict[str, float],
     best: list[str],
     without: list[str],
+    close: Close,
 ) -> None:
     """Add a row of three or more areas to those it is the best and the worst of. "Best on
     violent offences" reads like having the most of them: it says the lowest. ``without``: the
-    areas that have no figure, for the best of two is not the best of three."""
+    areas that have no figure, for the best of two is not the best of three. With the best and
+    the worst stand those that are level with it; where all are, no area is either."""
     of = f", {_no_figure(without)}" if without else ""
     indicator = not _is_score(row)
+    if len(_in_levels(known, close, row.unit)) < 2:
+        return
+
+    def beside(name: str) -> str:
+        level = [n for n, v in known.items() if v != known[name] and close(v, known[name])]
+        return f", about level with {_and(level)}" if level else ""
+
     if indicator and not row.better:
         # Nobody judges it (the residents' ages): it has a highest and no best
-        if len(set(known.values())) > 1:
-            for name, v in known.items():
-                if v == max(known.values()):
-                    stands[name]["highest_on"].append(label + of)
+        for name, v in known.items():
+            if v == max(known.values()):
+                stands[name]["highest_on"].append(label + beside(name) + of)
         return
     if not best:
         return
@@ -852,10 +984,10 @@ def _stand(
     for name, v in known.items():
         if name in best:
             shown = f"{label} ({_most(top)})" if indicator and row.better == "lower" else label
-            stands[name]["best_on"].append(shown + of)
+            stands[name]["best_on"].append(shown + beside(name) + of)
         elif v == last:
             shown = f"{label} ({_most(bottom)})" if indicator else label
-            stands[name]["worst_on"].append(shown + of)
+            stands[name]["worst_on"].append(shown + beside(name) + of)
 
 
 def as_object(content: object) -> dict | None:
@@ -1011,31 +1143,91 @@ def with_the_town(content: object, town_parts: Mapping[str, tuple[str, list[str]
     } | content
 
 
-def on_the_pages_base(content: object, base: str | None) -> dict | None:
-    """A profile whose headline is the percentile that its card shows, where the page compares
+def _measures_on(values: object, base: str | None, store: "Store") -> object:
+    """Measures with the one `percentile` that goes by the page's base."""
+    if not isinstance(values, list):
+        return values
+    read = []
+    for v in values:
+        if not isinstance(v, dict) or not OF_A_BASE & v.keys():
+            read.append(v)
+            continue
+        own = v.get(f"percentile_{base}")
+        kept = {k: x for k, x in v.items() if k not in OF_A_BASE}
+        if own is not None:
+            spec = store.indicators.get(str(v.get("id")))
+            # Said of the nation where it is not: only England has GP ratings, and these are
+            # among its areas of one type
+            if base == "urban_rural" and spec and not in_each_nation(store, spec):
+                kept.pop("benchmark", None)
+            kept["percentile"] = own
+        read.append(kept)
+    return read
+
+
+def _with_measures_on(content: dict, base: str | None, store: "Store") -> dict:
+    """A profile or an explanation, its measures compared as the page is set to, and the
+    strengths and weak spots those among the same areas: the assistant called Anniesland East's
+    rain a weak spot of Glasgow's, on a page that compares Scotland's areas (#579)."""
+    read = {k: v for k, v in content.items() if k != "compared_within"}
+    within = content.get("compared_within")
+    sides = within.get(base) if isinstance(within, dict) else None
+    if isinstance(sides, dict):
+        read |= {k: sides[k] for k in ("strengths", "weaknesses") if k in sides}
+    for listed in ("strengths", "weaknesses", "key_facts"):
+        if listed in read:
+            read[listed] = _measures_on(read[listed], base, store)
+    if isinstance(read.get("contributions"), list):
+        read["contributions"] = [
+            c | {"indicators": _measures_on(c.get("indicators"), base, store)}
+            if isinstance(c, dict)
+            else c
+            for c in read["contributions"]
+        ]
+    return read
+
+
+def _explained_on(content: dict, base: str | None, store: "Store") -> dict:
+    """An explanation whose headline is the percentile that the profile's card shows. One from
+    before it had the others has that among every area alone, and it is called so."""
+    shown = content.get(f"overall_percentile_{base}")
+    among_all = content.get("percentile_within") == "all"  # Ireland's is within Ireland
+    read = {k: v for k, v in content.items() if k.removeprefix("overall_") not in OF_A_BASE}
+    if base not in PAGE_BASES or (shown is None and not among_all):
+        return read
+    if shown is None:
+        name = "overall_percentile"
+        return {f"{name}_all" if k == name else k: v for k, v in read.items()}
+    at = store.lsoa_index.get(str(content.get("lsoa21cd")))
+    row = {} if at is None else store.features.row(at, named=True)
+    within = store.nation_names.get(row.get("nation"), "its nation")
+    if base == "urban_rural":
+        within = f"areas of the same type: {row.get('ruc21nm')}"
+    every = {"overall_percentile_all": read.get("overall_percentile")} if among_all else {}
+    return read | {"overall_percentile": shown, "percentile_within": within} | every
+
+
+def on_the_pages_base(content: object, base: str | None, store: "Store") -> dict | None:
+    """A profile or an explanation by what the page compares with: its measures
+    (`_with_measures_on`), and as its headline the percentile that the card shows, where that is
     within each nation or each urban/rural type.
 
-    It has three percentiles, and `overall_percentile` was the one among every area whatever the
-    page compares with. An instruction said which to give, and "how good a place to live is
-    Dundee?" was still answered with "better than 34% of the UK and Ireland", alone or first, in
-    3 replies of 5 on Haiku, beside a card that says 49% (#417). Here `overall_percentile`, and a
-    theme's `percentile`, are the page's, `percentile_within` names their base in words, and they
-    stand first. The one among every area keeps its name that ends in `_all`; the band and the
-    range go by it, and say so. An explanation has that one alone, and it is called so. None
-    where the page compares with every area, and for anything else."""
+    A profile has three percentiles, and `overall_percentile` was the one among every area
+    whatever the page compares with. An instruction said which to give, and "how good a place to
+    live is Dundee?" was still answered with "better than 34% of the UK and Ireland", alone or
+    first, in 3 replies of 5 on Haiku, beside a card that says 49% (#417). Here
+    `overall_percentile`, and a theme's `percentile`, are the page's, `percentile_within` names
+    their base in words, and they stand first. The one among every area keeps its name that ends
+    in `_all`; the band and the range go by it, and say so. None for anything else."""
     content = as_object(content)
-    if content is None or base not in ("nation", "urban_rural"):
+    if content is None:
         return None
+    content = _with_measures_on(content, base, store)
     if "contributions" in content:
-        if content.get("percentile_within") != "all":  # Ireland's is within Ireland
-            return None
-        return {
-            "overall_percentile_all" if k == "overall_percentile" else k: v
-            for k, v in content.items()
-        }
+        return _explained_on(content, base, store)
     shown, themes = content.get(f"overall_percentile_{base}"), content.get("themes")
-    if shown is None or not isinstance(themes, list):
-        return None
+    if base not in PAGE_BASES or shown is None or not isinstance(themes, list):
+        return content
     within = content.get("nation_name")
     if base == "urban_rural":
         kind = content.get("urban_rural_label") or content.get("urban_rural")
@@ -1102,12 +1294,13 @@ def _other_form(
     if tool == "list_indicators":
         return with_people_marked(content)
     if tool == "compare_areas":
-        return brief_comparison(content, store.indicators, store.geography["nations"])
+        nations = store.geography["nations"]
+        return brief_comparison(content, store.indicators, nations, partial(spread_of, store))
     if tool in ("explain_score", "get_area_profile"):
         read = _as_returned(content)
         if tool == "explain_score":
-            read = brief_explanation(read, one_theme=earlier) or read
-        read = on_the_pages_base(read, base) or read
+            read = brief_explanation(read, one_theme=earlier, every_base=True) or read
+        read = on_the_pages_base(read, base, store) or read
         if said := estimated_crime(read):
             read = as_object(read) | {"on_crime": said}  # last, as in a comparison
         coded = with_its_code(read)

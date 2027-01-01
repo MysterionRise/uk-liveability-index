@@ -605,7 +605,7 @@ class TestEveryRowSaysWhichWayIsBetter:
         # Nobody judges the residents' ages, and no word says that one of them is worse
         ages = [x for x in headingley[neither] if x.startswith("Residents aged 20 to 34: higher, ")]
         assert ages and "%" in ages[0]
-        [rent] = read["level_in_both"]
+        [rent] = [x for x in read["level_in_both"] if x.startswith("Private rent")]
         assert re.fullmatch(r"Private rent \(council average\): £[\d,]+ a month", rent)
         assert read["rows"] == {} and "best_on" not in headingley
 
@@ -859,7 +859,7 @@ class TestEveryRowSaysWhichWayIsBetter:
         three = ("Headingley, Leeds", "Chapel Allerton, Leeds", "Harehills, Leeds")
         rows = self.read(cities, *three)["rows"]
         said = [row["in_words"] for row in rows.values() if "though" in row.get("in_words", "")]
-        assert said and all(" scores highest on " in words for words in said)
+        assert said and all(re.search(" scores? highest on ", words) for words in said)
         assert "though" not in rows["Typical house price"]["in_words"]
 
     def words(self, figures, lead=(), unit="per 1,000 residents a year"):
