@@ -477,7 +477,8 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
                 lines.append(
                     f"  their budget: {told.in_words}. rank_areas holds every list to it by "
                     "itself, unless a condition has another figure or the list is only sorted by "
-                    "who lives there; a place asked for by name is answered whatever it costs"
+                    "who lives there; a place asked for by name is answered whatever it costs. A "
+                    "list of the highest prices first is free of it by itself: give no limit there"
                 )
             if told.taken_off:
                 lines.append(

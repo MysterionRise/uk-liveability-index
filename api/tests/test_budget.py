@@ -725,6 +725,43 @@ class TestThePriceOrTheRent:
             assert limits(r) == {PRICE: (most, most == 250_000, False)} and not r.not_checked
             assert most - 50_000 < r.results[0].median_price <= most
 
+    @pytest.mark.parametrize("most", [10_000_000, 5_000_000])
+    def test_a_limit_above_every_price_is_none(self, cities, on_the_page, most):
+        """To lift the budget the model gave one of £10 million. All 107 neighbourhoods met it, and
+        the tenth of the list was called the cheapest of the 107 (#646)."""
+        call = {"sort_by": PRICE, "direction": "worst", "limit": 5}
+        limit = {"conditions": [{"measure": "house_price", "at_most": most}]}
+        for ctx, left_out in (
+            (on_the_page("£250,000 to buy"), ["budget_set_aside"]),
+            (on_the_page("I love trees"), []),
+        ):
+            r = ranked(ctx, **call, **limit)
+            plain = ranked(ctx, **call)
+            assert [a.code for a in r.results] == [a.code for a in plain.results]
+            assert not r.filters and [n.reason for n in r.not_checked] == left_out
+            assert "107 of the" not in r.note and "conditions" not in (plain.note or "")
+            assert f"The limit of £{most:,} was left out of the conditions" in r.note
+        r = ranking.rank_areas(cities, "Leeds", level="msoa", max_median_price=most, **call)
+        assert not r.filters and "no area costs as much" in r.note
+
+    def test_a_limit_that_some_price_reaches_holds(self, on_the_page):
+        """Nothing in Leeds costs £800,000, and "under £800,000" was asked for. Beside it a limit
+        on the rent is one too, and the cheapest first has every limit it is given."""
+        ctx = on_the_page("£250,000 to buy")
+        sham, rent = {"measure": PRICE, "at_most": 10_000_000}, {"measure": RENT, "at_most": 1_500}
+        for conditions, direction, most in (
+            ([{"measure": PRICE, "at_most": 800_000}], "worst", 800_000),
+            ([sham, rent], "worst", 10_000_000),
+            ([sham], "best", 10_000_000),
+        ):
+            r = ranked(ctx, sort_by=PRICE, direction=direction, conditions=conditions)
+            assert limits(r)[PRICE] == (most, False, False) and len(r.filters) == len(conditions)
+            assert not r.not_checked and "was left out" not in r.note
+
+    def test_the_assistant_is_told_that_the_dearest_need_no_limit(self, on_the_page):
+        said = " ".join(said_of(on_the_page()).split())
+        assert "A list of the highest prices first is free of it by itself: give no limit" in said
+
     def test_expensive_is_by_the_nation_and_nothing_is_left_out_where_no_price_is(
         self, on_the_page
     ):

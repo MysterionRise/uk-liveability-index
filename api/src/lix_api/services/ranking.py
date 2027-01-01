@@ -545,7 +545,8 @@ def rank_areas(
         )
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    call = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    given = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    call, no_budget = conds.the_dearest(store, given, sort_by, direction)
     asked, in_order = conds.with_the_order(store, call, budget, sort_by)
     if not in_order:
         sort_by, direction = "overall", "best"
@@ -634,7 +635,7 @@ def rank_areas(
     if df["nation"].n_unique() > 1:
         cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
     small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
-    checked = conds.check(store, asked, df, conds.dearest(call, measure.sort_by, direction))
+    checked = conds.check(store, asked, df, no_budget)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
@@ -862,7 +863,7 @@ def rank_areas(
         conds.own_index_note(store, measure.label, own), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
-        conds.idle_note(checked, total), *left_out,
+        conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in),

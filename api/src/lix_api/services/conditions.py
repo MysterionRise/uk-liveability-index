@@ -1006,12 +1006,25 @@ def check(
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
 
 
-def dearest(call: Sequence[Asked], sort_by: str, direction: str) -> bool:
-    """Whether a call asks for the highest prices or rents and for no limit on them: "the dearest
-    that I can afford" has the budget as its own condition."""
+def the_dearest(
+    store: Store, call: list[Asked], sort_by: str, direction: str
+) -> tuple[list[Asked], bool]:
+    """``call``, and whether it asks for the highest prices or rents and for no limit on them: "the
+    dearest that I can afford" has the budget as its own condition. A limit that no area's price
+    reaches is none and is left out. The model lifted the budget with "at most £10,000,000", read
+    that 107 of 107 meet it, and called the tenth of the list the cheapest of the 107 (#646)."""
     prices = ("indicator:house_price", "indicator:private_rent")
-    limited = any(a.limited and a.measure in prices for a in call)
-    return direction == "worst" and sort_by in prices and not limited
+    if direction != "worst" or match_measure(store, sort_by) not in prices:
+        return call, False
+
+    def holds(a: Asked) -> bool:
+        highest = store.features[column_of(a.measure)].max()
+        return a.at_most is None or a.at_least is not None or a.at_most < (highest or 0)
+
+    limits = [a for a in call if a.limited and a.measure in prices]
+    if any(holds(a) for a in limits):
+        return call, False
+    return [a for a in call if a not in limits], True
 
 
 def _over_the_budget(
@@ -1514,6 +1527,14 @@ def idle_note(checked: Checked, total: int) -> str | None:
         return None
     which = _and([f"{f.label} ({limit_in_words(f)})" for f in idle])
     return f"All {total:,} areas of the scope meet {which}: no reason to prefer the ones listed"
+
+
+def no_limit_note(given: Sequence[Asked], call: Sequence[Asked]) -> str | None:
+    """The limits of a call that ``the_dearest`` left out."""
+    if not (out := [a for a in given if a not in call]):
+        return None
+    limits = _and(list(dict.fromkeys(f"£{a.at_most:,.0f}" for a in out)))
+    return f"The limit of {limits} was left out of the conditions, for no area costs as much"
 
 
 def pounds_note(checked: Checked, side: OneSide | None = None) -> str | None:
