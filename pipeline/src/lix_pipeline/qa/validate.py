@@ -470,6 +470,31 @@ AE_COUNCIL_EXCEPTIONS = {
 # A site further than this from its own postcode, or from the map object its row names, has
 # another place's position. The South West Acute Hospital is 1.6 km from its postcode's
 AE_POSITION_METRES = 2_500
+# Postcodes that are not where their site is, so that they say nothing of its position. Without
+# the space, which half of the Scottish list's lack
+AE_POSTCODES_ELSEWHERE = {
+    "DD19SY": "Ninewells Hospital's is for bulk mail: near Perth Road, 3 km away (#692)",
+}
+# A hospital further than this from every stop named after it is placed somewhere else. The
+# furthest of the others is Newton Abbot's, 460 m from its own (October and December 2026)
+AE_STOP_METRES = 600
+# The words of a name that do not tell one hospital from another
+AE_PLAIN_WORDS = (
+    "hospital hospitals infirmary ysbyty university general district community memorial nhs "
+    "urgent treatment care centre minor injury injuries unit miu utc ucc a and at for of the"
+).split()
+# Hospitals without a stop of their own, and the other one whose stop has their name. The map
+# has each of them where the list does (December 2026)
+AE_NAMESAKES = {
+    "New Victoria Hospital": "the one in Kingston upon Thames, not Glasgow's",
+    "Queen Elizabeth Hospital, King's Lynn": "the one in Woolwich",
+    "Royal Victoria Hospital, Folkstone": "the one in Dundee",
+    "Royal Victoria Infirmary": "the Royal Victoria Hospital in Dundee, not Newcastle's",
+    "Rutland Memorial Hospital, Oakham": "Stamford & Rutland Hospital",
+    "St Andrews Community Hospital": "St Andrew's in Northampton",
+    "Stratford Hospital": "Moorfields in Stratford, London, not Stratford-upon-Avon's",
+    "Vale Community Hospital": "Vale of Leven Hospital, not the one in Dursley",
+}
 
 
 def ae_reach_problems(long: pl.DataFrame, geo: pl.DataFrame) -> list[str]:
@@ -528,12 +553,72 @@ def ae_position_problems(
     )
 
 
+def _name_words(name: pl.Expr) -> pl.Expr:
+    """The words of a name, as sites and stops write them: "St. Mary's Hosp" is "St Marys
+    Hospital"."""
+    return (
+        name.str.to_lowercase()
+        .str.replace_all(r"['’.]", "")
+        .str.replace_all("&", " and ", literal=True)
+        .str.replace_all(r"[^a-z0-9]+", " ")
+        .str.replace_all(r"\bhosp\b", "hospital")
+        .str.replace_all(r"\bsaint\b", "st")
+        .str.strip_chars()
+        .str.split(" ")
+    )
+
+
+def ae_stop_problems(sites: pl.DataFrame, stops: pl.DataFrame) -> list[str]:
+    """Hospitals of the staged list that are far from every stop named after them. A row
+    placed by its postcode agrees with it wherever that is, so ``ae_position_problems`` did
+    not see that Ninewells has one for bulk mail (#692). ``stops``: NaPTAN's, which has those
+    of Great Britain. It checks 247 of the 416 hospitals there (December 2026): the others
+    have no stop of their name, and a centre named after a town cannot be told by it."""
+    kinds = ["hospital", "hospitals", "infirmary", "ysbyty"]
+    # "North Birmingham Urgent Treatment Centre, Good Hope Hospital": the part that names it
+    part = pl.col("name").str.replace_all(r" - |\(", ",").str.extract(
+        r"(?i)([^,]*\b(?:hospital|infirmary|ysbyty)[^,]*)"
+    )  # fmt: skip
+    named = (
+        sites.filter(
+            pl.col("nation").is_in(["E", "W", "S"])
+            & (pl.col("type") != "none")
+            & ~pl.col("name").is_in(list(AE_NAMESAKES))
+        )
+        .with_row_index("site")
+        .with_columns(words=_name_words(part).list.set_difference(AE_PLAIN_WORDS))
+        .filter(pl.col("words").list.len() > 0)
+    )
+    of_hospitals = stops.with_columns(words=_name_words(pl.col("name"))).filter(
+        pl.col("words").list.set_intersection(kinds).list.len() > 0
+    )
+    metres = ((pl.col("x") - pl.col("x_stop")) ** 2 + (pl.col("y") - pl.col("y_stop")) ** 2).sqrt()
+    away = (
+        named.join(of_hospitals, how="cross", suffix="_stop")
+        .filter(pl.col("words").list.set_difference("words_stop").list.len() == 0)
+        .with_columns(metres=metres)
+        .sort("site", "metres")
+        .unique("site", keep="first", maintain_order=True)
+        .filter(pl.col("metres") > AE_STOP_METRES)
+    )
+    return [
+        f"{name} is {far / 1000:.1f} km from the nearest stop named after it ({stop}, "
+        f"{locality}): correct its position in config/data/ae_sites.csv or, if the stop belongs "
+        "to another place, add the hospital to AE_NAMESAKES in qa/validate.py with the reason"
+        for name, far, stop, locality in away.select(
+            "name", "metres", "name_stop", "locality"
+        ).rows()
+    ]
+
+
 def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
     """Where each site's postcode and OpenStreetMap object are, for those that have them."""
     from lix_pipeline.stage.health import geocode_postcodes
 
     key = ["name", "source"]
-    by_postcode = geocode_postcodes(sites.select(*key, "postcode").drop_nulls("postcode"))
+    postcode = pl.col("postcode").str.replace_all(" ", "", literal=True)
+    placed = sites.filter(~postcode.is_in(list(AE_POSTCODES_ELSEWHERE)))
+    by_postcode = geocode_postcodes(placed.select(*key, "postcode").drop_nulls("postcode"))
     pois = pl.read_parquet(
         data_dir("staged") / "osm_pois.parquet", columns=["osm_type", "osm_id", "x", "y"]
     ).unique(["osm_type", "osm_id"])
@@ -598,11 +683,11 @@ def county_sliver_problems(areas: pl.DataFrame) -> list[str]:
 
 def validate_indicators() -> list[str]:
     """The flags of the indicator table are true of their areas, no large council is without
-    an A&E in reach, the listed A&Es are where their rows say, no nation's list of GP
-    practices or pharmacies has lost many of its rows, and no county holds a sliver of a
-    council. A check on a build, not on a pack: ``make data-unpack`` runs ``validate serve``
-    on published packs, and those up to data-2026-11.1 carry the flags, the missing hospitals
-    and the slivers this refuses."""
+    an A&E in reach, the listed A&Es are where their rows and the stops of their name say, no
+    nation's list of GP practices or pharmacies has lost many of its rows, and no county holds
+    a sliver of a council. A check on a build, not on a pack: ``make data-unpack`` runs
+    ``validate serve`` on published packs, and those up to data-2026-11.1 carry the flags, the
+    missing hospitals and the slivers this refuses."""
     from lix_pipeline.serve.scores import small_area_counties
 
     long = pl.read_parquet(data_dir("indicators") / "long.parquet")
@@ -615,6 +700,9 @@ def validate_indicators() -> list[str]:
         what: pl.read_parquet(data_dir("staged") / f"{table}.parquet", columns=["lsoa21cd", "x"])
         for what, table in (("GP practices", "ods_gp"), ("pharmacies", "pharmacies"))
     }
+    stops = pl.read_parquet(
+        data_dir("staged") / "naptan.parquet", columns=["name", "locality", "x", "y"]
+    )
     listed = pl.read_csv(
         get_project_root() / "config" / "data" / "ae_sites.csv", infer_schema_length=0
     )
@@ -624,6 +712,7 @@ def validate_indicators() -> list[str]:
         + unmeasured_crime_problems(long)
         + ae_reach_problems(long, geo)
         + ae_position_problems(listed, sites, _ae_own_places(sites))
+        + ae_stop_problems(sites, stops)
         + short_list_problems(lists, active_nations())
         + county_sliver_problems(geo.join(small_area_counties(geo), on="lsoa21cd"))
     )

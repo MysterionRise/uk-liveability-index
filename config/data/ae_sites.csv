@@ -507,7 +507,7 @@ Mull and Iona Community Hospital,S,other,PA656BH,,,Public Health Scotland A&E si
 Nairn Town and County Hospital,S,other,IV125EE,,,Public Health Scotland A&E sites (H208H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 New Stobhill Hospital,S,other,G21 3UW,,,Public Health Scotland A&E sites (G207H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 New Victoria Hospital,S,other,G42 9LF,,,Public Health Scotland A&E sites (G306H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
-Ninewells Hospital,S,type1,DD1 9SY,,,Public Health Scotland A&E sites (T101H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
+Ninewells Hospital,S,type1,DD1 9SY,56.4636,-3.038,Public Health Scotland A&E sites (T101H); position: OpenStreetMap way 26794119,https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2027-01-01
 Perth Royal Infirmary,S,type1,PH1 1NX,,,Public Health Scotland A&E sites (T202H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 Peterhead Community Hospital,S,other,AB422XB,,,Public Health Scotland A&E sites (N333H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 Portree Community Hospital,S,other,IV519BZ,,,Public Health Scotland A&E sites (H215H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
@@ -523,7 +523,7 @@ St Andrews Community Hospital,S,other,KY168AR,,,Public Health Scotland A&E sites
 St Brendan's Hospital,S,other,HS9 5XE,,,Public Health Scotland A&E sites (W106H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 St John's Hospital,S,type1,EH546PP,,,Public Health Scotland A&E sites (S308H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 Stirling Health and Care Village,S,other,FK8 2AU,,,Public Health Scotland A&E sites (V201H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
-Uist & Barra Hospital,S,other,HS7 5LA,,,Public Health Scotland A&E sites (W108H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
+Uist & Barra Hospital,S,other,HS7 5LA,57.47307,-7.38618,Public Health Scotland A&E sites (W108H); position: OpenStreetMap way 352403371,https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2027-01-01
 University Hospital Ayr,S,type1,KA6 6DX,,,Public Health Scotland A&E sites (A210H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 University Hospital Crosshouse,S,type1,KA2 0BE,,,Public Health Scotland A&E sites (A111H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
 University Hospital Hairmyres,S,type1,G75 8RG,,,Public Health Scotland A&E sites (L302H),https://www.opendata.nhs.scot/dataset/nhs-scotland-accident-emergency-sites,2026-10-13
@@ -555,7 +555,7 @@ Wrexham Maelor Hospital,W,type1,LL13 7TD,53.04737,-3.00829,"StatsWales A&E atten
 Ysbyty Bronglais / Bronglais Hospital,W,type1,SY23 1ER,52.41641,-4.07113,"StatsWales A&E attendances by hospital, November 2026: major emergency department; position: OpenStreetMap way 55216072",https://stats.gov.wales/en-GB/3ce1cc28-0625-4674-89d6-9cf3a56f2d9c,2026-12-23
 Ysbyty Gwynedd,W,type1,LL57 2PW,53.20875,-4.16005,"StatsWales A&E attendances by hospital, November 2026: major emergency department; position: OpenStreetMap way 364805892",https://stats.gov.wales/en-GB/3ce1cc28-0625-4674-89d6-9cf3a56f2d9c,2026-12-23
 Ysbyty Ystrad Fawr,W,other,CF82 7EP,51.63446,-3.23472,"StatsWales A&E attendances by hospital, November 2026: other emergency department or minor injury unit; position: OpenStreetMap way 210621038",https://stats.gov.wales/en-GB/3ce1cc28-0625-4674-89d6-9cf3a56f2d9c,2026-12-23
-"Bryn Beryl Hospital, Pwllheli",W,other,LL53 6TT,,,Betsi Cadwaladr's list of minor injury units; position: its postcode,https://bcuhb.nhs.wales/services/where-to-go/minor-injury-units1/,2026-12-23
+"Bryn Beryl Hospital, Pwllheli",W,other,LL53 6TT,52.91221,-4.39490,Betsi Cadwaladr's list of minor injury units; position: OpenStreetMap way 782623301,https://bcuhb.nhs.wales/services/where-to-go/minor-injury-units1/,2027-01-01
 Denbigh Hospital,W,other,LL16 3ES,,,Betsi Cadwaladr's list of minor injury units; position: its postcode,https://bcuhb.nhs.wales/services/where-to-go/minor-injury-units1/,2026-12-23
 Dolgellau Hospital,W,other,LL40 1NT,,,Betsi Cadwaladr's list of minor injury units; position: its postcode,https://bcuhb.nhs.wales/services/where-to-go/minor-injury-units1/,2026-12-23
 Holywell Hospital,W,other,CH8 7TZ,,,Betsi Cadwaladr's list of minor injury units; position: its postcode,https://bcuhb.nhs.wales/services/where-to-go/minor-injury-units1/,2026-12-23
