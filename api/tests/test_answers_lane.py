@@ -297,7 +297,7 @@ class TestStrongAndWeakGoByTheOtherAreas:
         assert len({p.nation for p in cards}) > 3 and len(cards) > 40
         for p in cards:
             assert all(v.percentile > 50 for v in p.strengths), p.lsoa_name
-            assert all(v.percentile + (v.level_with or 0) < 50 for v in p.weaknesses), p.lsoa_name
+            assert all(v.percentile < 50 for v in p.weaknesses), p.lsoa_name
 
     def test_they_are_the_furthest_from_the_middle(self, cities, cards, ranks):
         by_code = {r["lsoa21cd"]: r for r in ranks.iter_rows(named=True)}
@@ -330,8 +330,7 @@ class TestStrongAndWeakGoByTheOtherAreas:
             }
             for v in told + p.key_facts + p.strengths + p.weaknesses:
                 if v.id in cities.indicators and row.get(v.id) is not None:
-                    middle = v.percentile + (v.level_with or 0) / 2
-                    assert middle == pytest.approx(min(row[v.id], 99), abs=0.51), v.id
+                    assert v.percentile == pytest.approx(min(row[v.id], 99), abs=0.51), v.id
                 else:
                     assert v.percentile is None, v.id  # a context measure is not judged
 

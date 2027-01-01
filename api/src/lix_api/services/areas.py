@@ -302,9 +302,10 @@ def compared(ranks: Ranks, values: list[IndicatorValue]) -> list[IndicatorValue]
     says nothing of whether it is a good one."""
     for v in values:
         if v.id in ranks["uk"]:
-            v.percentile, v.level_with = ranks["uk"][v.id].told()
-            v.percentile_nation, v.level_with_nation = ranks["nation"][v.id].told()
-            v.percentile_urban_rural, v.level_with_urban_rural = ranks["urban_rural"][v.id].told()
+            uk, nation, alike = (ranks[b][v.id].told() for b in ("uk", "nation", "urban_rural"))
+            v.percentile, v.better_than, v.level_with = uk
+            v.percentile_nation, v.better_than_nation, v.level_with_nation = nation
+            v.percentile_urban_rural, v.better_than_urban_rural, v.level_with_urban_rural = alike
     return values
 
 

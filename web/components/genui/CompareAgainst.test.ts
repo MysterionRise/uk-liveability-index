@@ -63,12 +63,12 @@ describe("what an area does best and worst in, by the page's setting (#579)", ()
   });
 
   it("says how many are level with it, on the setting where many are (#680)", () => {
-    const air = { ...AIR, percentile: 33, level_with: 67, level_with_urban_rural: 12 };
+    const air = { ...AIR, percentile: 66, better_than: 33, level_with: 67, better_than_urban_rural: 0, level_with_urban_rural: 12 };
     const sides = { strengths: [air], weaknesses: [], compared_within: { nation: { strengths: [], weaknesses: [air] }, urban_rural: { strengths: [air], weaknesses: [] } } };
     const over = (base: Base, locale?: "en" | "cy" | "gd" | "ga") => card(base, sides, locale)[0].title;
     expect(over("uk")).toBe("Fine particles (PM2.5): better than 33% of the UK and Ireland, level with 67%");
     expect(over("nation")).toBe("Fine particles (PM2.5): better than 11% of its nation");
-    expect(over("urban_rural")).toBe("Fine particles (PM2.5): better than 97% of similar urban/rural areas, level with 12%");
+    expect(over("urban_rural")).toBe("Fine particles (PM2.5): better than 0% of similar urban/rural areas, level with 12%");
     expect(over("uk", "cy")).toMatch(/: yn well na 33% .*, yn gydradd â 67%$/);
     expect(over("uk", "gd")).toMatch(/: nas fheàrr na 33% .*, co-ionann ri 67%$/);
     expect(over("uk", "ga")).toMatch(/: níos fearr ná 33% .*, cothrom le 67%$/);

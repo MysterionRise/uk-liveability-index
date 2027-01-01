@@ -190,12 +190,14 @@ class Standing(NamedTuple):
     def percentile(self) -> float:
         return self.behind + self.level / 2
 
-    def told(self) -> tuple[float, float | None]:
-        """ "Better than N%", and "level with N%" where that is more than a tenth: whole figures,
-        which with the share ahead make 100. (``told`` of the page's ``lib/layerWording``.)"""
+    def told(self) -> tuple[float, float | None, float | None]:
+        """The percentile, and where more than a tenth are level, "better than N%" and "level with
+        N%": whole figures, which with the share ahead make 100. (``told`` of the page's
+        ``lib/layerWording``.)"""
         behind = percentile(self.behind)
         level = math.floor(self.behind + self.level + 0.5) - behind
-        return (behind, level) if level > MANY_LEVEL else (percentile(self.percentile), None)
+        many = level > MANY_LEVEL
+        return percentile(self.percentile), behind if many else None, level if many else None
 
 
 def better_than(

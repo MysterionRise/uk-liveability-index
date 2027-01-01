@@ -52,9 +52,10 @@ mcp = FastMCP(
         "Scores for neighbourhoods of the UK and Ireland across nine themes, built from open data; "
         "the data pack says which nations are covered (see get_area_profile.nation_name). "
         "Scores are 0–100, higher is better, with country-wide and within-nation "
-        "percentiles; how good an area is in one measure is that measure's percentile (with "
-        "`level_with`, the % that have the same score, where many do), for each is scored on a "
-        "scale of its own. Use search_place to resolve names, then profile, rank, "
+        "percentiles; how good an area is in one measure is that measure's percentile, for each "
+        "is scored on a scale of its own. Where a measure has `better_than`, many areas have the "
+        'same score: quote that and `level_with` ("better than 33%, level with 67%"), and not '
+        "the percentile. Use search_place to resolve names, then profile, rank, "
         "compare or explain areas. Refer to an area a tool has returned by its code: its name "
         "can be another area's. A profile or an explanation of a town or a neighbourhood is of "
         "the whole neighbourhood; one of a council or a postcode district is of one small area of "

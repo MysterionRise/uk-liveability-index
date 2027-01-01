@@ -100,10 +100,12 @@ function Standing({ measure, nation, nationOf, coverageOf, whole }: { measure: I
   const coverageIn = useCoverageIn(limited ? covered : undefined);
   const ofNeighbourhoods = useOfNeighbourhoods();
   const base = state.compare_within;
-  const behind = base === "uk" ? measure.percentile : measure[`percentile_${base}`];
-  const equal = base === "uk" ? measure.level_with : measure[`level_with_${base}`];
-  if (behind == null) return <div>{label}</div>;
-  const { key, pct, level, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), { behind, level: equal ?? 0 }, base, {
+  const among = base === "uk" ? "" : (`_${base}` as const);
+  const middle = measure[`percentile${among}`];
+  if (middle == null) return <div>{label}</div>;
+  // Where many areas are level, the share that is behind, and not the middle of them (#680)
+  const place = { behind: measure[`better_than${among}`] ?? middle, level: measure[`level_with${among}`] ?? 0 };
+  const { key, pct, level, ownNation } = hoverWording(layerReading(manifest, `indicator:${measure.id}`), place, base, {
     ownHeadline: headlineWithin(manifest)[nation] === "nation",
     limited,
     of: whole ? "neighbourhood" : "small area",

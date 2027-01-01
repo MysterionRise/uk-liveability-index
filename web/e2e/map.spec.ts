@@ -403,7 +403,7 @@ test("a neighbourhood has the place on a measure's map that the explanation of i
   const inView = await page.evaluate(() => (window as any).__map.queryRenderedFeatures({ layers: ["msoa-fill"] }).map((f: { id: string }) => f.id) as string[]);
   const some = [...new Set(inView)].sort().filter((_, i, all) => i % Math.ceil(all.length / 24) === 0);
 
-  type Places = { id: string } & Record<string, number | null>;
+  type Places = { id: string; percentile: number | null; percentile_nation: number | null; percentile_urban_rural: number | null };
   const told = new Map<string, Map<string, Places>>();
   for (const code of some) {
     const reply = await page.request.get(`${api}/explain/${code}`);
@@ -416,18 +416,13 @@ test("a neighbourhood has the place on a measure's map that the explanation of i
   // One that is ranked within each nation on every setting, one of three nations, and two where
   // many areas are level, which the third decimal set apart (#668)
   for (const id of ["crime_violence", "rail_service", "gp_quality", "no2"]) {
-    for (const [c, of] of [["uk", ""], ["nation", "_nation"], ["urban_rural", "_urban_rural"]]) {
+    for (const [c, key] of [["uk", "percentile"], ["nation", "percentile_nation"], ["urban_rural", "percentile_urban_rural"]] as const) {
       const before = await page.evaluate(() => performance.getEntriesByName("lix-recolour").length);
       await page.evaluate((view) => void (location.hash = encodeURIComponent(JSON.stringify(view))), { l: `indicator:${id}`, ...(c === "uk" ? {} : { c }) });
       await page.waitForFunction((n) => performance.getEntriesByName("lix-recolour").length > n, before);
       const places = await page.evaluate((ids) => ids.map((of) => (window as any).__map.getFeatureState({ source: "msoa", sourceLayer: "msoa", id: of }).v as number | null), codes);
-      // The colour is the middle of the areas that are level with it (#680)
-      const middle = codes.map((code) => {
-        const v = told.get(code)!.get(id)!;
-        return v[`percentile${of}`] == null ? null : v[`percentile${of}`]! + (v[`level_with${of}`] ?? 0) / 2;
-      });
-      const apart = codes.filter((_, i) => (middle[i] == null ? places[i] != null : !(Math.abs(Math.min(99, places[i]!) - middle[i]!) <= 0.51)));
-      expect(apart, `${id}, ${c}`).toEqual([]);
+      const onMap = places.map((v) => (v == null ? null : Math.min(99, Math.floor(v + 0.5))));
+      expect(onMap, `${id}, ${c}`).toEqual(codes.map((code) => told.get(code)!.get(id)![key]));
     }
   }
 });
@@ -527,7 +522,8 @@ for (const [what, code, zoom] of [["a small area", "E01011309", 11], ["a neighbo
       await page.mouse.move(box.x + at![0] - 1, box.y + at![1]);
       await page.mouse.move(box.x + at![0], box.y + at![1]);
       const equal = air[`level_with${of}`];
-      await expect(hover).toHaveText(new RegExp(`better than ${air[`percentile${of}`]}% of [^,]*${equal ? `, level with ${equal}%` : ""}$`));
+      const said = air[equal ? `better_than${of}` : `percentile${of}`];
+      await expect(hover).toHaveText(new RegExp(`better than ${said}% of [^,]*${equal ? `, level with ${equal}%` : ""}$`));
     }
     const text = (await hover.textContent())!.split("NO₂")[1];
     await page.getByTestId("tab-area").click();

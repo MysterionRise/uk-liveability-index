@@ -87,7 +87,7 @@ const MANY_LEVEL = 10;
 /** "Better than N%", and "level with N%" where that is more than a tenth (else 0): whole figures,
  * which with the share ahead make 100. By the middle of their equals two neighbourhoods in three
  * were "better than 66%" for nitrogen dioxide, with 33% behind them (#680). Of what was told
- * before (the API's two figures) it makes the same again. */
+ * before (`better_than` and `level_with` of the API) it makes the same again. */
 function told({ behind, level }: Standing): { pct: number; level: number } {
   const pct = pctRank(behind);
   const equal = Math.floor(behind + level + 0.5) - pct;

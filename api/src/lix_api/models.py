@@ -138,25 +138,34 @@ class IndicatorValue(BaseModel):
     )
     percentile: float | None = Field(
         None,
-        description="Of a scored measure in a profile or an explanation: better than this % of "
-        "areas, as the map says it. Of every area in the build, or of those in the area's "
-        "nation where `benchmark` is nation or the nation compares its areas among themselves "
-        "(`percentile_within`). A strength and a weak spot go by it, not by the score",
+        description="Of a scored measure in a profile or an explanation: its place among the "
+        "areas, as the map colours it. The % of them that are behind, and half of those with the "
+        "same score. Of every area in the build, or of those in the area's nation where "
+        "`benchmark` is nation or the nation compares its areas among themselves "
+        "(`percentile_within`). Where `better_than` is given, say that and `level_with` instead",
+    )
+    better_than: float | None = Field(
+        None,
+        description="The % of the same areas that are truly behind, with a lower score. Given "
+        "with `level_with`, where more than a tenth are level",
     )
     level_with: float | None = Field(
         None,
-        description="This % of the same areas have the same score, where more than a tenth do: "
-        "the area is better than `percentile`% and level with this %, and the rest are ahead",
+        description="The % of the same areas that have the same score, where that is more than a "
+        "tenth: the area is better than `better_than`% and level with this %, and the rest are "
+        "ahead",
     )
     percentile_nation: float | None = Field(
         None, description="`percentile` among the areas of its nation"
     )
+    better_than_nation: float | None = Field(None, description="`better_than` among those")
     level_with_nation: float | None = Field(None, description="`level_with` among those")
     percentile_urban_rural: float | None = Field(
         None,
         description="`percentile` among the areas of its urban/rural class; among those of its "
         "nation where `benchmark` is nation and several nations have the measure",
     )
+    better_than_urban_rural: float | None = Field(None, description="`better_than` among those")
     level_with_urban_rural: float | None = Field(None, description="`level_with` among those")
     quality: str = "ok"
     role: str = "scored"

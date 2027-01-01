@@ -149,11 +149,6 @@ class TestItIsComparedWithTheOtherNeighbourhoods:
             def same(shown, base, column, among=among):
                 assert shown == percentile(among[base][column]), (code, base, column)
 
-            # Of a measure, the middle of the areas that are level with it (#680)
-            def middle(v, base, among=among):
-                shown = v.percentile + (v.level_with or 0) / 2
-                assert shown == pytest.approx(min(among[base][f"n__{v.id}"], 99), abs=0.51), v.id
-
             same(card.overall_percentile_all, "all", "overall")
             same(card.overall_percentile_nation, "nation", "overall")
             same(card.overall_percentile_urban_rural, "type", "overall")
@@ -170,7 +165,7 @@ class TestItIsComparedWithTheOtherNeighbourhoods:
             seen.add(headline)
             for v in (*card.strengths, *card.weaknesses):
                 base = "nation" if own or v.benchmark == "nation" else "all"
-                middle(v, base)
+                same(v.percentile, base, f"n__{v.id}")
         assert seen == {"nation", "all"}
 
     def test_no_strength_is_below_the_middle_of_them(self, cities, ranked):

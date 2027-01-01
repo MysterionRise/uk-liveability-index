@@ -48,13 +48,25 @@ export type Code1 = string | null;
  */
 export type Benchmark = "uk" | "nation";
 /**
+ * The % of the same areas that are truly behind, with a lower score. Given with `level_with`, where more than a tenth are level
+ */
+export type BetterThan = number | null;
+/**
+ * `better_than` among those
+ */
+export type BetterThanNation = number | null;
+/**
+ * `better_than` among those
+ */
+export type BetterThanUrbanRural = number | null;
+/**
  * What to keep in mind when reading this figure (English): what it counts, what it is an average of, where the nations differ. Say what matters of it when the figure is quoted, and judge high or low by the percentile, or without one by the score, not by the size of the figure
  */
 export type Caveats = string | null;
 export type Id1 = string;
 export type Label = string;
 /**
- * This % of the same areas have the same score, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead
+ * The % of the same areas that have the same score, where that is more than a tenth: the area is better than `better_than`% and level with this %, and the rest are ahead
  */
 export type LevelWith = number | null;
 /**
@@ -66,7 +78,7 @@ export type LevelWithNation = number | null;
  */
 export type LevelWithUrbanRural = number | null;
 /**
- * Of a scored measure in a profile or an explanation: better than this % of areas, as the map says it. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). A strength and a weak spot go by it, not by the score
+ * Of a scored measure in a profile or an explanation: its place among the areas, as the map colours it. The % of them that are behind, and half of those with the same score. Of every area in the build, or of those in the area's nation where `benchmark` is nation or the nation compares its areas among themselves (`percentile_within`). Where `better_than` is given, say that and `level_with` instead
  */
 export type Percentile = number | null;
 /**
@@ -1005,6 +1017,9 @@ export interface StrongAndWeak {
  */
 export interface IndicatorValue {
   benchmark?: Benchmark;
+  better_than?: BetterThan;
+  better_than_nation?: BetterThanNation;
+  better_than_urban_rural?: BetterThanUrbanRural;
   caveats?: Caveats;
   id: Id1;
   label: Label;

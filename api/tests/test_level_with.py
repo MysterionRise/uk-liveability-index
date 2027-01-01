@@ -85,12 +85,12 @@ def level(request, cities, small, whole):
     return codes[::step], {base: shares(table, cities, base) for base in BASES}
 
 
-def whole_figures(less: float, more: float) -> tuple[float, float | None]:
-    """ "Better than N%", and "level with N%" where that is more than a tenth."""
+def whole_figures(less: float, more: float) -> tuple[float, float | None, float | None]:
+    """The middle of the equals, and "better than N%" and "level with N%" where that is more than a
+    tenth."""
+    middle = min(99, math.floor((less + 100 - more) / 2 + 0.5))
     behind, level = min(99, math.floor(less + 0.5)), math.floor(100 - more + 0.5)
-    if level - behind > 10:
-        return behind, level - behind
-    return min(99, math.floor((less + 100 - more) / 2 + 0.5)), None
+    return (middle, behind, level - behind) if level - behind > 10 else (middle, None, None)
 
 
 def test_a_strength_has_more_than_half_behind_it_and_a_weak_spot_more_than_half_ahead(
@@ -142,14 +142,14 @@ def test_the_card_and_the_explanation_say_how_many_are_level(cities, level):
                 if (pair := shares[base][code][v.id]) is None:
                     continue
                 of = "" if base == "uk" else f"_{base}"
-                said = getattr(v, f"percentile{of}"), getattr(v, f"level_with{of}")
-                less, level = whole_figures(*pair)
-                # Half a percent can fall on either side of the last digit of a sum
-                assert said[0] == pytest.approx(less, abs=pair_at_a_half(pair)), (code, base, v.id)
-                assert (said[1] is None) is (level is None), (code, base, v.id)
-                if level is not None:
-                    assert said[1] == pytest.approx(level, abs=pair_at_a_half(pair))
-                    told[base] += 1
+                fields = ("percentile", "better_than", "level_with")
+                for name, right in zip(fields, whole_figures(*pair)):
+                    said, at = getattr(v, name + of), (code, base, v.id, name)
+                    assert (said is None) is (right is None), at
+                    # Half a percent can fall on either side of the last digit of a sum
+                    if right is not None:
+                        assert said == pytest.approx(right, abs=pair_at_a_half(pair)), at
+                        told[base] += name == "level_with"
     assert min(told.values()) > 100
 
 
@@ -158,7 +158,8 @@ def pair_at_a_half(pair: tuple[float, float]) -> float:
 
 
 def test_the_assistant_reads_it_too(cities):
-    """By what the page compares with, and without the figures of the other bases."""
+    """By what the page compares with, without the figures of the other bases, and as one
+    percentile: the share that is behind."""
     code, v = next(
         (code, v)
         for code in cities.features["lsoa21cd"][::60]
@@ -166,9 +167,9 @@ def test_the_assistant_reads_it_too(cities):
         if v.level_with and v.level_with_urban_rural and v.level_with_nation is None
     )
     for base, said in (
-        ("uk", (v.percentile, v.level_with)),
+        ("uk", (v.better_than, v.level_with)),
         ("nation", (v.percentile_nation, None)),
-        ("urban_rural", (v.percentile_urban_rural, v.level_with_urban_rural)),
+        ("urban_rural", (v.better_than_urban_rural, v.level_with_urban_rural)),
     ):
         for earlier in (True, False):
             why = explain.explain_score(cities, code)
@@ -176,11 +177,15 @@ def test_the_assistant_reads_it_too(cities):
             rows = {m["id"]: m for c in read["contributions"] for m in c["indicators"]}
             assert (rows[v.id]["percentile"], rows[v.id].get("level_with")) == said
             assert "level_with" not in rows[v.id] or said[1]
+            assert "better_than" not in rows[v.id]
             assert not [k for k in rows[v.id] if k.endswith(("_nation", "_urban_rural"))]
-    # And so does a script that asks over MCP
-    brief = brief_explanation(explain.explain_score(cities, code), sources=True, every_base=True)
-    rows = {m["id"]: m for c in brief["contributions"] for m in c["indicators"]}
-    assert rows[v.id]["level_with"] == v.level_with and "level_with_nation" not in rows[v.id]
+    # A script that asks over MCP gets the percentile that it always had, and the two shares
+    brief = brief_explanation(explain.explain_score(cities, code), one_theme=False, sources=True)
+    row = {m["id"]: m for c in brief["contributions"] for m in c["indicators"]}[v.id]
+    assert [row[k] for k in ("percentile", "better_than", "level_with")] == [
+        v.percentile, v.better_than, v.level_with,
+    ]  # fmt: skip
+    assert row["better_than"] < row["percentile"] < row["better_than"] + row["level_with"]
 
 
 def explained(cities, code) -> dict:
@@ -191,13 +196,13 @@ def explained(cities, code) -> dict:
 @pytest.mark.parametrize(
     ("behind", "level", "said"),
     [
-        (32.7, 67.3, (33, 67)),  # Petersfield's nitrogen dioxide, among the neighbourhoods
-        (32.5, 67.5, (33, 67)),  # never more than 100 together
-        (40.4, 10.2, (40, 11)),
-        (40.0, 10.4, (45, None)),  # "level with 10%" is not more than a tenth
-        (72.3, 0.1, (72, None)),
-        (0, 55.2, (0, 55)),
-        (99.9, 0, (99, None)),
+        (32.7, 67.3, (66, 33, 67)),  # Petersfield's nitrogen dioxide, among the neighbourhoods
+        (32.5, 67.5, (66, 33, 67)),  # never more than 100 together
+        (40.4, 10.2, (46, 40, 11)),
+        (40.0, 10.4, (45, None, None)),  # "level with 10%" is not more than a tenth
+        (72.3, 0.1, (72, None, None)),
+        (0, 55.2, (28, 0, 55)),
+        (99.9, 0, (99, None, None)),
     ],
 )
 def test_the_words_are_whole_figures(behind, level, said):
