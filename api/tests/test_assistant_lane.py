@@ -336,6 +336,15 @@ def test_a_preset_replaces_the_profile_and_a_slider_leaves_it(store):
     assert "Sunny commuter" not in _state_lines(state)
 
 
+def test_which_of_two_places_is_cheaper_is_a_comparison(store):
+    """ "Is it cheaper to rent in Manchester or in Salford?" was ranked in half of the runs. The
+    case ``rent_between_two_councils`` asks the model."""
+    from lix_api.agent.agent import agent
+
+    text = agent._function_toolset.tools["compare_areas"].description
+    assert "is A cheaper" in text and "never ranked" in text
+
+
 def test_set_weights_lists_the_themes_and_their_range(store):
     from lix_api.agent.agent import agent
 

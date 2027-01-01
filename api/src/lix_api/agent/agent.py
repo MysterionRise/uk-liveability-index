@@ -786,7 +786,8 @@ def compare_areas(
     areas: list[str],
     measures: Annotated[list[MeasureName] | None, Field(max_length=MAX_ALSO_SHOW)] = None,
 ) -> ToolReturn:
-    """Compare 2–5 areas side by side.
+    """Compare 2–5 areas side by side. Also for "is A cheaper, safer or greener than B?": places
+    that the user names are compared, never ranked.
 
     Args:
         areas: each the `code` of an area a tool has returned ("the top two" of a ranking),

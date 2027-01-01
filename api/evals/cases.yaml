@@ -391,6 +391,8 @@ cases:
     category: lookup
     turns: ["Is it cheaper to rent in Manchester or in Salford?"]
     expect:
+      # Two places that the question names: a ranking has the first few and a limit beside it
+      forbid_tools: [rank_areas]
       reply_any: ["a month", "per month", "monthly", "/month"]
       quotes: private_rent
       grounded: true
