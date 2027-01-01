@@ -801,7 +801,12 @@ class Comparison(BaseModel):
         default_factory=dict,
         description="Set when the areas are in different nations: the rows, of those with "
         "a figure in both, that the nations measure from different sources (indicator id → "
-        "why, in English)",
+        "why, in English). A row in pounds is not among them (`published_by`)",
+    )
+    published_by: dict[str, dict[str, list[str]]] = Field(
+        default_factory=dict,
+        description="The rows in pounds whose figures come from different publishers in the "
+        "areas' nations: indicator id → source → the nations it is of. They are one order",
     )
     estimated: dict[str, list[str]] = Field(
         default_factory=dict,
@@ -815,7 +820,8 @@ class Comparison(BaseModel):
     note: str | None = Field(
         None,
         description="How to speak of the rows in across_nations (English): each area's "
-        "figure as its own nation's, never one against the other; of estimated figures; of "
+        "figure as its own nation's, never one against the other; of whose figures those of "
+        "`published_by` are, and of when; of estimated figures; of "
         "overalls that rest on different themes; of themes the weights switch off; and of the "
         "measures asked about, those that are not here (`not_checked`) too",
     )

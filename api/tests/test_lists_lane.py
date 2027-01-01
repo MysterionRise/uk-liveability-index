@@ -731,12 +731,40 @@ class TestEveryRowSaysWhichWayIsBetter:
         assert f"Typical house price (dearest), {missing}" in chapel_allerton["worst_on"]
         assert missing not in " ".join(dublin["best_on"] + dublin["worst_on"])
 
-    def test_nothing_is_dearer_where_prices_are_level_missing_or_not_one_measure(self, cities):
+    def test_nothing_is_dearer_where_prices_are_level_or_missing(self, cities):
         for prices in ((300_000.2, 300_000.1), (300_000, None), (None, None)):
             assert "to_buy" not in self.reread(cities, *self.TWO, house_price=prices), prices
-        across = compare.compare_areas(cities, ["Headingley, Leeds", "Morningside, Edinburgh"])
-        assert "house_price" in across.across_nations
-        assert "to_buy" not in self.read(cities, "Headingley, Leeds", "Morningside, Edinburgh")
+
+    def test_of_two_nations_one_is_the_cheaper_and_it_says_whose_prices_they_are(self, cities):
+        """A list had York's prices and Edinburgh's in one order, and a comparison of the two said
+        not to say which is cheaper."""
+        refs = ["Headingley, Leeds", "Morningside, Edinburgh"]
+        page = compare.compare_areas(cities, refs)
+        assert "house_price" not in page.across_nations
+        assert page.published_by == {
+            "house_price": {"price_paid": ["E"], "ros_house_prices": ["S"]}
+        }
+        # The deprivation of each is its own nation's, as before
+        across = page.note.partition("Give each area's figure")[0]
+        assert "Income deprivation" in across and "Typical house price" not in across
+        [price] = [r for r in page.rows if r.measure == "indicator:house_price"]
+        cheaper = min(page.areas, key=lambda a: a.indicators["house_price"])
+        assert price.best == [cheaper.code]
+        for source, nation in (("price_paid", "England"), ("ros_house_prices", "Scotland")):
+            known = cities.manifest["sources"][source]
+            title, period = known["title"].partition(" (")[0], known["period"]["label"]
+            assert f"{nation}: {title} ({period})" in page.note
+        assert "say which area has the lower one" in page.note
+        assert "Say in one line of when each is" in page.note
+        read = self.read(cities, *refs)
+        assert read["note"] == page.note and "not_one_measure" not in str(read.get("to_buy"))
+        assert read["to_buy"].startswith("Morningside West and Craighouse is the dearer to buy (")
+        assert "Typical house price" not in read["rows"]  # said under each area, as of one nation
+
+    def test_prices_of_one_nation_need_no_word_on_their_sources(self, cities):
+        for refs in (self.TWO, ("Headingley, Leeds", "Cardiff")):  # one Land Registry
+            page = compare.compare_areas(cities, list(refs))
+            assert page.published_by == {} and "different sources" not in (page.note or "")
 
     def test_a_better_housing_score_makes_no_dearer_area_more_affordable(self, cities):
         """Garforth East is dearer than Far Headingley and has the better score on "Housing &

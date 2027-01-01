@@ -16,7 +16,9 @@ vi.mock("@/components/AppData", () => ({
   useData: () => ({
     manifest: {
       themes: { safety: { label: "Safety" }, education: { label: "Schools & childcare" }, housing: { label: "Housing & affordability" } },
-      indicators: [], presets: { balanced: { label: "Balanced" } }, geography: { active: ["E", "N", "I"], nations: {} },
+      indicators: [{ id: "house_price", label: "Typical house price", unit: "£", theme: "housing" }],
+      sources: { price_paid: { period: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" } }, ros_house_prices: { period: { label: "calendar year 2023", start: "2023-01-01", end: "2023-12-31", kind: "year" } } },
+      presets: { balanced: { label: "Balanced" } }, geography: { active: ["E", "N", "I"], nations: {} },
     },
   }),
   useLiveability: () => ({ state: { profile: null, preset: "balanced" } }),
@@ -69,6 +71,38 @@ describe("overall scores that rest on different themes", () => {
     const same = { ...ACROSS, overall_excludes: {}, rows: [row("overall", ["N21000710"]), ...ACROSS.rows!.slice(1)] } as Comparison;
     expect(bold(card(same))).toEqual(["63", "11"]);
     expect(lines(card(same))).toEqual([]);
+  });
+});
+
+// A list had York's prices and Edinburgh's in one order, and the card of the two named none as the cheaper
+describe("prices that the nations publish apart", () => {
+  const priced = {
+    ...ACROSS,
+    areas: [["E06000014", "York", 313_854], ["S12000036", "City of Edinburgh", 277_472]].map(([code, name, house_price]) =>
+      ({ ...area(code as string, name as string, 60, 50, 50), indicators: { house_price } })),
+    rows: [{ measure: "indicator:house_price", label: "Typical house price", unit: "£", better: "lower", best: ["S12000036"] }],
+    overall_excludes: {}, measures: ["indicator:house_price"], indicator_labels: { house_price: "Typical house price" },
+    published_by: { house_price: { price_paid: ["E"], ros_house_prices: ["S"] } },
+  } as unknown as Comparison;
+  const said = (html: string) => html.match(/data-testid="other-sources"[^>]*>(.*?)<\/p>/s)?.[1].replaceAll("&#x27;", "'").replaceAll("<!-- -->", "");
+
+  it("has the lower one in bold, and says whose the figures are and of when", () => {
+    const html = card(priced);
+    expect(bold(html).join()).toContain("277");
+    expect(bold(html).join()).not.toContain("313");
+    expect(said(html)).toBe("Typical house price: These figures come from different sources: England (November 2025 – October 2026) and Scotland (2023).");
+    expect(html).not.toContain("across-nations");
+  });
+
+  it.each([["cy", cy, "a'r Alban (2023)"], ["gd", gd, "Alba (2023)"], ["ga", ga, "Albain (2023)"]])("does so in %s", (locale, messages, scotland) => {
+    expect(said(card(priced, locale, messages))?.toLowerCase()).toContain(scotland.toLowerCase());
+  });
+
+  it("says nothing of a row that is not shown, or where one source has both", () => {
+    const before = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`other_${i}`, `Other ${i}`]));
+    const last = { ...priced, measures: [], indicator_labels: { ...before, ...priced.indicator_labels } };
+    expect(said(card(last))).toBeUndefined();
+    expect(said(card({ ...priced, published_by: { house_price: { price_paid: ["E", "W"] } } }))).toBeUndefined();
   });
 });
 

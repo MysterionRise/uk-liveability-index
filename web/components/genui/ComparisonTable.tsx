@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 
 import { useData } from "@/components/AppData";
 import { NotChecked } from "@/components/genui/NotChecked";
+import { useSourcesLine } from "@/components/genui/OneOrder";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, Chevron, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { acrossNations, leftOutOf } from "@/lib/cards";
@@ -34,6 +35,7 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
   const presetName = usePresetLabel();
   const level = useLevelWords();
   const words = useMeasureWords();
+  const sourcesLine = useSourcesLine();
   const units = new Map(manifest?.indicators.map((i) => [i.id, i.unit]));
   // Donegal is a council and an electoral division in it: such a name has its level behind it, as
   // on the area's card (#619). Neighbourhoods of two councils come with the council's name
@@ -46,6 +48,11 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
   const shown = new Set([...(comparison.measures ?? []).map((m) => m.replace("indicator:", "")), ...first, ...added, ...(opened ? rest : [])]);
   const across = acrossNations(comparison).filter((r) => shown.has(r.id));
   const why = new Map(across.map((r) => [r.id, r.note]));
+  // Pounds are one order whoever publishes them (#649): whose they are, and of when
+  const published = Object.entries(comparison.published_by ?? {}).flatMap(([id, by]) => {
+    const line = shown.has(id) && sourcesLine(by);
+    return line ? [{ id, line }] : [];
+  });
   // The scores that are without a measure the area has no figure for: likewise (#524)
   const leftOut = leftOutOf({ areas }, (id) => manifest?.indicators.find((i) => i.id === id)?.theme);
   // The API says which areas a row favours: none where the figures are not like for like, as
@@ -199,6 +206,11 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
           {t(l.share < 1 ? "leftOutPart" : "leftOut", {
             area: l.area, theme: labels.theme(l.theme), measure: labels.indicator(l.id), share: Math.round(l.share * 100),
           })}
+        </p>
+      ))}
+      {published.map(({ id, line }) => (
+        <p key={id} className="mt-2 text-xs text-[var(--text-secondary)]" data-testid="other-sources">
+          {labels.indicator(id)}: {line}
         </p>
       ))}
       {across.length > 0 && (

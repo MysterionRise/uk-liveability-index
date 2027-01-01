@@ -62,6 +62,7 @@ const withMore = (comparison: Comparison, more: Comparison[]): Comparison =>
       indicator_labels: { ...all.indicator_labels, ...m.indicator_labels },
       stand_ins: { ...m.stand_ins, ...all.stand_ins },
       across_nations: { ...m.across_nations, ...all.across_nations },
+      published_by: { ...m.published_by, ...all.published_by },
       estimated: { ...m.estimated, ...all.estimated },
       rows: [...(all.rows ?? []), ...(m.rows ?? []).filter((r) => !all.rows?.some((of) => of.measure === r.measure))],
     }),

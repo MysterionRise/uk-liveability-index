@@ -12,6 +12,25 @@ import { formatPeriod } from "@/lib/period";
 
 type Nation = "E" | "W" | "S" | "N" | "I";
 
+/** "These figures come from different sources: England and Wales (October 2025 to September 2026)
+ * and Scotland (2023).", of the sources and the nations each is of. Null where they are one. */
+export function useSourcesLine(): (published?: Record<string, string[]>) => string | null {
+  const t = useTranslations("Ranked");
+  const nations = useTranslations("Nations");
+  const locale = useLocale();
+  const join = useListJoiner();
+  const months = useMonths();
+  const { manifest } = useData();
+  return (published = {}) => {
+    const list = Object.entries(published).flatMap(([source, its]) => {
+      const period = manifest?.sources?.[source]?.period;
+      const names = join(its.filter((c) => nations.has(`in_${c}` as "in_E")).map((c) => nations(c as Nation)));
+      return names ? [names + (period ? ` (${formatPeriod(period, BCP47[locale as Locale] ?? "en-GB", months)})` : "")] : [];
+    });
+    return list.length > 1 ? t("otherSources", { list: join(list) }) : null;
+  };
+}
+
 /** What a reader needs to know of an order that several nations are in: that the list is of one of
  * them, for each makes its own index of deprivation; that their scores for a theme are not made
  * from the same measures (all ten of "the best in the UK for health services" were in Northern
@@ -23,8 +42,7 @@ export function OneOrder({ result }: { result: RankResult }) {
   const locale = useLocale();
   const labels = useLabels();
   const join = useListJoiner();
-  const months = useMonths();
-  const { manifest } = useData();
+  const sourcesLine = useSourcesLine();
   const { one_nation: own, sort_by: by, sort_label: label } = result;
   const known = (code: string) => nations.has(`in_${code}` as "in_E");
 
@@ -51,12 +69,8 @@ export function OneOrder({ result }: { result: RankResult }) {
     });
     lines.push([t("notAlike"), ...only, t("oneAtATime")].join(" "));
   }
-  const published = Object.entries(result.published_by ?? {}).flatMap(([source, its]) => {
-    const period = manifest?.sources?.[source]?.period;
-    const names = join(its.filter(known).map((c) => nations(c as Nation)));
-    return names ? [names + (period ? ` (${formatPeriod(period, BCP47[locale as Locale] ?? "en-GB", months)})` : "")] : [];
-  });
-  if (published.length > 1) lines.push(t("otherSources", { list: join(published) }));
+  const sources = sourcesLine(result.published_by);
+  if (sources) lines.push(sources);
   return lines.map((line) => (
     <p key={line} className="mb-1 text-xs text-[var(--text-secondary)]" data-testid="one-order">
       {line}

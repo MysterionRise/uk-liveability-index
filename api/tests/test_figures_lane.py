@@ -220,11 +220,9 @@ class TestAcrossNations:
             as_scotland(carried(store, {"house_price": {"E": 3e5, "W": 2e5}})),
             [LEEDS, "S01001880"],
         )
-        note = c.across_nations["house_price"]
-        assert "England: price_paid" in note and "Scotland: ros_house_prices" in note
-        assert "nspl" not in note
-        assert "In Scotland the Registers of Scotland publish annual medians" in note
-        assert "Lower prices score as more affordable" not in note
+        assert "house_price" not in c.across_nations
+        assert c.published_by == {"house_price": {"price_paid": ["E"], "ros_house_prices": ["S"]}}
+        assert "England: price_paid; Scotland: ros_house_prices" in c.note
 
     def test_only_a_row_both_areas_have_is_flagged(self, store):
         c = compare.compare_areas(store, [LEEDS, DUBLIN])

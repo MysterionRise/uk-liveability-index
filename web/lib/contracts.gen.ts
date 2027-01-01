@@ -322,7 +322,7 @@ export type Reason =
  */
 export type NotCompared = NotChecked[];
 /**
- * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too
+ * How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of whose figures those of `published_by` are, and of when; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too
  */
 export type Note = string | null;
 export type Preset1 = string;
@@ -1064,13 +1064,14 @@ export interface Comparison {
   note?: Note;
   overall_excludes?: OverallExcludes;
   preset: Preset1;
+  published_by?: PublishedBy;
   rows?: Rows;
   stand_ins?: StandIns;
   theme_labels: ThemeLabels;
   theme_weights?: ThemeWeights;
 }
 /**
- * Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id → why, in English)
+ * Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id → why, in English). A row in pounds is not among them (`published_by`)
  */
 export interface AcrossNations {
   [k: string]: string;
@@ -1126,6 +1127,14 @@ export interface Measured {
  */
 export interface OverallExcludes {
   [k: string]: string[];
+}
+/**
+ * The rows in pounds whose figures come from different publishers in the areas' nations: indicator id → source → the nations it is of. They are one order
+ */
+export interface PublishedBy {
+  [k: string]: {
+    [k: string]: string[];
+  };
 }
 /**
  * Substitute indicator → the usual indicator it stands in for, where an area's nation lacks the usual one
@@ -1509,7 +1518,7 @@ export interface RankResult {
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
-  published_by?: PublishedBy;
+  published_by?: PublishedBy1;
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
@@ -1542,7 +1551,7 @@ export interface OverallExcludes1 {
 /**
  * Of a list of several nations in the order of one figure that they do not all publish together (a price): the source → the nations that it is of
  */
-export interface PublishedBy {
+export interface PublishedBy1 {
   [k: string]: string[];
 }
 /**

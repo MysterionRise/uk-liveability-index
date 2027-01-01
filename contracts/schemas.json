@@ -687,7 +687,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id \u2192 why, in English)",
+          "description": "Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id \u2192 why, in English). A row in pounds is not among them (`published_by`)",
           "title": "Across Nations",
           "type": "object"
         },
@@ -750,7 +750,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too",
+          "description": "How to speak of the rows in across_nations (English): each area's figure as its own nation's, never one against the other; of whose figures those of `published_by` are, and of when; of estimated figures; of overalls that rest on different themes; of themes the weights switch off; and of the measures asked about, those that are not here (`not_checked`) too",
           "title": "Note"
         },
         "overall_excludes": {
@@ -767,6 +767,20 @@
         "preset": {
           "title": "Preset",
           "type": "string"
+        },
+        "published_by": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "description": "The rows in pounds whose figures come from different publishers in the areas' nations: indicator id \u2192 source \u2192 the nations it is of. They are one order",
+          "title": "Published By",
+          "type": "object"
         },
         "rows": {
           "description": "The table row by row: what was asked about (`measures`), the overall, each theme, each indicator. Which area a row favours is said here, so nobody need work out whether more is better",

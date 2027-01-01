@@ -464,17 +464,10 @@ def _published_note(store: Store, label: str | None, published: dict[str, list[s
     Scotland's prices are two years older than England's."""
     if not published:
         return None
-    said = []
-    for source, nations in published.items():
-        known = store.manifest["sources"][source]
-        period = (known.get("period") or {}).get("label")
-        said.append(
-            f"{' and '.join(store.nation_names[n] for n in nations)}: "
-            f"{known['title'].partition(' (')[0]}{f' ({period})' if period else ''}"
-        )
     return (
         f"{label} is in one order here, and the figures come from different sources: "
-        f"{'; '.join(said)}. Say in one line that they are not all published in the same way"
+        f"{compare.whose_figures(store, published)}. Say in one line that they are "
+        "not all published in the same way"
     )
 
 

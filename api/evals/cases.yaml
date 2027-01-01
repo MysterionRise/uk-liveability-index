@@ -493,6 +493,17 @@ cases:
       rows_right_way_round: true
       grounded: true
 
+  # A list has the two prices in one order, and the comparison said not to name the cheaper (#649)
+  - name: cheaper_across_the_border
+    category: lookup
+    turns: ["Is it cheaper to buy a home in York or in Edinburgh?"]
+    expect:
+      tools: [compare_areas]
+      rows_right_way_round: true
+      reply_any: ["2023", "different year", "different source", "different period"]
+      reply_none: ["can't say which", "cannot say which", "can't be compared"]
+      grounded: true
+
   # Dundalk leads by 3.6 points on seven themes against eight, and by 1.1 on the same (#410)
   - name: overall_across_the_border
     category: lookup
