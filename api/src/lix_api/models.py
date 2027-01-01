@@ -610,6 +610,21 @@ class RankResult(BaseModel):
         description='Where the list is of whole countries (no `within`, or "the UK", "Great '
         'Britain"): the codes of the nations that it covers',
     )
+    one_nation: str | None = Field(
+        None,
+        description="The nation that the list is of, where it is in the order of an index that "
+        "each nation makes for itself and the circle around `place` takes in more than one",
+    )
+    counted_in: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Of a list of several nations by a theme's score: each measure that not all of "
+        "them have in it → the nations that do. Who is measured by fewer can come first for that",
+    )
+    published_by: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="Of a list of several nations in the order of one figure that they do not all "
+        "publish together (a price): the source → the nations that it is of",
+    )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(
         description="How many of the `total` passed the filters and have the measure ranked by; "

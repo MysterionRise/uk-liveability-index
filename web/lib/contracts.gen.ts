@@ -650,6 +650,10 @@ export type NotChecked1 = NotChecked[];
  */
 export type Note4 = string | null;
 /**
+ * The nation that the list is of, where it is in the order of an index that each nation makes for itself and the circle around `place` takes in more than one
+ */
+export type OneNation = string | null;
+/**
  * What the list is sorted by and which end is first (English)
  */
 export type Order = string | null;
@@ -1366,6 +1370,7 @@ export interface RankResult {
   bbox?: Bbox3;
   candidates: Candidates;
   contradictory?: Contradictory;
+  counted_in?: CountedIn;
   covers?: Covers;
   direction?: Direction1;
   filters?: Filters;
@@ -1375,10 +1380,12 @@ export interface RankResult {
   near_misses?: NearMisses;
   not_checked?: NotChecked1;
   note?: Note4;
+  one_nation?: OneNation;
   order?: Order;
   overall_excludes?: OverallExcludes1;
   place?: Place1;
   preset: Preset4;
+  published_by?: PublishedBy;
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
@@ -1397,9 +1404,21 @@ export interface RankResult {
   within?: Within1;
 }
 /**
+ * Of a list of several nations by a theme's score: each measure that not all of them have in it → the nations that do. Who is measured by fewer can come first for that
+ */
+export interface CountedIn {
+  [k: string]: string[];
+}
+/**
  * Set when the overall scores do not all rest on the same themes: nation (E, W, S, N or I) → the ids of the themes with a weight that its areas' overall leaves out, for want of open data. A nation that leaves none out is not in it. Ranked by the overall, it is of all the candidates: a list of one nation's areas was still ranked against the others'
  */
 export interface OverallExcludes1 {
+  [k: string]: string[];
+}
+/**
+ * Of a list of several nations in the order of one figure that they do not all publish together (a price): the source → the nations that it is of
+ */
+export interface PublishedBy {
   [k: string]: string[];
 }
 /**

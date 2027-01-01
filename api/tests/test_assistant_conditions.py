@@ -1130,6 +1130,32 @@ class TestTheRepliesOf1January:
     def test_every_home_is_good_broadband(self, reply, right):
         assert self.told("broadband_above_most", "ReplyCheck", reply=reply) == [right]
 
+    @pytest.mark.parametrize(
+        ("case", "reply", "right"),
+        [
+            ("best_in_the_uk_for_health", "398 neighbourhoods share the top score, and none "
+             "of them is in England, whose score also counts patients per GP.", True),
+            ("best_in_the_uk_for_health", "Ten in Belfast lead the UK for health services.", False),
+            ("most_deprived_in_the_uk", "Each nation makes its own index, so which one shall I "
+             "look at?", True),
+            ("most_deprived_in_the_uk", "Nine of the ten most deprived are in Belfast.", False),
+            ("the_dearest_beyond_the_budget", "The dearest are Collingham, Rigton & Harewood "
+             "(£636,057) and Scarcroft. I left your £320,000 budget out of this list.", True),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest. I "
+             "lifted your budget, and the cheapest of the 107 is still £421,993.", False),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest, at "
+             "£636,057.", False),
+            ("the_dearest_beyond_the_budget", "Lady Wood & Oakwood is the dearest within your "
+             "budget, at £317,679.", False),
+            ("dearest_in_the_uk", "Wimbledon Common is first at £2.8 million, then Knightsbridge.",
+             True),
+            ("dearest_in_the_uk", "Kensington and Chelsea is the dearest council.", True),
+            ("dearest_in_the_uk", "The dearest homes are in Edinburgh.", False),
+        ],
+    )  # fmt: skip
+    def test_the_replies_of_lists_by_one_measure(self, case, reply, right):
+        assert self.told(case, "ReplyCheck", reply=reply) == [right]
+
     HEADINGLEY = {"house_price": 261_763, "theme:safety": 45.2}
     CHAPEL = {"house_price": 329_161, "theme:safety": 74}
     LEEDS = {"Headingley": HEADINGLEY, "Chapel Allerton North": CHAPEL}

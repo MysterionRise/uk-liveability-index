@@ -460,6 +460,11 @@
       "overall": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní chuimsíonn a scór iomlán {themes}.",
       "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní ó na figiúirí céanna is atá i ngach náisiún den RA a dhéantar a scór."
     },
+    "oneNation": "Níl ar an liosta ach ceantair {nationIn}: tá a “{label}” féin ag gach náisiún, mar sin ní féidir figiúirí dhá náisiún a chur i gcomparáid.",
+    "notAlike": "Ní ó na bearta céanna a dhéantar an scór seo i ngach náisiún.",
+    "onlyIn": "{nations} amháin: {measures}.",
+    "oneAtATime": "Le hord cothrom a fháil, iarr liosta laistigh de náisiún amháin.",
+    "otherSources": "Tagann na figiúirí seo ó fhoinsí éagsúla: {list}.",
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",
       "no_figure": "Níor seiceáladh é: níl figiúr ag aon cheantar anseo do “{label}”.",

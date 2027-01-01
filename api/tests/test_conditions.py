@@ -624,8 +624,8 @@ class TestTheOrderIsSaid:
         alone = rank(cities, "station", within="Leeds", sort_by="indicator:station_distance")
         assert "other measures" not in alone.order
 
-    def test_across_nations_a_rate_goes_by_its_nations_score(self, cities):
-        r = rank(cities, sort_by="indicator:crime_violence")
+    def test_across_nations_a_share_counted_in_two_ways_goes_by_its_nations_score(self, cities):
+        r = rank(cities, sort_by="indicator:students_share")
         assert "within each nation" in r.order
 
 

@@ -151,7 +151,8 @@ def rank_areas(
     """Rank areas best first (or worst first), optionally within a place/area and under a
     house price; a county as ``within`` ("Devon", "Yorkshire") covers every council in it
     and the result's ``within`` names what was used. ``sort_by`` ("theme:<id>" or
-    "indicator:<id>") ranks by one measure instead. ``level``: lsoa (neighbourhood), msoa
+    "indicator:<id>") ranks by one measure instead: deprivation is "indicator:imd", one
+    nation at a time, and not a low overall score. ``level``: lsoa (neighbourhood), msoa
     (the default), lad (council), region or nation. ``theme_weights``: theme id → 0–3,
     over the preset. A question with several needs ("near the sea, no flooding, a doctor
     without the car") is one call with ``conditions``; the result's ``not_checked`` names

@@ -288,7 +288,7 @@ class TestWithoutAPlace:
         assert nations(r) == UK and r.side.leaves_out == []
         assert "its score is not made from the same figures as in every nation of the UK" in r.note
 
-    @pytest.mark.parametrize("theme", ["transport", "amenities", "climate", "community", "health"])
+    @pytest.mark.parametrize("theme", ["transport", "amenities", "climate", "health"])
     def test_a_theme_that_ireland_makes_from_other_figures_too(self, cities, theme):
         r = rank(cities, sort_by=f"theme:{theme}")
         assert nations(r) == UK and (r.side.why, r.side.leaves_out) == ("score", [])
@@ -343,3 +343,305 @@ def test_a_pack_of_one_country_has_no_side(cities):
     _, weights, multipliers = ranking.resolve_weights(cities)
     for here in ({"I"}, {"E", "N"}, {"S"}):
         assert conds.side_of_the_order(cities, "overall", here, weights, multipliers) is None
+
+
+def measured_by(store, theme: str, nation: str) -> set[str]:
+    return {
+        f"indicator:{i.id}"
+        for i in store.scored
+        if i.theme == theme and nation in store.applicable[i.id]
+    }
+
+
+class TestTheNationsOfTheUK:
+    """All ten of "the best in the UK for health services" were in Northern Ireland: 398 had the
+    same score, and were listed by their codes (#644)."""
+
+    def test_equals_across_nations_are_listed_by_name(self, cities):
+        ten = rank(cities, "UK", sort_by="theme:health", limit=10)
+        first = rank(cities, "UK", sort_by="theme:health").results[: ten.tied_with_last]
+        names = [a.name_en or a.name for a in first]
+        assert {a.sort_score for a in first} == {100} and names == sorted(names)
+        assert len({a.code[0] for a in first}) > 2 and len(nations(ten)) > 1
+        assert "10 of them are on this list, by their names" in ten.note
+
+    def test_within_a_nation_the_nearest_come_first(self, cities):
+        """Edinburgh's neighbourhoods are of one size, and how near the doctor is tells them
+        apart, though each is near enough for the score."""
+        of = ["gp_distance", "pharmacy_distance", "dentist_distance", "hospital_ae_distance"]
+        r = rank(cities, "Edinburgh", sort_by="theme:health", also_show=of)
+        few = rank(cities, "Edinburgh", sort_by="theme:health", limit=5)
+        same = r.results[: few.tied_with_last]
+        total = [sum(a.measures[f"indicator:{m}"].value for m in of) for a in same]
+        half = len(same) // 2
+        assert half > 5 and sum(total[:half]) < 0.9 * sum(total[half : 2 * half])
+        worst = rank(cities, "Edinburgh", sort_by="theme:health", direction="worst")
+        assert [a.code for a in worst.results[-len(same) :]] == [a.code for a in reversed(same)]
+        assert "the furthest past what the score counts as good enough first" in few.note
+        # The last of the worst are near enough as well, and the first of them only just
+        last = rank(cities, "Edinburgh", sort_by="theme:health", direction="worst",
+                    limit=len(worst.results) - 1)  # fmt: skip
+        assert last.results[-1].sort_score == 100
+        assert "the nearest to what the score counts as good enough first" in last.note
+
+    @pytest.mark.parametrize(
+        ("uncut", "best", "said"),
+        [
+            # Ireland's worst for health, first the one 20.7 km from a doctor
+            ([-52.3, -2.1], False, "the furthest short of what the score counts as good enough "
+             "first, then by their names"),
+            ([-2.1, -52.3], True, "the nearest to what the score counts as good enough first, "
+             "then by their names"),
+            ([0, 0], False, "by their names"),
+            ([-52.3, 8.4], False, "by the figures behind the score, the worse first, then by "
+             "their names"),
+        ],
+    )  # fmt: skip
+    def test_the_worst_are_not_past_what_is_good_enough(self, uncut, best, said):
+        """ "The furthest past what the score counts as good enough first" was said of those too."""
+        tied = pl.DataFrame({"s": [0.0, 0.0], ranking.BEYOND: [float(v) for v in uncut]})
+        assert ranking._order_of_equals(tied, "s", best) == said
+
+    def test_how_far_past_is_by_the_scale_and_the_weights_of_the_score(self, cities):
+        """Of a distance on a scale of proportions, and with a measure that counts for three."""
+        doctor, chemist = (
+            cities.indicators[i].model_copy(update={"weight": w, "log1p": log, "good": good,
+                                                    "bad": bad})
+            for i, w, log, good, bad in (("gp_distance", 1, True, 9, 99),
+                                         ("pharmacy_distance", 3, False, 10, 110))
+        )  # fmt: skip
+        small = pl.DataFrame({
+            "raw__gp_distance": [0.0, 99.0, None], "n__gp_distance": [100.0, 0.0, None],
+            "raw__pharmacy_distance": [60.0, 10.0, 10.0], "n__pharmacy_distance": [50.0, 100, 100],
+        })  # fmt: skip
+        # log(1 + 0), log(10), log(100) are as far apart as 200, 100 and 0
+        for multipliers, expected in (({}, [87.5, 75, 100]), ({"gp_distance": 3}, [125, 50, 100])):
+            got = small.select(ranking._beyond_enough([doctor, chemist], multipliers))
+            assert got.to_series().to_list() == pytest.approx(expected)
+
+    def test_a_score_without_such_a_limit_has_no_order_past_it(self, cities):
+        def cut(theme: str, **multipliers) -> list[str]:
+            measure = ranking.sort_measure(cities, f"theme:{theme}")
+            return [i.id for i in ranking._cut_off(cities, measure, multipliers)]
+
+        assert cut("safety") == cut("housing") == cut("community") == []
+        assert "supermarket_distance" in cut("amenities") and len(cut("amenities")) == 5
+        assert cut("amenities", supermarket_distance=0) == []  # the only one with a limit
+
+    def test_a_nation_without_the_score_is_not_one_that_counts_by_less(self, cities):
+        """Northern Ireland has no score for schools, and two of its measures."""
+        r = rank(cities, "England and Northern Ireland", sort_by="theme:education", limit=5)
+        assert nations(r) == {"E"} and r.counted_in == {}
+        over = conds.not_in_every_nation(cities, r.sort_by, ["E", "W", "N"], {})
+        assert over and all(its in (["E"], ["W"]) for its in over.values())
+
+    @pytest.mark.parametrize("theme", ["health", "safety", "transport", "environment"])
+    def test_a_score_that_is_not_made_alike_says_so(self, cities, theme):
+        r = rank(cities, "UK", sort_by=f"theme:{theme}", limit=5)
+        made = {n: measured_by(cities, theme, n) for n in UK}
+        every = set.intersection(*made.values())
+        assert r.counted_in and set(r.counted_in) == set.union(*made.values()) - every
+        for measure, its in r.counted_in.items():
+            assert set(its) == {n for n in UK if measure in made[n]}
+        assert "is not made from the same measures in every nation here: only in " in r.note
+        read = as_read("rank_areas", r, cities)
+        assert "offer the list within one nation" in read["note"] and "counted_in" not in read
+
+    def test_health_names_what_england_has_more(self, cities):
+        r = rank(cities, "UK", sort_by="theme:health", limit=5)
+        assert "only in England does it count Patients per GP and GP practice ratings" in r.note
+
+    def test_one_that_is_made_alike_says_nothing(self, cities):
+        for how in (
+            {"within": "UK", "sort_by": "theme:amenities"},
+            {"within": "Scotland and Wales", "sort_by": "theme:health"},
+            {"within": "England", "sort_by": "theme:health"},
+            {"within": "UK", "sort_by": "gp_distance"},
+            {"within": "UK"},
+        ):
+            r = rank(cities, **how)
+            assert r.counted_in == {} and "the same measures" not in (r.note or ""), how
+
+    def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
+        no_doctors = {"patients_per_gp": 0, "gp_quality": 0}
+        r = rank(cities, "UK", sort_by="theme:health", indicator_weights=no_doctors)
+        assert not r.counted_in
+
+
+class TestAnIndexOfEachNation:
+    """Six of the ten most deprived places "anywhere" were in Ireland, by an index of its own, and
+    the others by four more (#644)."""
+
+    @pytest.mark.parametrize("measure", sorted(conds.OWN_INDEXES))
+    def test_no_list_puts_two_into_one_order(self, cities, measure):
+        for within in (None, "UK", "Leeds and Cardiff", "Belfast and Edinburgh"):
+            try:
+                r = rank(cities, within, sort_by=measure, direction="worst")
+            except ValueError as e:
+                said = str(e)
+                assert "each nation makes its own" in said or "not available in" in said, said
+            else:
+                assert len(nations(r)) == 1, within
+
+    def test_the_refusal_says_what_to_ask_for(self, cities):
+        with pytest.raises(
+            ValueError, match="of England, Wales, Scotland and Northern Ireland.*one"
+        ):
+            rank(cities, "UK", sort_by="imd")
+        for nation in ("England", "Wales", "Scotland", "Northern Ireland", "Ireland"):
+            assert rank(cities, nation, sort_by="imd", limit=3).results
+
+    def test_around_a_place_near_the_border_it_is_of_the_places_nation(self, cities):
+        for place, nation, name in (
+            ("Belfast", "N", "Northern Ireland"),
+            ("Dublin", "I", "Ireland"),
+        ):
+            r = rank(cities, place, sort_by="imd", direction="worst", radius_km=200)
+            assert nations(r) == {nation} and r.one_nation == nation
+            assert f"Only areas in {name} are on this list: each nation makes its own" in r.note
+        assert rank(cities, "Belfast", sort_by="imd", radius_km=10).one_nation is None
+        assert rank(cities, "Belfast", sort_by="no2", radius_km=200).one_nation is None
+
+    def test_a_nation_without_a_figure_is_no_second_one(self, cities):
+        """Nothing to choose between where one nation's areas are the only ones to rank."""
+        df = pl.DataFrame({"nation": ["E", "E", "W"], "raw__imd": [0.4, 0.2, None]})
+        asked = (cities, df, "indicator:imd", "Deprivation", "raw__imd", None)
+        assert conds.of_one_nation(*asked) is None
+        with pytest.raises(ValueError, match="This list would be of England and Wales"):
+            conds.of_one_nation(cities, df.fill_null(0.1), *asked[2:])
+
+    def test_the_list_has_every_index_of_the_catalogue(self, cities):
+        """A measure that two nations' own indexes are sources of is one of them."""
+        publishers = ("iod_", "wimd_", "simd_20", "nimdm_", "pobal_")
+        for spec in cities.indicators.values():
+            own = {p for p in publishers for s in spec.sources if s.startswith(p)}
+            if spec.benchmark == "nation" and len(own) > 1:
+                assert f"indicator:{spec.id}" in {*conds.OWN_INDEXES, *conds.COUNTED_APART}, spec.id
+
+
+class TestAPriceIsAPrice:
+    """Among "the dearest places in the UK", each by its own nation's scale, £425,000 in Holywood
+    stood before £2.8 million in Wimbledon (#649)."""
+
+    PRICE, VIOLENCE = "indicator:house_price", "indicator:crime_violence"
+
+    @staticmethod
+    def figures(r) -> list[float]:
+        return [a.sort_value for a in r.results]
+
+    @pytest.mark.parametrize("level", ["msoa", "lsoa"])
+    @pytest.mark.parametrize("within", ["UK", "Great Britain", None, "Belfast and Edinburgh"])
+    @pytest.mark.parametrize("direction", ["best", "worst"])
+    def test_a_list_by_price_goes_by_the_pounds(self, cities, level, within, direction):
+        r = rank(cities, within, sort_by=self.PRICE, direction=direction, level=level)
+        shown = self.figures(r)
+        assert shown == sorted(shown, reverse=direction == "worst")
+        assert len(nations(r)) >= 2 and "I" not in nations(r)
+        end = "dearest" if direction == "worst" else "cheapest"
+        assert r.order == f"Sorted by Typical house price, {end} first"
+
+    def test_around_a_place_near_a_border_too(self, cities):
+        r = rank(cities, "Edinburgh", sort_by=self.PRICE, radius_km=600)
+        assert nations(r) >= {"E", "S", "N"} and self.figures(r) == sorted(self.figures(r))
+
+    def test_it_says_whose_prices_they_are_and_of_when(self, cities):
+        r = rank(cities, "UK", sort_by=self.PRICE, direction="worst", limit=5)
+        assert r.published_by == {
+            "price_paid": ["E", "W"], "ros_house_prices": ["S"], "lps_house_prices_ward": ["N"],
+        }  # fmt: skip
+        known = cities.manifest["sources"]
+        assert "England and Wales: HM Land Registry Price Paid Data" in r.note
+        for source in r.published_by:
+            assert f"({known[source]['period']['label']})" in r.note
+        read = as_read("rank_areas", r, cities)
+        assert "Say in one line that they are not all published in the same way" in read["note"]
+        assert "published_by" not in read and "within each nation" not in read["order"]
+
+    def test_where_one_office_has_them_all_there_is_nothing_to_say(self, cities):
+        for within, by in (
+            ("England and Wales", self.PRICE), ("Scotland", self.PRICE),
+            ("UK", "indicator:private_rent"), ("UK", self.VIOLENCE), ("UK", "indicator:no2"),
+        ):  # fmt: skip
+            r = rank(cities, within, sort_by=by, limit=5)
+            assert r.published_by == {} and "different sources" not in (r.note or ""), by
+
+    @pytest.mark.parametrize(
+        "measure",
+        ["private_rent", "council_tax", "council_tax_typical", "price_to_income", "rent_to_income",
+         "crime_violence", "crime_burglary", "crime_asb", "crime_theft", "crime_damage_disorder"],
+    )  # fmt: skip
+    def test_what_is_one_measure_goes_by_its_figure(self, cities, measure):
+        """One source has the three nations' crime, by one set of rules, and a comparison calls
+        it one measure; the council's charge is money."""
+        for direction in ("best", "worst"):
+            r = rank(cities, "UK", sort_by=f"indicator:{measure}", direction=direction)
+            assert self.figures(r) == sorted(self.figures(r), reverse=direction == "worst")
+            assert len(nations(r)) >= 2 and "within each nation" not in r.order
+
+    @pytest.mark.parametrize(
+        "measure", ["students_share", "price_change", "school_choice", "secondary_school_quality"]
+    )
+    def test_what_each_nation_takes_its_own_way_goes_by_the_score(self, cities, measure):
+        r = rank(cities, "UK", sort_by=f"indicator:{measure}")
+        scores = [a.sort_score for a in r.results]
+        assert scores == sorted(scores, reverse=True) and "within each nation" in r.order
+        assert r.published_by == {}
+
+    def test_one_price_in_two_nations_is_a_tie(self, cities):
+        """It has two scores, and the one with the higher was first."""
+        store = Store(serve_dir=cities.serve_dir)
+        same = pl.col("lad_nm").is_in(["Cardiff", "Belfast"])
+        store.features = store.features.with_columns(
+            pl.when(same).then(90_000.0).otherwise("raw__house_price").alias("raw__house_price")
+        )
+        r = rank(store, "UK", sort_by=self.PRICE)
+        tied = [a for a in r.results if a.sort_value == 90_000]
+        names = [a.name_en or a.name for a in tied]
+        assert nations(SimpleNamespace(results=tied)) == {"W", "N"} and names == sorted(names)
+
+    def test_no_price_in_pounds_is_irelands(self, cities):
+        """Its euro would go into the same order."""
+        for spec in cities.indicators.values():
+            if spec.unit.startswith("£"):
+                assert "I" not in (spec.coverage or "I"), spec.id
+
+    async def test_every_door_gives_the_same_order(self, cities):
+        from fastmcp import Client
+
+        from lix_api.main import app
+        from lix_api.mcp_server import mcp
+
+        asked = {"within": "UK", "sort_by": self.PRICE, "direction": "worst", "limit": 8}
+        codes = [a.code for a in rank(cities, **asked).results]
+        with TestClient(app) as client:
+            got = client.post("/api/v1/rank", json=asked | {"level": "msoa"}).json()
+        async with Client(mcp) as c:
+            told = (await c.call_tool("rank_areas", asked)).structured_content
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        said = assistant.rank_areas(ctx, **asked).return_value
+        assert [a["code"] for a in got["results"]] == [a["code"] for a in told["results"]] == codes
+        assert [a.code for a in said.results] == codes and got["published_by"]
+
+
+class TestDeprivationIsNoLowScore:
+    """ "Where are the most deprived places in the UK?" had the remote Highlands twice in six
+    times, the lowest by the overall score, and "the index has no direct deprivation measure"
+    (#644)."""
+
+    def test_the_lowest_overall_scores_say_what_they_are_not(self, cities):
+        r = rank(cities, "UK", direction="worst", limit=5, also_show=["no2"])
+        assert r.order.endswith("no order of deprivation: that is indicator:imd, within one nation")
+        for how in ({}, {"direction": "worst", "sort_by": "theme:housing"}):
+            assert "deprivation" not in rank(cities, "UK", limit=5, **how).order
+
+    async def test_the_words_of_both_tools_name_the_index(self):
+        from fastmcp import Client
+
+        from lix_api.mcp_server import mcp
+
+        tool = assistant.agent._function_toolset.tools["rank_areas"]
+        own = tool.function_schema.json_schema["properties"]["sort_by"]["description"]
+        async with Client(mcp) as c:
+            [other] = [t.description for t in await c.list_tools() if t.name == "rank_areas"]
+        for said in (own, " ".join(other.split())):
+            assert "indicator:imd" in said and "one nation at a time" in said

@@ -200,6 +200,26 @@ def test_the_cheapest_of_a_ranking_is_the_one_named():
     assert _judge(CheapestNamed(), returns=[amp], reply=spelt).value
 
 
+def test_the_dearest_is_that_of_the_last_list_whatever_its_level():
+    """ "Where in the UK are homes the most expensive?" was answered with councils, rightly, and a
+    neighbourhood was wanted first (9 of 9 replies)."""
+    from evals.evaluators import CheapestNamed
+
+    def listed(**prices):
+        rows = [{"name": n.replace("_", " "), "median_price": p} for n, p in prices.items()]
+        return json.dumps({"results": rows})
+
+    capped = listed(Kettering=249_000.0, Corby=231_000.0)
+    councils = listed(Kensington_and_Chelsea=1_007_904.0, Westminster=810_000.0, Camden=732_000.0)
+    right = "Kensington and Chelsea is the dearest, at £1.01 million; Westminster follows."
+    wrong = "Westminster is the dearest at £810,000, then Kensington and Chelsea."
+    for returns in ([councils], [capped, councils]):
+        assert _judge(CheapestNamed(dearest=True), returns=returns, reply=right).value
+        assert not _judge(CheapestNamed(dearest=True), returns=returns, reply=wrong).value
+    assert not _judge(CheapestNamed(dearest=True), returns=[councils], reply="London.").value
+    assert not _judge(CheapestNamed(), returns=[councils], reply=right).value
+
+
 def test_refused_thinking_blocks_are_counted_over_a_run(recwarn):
     """Every one, from the same place in the code too; other warnings are left alone."""
     import warnings

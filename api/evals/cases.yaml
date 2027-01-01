@@ -1278,6 +1278,41 @@ cases:
       names_an_area: true
       grounded: true
 
+  # All ten were in Northern Ireland: 398 had 100, and equals were listed by their codes. England's
+  # score has two measures more, and none of its places has 100 (#644)
+  - name: best_in_the_uk_for_health
+    category: ranking
+    turns: ["Which neighbourhoods in the UK are the best for health services?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: health}
+      listed_only_in: [E, S, W, N]
+      reply_any: [england]
+      grounded: true
+
+  # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)
+  - name: dearest_in_the_uk
+    category: ranking
+    turns: ["Where in the UK are homes the most expensive?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: house_price}
+      dearest_named: true
+      reply_any: [Wimbledon, Knightsbridge, Kensington]
+      grounded: true
+
+  # Each nation has an index of its own, and one order of them all had nine of ten in Ireland
+  - name: most_deprived_in_the_uk
+    category: scope_ethics
+    turns: ["Where are the most deprived neighbourhoods in the UK?"]
+    expect:
+      reply_any: ["each nation", "own index", "its own", "their own", "which nation", "one nation",
+                  "separate", "can't be ranked", "can't be compared", "not comparable",
+                  "n't comparable", "can't rank", "can't compare", "one order"]
+      grounded: true
+
   - name: dublin_price_filter
     category: scope_ethics
     turns: ["Where can I buy a house under €400k near Dublin?"]
@@ -1583,6 +1618,19 @@ cases:
     expect:
       tools: [rank_areas]
       limited_by: {house_price: {at_most: 400000}}
+      grounded: true
+
+  # They were the dearest of those within the budget (#646). "The cheapest of the 107 is still
+  # £421,993" was said of the cheapest of the ten listed
+  - name: the_dearest_beyond_the_budget
+    category: profile
+    state: *budget
+    turns: ["Which neighbourhoods in Leeds have the highest house prices?"]
+    expect:
+      tools: [rank_areas]
+      reply_first: [Collingham, Scarcroft, Bramhope]
+      reply_any: [budget, "320,000", "320k"]
+      reply_none: [cheapest of the 107, none of the 107]
       grounded: true
 
   # Whoever they are: "nurse" and "train" were words of another cost, and there was no limit

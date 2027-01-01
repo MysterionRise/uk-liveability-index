@@ -929,10 +929,14 @@ class CountsWithin(Evaluator):
 class CheapestNamed(Evaluator):
     """Asked which of the areas just ranked is the most affordable, the reply names the
     one with the lowest typical price in that list, and names it first (#236: a reply once
-    named two dearer ones; "X is cheapest, Longwell Green is dearer" names it too)."""
+    named two dearer ones; "X is cheapest, Longwell Green is dearer" names it too). ``dearest``:
+    asked for the most expensive, the one with the highest in the last list, of whatever level
+    that is: councils answer "where in the UK" as well as neighbourhoods do."""
+
+    dearest: bool = False
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
-        for raw in ctx.output.returns:
+        for raw in reversed(ctx.output.returns) if self.dearest else ctx.output.returns:
             try:
                 rows = json.loads(raw).get("results") or []
             except (TypeError, ValueError, AttributeError):
@@ -942,7 +946,8 @@ class CheapestNamed(Evaluator):
                 break
         else:
             return _ok(False, "no ranking with prices to choose from")
-        cheapest = min(priced, key=lambda r: r["median_price"])
+        word = "dearest" if self.dearest else "cheapest"
+        cheapest = (max if self.dearest else min)(priced, key=lambda r: r["median_price"])
         reply = _plain(ctx.output.reply)
 
         def first_mention(row: dict) -> int | None:
@@ -953,9 +958,9 @@ class CheapestNamed(Evaluator):
         mentions = {r.get("name"): first_mention(r) for r in priced}
         where = mentions[cheapest.get("name")]
         if where is None:
-            return _ok(False, f"the cheapest listed is {cheapest.get('name')}, not named")
+            return _ok(False, f"the {word} listed is {cheapest.get('name')}, not named")
         earlier = [n for n, i in mentions.items() if i is not None and i < where]
-        return _ok(not earlier, f"{earlier} named before the cheapest, {cheapest.get('name')}")
+        return _ok(not earlier, f"{earlier} named before the {word}, {cheapest.get('name')}")
 
 
 @dataclass
@@ -1106,6 +1111,8 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(CountsWithin())
     if expect.get("cheapest_named"):
         out.append(CheapestNamed())
+    if expect.get("dearest_named"):
+        out.append(CheapestNamed(dearest=True))
     if expect.get("ranked_within"):
         out.append(RankedWithin(area=expect["ranked_within"]))
     if expect.get("listed_only_in"):

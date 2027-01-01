@@ -7,6 +7,7 @@ import { useLiveability } from "@/components/AppData";
 import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
 import { Conditions, Figures, NearMisses, figuresOf, inPart, isOther, isOver } from "@/components/genui/Conditions";
 import { NotChecked } from "@/components/genui/NotChecked";
+import { OneOrder } from "@/components/genui/OneOrder";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
 import { coversWords, rankBars, rowCouncil, tieAtTheCut, withCouncil, withoutOnTheList } from "@/lib/cards";
@@ -162,6 +163,7 @@ export function RankedList({ result }: { result: RankResult }) {
               : t("side.score")}
         </p>
       )}
+      <OneOrder result={result} />
       <NotChecked entries={result.not_checked} />
       {count > 0 && <ol className="divide-y divide-[var(--border)]">
         {rows.map(({ r, figures }, i) => (

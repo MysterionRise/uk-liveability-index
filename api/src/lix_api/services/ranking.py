@@ -19,8 +19,8 @@ from lix_api.models import (
     RankedArea,
     RankResult,
 )
+from lix_api.services import compare, scopes
 from lix_api.services import conditions as conds
-from lix_api.services import scopes
 from lix_api.services.areas import left_out_of_each
 from lix_api.services.names import base_locale, main_nations
 from lix_api.services.scoring import (
@@ -50,6 +50,7 @@ from lix_api.services.search import (
 )
 from lix_api.services.text import fold
 from lix_api.store import Store, names_in
+from lix_core.config import IndicatorSpec
 from lix_core.uncertainty import top_share
 
 DEFAULT_RADIUS_KM = 10.0
@@ -281,9 +282,6 @@ class Measure:
     unit: str | None = None
     raw_column: str | None = None
     raw_higher_better: bool = True
-    # The raw figure means the same in every nation (benchmark "uk"), so a list can be
-    # ordered by it; a within-nation measure (an index of deprivation) cannot
-    raw_comparable: bool = False
 
     def value(self, store: Store, row: dict) -> float | None:
         """The figure to show beside the rank: the indicator's raw value, or the theme's
@@ -320,7 +318,30 @@ COVERS_NOTE = (
 )
 
 
-def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
+def _order_of_equals(tied: pl.DataFrame, score: str, best: bool) -> str:
+    """In what order those with one ``score`` are listed: by what it would be without its limits
+    where that tells them apart (``_beyond_enough``). The ten worst of Ireland for health began
+    with the one furthest from a doctor, called "the furthest past what the score counts as good
+    enough"."""
+    names = "by their names"
+    if BEYOND not in tied.columns:
+        return names
+    uncut, [figure, *_] = (
+        tied.select(_key(BEYOND)).to_series(),
+        tied.select(_key(score)).to_series(),
+    )
+    if uncut.n_unique() < 2:
+        return names
+    past, short = (uncut >= figure).all(), (uncut <= figure).all()
+    if past or short:
+        end = ("furthest past" if past else "furthest short of") if past == best else "nearest to"
+        by = f"the {end} what the score counts as good enough first"
+    else:
+        by = f"by the figures behind the score, the {'better' if best else 'worse'} first"
+    return f"{by}, then {names}"
+
+
+def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int, direction: Direction) -> dict:
     """How many areas have exactly the last listed row's figure, how many of them are
     listed and a line that says so, when the list leaves some of them off (#334). By the
     figure before any rounding: eight areas that read 99 in education may be eight
@@ -334,12 +355,13 @@ def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     tied, listed = int(same.sum()), int(same[:limit].sum())
     if tied == listed:
         return {}
+    how = _order_of_equals(df.filter(same), measure.score_column, direction == "best")
     return {
         "tied_with_last": tied,
         "tied_listed": listed,
         "note": f"Before rounding, {tied} of the {df.height} areas have exactly the same figure "
         f"as the last one listed; {listed} of them {'is' if listed == 1 else 'are'} on this "
-        "list. Say so, and do not present the ones listed as the only ones",
+        f"list, {how}. Say so, and do not present the ones listed as the only ones",
     }
 
 
@@ -376,7 +398,6 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
                 unit=spec.unit,
                 raw_column=raw if raw in columns else None,
                 raw_higher_better=spec.direction == "higher_better",
-                raw_comparable=spec.benchmark != "nation",
             )
     if hint := conds.what_to_sort_by(store, sort_by):
         raise ValueError(hint)
@@ -385,6 +406,42 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
         f'Unknown sort_by {sort_by!r}: use "overall", one of {themes}, or "indicator:<id>" '
         "with an id from list_indicators"
     )
+
+
+# The theme's score as it would be if none of its measures stopped counting at "good enough"
+BEYOND = "beyond_enough"
+
+
+def _cut_off(store: Store, measure: Measure, multipliers: dict[str, float]) -> list[IndicatorSpec]:
+    """The measures of the theme that a list is in the order of, where one of them has full marks
+    from "good enough" on. 189 neighbourhoods of Scotland have a GP, a pharmacy, a dentist and a
+    hospital near enough for 100 in health, and were listed by their codes (#644)."""
+    kind, _, theme = measure.sort_by.partition(":")
+    of = [
+        i for i in store.scored
+        if kind == "theme" and i.theme == theme and multipliers.get(i.id, 1) > 0
+    ]  # fmt: skip
+    return of if any(i.normalise == "threshold" for i in of) else []
+
+
+def _beyond_enough(of: list[IndicatorSpec], multipliers: dict[str, float]) -> list[pl.Expr]:
+    """That score, which tells those with an equal one apart: the nearer doctor comes first."""
+    if not of:
+        return []
+
+    def uncut(i: IndicatorSpec) -> pl.Expr:
+        score = pl.col(f"n__{i.id}").cast(pl.Float64)
+        if i.normalise != "threshold":
+            return score
+        value, good, bad = pl.col(f"raw__{i.id}").cast(pl.Float64), i.good, i.bad
+        if i.log1p:
+            value, good, bad = value.log1p(), math.log1p(good), math.log1p(bad)
+        return pl.when(score.is_not_null()).then((value - bad) / (good - bad) * 100)
+
+    weighed = [(uncut(i), i.weight * multipliers.get(i.id, 1)) for i in of]
+    there = pl.sum_horizontal(v.is_not_null() * w for v, w in weighed)
+    whole = pl.sum_horizontal(v * w for v, w in weighed)
+    return [pl.when(there > 0).then(whole / there).alias(BEYOND)]
 
 
 def _nations_in(store: Store, df: pl.DataFrame) -> str:
@@ -399,6 +456,25 @@ def _left_out(store: Store, df: pl.DataFrame, without: pl.DataFrame, label: str)
     return (
         f"{without.height} of the {df.height} areas ({mostly}in {where}) have no {label} and are "
         "left out for that, not for their figure: say so"
+    )
+
+
+def _published_note(store: Store, label: str | None, published: dict[str, list[str]]) -> str | None:
+    """Whose figures a list goes by, where the nations on it each have their own, and of when:
+    Scotland's prices are two years older than England's."""
+    if not published:
+        return None
+    said = []
+    for source, nations in published.items():
+        known = store.manifest["sources"][source]
+        period = (known.get("period") or {}).get("label")
+        said.append(
+            f"{' and '.join(store.nation_names[n] for n in nations)}: "
+            f"{known['title'].partition(' (')[0]}{f' ({period})' if period else ''}"
+        )
+    return (
+        f"{label} is in one order here, and the figures come from different sources: "
+        f"{'; '.join(said)}. Say in one line that they are not all published in the same way"
     )
 
 
@@ -488,9 +564,10 @@ def rank_areas(
     (``msoa``, ``lad``), scores are population-weighted means of the small areas.
 
     ``sort_by`` ranks by one measure instead of the weighted overall: ``theme:<id>`` by a
-    theme's score, ``indicator:<id>`` by an indicator's 0–100 score (so "lower is better"
-    indicators rank their lowest values first); the weights still give the overall shown
-    beside it. Areas without the measure are left out rather than sorted first.
+    theme's score, ``indicator:<id>`` by an indicator's figure, the better end first (the lowest
+    of a "lower is better" one), or by its 0–100 score over nations that do not take it alike
+    (``compare.in_one_order``); the weights still give the overall shown beside it. Areas
+    without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
     ``also_show`` beside it (``services.conditions``). Without a place, a list by a score that
@@ -505,11 +582,13 @@ def rank_areas(
         )
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
-    asked = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
-    asked, in_order = conds.with_the_order(store, asked, budget, sort_by)
+    given = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    call, no_budget = conds.the_dearest(store, given, sort_by, direction)
+    asked, in_order = conds.with_the_order(store, call, budget, sort_by)
     if not in_order:
         sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
+    cut_off = _cut_off(store, measure, multipliers)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
@@ -536,6 +615,7 @@ def rank_areas(
                 "urban",
                 "raw__house_price",
                 *measure.feature_columns,
+                *(f"{form}__{i.id}" for i in cut_off for form in ("raw", "n")),
                 *(conds.column_of(m) for m in named),
                 *(
                     f"q__{m.partition(':')[2]}"
@@ -567,24 +647,38 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    own = conds.of_one_nation(
+        store, df, measure.sort_by, measure.label, measure.score_column, nation
+    )
+    if own:
+        df = df.filter(pl.col("nation") == own)
     here = set(df["nation"].unique())
     side = None
     if not within:
         side = conds.side_of_the_order(store, measure.sort_by, here, themes, multipliers)
+    turned = False
     if side := side or conds.one_side(store, asked, here, nation):
+        side, turned = conds.side_with(side, df, measure.score_column)
         df = df.filter(conds.on_side(side))
     countries = []
     called = scopes.nations_called(store, within) if within else []
     if not within or (called and "I" not in called):  # the island's label names both of its own
         listed_of = set(df["nation"].unique())
         countries = [n for n in store.nation_names if n in listed_of]
-    small_areas = df = df.with_columns(conds.URBAN_COLUMN)
-    checked = conds.check(store, asked, df)
+    counted_in = conds.not_in_every_nation(
+        store, measure.sort_by,
+        [n for n in store.nation_names if n in set(df["nation"].unique())], multipliers,
+    )  # fmt: skip
+    if df["nation"].n_unique() > 1:
+        cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
+    small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
+    checked = conds.check(store, asked, df, no_budget)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
         dict.fromkeys(
             ["overall", *theme_cols, "raw__house_price", "urban_share", *measure.feature_columns,
+             *([BEYOND] if cut_off else []),
              *(conds.column_of(m.measure) for m in checked.shown)]
         )
     )  # fmt: skip
@@ -685,8 +779,8 @@ def rank_areas(
     # A list ranked by one measure is ordered by the figure it shows: a neighbourhood's
     # score and value are each averaged over its small areas, and for a skewed measure
     # the two orders differ ("the most protected land" put 148 ha fourth behind 109 ha,
-    # v0.7.0 release pass). A within-nation measure, whose raw scales differ by nation,
-    # keeps the score across nations; a threshold score saturates, so the raw value
+    # v0.7.0 release pass). A measure that two nations do not take alike (the quality of
+    # schools) keeps the score across them; a threshold score saturates, so the raw value
     # breaks its ties.
     best = direction == "best"
     raw_desc = best if measure.raw_higher_better else not best
@@ -709,24 +803,36 @@ def rank_areas(
             'inside it. Rank councils instead (level="lad") over a county, a region or a '
             "nation, or say that the figure is one for the whole area"
         )
-    # A within-nation measure means the same in every area of one nation, so there too
-    # the list follows the figure it shows (Leeds's neighbourhoods by their student
-    # share put 57% seventh, behind 42% and 34%, and the model disowned the list)
-    one_nation = df["nation"].n_unique() <= 1 if "nation" in df.columns else False
-    by_figure = bool(measure.raw_column) and (measure.raw_comparable or one_nation)
+    # It means the same in every area of one nation, so there too the list follows the
+    # figure it shows (Leeds's neighbourhoods by their student share put 57% seventh,
+    # behind 42% and 34%, and the model disowned the list)
+    ident = measure.sort_by.partition(":")[2]
+    ranked_in = [n for n in store.nation_names if n in set(df["nation"].unique())]
+    by_figure = bool(measure.raw_column) and compare.in_one_order(store, ident, ranked_in)
+    published = {}
     if by_figure:
         by, descending = [measure.raw_column, measure.score_column], [raw_desc, best]
+        if len(ranked_in) > 1 and store.indicators[ident].benchmark == "nation":
+            # One price in two nations has two scores, and is a tie all the same
+            by, descending = by[:1], descending[:1]
+            published = compare.published_by(store, ident, ranked_in)
+            published = published if len(published) > 1 else {}
     else:
         by, descending = [measure.score_column], [best]
         if measure.raw_column:
             by.append(measure.raw_column)
             descending.append(raw_desc)
-    # Areas that tie are listed by code: without it the group-by's order decided which
-    # eight of Edinburgh's greenest were shown, and changed from call to call (#334)
+    if cut_off:
+        by, descending = [*by, BEYOND], [*descending, best]
+    # Areas that tie still are listed by name: by their codes, 182 of Northern Ireland came before
+    # those of Scotland and Wales in "the best in the UK for health" (#644). Without an order of
+    # their own the group-by's decided which eight of Edinburgh's greenest were shown, and changed
+    # from call to call (#334)
     df = df.sort(
         *(_key(c) for c in by),
+        "name_en",
         "code",
-        descending=[*descending, False],
+        descending=[*descending, False, False],
         nulls_last=True,
     )
     # How robust the top results are to the exact weights (lix_core.uncertainty); a list
@@ -791,18 +897,21 @@ def rank_areas(
         )  # fmt: skip
         for i, r in enumerate(top.iter_rows(named=True))
     ]
-    tie = _tied_at_the_end(measure, df, limit)
+    tie = _tied_at_the_end(measure, df, limit, direction)
     # Ranked by the overall, every candidate's was set against the others'; ranked by one
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, conds.side_note(store, checked, side), COVERS_NOTE if covers else None,
+        unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
+        conds.own_index_note(store, measure.label, own), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
-        conds.idle_note(checked, total), *left_out,
+        conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
+        conds.not_alike_note(store, measure.label, counted_in),
+        _published_note(store, measure.label, published),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
@@ -819,7 +928,8 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
-        contradictory=apart, side=side, nations=countries,
+        contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
+        published_by=published,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,
@@ -845,6 +955,10 @@ def _order(measure: Measure, direction: Direction, by_figure: bool, shown: list)
         said += (
             ", and not by the other measures shown: do not call the first area the best in those"
         )
+    if measure.sort_by == "overall" and not best:
+        # The remote Highlands stood for "the most deprived in the UK", with "the index has no
+        # direct deprivation measure" (#644)
+        said += ". This is no order of deprivation: that is indicator:imd, within one nation"
     return said
 
 
