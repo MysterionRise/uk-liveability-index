@@ -8,6 +8,9 @@ const external = process.env.LIX_E2E_STACK === "docker";
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
+  // The page's one thread draws the map without a graphics chip here: on a busy machine five
+  // seconds, the default, measure the machine (#607). What is there at once is seen at once
+  expect: { timeout: 15_000 },
   // No retries: a retry turns a real race into a green run (#252 failed one run in seven
   // for a week). A failure keeps its trace instead, and e2e-soak.yml repeats the suite.
   retries: 0,
