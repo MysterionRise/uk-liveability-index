@@ -125,10 +125,10 @@ def _council(store: Store, code: str, lang: str) -> Area:
     return Area(label, pl.col("lad_cd") == code, frozenset({code}))
 
 
-# A country of several nations as a place to rank within: its nations, its name as a list has it
-# in each language, and what else it is called. "The UK" was not found, and the list was made of
-# five nations (#639). In an address both are the country, and Belfast is in "GB":
-# ``Store.scope_aliases``
+# A country of several nations, or the island of two, as a place to rank within: its nations, its
+# name as a list has it in each language, and what else it is called. "The UK" was not found, and
+# the list was made of five nations (#639). In an address the first two are the country, and
+# Belfast is in "GB": ``Store.scope_aliases``
 _COUNTRIES = (
     (
         ("E", "S", "W", "N"),
@@ -143,20 +143,59 @@ _COUNTRIES = (
         "Britain|GB|Prydain|Breatainn|A' Bhreatainn|A' Bhreatainn Mhòr|An Bhreatain|Breatain|"
         "Breatain Mhór",
     ),
+    (
+        ("I", "N"),
+        {"en": "the island of Ireland", "cy": "ynys Iwerddon", "gd": "eilean na h-Èireann",
+         "ga": "oileán na hÉireann"},
+        "all Ireland|all island of Ireland|Iwerddon gyfan|Èirinn air fad|Éire uile|Éire ar fad",
+    ),
 )  # fmt: skip
+
+
+def _plain_name(words: str) -> str:
+    return fold(words).removeprefix("the ")
+
+
 _NATIONS_CALLED = {
-    THE.sub("", fold(name)): nations
+    _plain_name(name): nations
     for nations, shown, others in _COUNTRIES
     for name in (*shown.values(), *others.split("|"))
 }
 
 
+def _labels(store: Store, lang: str) -> dict[tuple[str, ...], tuple[str, list[str]]]:
+    """Each of ``_COUNTRIES``, by its nations, with those that the pack has and its label."""
+    active = store.geography.get("active") or store.geography["nations"]
+    pack, labels = store.geography["nations"], {}
+    for its, shown, _ in _COUNTRIES:
+        nations = [nation for nation in its if nation in active]
+        names = [(pack[n].get("names") or {}).get(lang) or store.nation_names[n] for n in nations]
+        if nations:
+            named = listed(names) if lang == "en" else ", ".join(names)
+            labels[its] = f"{shown[lang]} ({named})", nations
+    return labels
+
+
+def _country_called(store: Store, words: str) -> tuple[str, ...] | None:
+    """The one of ``_COUNTRIES`` that the words name, as they are or with the nation that it lies
+    in after them. The heading of a list is its name as well, for the assistant gives a name back
+    as it had it: "the UK (England, Scotland, Wales and Northern Ireland)"."""
+    for written in dict.fromkeys((words, bare_scope(store, words))):
+        name = _plain_name(written)
+        if its := _NATIONS_CALLED.get(name):
+            return its
+        for lang in _COUNTRIES[0][1] if "(" in written else ():
+            for its, (label, _) in _labels(store, lang).items():
+                if _plain_name(label) == name:
+                    return its
+    return None
+
+
 def nations_called(store: Store, words: str) -> list[str]:
     """The nations of the pack that the name of a country of several means: four for "the UK" and
-    three for "Great Britain". None for any other words, those of one nation among them."""
-    active = store.geography.get("active") or store.geography["nations"]
-    called = _NATIONS_CALLED.get(THE.sub("", fold(words)), ())
-    return [nation for nation in called if nation in active]
+    three for "Great Britain"; two for "the island of Ireland". None for any other words, those
+    of one nation among them."""
+    return _labels(store, "en").get(_country_called(store, words), ("", []))[1]
 
 
 def country(store: Store, words: str, lang: str) -> Area | None:
@@ -164,12 +203,34 @@ def country(store: Store, words: str, lang: str) -> Area | None:
     and Northern Ireland)"."""
     if not (nations := nations_called(store, words)):
         return None
-    meant = _NATIONS_CALLED[THE.sub("", fold(words))]
-    shown = next(shown for its, shown, _ in _COUNTRIES if its == meant)
-    pack = store.geography["nations"]
-    names = [(pack[n].get("names") or {}).get(lang) or store.nation_names[n] for n in nations]
-    named = listed(names) if lang == "en" else ", ".join(names)
-    return _of_nations(store, f"{shown.get(lang, shown['en'])} ({named})", nations)
+    lang = lang if lang in _COUNTRIES[0][1] else "en"
+    label, _ = _labels(store, lang)[_country_called(store, words)]
+    return _of_nations(store, label, nations)
+
+
+# Words around a name that only say that all of it is meant: "the whole of the UK", "anywhere in
+# Kent", "all parts of Wales", "Cymru gyfan", "Alba air fad", "Éire ar fad", "UK-wide"
+_ALL_OF_IT = re.compile(
+    r"^(?:(?:all|any|every) (?:the )?(?:areas?|neighbourhoods?|parts?) (?:of|in)"
+    r"|(?:the )?(?:whole|entire|entirety)(?: of)?|all(?: of)?|(?:any|every) ?where(?: in| within)?"
+    r"|across|throughout|holl|ledled) (?=\S)"
+    r"|(?<=\S)(?: (?:gyfan|i gyd|air fad|gu lèir|ar fad|go léir|uile|as a whole)|[ -]wide)$",
+    re.IGNORECASE,
+)
+
+
+def all_of(store: Store, words: str) -> str | None:
+    """The name in "the whole of Kent", without the words that say it is all of it. None where
+    there are none such, and where they are a part of a name: "All Saints, Bristol"."""
+    words = " ".join(words.split())
+    if not (found := _ALL_OF_IT.search(words)) or nations_called(store, words):
+        return None
+    said, asked = fold(found[0]), f"{fold(words)} "
+    for place in search_place(store, words):
+        for name in map(fold, _own_names(store, place)):
+            if f" {said} " in f" {name} " and asked.startswith(f"{name} "):
+                return None
+    return words[: found.start()] + words[found.end() :]
 
 
 def _of_nations(store: Store, label: str, nations: list[str]) -> Area:
@@ -203,7 +264,9 @@ def _in_the_tables(store: Store, words: str, lang: str) -> Area | None:
     """``_known`` for a name that is written as it is, which takes no search."""
     words = bare_scope(store, words)
     folded = fold(words)
-    if folded in store.scope_aliases or nations_called(store, words):
+    if nations_called(store, words):
+        return _held_by(store, words, lang)
+    if folded in store.scope_aliases:
         nation = lookup_nation(store, words)
         return _held_by(store, nation.name if nation else words, lang)
     if folded in store.region_councils:
@@ -754,9 +817,13 @@ def _is_less(store: Store, words: str) -> bool:
 
 
 def _is_one(store: Store, words: str) -> bool:
-    """Whether the words are the name of one council, county, region or area without a border."""
+    """Whether the words are the name of one council, county, region, nation or area without a
+    border. "Èirinn a Tuath" has an "a" in it, which is a Welsh "and"."""
     name = THE.sub("", fold(words))
-    tables = (store.council_codes, store.county_names, store.region_councils, INFORMAL)
+    tables = (
+        store.council_codes, store.county_names, store.region_councils, store.scope_aliases,
+        INFORMAL,
+    )  # fmt: skip
     return any(name in names for names in tables)
 
 

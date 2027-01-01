@@ -458,7 +458,7 @@
       "uk": "Only areas in the UK are listed: Ireland counts crime another way, so the figures do not compare.",
       "ireland": "Only areas in Ireland are listed: the UK counts crime another way, so the figures do not compare.",
       "overall": "Only areas in the UK are listed. Ireland is ranked by itself: its overall score leaves out {themes}.",
-      "score": "Only areas in the UK are listed. Ireland is ranked by itself: it makes this score from other figures."
+      "score": "Only areas in the UK are listed. Ireland is ranked by itself: its score is not made from the same figures as in every nation of the UK."
     },
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",

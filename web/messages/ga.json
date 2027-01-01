@@ -458,7 +458,7 @@
       "uk": "Níl ar an liosta ach ceantair sa RA: áiríonn Éire coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
       "ireland": "Níl ar an liosta ach ceantair in Éirinn: áiríonn an RA coireanna ar bhealach eile, mar sin ní féidir na figiúirí a chur i gcomparáid.",
       "overall": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní chuimsíonn a scór iomlán {themes}.",
-      "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: is ó fhigiúirí eile a dhéantar an scór seo ansin."
+      "score": "Níl ar an liosta ach ceantair sa RA. Rangaítear Éire léi féin: ní ó na figiúirí céanna is atá i ngach náisiún den RA a dhéantar a scór."
     },
     "notChecked": {
       "not_in_nation": "Níor seiceáladh é: níl “{label}” ar fáil {where}.",

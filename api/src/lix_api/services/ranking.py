@@ -80,7 +80,8 @@ ALSO_SHOW_DOC = "Further measures whose figure to give beside each area, named a
 WITHIN_DOC = (
     'A council, county, region, neighbourhood, place, nation or several of them. "The UK" is '
     'England, Scotland, Wales and Northern Ireland, and "Great Britain" the first three. '
-    "Without it, a list by a score that Ireland makes from other figures (the overall score, and "
+    '"The island of Ireland" is Ireland and Northern Ireland. Without it, a list by a score that '
+    "Ireland does not make from the same figures as every nation of the UK (the overall score, and "
     'a theme\'s as a rule) is of the UK, and `side` says why: ask for "Ireland" by itself. A '
     "list by one measure that is counted alike everywhere, such as the rain, has every nation"
 )
@@ -129,6 +130,19 @@ def _whole(store: Store, area: scopes.Area, lang: str) -> tuple:
     return area.inside, area.label, bbox, area.label, None, covers, None, area.note
 
 
+def _plainly(store: Store, within: str | None) -> str | None:
+    """``within`` without the words that only say that all of a place is meant, wherever there is
+    such a place: "the whole UK" was ten kilometres around a hamlet called Hole, and "all of
+    Scotland" was not found (#639)."""
+    if not within or not (name := scopes.all_of(store, within)):
+        return within
+    try:
+        _within(store, name, None)
+    except (LookupError, ValueError):
+        return within
+    return name
+
+
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):
     """Filter expression and label for "within" (an area or a place + radius), with the nation of
     a place that a circle is drawn around, and a note where a part of the words has no answer; the
@@ -138,7 +152,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     asked, itself, area = within, scopes.printed(store, within), None
     if not itself:
         within = bare_scope(store, within)
-        if area := scopes.country(store, within, lang):
+        if area := scopes.country(store, asked, lang):
             pass
         elif wide := county_scope(store, within):
             # Every small area of the county (or counties) the words name, not the one
@@ -479,9 +493,9 @@ def rank_areas(
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
     ``also_show`` beside it (``services.conditions``). Without a place, a list by a score that
-    Ireland makes from other figures, the overall one too, is of the UK alone (``side`` in the
-    result). ``budget``: what the user's profile says
-    that they can pay, a condition of every list that has no figure of its own for it and is not
+    Ireland does not make from the figures of every nation of the UK, the overall one too, is of
+    the UK alone (``side`` in the result). ``budget``: what the user's profile says that they can
+    pay, a condition of every list that has no figure of its own for it and is not
     in the order of a figure about residents.
     """
     if level not in RANK_LEVELS:
@@ -539,6 +553,7 @@ def rank_areas(
         [store.features.select(columns), scores.drop("lsoa21cd")],
         how="horizontal",
     )
+    within = _plainly(store, within)
     where, label, bbox, place_name, radius, covers, nation, unanswered = _within(
         store, within, radius_km, lang
     )
@@ -558,7 +573,8 @@ def rank_areas(
     if side := side or conds.one_side(store, asked, here, nation):
         df = df.filter(conds.on_side(side))
     countries = []
-    if not within or scopes.nations_called(store, bare_scope(store, within)):
+    called = scopes.nations_called(store, within) if within else []
+    if not within or (called and "I" not in called):  # the island's label names both of its own
         listed_of = set(df["nation"].unique())
         countries = [n for n in store.nation_names if n in listed_of]
     small_areas = df = df.with_columns(conds.URBAN_COLUMN)

@@ -693,6 +693,15 @@ class TestThePriceOrTheRent:
         ]  # fmt: skip
         assert r.results and all(a.median_price >= 400_000 for a in r.results)
 
+    def test_a_new_rent_beside_it_stays_a_limit_of_its_own(self, on_the_page):
+        """Not "or else": of Leeds, all would be in by the rent, and none of it expensive."""
+        call = [{"measure": "expensive"}, {"measure": RENT, "at_most": 1_500}]
+        r = ranked(on_the_page("£320,000 to buy or £1,200 a month to rent"), conditions=call)
+        assert limits(r) == {PRICE: (None, False, True), RENT: (1_500, False, False)}
+        assert not any(f.or_else for f in r.filters)
+        assert [(n.measure, n.reason) for n in r.not_checked] == [(PRICE, "budget_set_aside")]
+        assert r.results and all(a.median_price >= 400_000 for a in r.results)
+
     def test_expensive_is_by_the_nation_and_nothing_is_left_out_where_no_price_is(
         self, on_the_page
     ):

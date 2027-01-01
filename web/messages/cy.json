@@ -458,7 +458,7 @@
       "uk": "Dim ond ardaloedd yn y DU sydd ar y rhestr: mae Iwerddon yn cyfrif troseddau mewn ffordd arall, felly ni ellir cymharu'r ffigurau.",
       "ireland": "Dim ond ardaloedd yn Iwerddon sydd ar y rhestr: mae'r DU yn cyfrif troseddau mewn ffordd arall, felly ni ellir cymharu'r ffigurau.",
       "overall": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid yw ei sgôr gyffredinol yn cynnwys {themes}.",
-      "score": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: o ffigurau eraill y daw'r sgôr hon yno."
+      "score": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid o'r un ffigurau ag ym mhob gwlad o'r DU y daw ei sgôr."
     },
     "notChecked": {
       "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",

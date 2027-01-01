@@ -180,10 +180,10 @@ describe("a list of whole countries", () => {
   });
 
   it.each([
-    ["en", "in the UK\n", "Ireland is ranked by itself: its overall score leaves out Schools", "it makes this score from other figures"],
-    ["cy", "yn y DU:", "nid yw ei sgôr gyffredinol yn cynnwys Schools", "o ffigurau eraill y daw"],
-    ["gd", "san RA:", "chan eil an sgòr iomlan aice a' gabhail a-steach Schools", "air a dhèanamh à figearan eile"],
-    ["ga", "sa RA:", "ní chuimsíonn a scór iomlán Schools", "is ó fhigiúirí eile"],
+    ["en", "in the UK\n", "Ireland is ranked by itself: its overall score leaves out Schools", "its score is not made from the same figures as in every nation of the UK"],
+    ["cy", "yn y DU:", "nid yw ei sgôr gyffredinol yn cynnwys Schools", "nid o'r un ffigurau ag ym mhob gwlad"],
+    ["gd", "san RA:", "chan eil an sgòr iomlan aice a' gabhail a-steach Schools", "chan ann às na h-aon fhigearan"],
+    ["ga", "sa RA:", "ní chuimsíonn a scór iomlán Schools", "ní ó na figiúirí céanna"],
   ] as const)("says in %s why Ireland is not on a list without a place", (locale, where, overall, theme) => {
     const of = (side: RankResult["side"]) =>
       country(["E", "W", "S", "N"], null, locale, { side }).replaceAll("&#x27;", "'");

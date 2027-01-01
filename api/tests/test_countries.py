@@ -106,6 +106,40 @@ class TestTheNameOfACountry:
         found = rank(other, "Little Britain", radius_km=3)
         assert found.place == "Little Britain" and nations(found) == {"E"}
 
+    @pytest.mark.parametrize("name", ["UK", "GB", "the island of Ireland"])
+    @pytest.mark.parametrize("locale", ["en", "cy", "gd", "ga"])
+    def test_its_heading_is_a_name_for_it(self, cities, name, locale):
+        """The assistant gives a name back as it had it."""
+        first = rank(cities, name, locale=locale, limit=3)
+        for asked in (first.within, first.within.removeprefix("the ")):
+            assert rank(cities, asked, locale=locale, limit=3) == first
+        assert rank(cities, first.within, limit=3).results[0].code == first.results[0].code
+
+    def test_other_words_in_brackets_are_not_passed_over(self, cities):
+        for name in ("the UK (England)", "the UK (without Scotland)"):
+            assert scopes.nations_called(cities, name) == []
+
+    @pytest.mark.parametrize(
+        "name",
+        ["Island of Ireland", "the island of Ireland", "all Ireland", "All-Ireland",
+         "the whole island of Ireland", "ynys Iwerddon", "Oileán na hÉireann"],
+    )  # fmt: skip
+    def test_the_island_of_ireland_is_ireland_and_northern_ireland(self, cities, name):
+        """It was one neighbourhood in Galway."""
+        r = rank(cities, name)
+        assert nations(r) == {"I", "N"}
+        assert r.within == "the island of Ireland (Ireland and Northern Ireland)"
+        assert nations(rank(cities, "Ireland")) == {"I"}
+
+    @pytest.mark.parametrize(
+        ("names", "its"),
+        [("Prydain Fawr ac Iwerddon", BRITAIN | {"I"}), ("Cymru a Lloegr", {"W", "E"}),
+         ("an RA agus Éire", UK | {"I"}), ("Yr Alban, Cymru a Lloegr", BRITAIN),
+         ("Alba agus Èirinn a Tuath", {"S", "N"})],
+    )  # fmt: skip
+    def test_names_of_other_languages_are_joined_too(self, cities, names, its):
+        assert nations(rank(cities, names)) == its
+
     def test_it_has_no_middle_to_measure_from(self, cities):
         with pytest.raises(ValueError, match=r"^the UK \(.*\) is not one place to measure 10 km"):
             rank(cities, "UK", radius_km=10)
@@ -125,6 +159,63 @@ class TestTheNameOfACountry:
         ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
         told = assistant.rank_areas(ctx, **asked).return_value
         assert [a.code for a in told.results] == [a["code"] for a in expected["results"]]
+
+
+class TestAllOfAPlace:
+    """ "The whole UK" was ten kilometres around a hamlet called Hole, and "all of Scotland" was
+    not found."""
+
+    @pytest.mark.parametrize(
+        ("words", "name"),
+        [
+            ("the whole UK", "UK"), ("The whole of the UK", "the UK"), ("all of the UK", "the UK"),
+            ("anywhere in the UK", "the UK"), ("any where within Great Britain", "Great Britain"),
+            ("everywhere in Wales", "Wales"), ("all of Scotland", "Scotland"),
+            ("the entire  United Kingdom", "UK"), ("UK-wide", "UK"), ("all of Ireland", "Ireland"),
+            ("all parts of Northern Ireland", "Northern Ireland"), ("all of Leeds", "Leeds"),
+            ("anywhere in England and Wales", "England and Wales"),
+            ("any neighbourhood in Edinburgh", "Edinburgh"), ("the whole of LS6", "LS6"),
+            ("Cymru gyfan", "Cymru"), ("Alba air fad", "Alba"), ("Éire ar fad", "Éire"),
+        ],
+    )  # fmt: skip
+    def test_is_that_place(self, cities, words, name):
+        if words == "Éire ar fad":  # as "all Ireland"
+            name = "the island of Ireland"
+        assert rank(cities, words) == rank(cities, name)
+
+    def test_a_radius_is_around_it_all_the_same(self, cities):
+        said, plain = (rank(cities, w, radius_km=3) for w in ("all of Headingley", "Headingley"))
+        assert said == plain
+
+    @pytest.fixture
+    def saints(self, cities):
+        """Places with such a word in their name, which the demo has none of."""
+        other = Store(serve_dir=cities.serve_dir)
+        row = other.places.filter(pl.col("name") == "Headingley").head(1)
+        names = ("All Saints", "Saints", "All Stretton", "Stretton", "Holl")
+        rows = [
+            row.with_columns(pl.lit(name).alias("name"), pl.lit(f"x{i}").alias("place_id"))
+            for i, name in enumerate(names)
+        ]
+        other.places = pl.concat([other.places, *rows])
+        return other
+
+    @pytest.mark.parametrize("name", ["All Saints", "all stretton", "All Saints, Leeds", "Holl"])
+    def test_a_place_with_the_word_in_its_name_is_itself(self, saints, name):
+        assert scopes.all_of(saints, name) is None
+        assert rank(saints, name, radius_km=3).place.casefold() == name.split(",")[0].casefold()
+        assert scopes.all_of(saints, "all of Stretton") == "Stretton"
+
+    def test_what_is_not_found_is_refused_by_the_words_that_were_said(self, cities):
+        with pytest.raises(LookupError, match="all of Xanadu"):
+            rank(cities, "all of Xanadu")
+        for words in ("all", "whole", "anywhere", "the whole"):
+            assert scopes.all_of(cities, words) is None
+
+    async def test_the_tool_of_the_assistant_takes_it(self, cities):
+        ctx = SimpleNamespace(deps=StateDeps(LiveabilityState()))
+        told = assistant.rank_areas(ctx, within="the whole of the UK", limit=3).return_value
+        assert told.within.startswith("the UK (England, ")
 
 
 class TestWithoutAPlace:
@@ -148,17 +239,25 @@ class TestWithoutAPlace:
         r = rank(cities, level=level, direction=direction, limit=10)
         assert r.results and "I" not in nations(r)
 
+    def test_a_price_is_still_said_to_be_in_pounds(self, cities):
+        """Ireland is not in the list, and the limit may have been meant for it."""
+        price = [{"measure": "house_price", "at_most": 300_000}]
+        for how in ({}, {"sort_by": "theme:health"}, {"sort_by": "indicator:crime_violence"}):
+            r = rank(cities, conditions=price, limit=3, **how)
+            assert r.side.of == "uk" and "The price limit was read as pounds" in r.note, how
+        assert "read as pounds" not in rank(cities, "the UK", conditions=price, limit=3).note
+
     def test_what_has_no_weight_is_no_reason(self, cities):
         """With no weight on schools or housing nothing that counts is left out."""
         r = rank(cities, theme_weights={"education": 0, "housing": 0})
         assert nations(r) == UK and r.side.leaves_out == []
-        assert "for it makes this score from other figures" in r.note
+        assert "its score is not made from the same figures as in every nation of the UK" in r.note
 
     @pytest.mark.parametrize("theme", ["transport", "amenities", "climate", "community", "health"])
     def test_a_theme_that_ireland_makes_from_other_figures_too(self, cities, theme):
         r = rank(cities, sort_by=f"theme:{theme}")
         assert nations(r) == UK and (r.side.why, r.side.leaves_out) == ("score", [])
-        assert "for it makes this score from other figures" in r.note
+        assert "its score is not made from the same figures as in every nation of the UK" in r.note
 
     def test_a_theme_that_is_made_alike_everywhere_has_every_nation(self, cities):
         """Without England's two figures about the doctors, health is four distances in each."""

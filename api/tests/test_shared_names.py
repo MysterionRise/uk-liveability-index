@@ -141,6 +141,16 @@ class TestANeighbourhoodOfTheName:
         assert label == "Abbey Park"
         assert (set(there["lad_nm"]), set(there["msoa_name"])) == ({other}, {"Abbey Park"})
 
+    def test_it_comes_after_the_towns_and_villages_of_the_name(self, called):
+        """The note names three places, and a village is likelier meant than a neighbourhood."""
+        store = called({"Leeds": "Blackrock", "York": "Blackrock", "Solihull": "Blackrock"})
+        note = said(store, "Blackrock")
+        named = re.search(r"Others are (.*?): if the user", note)[1]
+        its = {p.detail for p in scopes.search_place(store, "Blackrock", 30) if p.kind == "place"}
+        assert len(its) > 3 and " more places" in named
+        assert all(any(f"in {where}" in part for where in its) for part in named.split(", ")[:2])
+        assert not any(council in named for council in ("Leeds", "York", "Solihull"))
+
     def test_beside_a_town_and_a_suburb_too(self, called):
         """The Attleborough of Norfolk is a town, and Nuneaton has a neighbourhood of the name."""
         store = called({"York": "Hebden Bridge", "Solihull": "Headingley"})

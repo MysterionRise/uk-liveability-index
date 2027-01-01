@@ -788,7 +788,7 @@ def side_of_the_order(
 ) -> OneSide | None:
     """``one_side`` of a list without a place, for what it is sorted by. All of "the ten best
     neighbourhoods in the UK" were in Ireland, whose overall score leaves out schools and housing
-    (#639). Ireland is ranked by itself wherever it makes the score from other figures; a list by
+    (#639). Ireland is ranked by itself wherever its score is made in another way; a list by
     the rain or the coast has all the nations."""
     if "I" not in nations or nations == {"I"}:
         return None
@@ -841,7 +841,7 @@ def side_note(store: Store, checked: Checked, side: OneSide | None) -> str | Non
         because = (
             f"its overall score leaves out {without}"
             if without
-            else ("it makes this score from other figures")
+            else "its score is not made from the same figures as in every nation of the UK"
         )
         said = (
             f"No area in Ireland is on this list, which is of the UK: Ireland is ranked by itself, "

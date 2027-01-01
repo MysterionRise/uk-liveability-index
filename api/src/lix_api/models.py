@@ -538,8 +538,8 @@ class OneSide(BaseModel):
         description="crime: each side counts crime its own way, and the list is sorted by it, or "
         "somebody gave a number for one. The number is of one count: that of the place a circle "
         "is drawn around, else the UK's · score: no place was given, and the list is in the "
-        "order of a score that Ireland makes from other figures. Ireland is ranked by itself, "
-        'with `within` "Ireland"'
+        "order of a score that Ireland does not make from the same figures as every nation of "
+        'the UK. Ireland is ranked by itself, with `within` "Ireland"'
     )
     leaves_out: list[str] = Field(
         default_factory=list,

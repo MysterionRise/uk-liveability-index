@@ -458,7 +458,7 @@
       "uk": "Chan eil air an liosta ach sgìrean san RA: tha Èirinn a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
       "ireland": "Chan eil air an liosta ach sgìrean ann an Èirinn: tha an RA a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
       "overall": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan eil an sgòr iomlan aice a' gabhail a-steach {themes}.",
-      "score": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: tha an sgòr seo air a dhèanamh à figearan eile an sin."
+      "score": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan ann às na h-aon fhigearan 's a tha anns gach dùthaich san RA a tha an sgòr aice air a dhèanamh."
     },
     "notChecked": {
       "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",
