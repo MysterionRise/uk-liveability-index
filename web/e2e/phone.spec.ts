@@ -3,6 +3,7 @@ import cy from "../messages/cy.json" with { type: "json" };
 import en from "../messages/en.json" with { type: "json" };
 import ga from "../messages/ga.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
+import { expectReachable } from "./reach";
 import { gate, replay, say, toolCall } from "./replay";
 import { send } from "./send";
 import { largeText } from "./text";
@@ -360,7 +361,8 @@ for (const [width, height, percent, locale] of [
     if (percent) await largeText(page, percent);
     await open(page, { locale });
     // Before the first question too
-    await box(page).click({ timeout: 3_000 });
+    await expectReachable(box(page));
+    await box(page).click();
     const runs = await replay(page, (n) => say(`a${n}`, ANSWER));
     await send(box(page), "Is Leeds a good place to live with children?");
     await expect(page.getByTestId("copilot-assistant-message")).toContainText("Yorkshire", { timeout: 15_000 });
@@ -369,16 +371,15 @@ for (const [width, height, percent, locale] of [
     // Nothing is out of reach, and the box has no place in common with the row, however long the text in it
     const [again, pill] = [page.getByTestId("new-conversation"), page.getByTestId("copilot-chat-input")];
     await box(page).fill("Where can we live with two children, near a good school and a park? ".repeat(4));
-    for (const control of [box(page), page.getByTestId("tab-weights"), fold(page), again]) {
-      await control.click({ trial: true, timeout: 3_000 });
-    }
+    for (const control of [box(page), page.getByTestId("tab-weights"), fold(page), again]) await expectReachable(control);
     const [row, foot] = [(await fold(page).boundingBox())!, (await pill.boundingBox())!];
     expect(row.y + row.height).toBeLessThanOrEqual(foot.y);
-    await fold(page).tap({ timeout: 3_000 });
+    await fold(page).tap();
     await expect(map(page)).toBeHidden();
     await fold(page).tap();
     await expect(map(page)).toBeVisible();
-    await again.tap({ timeout: 3_000 });
+    await expectReachable(again);
+    await again.tap();
     await expect(page.getByTestId("copilot-user-message")).toHaveCount(0);
     expect(runs).toHaveLength(1);
   });
@@ -398,12 +399,14 @@ for (const [width, height, percent] of [[568, 320], [640, 360], [667, 375], [740
     if (percent) await largeText(page, percent);
     await open(page);
     const [toggle, legend] = [page.getByTestId("legend-toggle"), page.getByTestId("legend")];
-    if (await toggle.isVisible()) await toggle.tap();
+    // Folded below 640 pixels, and only once the page knows its width: so wait for the button
+    if (width < 640) await toggle.tap();
+    else await expect(toggle).toHaveCount(0);
     await expect(page.getByTestId("legend-body")).toBeVisible();
     const header = page.locator("main header");
-    for (const link of await header.getByRole("link").all()) await link.click({ trial: true, timeout: 3_000 });
-    await page.getByTestId("locale-toggle").click({ trial: true, timeout: 3_000 });
-    await header.getByTestId("search").locator("input").click({ trial: true, timeout: 3_000 });
+    for (const link of await header.getByRole("link").all()) await expectReachable(link);
+    await expectReachable(page.getByTestId("locale-toggle"));
+    await expectReachable(header.getByTestId("search").locator("input"));
     const [on, of] = [(await legend.boundingBox())!, (await map(page).boundingBox())!];
     expect(on.y).toBeGreaterThanOrEqual(of.y);
     expect(on.y + on.height).toBeLessThanOrEqual(of.y + of.height);
