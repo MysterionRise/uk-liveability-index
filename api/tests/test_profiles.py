@@ -201,6 +201,8 @@ class TestEngine:
         monkeypatch.setattr(agent_models, "MODEL_PROBLEM", "no key")
         assert engine_choice() == ("rules", "no_key")
         monkeypatch.setattr(agent_models, "MODEL_PROBLEM", None)
+        # Spent today: what was spent on the day the tests began is cleared at midnight
+        monkeypatch.setattr(limits, "day", limits.today())
         monkeypatch.setattr(limits, "spent", 99.0)
         monkeypatch.setattr(limits, "daily_budget", 1.0)
         assert engine_choice() == ("rules", "budget")
