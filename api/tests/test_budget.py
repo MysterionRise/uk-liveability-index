@@ -262,6 +262,26 @@ class TestWhatIsABudget:
         took their budget away."""
         assert [(c.measure, c.at_most) for c in budget_in(words)] == [(measure, amount)]
 
+    @pytest.mark.parametrize("before", ["", "Deposit", "£300,000 "])
+    @pytest.mark.parametrize(
+        "words",
+        ["£1-£1 ", "1-£1 ", "£300k ", "by ", "'s", "'s and ", "a 's ", "- ", ": ", "like ti ",
+         "house for ", "walk to £1-£1 ", "our a budget £1-£1 ", "the most up to £1 ",
+         "has a £900 s "],
+    )  # fmt: skip
+    def test_a_long_text_is_read_in_the_same_short_time(self, words, before):
+        """Up to the longest description that the page takes, whatever it says."""
+        for length in (*range(10, 200, 10), 300, 400, 500):
+            text = f"{before}{words * length}"[: length - 11] + " x £300,000"
+            took = []
+            for _ in range(3):  # the best of three, on a busy machine
+                started = time.process_time()
+                budget_in(text)
+                took.append(time.process_time() - started)
+                if took[-1] < 0.1:
+                    break
+            assert min(took) < 0.1, length
+
     def test_no_text_is_too_much(self):
         bits = ["£", "1,000", " ", "k", "budget", "rent", "a month", ",", "-", "to", "9" * 30,
                 "\u0301", "İ", "ß", ".", " more than ", "\n", "(", "€", "\ud800"]  # fmt: skip

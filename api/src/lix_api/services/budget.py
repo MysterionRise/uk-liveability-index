@@ -17,6 +17,7 @@ Ireland has no prices.
 import re
 import unicodedata
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from itertools import islice
 from typing import NamedTuple
 
 from lix_api.models import Condition
@@ -31,6 +32,8 @@ SURELY_A_HOME = 150_000
 SOME_HOME = 100_000
 # "A £5m budget" is one at work
 A_PALACE = 3_000_000
+# A description is no longer, and nobody names more amounts in one
+LONGEST, MOST_AMOUNTS = 500, 20
 
 _ABROAD = (
     "euros?|eur|dollars?|usd|aud|cad|nzd|hkd|sgd|francs?|chf|sek|nok|dkk|kron(?:er|or|a|e)|pln|zl"
@@ -204,10 +207,10 @@ _SMALL = (
 )
 # What may stand between a thing and its amount: "nursery fees are up to #", "# a month on the car"
 _SAID_OF = (
-    r"(?:'s?|[\s:~-]|\b(?:s|an?|the|our|my|is|are|be|was|of|at|for|up|to|under|below|less|more|no"
+    r"(?:'s\b|[\s:~'-]|\b(?:an?|the|our|my|is|are|be|was|of|at|for|up|to|under|below|less|more|no"
     r"|not|than|max|maximum|about|around|roughly|only|just|most|fees?|costs?|costing|bills?"
     r"|payments?|budgets?|limit|prices?|total|spend|spending|annual|yearly|monthly|now|currently"
-    r"|pa|o|de|covers?|rent|contract|pass|ticket|classes)\b)*"
+    r"|pa|o|de|covers?|rent|contract|pass|ticket|classes)\b)*+"
 )
 _GOES_ON = (
     r"(?:[\s:-]|\b(?:an?|the|our|my|their|new|month|per|pcm|pm|max|maximum|budgets?|limit|or|less"
@@ -428,7 +431,7 @@ class _Amount(NamedTuple):
 
 def _amounts(text: str) -> Iterator[_Amount]:
     """Every amount of ``text`` that is in no other money. A range is one, its upper end."""
-    found = list(_AMOUNT.finditer(text))
+    found = list(islice(_AMOUNT.finditer(text), MOST_AMOUNTS))
     found = [m for m in found if m["sign"] or not _A_YEAR.search(text, 0, m.end())]
     for i, m in enumerate(found):
         before = found[i - 1] if i else None
@@ -602,7 +605,7 @@ def not_held_to(description: str) -> list[Condition]:
 def amounts_in(description: str) -> list[Condition]:
     """What ``description`` says can be paid for a home, to buy and to rent: the highest amount
     named as one, or the one that corrects it."""
-    text = _plain(description[:2_000])
+    text = _plain(description[:LONGEST])
     found: dict[tuple[str, bool], float] = {}
     last = None  # what the amount before was a budget of, though they have another now
     for a in _amounts(text):
