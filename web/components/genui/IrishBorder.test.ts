@@ -48,6 +48,14 @@ describe("crime on both sides of the Irish border (#612)", () => {
     expect(said).toContain("20.04 · limit 20 per 1,000");
   });
 
+  it("names both sides beside the limit of a third nation, and none twice", () => {
+    const own = { at_most_by_nation: { I: 3, N: 11 } };
+    expect(card(own)).toContain("20 per 1,000 residents a year or less (Ireland: 3, Northern Ireland: 11)");
+    const alone = card({ ...own, at_most: 11 });
+    expect(alone).toContain("11 per 1,000 residents a year or less (Ireland: 3)");
+    expect(alone).toContain("20.0 · limit 11 per 1,000");
+  });
+
   it.each([["cy", "(Iwerddon: 3)"], ["gd", "(Èirinn: 3)"], ["ga", "(Éire: 3)"]] as const)("is said in %s", (locale, words) => {
     expect(card({ at_most_by_nation: { I: 3 } }, locale)).toContain(words);
   });

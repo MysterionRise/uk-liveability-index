@@ -1891,7 +1891,7 @@
           "additionalProperties": {
             "type": "number"
           },
-          "description": "Nation code \u2192 the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way",
+          "description": "Nation code \u2192 the figure that areas there are held to in place of `at_most`: for crime in a scope with Ireland and other nations, which count it another way. Ireland and Northern Ireland each have one there, that lets as large a share of their areas through; with these two alone, `at_most` is the higher of them",
           "title": "At Most By Nation",
           "type": "object"
         },

@@ -38,18 +38,53 @@ def codes(result) -> set[str]:
     return {a.code for a in result.results}
 
 
+# What lets a third of Ireland's areas through, two fifths for antisocial behaviour, and as large a
+# share of Northern Ireland's: with the usual limits 61, 78, 22 and 85% of those met them
+OWN = {
+    "indicator:crime_violence": {"I": 3, "N": 11},
+    "indicator:crime_burglary": {"I": 1, "N": 0.7},
+    "indicator:crime_asb": {"I": 3, "N": 12},
+    "indicator:crime_theft": {"I": 5, "N": 0.6},
+}
+
+
 @pytest.mark.parametrize("level", ["lsoa", "msoa"])
 @pytest.mark.parametrize("measure", conds.COUNTED_APART)
 def test_the_usual_limit_is_each_sides_own(cities, measure, level):
+    """Around Newry burglary let 91 of 119 northern areas through and 1 of 34 Irish ones."""
+    own = OWN[measure]
     both, irish, others = (
-        rank(cities, w, measure, level=level, limit=3_000) for w in (BOTH, IRISH, OTHERS)
+        rank(cities, w, limit, level=level, limit=3_000)
+        for w, limit in [
+            (BOTH, measure),
+            (IRISH, measure),
+            (OTHERS, {"measure": measure, "at_most": own["N"]}),
+        ]
     )
     assert codes(both) == codes(irish) | codes(others) and codes(others)
-    [f], [i], [o] = both.filters, irish.filters, others.filters
-    assert f.at_most == o.at_most and f.at_most_by_nation == {"I": i.at_most}
-    assert i.at_most_by_nation == o.at_most_by_nation == {}
-    assert f.met == i.met + o.met == both.candidates and f.by_default
-    assert f"at most {o.at_most:g}" in both.note and f", in Ireland {i.at_most:g}" in both.note
+    [f], [i] = both.filters, irish.filters
+    # Nobody here is held to the general limit, and it is not said
+    assert (f.at_most_by_nation, f.at_most) == (own, max(own.values()))
+    assert (i.at_most, i.at_most_by_nation) == (own["I"], {})
+    assert f.met == i.met + others.filters[0].met == both.candidates and f.by_default
+    higher, lower = sorted(own, key=own.get, reverse=True)
+    name = {"I": "Ireland", "N": "Northern Ireland"}
+    read = as_read("rank_areas", rank(cities, BOTH, measure, level=level, limit=5), cities)
+    said = read["measures"][measure.removeprefix("indicator:")]
+    assert f": at most {own[higher]:g} per 1,000 residents a year, in {name[lower]} " in said
+    assert f"in {name[lower]} {own[lower]:g}, your own choice" in said
+    assert f", in {name[higher]} " not in said
+
+
+@pytest.mark.parametrize("measure", conds.COUNTED_APART)
+def test_a_list_of_one_side_keeps_the_usual_limit(cities, measure):
+    usual = conds.DEFAULTS[measure]
+    for within in (OTHERS, "Belfast and Leeds"):
+        [f] = rank(cities, within, measure).filters
+        assert (f.at_most, f.at_most_by_nation) == (usual.at_most, {})
+    # A third nation has the general one, and each side of the border its own
+    [f] = rank(cities, "Belfast, Dublin and Leeds", measure).filters
+    assert (f.at_most, f.at_most_by_nation) == (usual.at_most, OWN[measure])
 
 
 def test_a_larger_area_says_how_many_of_its_parts_meet_its_own_limit(cities):
@@ -68,13 +103,21 @@ def test_the_near_misses_are_as_near_on_both_sides(cities):
     [limit] = [f for f in r.filters if f.measure == "indicator:crime_violence"]
     assert not r.results and len(r.near_misses) == 3
     for near in r.near_misses:
-        most = 3 if near.code[0] == "I" else 20
+        most = 3 if near.code[0] == "I" else 11
         over = {m.measure: m.value for m in near.misses}
         assert "indicator:gp_distance" in over
         assert over.get("indicator:crime_violence", most + 1) > most
-    df = conds.pl.DataFrame({"nation": ["I", "N", "I", "N"], limit.measure: [4.5, 30.0, 3.0, 20.0]})
+    df = conds.pl.DataFrame({"nation": ["I", "N", "I", "N"], limit.measure: [4.5, 16.5, 3.0, 11.0]})
     gaps = df.select(conds._gap(limit, 10.0)).to_series().to_list()
     assert gaps[0] == pytest.approx(gaps[1]) and gaps[0] > 0 and gaps[2:] == [0, 0]
+
+
+def test_an_irish_near_miss_says_what_it_misses(cities):
+    """3.3 is over Ireland's limit and under Northern Ireland's: it was near for no reason."""
+    r = rank(cities, BOTH, "crime_violence", {"measure": "gp_distance", "at_most": 250})
+    over = [m.value for n in r.near_misses for m in n.misses if m.measure.endswith("violence")]
+    assert len(r.near_misses) == 3 and all(n.misses for n in r.near_misses)
+    assert over and all(3 < value < 11 for value in over)
 
 
 @pytest.mark.parametrize("measure", conds.COUNTED_APART)

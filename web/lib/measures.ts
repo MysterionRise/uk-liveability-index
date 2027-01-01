@@ -85,10 +85,10 @@ export function useMeasureWords(): MeasureWords {
       const label = name(f.measure, f.label);
       if (least != null && most != null) return `${label} ${limit(f, least)} – ${limit(f, most)}`;
       if (least != null) return t("atLeast", { label, value: limit(f, least) });
-      const own = Object.entries(f.at_most_by_nation ?? {}).map(
-        ([nation, value]) => ` (${nations(nation as "I")}: ${formatLimit(value, f.unit, locale)})`,
-      );
-      return most != null ? t("atMost", { label, value: limit(f, most) }) + own.join("") : label;
+      const own = Object.entries(f.at_most_by_nation ?? {})
+        .filter(([, value]) => value !== most)
+        .map(([nation, value]) => `${nations(nation as "I" | "N")}: ${formatLimit(value, f.unit, locale)}`);
+      return most != null ? t("atMost", { label, value: limit(f, most) }) + (own.length ? ` (${own.join(", ")})` : "") : label;
     },
     missed: (f, value) => {
       const edge = f.at_least != null && value < f.at_least ? f.at_least : (f.at_most ?? f.at_least);

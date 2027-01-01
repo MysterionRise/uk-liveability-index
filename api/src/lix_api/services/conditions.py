@@ -46,12 +46,15 @@ from lix_api.store import Store
 class Default:
     """A limit for a measure without one. ``why``: what a person means by it. ``by_nation``:
     the figure for a ranking inside one nation, where the general one would pass every area
-    of it or none. For ``COUNTED_APART`` it is Ireland's own beside another nation too."""
+    of it or none. ``beside_ireland``: Northern Ireland's own in a list of both sides of the
+    border, where each is held to a limit of its own, for they count crime in two ways
+    (``COUNTED_APART``)."""
 
     why: str
     at_most: float | None = None
     at_least: float | None = None
     by_nation: Mapping[str, float] = field(default_factory=dict)
+    beside_ireland: float | None = None
 
 
 # "Near", for what people walk to: the 1.2 km in a straight line that `everyday_services`
@@ -68,14 +71,14 @@ DEFAULTS: dict[str, Default] = {
     "theme:safety": Default("above the middle of every nation but Ireland", at_least=60),
     "indicator:crime_violence": Default(
         "low for England and Wales, whose middle is 28 and 34; Ireland's stations count another "
-        "way, and its middle is 3", at_most=20, by_nation={"I": 3},
+        "way, and its middle is 3", at_most=20, by_nation={"I": 3}, beside_ireland=11,
     ),
     "indicator:crime_burglary": Default("two thirds of England's middle, 3.2; of Ireland's, 1.4",
-                                        at_most=2, by_nation={"I": 1}),
+                                        at_most=2, by_nation={"I": 1}, beside_ireland=0.7),
     "indicator:crime_asb": Default("two thirds of England's middle, 12; of Ireland's, 3.6, three "
-                                   "quarters", at_most=8, by_nation={"I": 3}),
+                                   "quarters", at_most=8, by_nation={"I": 3}, beside_ireland=12),
     "indicator:crime_theft": Default("half of England's middle, 6, and of Ireland's, 11",
-                                     at_most=3, by_nation={"I": 5}),
+                                     at_most=3, by_nation={"I": 5}, beside_ireland=0.6),
     "indicator:crime_damage_disorder": Default("three quarters of England's, 11", at_most=8),
     "indicator:road_danger": Default("a serious collision every other year or fewer", at_most=0.5),
     "indicator:recorded_crime": Default("under Scotland's middle, 23", at_most=20),
@@ -786,8 +789,15 @@ def _filter(store: Store, measure: str, asked: Sequence[Asked], nations: set[str
             values = [limit[side] for limit in usual if side in limit]
             by_default |= bool(values)
         limits[side] = tighter(values, default=None)
-    if measure in COUNTED_APART and _across_the_border(store, measure, nations):
-        limits["at_most_by_nation"] = {"I": DEFAULTS[measure].by_nation["I"]}
+    if measure in COUNTED_APART and (sides := _across_the_border(store, measure, nations)):
+        # Ireland's limit lets a third of its areas through. The general one let 61% of Northern
+        # Ireland's through for violence and 85% for theft, and "safe places near Newry" were
+        # all on one side
+        d = DEFAULTS[measure]
+        own = {"I": d.by_nation["I"], "N": d.beside_ireland}
+        limits["at_most_by_nation"] = own = {n: own[n] for n in sides if n in own}
+        if len(own) == len(sides):
+            limits["at_most"] = max(own.values())  # nobody is held to the general one
     return RankFilter(
         **_facts(store, measure), **limits, by_default=by_default, missing=0,
         from_profile=any(a.from_profile for a in asked),
@@ -983,7 +993,11 @@ def limit_in_words(f: RankFilter) -> str:
     """ "at least 250,000 and at most 350,000", each with the measure's unit."""
     sides = (("at least", f.at_least), ("at most", f.at_most))
     said = " and ".join(f"{side} {in_unit(v, f.unit)}" for side, v in sides if v is not None)
-    return said + "".join(f", in Ireland {own:g}" for own in f.at_most_by_nation.values())
+    return said + "".join(
+        f", in {'Ireland' if nation == 'I' else 'Northern Ireland'} {own:g}"
+        for nation, own in f.at_most_by_nation.items()
+        if own != f.at_most
+    )
 
 
 def limits_in_words(store: Store, limits: Iterable[Condition]) -> list[str]:
