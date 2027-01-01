@@ -385,7 +385,9 @@ def coverage_note(store=None) -> str:
     ]
     counts = sum(geo.get("area_counts", {}).values())
     joined = covered[0] if len(covered) == 1 else f"{', '.join(covered[:-1])} and {covered[-1]}"
-    note = f"Coverage: {joined} ({counts:,} small areas)."
+    # Without a word of neighbourhoods "which neighbourhoods in the UK" was ranked with no scope,
+    # or with a limit that nobody gave. Not "of several each": Northern Ireland's are one each
+    note = f"Coverage: {joined} ({counts:,} small areas, most in neighbourhoods of several)."
     own = [
         geo["nations"][n]["name"]
         for n in geo["active"]

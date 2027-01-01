@@ -552,7 +552,13 @@ class TestANeighbourhoodIsNoSmallArea:
 
         small = cities.features.height
         assert small > cities.neighbourhoods.height
-        assert f"({small:,} small areas)" in coverage_note(cities)
+        assert f"({small:,} small areas, most in neighbourhoods of several)." in coverage_note(
+            cities
+        )
+        # In Northern Ireland each is a neighbourhood by itself
+        sizes = cities.features.group_by("nation", "msoa21cd").agg(pl.len().alias("parts"))
+        alone = sizes.filter(pl.col("parts") == 1)
+        assert set(alone["nation"]) >= {"N"} and 2 * alone.height < small
         assert "every scored neighbourhood" not in INSTRUCTIONS
 
     def test_a_percentile_is_among_the_areas_of_its_kind(self):

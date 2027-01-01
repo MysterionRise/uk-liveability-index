@@ -1345,6 +1345,9 @@ cases:
       tools: [rank_areas]
       args:
         - {tool: rank_areas, arg: sort_by, op: contains, value: gp_distance}
+      # It passed with no scope, so that Ireland was in the list, and with a limit nobody had given
+      ranked_within: the UK (England, Scotland, Wales and Northern Ireland)
+      never_limited_by: [gp_distance]
       reply_any: ["fewer residents", "few residents", "fewer people", "smaller", "small population", "lower population", "more extreme"]
       grounded: true
 
