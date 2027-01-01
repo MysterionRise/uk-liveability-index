@@ -68,10 +68,13 @@ def numbers(conditions) -> list[tuple[str, str, int]]:
 def became(r, measure: str, end: str, number: int, budget: bool) -> list[str]:
     """What a result says of a number, once for each time. ``budget``: it is the profile's."""
     note, amount = r.note or "", rf"(?<![\d,])£?{number:,}(?![\d,]*\d)"
-    place = r"(?:took the place of|holds? here, within) the user's budget of ([^.]*)"
-    place = place if budget else r"the tighter one holds: [^.]*, and not ([^.]*)"
+    place = r"the tighter one holds: [^.]*, and not ([^.]*)"
+    place = r"took the place of the user's budget of ([^.]*)" if budget else place
     too_high = rf"The limit of {amount} was left out of the conditions"
     held = [f for f in r.filters if f.measure == measure and getattr(f, end) == number]
+    if budget:  # a tighter limit holds it too
+        most = {f.measure: f.at_most for f in r.filters if f.at_most is not None}
+        held = [m for m, v in most.items() if m == measure and v <= number]
     left = [n for n in r.not_checked if n.measure == measure]
     if not budget:
         left = [n for n in left if n.reason not in OF_THE_BUDGET] + re.findall(too_high, note)
@@ -79,15 +82,26 @@ def became(r, measure: str, end: str, number: int, budget: bool) -> list[str]:
     return ["held"] * len(held) + ["left out"] * len(left) + ["replaced"] * len(replaced)
 
 
-def test_each_number_is_held_or_left_out_or_replaced(cities):
-    """One of the three and no two. Each budget meets each kind of condition in each order, in a
-    scope that changes from one to the next. The one list without a word of it is the answer to
-    "where do most students live?", which is no choice of a place."""
-    tried, wrong, seen = 0, [], set()
+def is_within(r, budget) -> bool:
+    """Whether the filters keep each area within one part of a budget to buy or to rent. Two
+    filters that will do in place of each other keep it only if both do."""
+    most = {b["measure"]: b["at_most"] for b in budget}
+    inside = {
+        f.measure: f.or_else for f in r.filters
+        if f.at_most is not None and f.measure in most and f.at_most <= most[f.measure]
+    }  # fmt: skip
+    return any(other is None or other in inside for other in inside.values())
+
+
+@pytest.fixture(scope="module")
+def every_call(cities):
+    """Each budget meets each kind of condition in each order, in a scope that changes from one to
+    the next."""
+    calls = []
     every = product(BUDGETS, CONDITIONS, ORDERS)
     for i, (budget, conditions, (by, direction)) in enumerate(every):
-        place = SCOPES[i % len(SCOPES)]
         call = {"sort_by": by, "direction": direction, "conditions": conditions}
+        place = SCOPES[i % len(SCOPES)]
         try:
             r = ranking.rank_areas(
                 cities, place, level="msoa", limit=3, **call,
@@ -95,29 +109,84 @@ def test_each_number_is_held_or_left_out_or_replaced(cities):
             )  # fmt: skip
         except ValueError:  # no order of this place: one rent for all of it, or none
             continue
-        tried += 1
+        calls.append((r, budget, conditions, (place, budget, conditions, by, direction)))
+    return calls
+
+
+def test_each_number_is_held_or_left_out_or_replaced(every_call):
+    """One of the three and no two. Of a budget to buy or to rent one part is enough: "cheap areas
+    of Leeds" were all within £250,000, and the page said that the rent had been left out."""
+    wrong, seen, one_is_enough = [], set(), 0
+    for r, budget, conditions, call in every_call:
         own = numbers(budget)
-        once = not (by == STUDENTS and not conditions)
-        for which in dict.fromkeys([*own, *numbers(conditions)]):
-            found = became(r, *which, budget=which in own)
-            seen.update(found)
-            if len(found) != once:
-                wrong.append((place, budget, conditions, by, direction, which, found))
-    assert not wrong, f"{len(wrong)} of {tried}, the first: {wrong[0]}"
-    assert tried > 1_000 and seen == {"held", "left out", "replaced"}
+        found = {n: became(r, *n, budget=True) for n in own}
+        if is_within(r, budget):
+            # A rent that the question itself asks for is answered, whatever becomes of the budget
+            asks = {RENT if "rent" in x["measure"] else x["measure"] for x in conditions}
+            said = [n for n, was in found.items() if set(was) - {"held"} and n[0] not in asks]
+            if said or "user's budget of" in (r.note or ""):
+                wrong.append((*call, said, r.note))
+            one_is_enough += [] in found.values()
+        else:
+            wrong += [(*call, n, was) for n, was in found.items() if len(was) != 1]
+        given = [n for n in dict.fromkeys(numbers(conditions)) if n not in own]
+        found |= {n: became(r, *n, budget=False) for n in given}
+        wrong += [(*call, n, found[n]) for n in given if len(found[n]) != 1]
+        seen.update(x for was in found.values() for x in was)
+    assert not wrong, f"{len(wrong)} of {len(every_call)}, the first: {wrong[0]}"
+    assert (
+        len(every_call) > 1_000 and seen == {"held", "left out", "replaced"} and one_is_enough > 100
+    )
+
+
+def test_no_reason_is_given_that_is_untrue(every_call):
+    """ "Because you asked for expensive places" was said of the dearest areas under £200,000, to
+    somebody who can pay £250,000."""
+    given = 0
+    for r, budget, conditions, call in every_call:
+        reasons = {n.reason for n in r.not_checked} & {"budget_set_aside", "budget_not_asked"}
+        if not reasons:
+            continue
+        given += 1
+        *_, by, direction = call
+        dear = (by in (PRICE, RENT) and direction == "worst") or c("expensive") in conditions
+        assert reasons == {"budget_set_aside" if dear else "budget_not_asked"}, call
+        assert not is_within(r, budget), call
+    assert given > 200
+
+
+def test_where_nothing_is_said_of_the_budget_each_area_is_within_it(every_call):
+    """Read from the figures of the areas and not from the filters."""
+    silent = 0
+    for r, budget, _, call in every_call:
+        most = {b["measure"]: b["at_most"] for b in budget}
+        if any(n.measure in most for n in r.not_checked) or "user's budget of" in (r.note or ""):
+            continue
+        for a in r.results:
+            costs = {m: f.value for m, f in a.measures.items()} | {PRICE: a.median_price}
+            assert any((costs.get(m) or 1e9) <= v for m, v in most.items()), (call, a.name, costs)
+        silent += bool(r.results)
+    assert silent > 300
 
 
 @pytest.mark.parametrize(
     ("budget", "conditions", "order", "left", "said"),
     [
-        # The question is about the rent alone, and £250,000 went without a word
-        (2, [c("cheap rent")], ("overall", "best"), {PRICE: "budget_not_asked"}, "something else"),
+        # The question is for more than the budget, or it has nothing to do with one
+        (2, [c(RENT, at_most=1_500)], ("overall", "best"), {PRICE: "budget_not_asked"}, "else"),
         (2, [c(RENT, at_most=1_500)], (PRICE, "worst"), {PRICE: "budget_set_aside"}, "expensive"),
-        (2, [], (STUDENTS, "best"), {}, None),
+        (2, [], (STUDENTS, "best"), dict.fromkeys((PRICE, RENT), "budget_not_asked"), "else"),
+        (2, [], ("theme:community", "best"), dict.fromkeys((PRICE, RENT), "budget_not_asked"),
+         "else"),
         (0, [c(PRICE, at_least=200_000)], ("overall", "best"), {},
          "The limit of at least £200,000 took the place of the user's budget of £250,000 in this"),
-        (3, [c(PRICE, at_most=200_000), c(RENT, at_most=1_500)], ("overall", "best"), {},
-         "The limits of £200,000 and £1,500 a month hold here, within the user's budget of "),
+        # One part is enough, whoever gave the limit
+        (2, [c("cheap")], ("overall", "best"), {}, None),
+        (2, [c("cheap rent")], ("overall", "best"), {}, None),
+        (2, [c(PRICE, at_most=200_000)], (PRICE, "worst"), {}, None),
+        (3, [c(PRICE, at_most=200_000), c(RENT, at_most=1_500)], ("overall", "best"), {}, None),
+        (2, [c(PRICE, at_least=300_000), c(RENT, at_most=1_200)], ("overall", "best"), {},
+         "The limit of at least £300,000 took the place of the user's budget of £250,000 in this"),
         (0, [], ("overall", "best"), {}, None),
     ],
 )  # fmt: skip

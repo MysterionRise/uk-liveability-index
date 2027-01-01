@@ -567,7 +567,8 @@ class NotChecked(BaseModel):
         "in the user's profile is under the average of every council in the scope, and would "
         "have left no area · budget_set_aside: what the user's profile says that they can pay, "
         "where the question asks for expensive places · budget_not_asked: the same, where it asks "
-        "about something else: about the rent alone, of a budget to buy or to rent"
+        "about something else, such as a rent above theirs or where most students live. Neither "
+        "where the list is within one part of a budget to buy or to rent"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"

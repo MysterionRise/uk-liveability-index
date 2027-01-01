@@ -592,8 +592,6 @@ def rank_areas(
     dear = conds.asks_for_dear(store, given, sort_by, direction)
     if not in_order:
         sort_by, direction = "overall", "best"
-    elif conds.NOT_CONDITIONS.get(conds.match_measure(store, sort_by)) == "about_people":
-        budget = ()  # no part in "where do most students live?", and no word of it
     measure = sort_measure(store, sort_by)
     cut_off = _cut_off(store, measure, multipliers)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]

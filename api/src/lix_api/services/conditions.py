@@ -775,6 +775,8 @@ class Checked:
     # For a usual limit that no area meets, the figure that comes closest to it
     closest: dict[str, float] = field(default_factory=dict)
     either: int = 0  # the areas that meet one of the two filters that have `or_else`
+    # The parts of the user's budget that have no figure here, by measure, for ``account`` to name
+    lacking: dict[str, NotChecked] = field(default_factory=dict)
 
     def needs(self) -> list[list[RankFilter]]:
         """The filters by need: each is one by itself, but for the two that will do in place of
@@ -1138,6 +1140,7 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
     limited: dict[str, list[Asked]] = {}
     shown: dict[str, Measured] = {}
     left: dict[str, NotChecked] = {}
+    lacking: dict[str, NotChecked] = {}  # of the budget
     for a in asked:
         if reason := _why_not(store, a, df, nations):
             if a.measure is None:
@@ -1145,10 +1148,11 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
             else:
                 facts = _facts(store, a.measure)
                 instead = None if reason == "no_figure" else _instead(store, a.measure, nations)
-            left.setdefault(a.measure or a.asked.lower(), NotChecked(
+            what = NotChecked(
                 asked=a.asked[:MAX_NAME], measure=a.measure, label=facts["label"], reason=reason,
                 nations=sorted(nations) if reason == "not_in_nation" else [], instead=instead,
-            ))  # fmt: skip
+            )  # fmt: skip
+            (lacking if a.from_profile else left).setdefault(a.measure or a.asked.lower(), what)
         elif a.limited:
             limited.setdefault(a.measure, []).append(a)
         else:
@@ -1164,7 +1168,8 @@ def check(store: Store, asked: Sequence[Asked], df: pl.DataFrame) -> Checked:
         buy.or_else, rent.or_else = rent.measure, buy.measure
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
-    return Checked(filters, list((first | shown).values()), list(left.values()), nations)
+    shown = list((first | shown).values())
+    return Checked(filters, shown, list(left.values()), nations, lacking=lacking)
 
 
 def worst_of_all(given: list[Asked], by: str) -> list[Asked]:
@@ -1770,12 +1775,12 @@ def account(
     dear: bool,
 ) -> list[str]:
     """What became of every number that a ranking was given, told once, at its end, whatever its
-    order and its conditions. Each part of the user's budget and each limit of the call is one of
-    three: held, and a filter has the number; left out, and in ``not_checked`` with the reason; or
-    replaced, and named here with what holds instead. What is none of them is added here. Each way
-    to lose a budget had a sentence of its own, and the next way had none (#641, #655, #673, #678).
-    A question about who lives where comes without a budget (``with_the_order``). ``dear``: as
-    ``asks_for_dear`` says."""
+    order and its conditions. The user's budget, which may be to buy or to rent, is held where every
+    area listed is within one part of it, whoever gave the limit, and then nothing is said of it.
+    Else each part is left out, and in ``not_checked`` with the reason, or replaced, and named here
+    with what holds instead. So is each limit of the call that no filter has. Each way to lose a
+    budget had a sentence of its own, and the next way had none (#641, #655, #673, #678). ``dear``:
+    as ``asks_for_dear`` says."""
 
     def alone(a: Asked) -> RankFilter:
         ends = {"at_most": a.at_most, "at_least": a.at_least}
@@ -1785,31 +1790,37 @@ def account(
         return limit_in_words(f).removeprefix("" if f.at_least is not None else "at most ")
 
     held = {f.measure: f for f in checked.filters}
-    left = {n.measure for n in checked.not_checked}
     own = [alone(a) for a in read(store, budget, None)]
-    replaced: dict[bool, list[tuple[str, str]]] = {False: [], True: []}
+    within = {
+        b.measure for b in own
+        if (f := held.get(b.measure)) and f.at_most is not None and f.at_most <= b.at_most
+    }  # fmt: skip
+    # "At least £300,000, or else £1,200 to rent" lists areas that are within neither. Where both
+    # of two such limits are within the budget, the loop below finds nothing to say
+    enough = any(held[m].or_else is None for m in within)
+    left = {n.measure for n in checked.not_checked}
+    if not enough:
+        lacking = [n for m, n in checked.lacking.items() if m not in left]
+        checked.not_checked[:0] = lacking
+        left |= {n.measure for n in lacking}
+    replaced = []
     for b in own:
-        f = held.get(b.measure)
-        if b.measure in left or (f and f.at_most == b.at_most):
+        if enough or b.measure in within | left:
             continue
-        if f and not f.by_default:
-            tighter = f.at_most is not None and f.at_most < b.at_most
-            replaced[tighter].append((words(f), words(b)))
+        if (f := held.get(b.measure)) and not f.by_default:
+            replaced.append((words(f), words(b)))
         else:
             reason = "budget_set_aside" if dear else "budget_not_asked"
             checked.not_checked.append(NotChecked(
                 asked=limit_in_words(b), measure=b.measure, label=b.label, reason=reason
             ))  # fmt: skip
     said = []
-    for which, became in (
-        (False, "took the place of the user's budget of {was} in this list: say so in one line"),
-        (True, "hold{s} here, within the user's budget of {was}"),
-    ):
-        if pairs := replaced[which]:
-            now, was = zip(*pairs, strict=True)
-            many = len(pairs) > 1
-            became = became.format(was=" or ".join(was), s="" if many else "s")
-            said.append(f"The limit{'s' * many} of {_and(now)} {became}")
+    if replaced:
+        now, was = zip(*replaced, strict=True)
+        said.append(
+            f"The limit{'s' * (len(now) > 1)} of {_and(now)} took the place of the user's budget "
+            f"of {' or '.join(was)} in this list: say so in one line"
+        )
     theirs = {(b.measure, b.at_most) for b in own}
     for a in given:
         if a.measure in left:

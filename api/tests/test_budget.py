@@ -765,7 +765,7 @@ class TestThePriceOrTheRent:
 
     def test_each_part_of_a_budget_is_held_or_named_when_the_dearest_come_first(self, on_the_page):
         """In Bristol they began at £818,333 where £250,000 had been told, and nothing said so
-        (#678)."""
+        (#678). Of a budget to buy or to rent one part is enough, and then the other has no word."""
         ours = {"price": {"measure": PRICE}, "rent": {"measure": RENT}}
         ways = {
             "nothing": [], **{k: [c] for k, c in ours.items()}, "both": [*ours.values()],
@@ -790,11 +790,14 @@ class TestThePriceOrTheRent:
                     aside = {n.measure for n in r.not_checked}
                     took = re.search(r"took the place of the user's budget of (.*?) in", r.note)
                     new = {m for m, v in told.items() if took and f"£{v:,}" in took[1]}
-                    for part in (PRICE, RENT)[: 1 + ("rent" in budget)]:
-                        assert (part in held) + (part in aside) + (part in new) == 1, (by, way)
+                    parts = {PRICE, RENT} if "rent" in budget else {PRICE}
+                    if held and all(f.from_profile for f in r.filters):
+                        parts = held  # a price of their own "or else" the rent is no such list
+                    assert not aside & new and aside | new == parts - held, (by, way)
 
     def test_a_price_and_a_rent_without_a_number_are_no_limit_of_the_dearest(self, on_the_page):
-        """They are what the list is asked by. Two new numbers take the place of both parts."""
+        """They are what the list is asked by. Two new numbers take the place of both parts. With
+        the rent alone the dearest within £1,200 a month are listed, and that is the budget."""
         both = "£250,000 to buy or £1,200 a month to rent"
         how = {"sort_by": PRICE, "direction": "worst"}
         ours = [{"measure": PRICE}, {"measure": RENT}]
@@ -803,14 +806,13 @@ class TestThePriceOrTheRent:
             assert ranked(on_the_page(told), conditions=ours, **how) == plain
             assert not plain.filters and plain.results[0].median_price > 400_000
         r = ranked(on_the_page(both), conditions=ours[1:], **how)
-        assert limits(r) == {RENT: (1_200, True, False)}
-        assert [(n.measure, n.reason) for n in r.not_checked] == [(PRICE, "budget_set_aside")]
+        assert limits(r) == {RENT: (1_200, True, False)} and not r.not_checked
         least = [{**c, "at_least": v} for c, v in zip(ours, (300_000, 1_000), strict=True)]
         r = ranked(on_the_page(both), conditions=least, **how)
         place = "The limits of at least £300,000 and at least £1,000 a month took the place of the "
         assert f"{place}user's budget of £250,000 or £1,200 a month in this list" in r.note
-        # The cheapest first or by another measure, a question about the rent is about that alone,
-        # and the budget for the price is not left out for being low
+        # The cheapest first or by another measure, a question about a higher rent is about that
+        # alone, and the budget for the price is not left out for being low
         new = [{"measure": RENT, "at_most": 1_500}]
         for other in ({"direction": "best"}, {"sort_by": "no2"}):
             r = ranked(on_the_page(both), conditions=new, **{**how, **other})
@@ -947,6 +949,11 @@ class TestThePriceOrTheRent:
     def test_where_one_is_not_measured_the_other_holds_alone(self, on_the_page):
         r = ranked(on_the_page(EITHER), within="Belfast")
         assert limits(r) == {PRICE: (320_000, True, False)} and not r.filters[0].or_else
+        assert not r.not_checked and "rent" not in r.note  # one part is enough (#678)
+        # Where the question asks for the rent itself, it is told that there is none
+        both = [{"measure": PRICE}, {"measure": RENT}]
+        r = ranked(on_the_page(EITHER), within="Belfast", conditions=both)
+        assert limits(r) == {PRICE: (320_000, True, False)}
         assert [(n.measure, n.reason) for n in r.not_checked] == [(RENT, "not_in_nation")]
 
 
