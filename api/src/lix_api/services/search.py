@@ -1867,8 +1867,14 @@ def resolve_area(
     or a postcode district), the place it named: a profile of "Hebden Bridge" is of one small
     area in it, and should say so (#228). ``place``: the gazetteer's id of the place that a
     neighbourhood was opened for. The neighbourhood by its code or its name is then resolved as
-    that place is; the id of a place in another is passed over."""
+    that place is; the id of a place in another is passed over. So is a small area of Northern
+    Ireland, which is its own neighbourhood, for the city whose centre it has: the search box
+    opens Belfast there, and the card had nothing of Belfast's own scores (#653)."""
     top = _first(store, ref, "an area for ")
+    if place and top.kind == "lsoa" and top.code in store.neighbourhood_index:
+        city = place_of_id(store, place, locale)
+        if city and council_of_city(store, city) and small_area_of(store, city) == top.code:
+            return top.code, city
     if place and top.kind == "msoa" and (found := place_of_id(store, place, locale)):
         if council_of_city(store, found):
             # Edinburgh means the council wherever it is asked for by its name. This is the

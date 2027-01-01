@@ -329,6 +329,25 @@ class TestTheWayToTheSmallerArea:
         assert card.neighbourhood == "Y Rhath Isaf" and card.resolved_from is None
         assert card.centre_part.place is None
 
+    def test_belfast_from_the_search_box_has_the_citys_own_scores(self, cities):
+        """Its centre is in a small area that is its own neighbourhood, and the card of that had
+        nothing of Belfast's 62: York's and Edinburgh's had (#653)."""
+        [city] = [p for p in search.search_place(cities, "Belfast") if p.place_type == "City"]
+        card = areas.area_profile(cities, city.lsoa21cd, place=city.code)
+        assert card == areas.area_profile(cities, "Belfast")
+        named = card.resolved_from
+        assert (named.kind, named.code, named.name) == ("lad", "N09000003", "Belfast")
+        # A suburb there, a city elsewhere, and a small area of a larger neighbourhood have not
+        [dublin] = [p for p in search.search_place(cities, "Dublin") if p.place_type == "City"]
+        [suburb] = [p for p in search.search_place(cities, "Finaghy") if p.kind == "place"]
+        for code, place in (
+            (suburb.lsoa21cd, suburb.code), (suburb.lsoa21cd, city.code),
+            (city.lsoa21cd, dublin.code), ("E01011435", city.code),
+        ):  # fmt: skip
+            plain = areas.area_profile(cities, code)
+            assert areas.area_profile(cities, code, place=place) == plain
+            assert plain.resolved_from is None
+
     def test_its_own_name_in_another_language_is_no_other_name(self, cities):
         """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""
         card = areas.area_profile(cities, "Whitchurch, Cardiff")

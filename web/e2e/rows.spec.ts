@@ -141,6 +141,21 @@ test("a place that is searched before the scores are there is opened as its neig
   await expect(card(page).getByTestId("other-level")).toContainText("the small area at the centre of Kirkstall", { timeout: 60_000 });
 });
 
+test("Belfast from the search box has the city's own scores, and its copied link has them too", async ({ page }) => {
+  // Its centre is in a small area that is its own neighbourhood: nothing stood beside the scores of that (#653)
+  await open(page);
+  await page.getByTestId("search").locator("input").fill("Belfast");
+  await page.getByRole("option").filter({ hasText: /^Belfast/ }).filter({ hasText: "City" }).first().click({ timeout: 30_000 });
+  await expect(card(page).getByTestId("resolved-from")).toContainText(/one small area of Belfast, which scores \d+ as a whole/, { timeout: 30_000 });
+  const both = card(page).getByTestId("part-and-whole");
+  await expect(both).toContainText("Whole: Belfast.");
+  const said = await both.innerText();
+  await expect.poll(() => page.url()).toContain("#");
+  await page.goto("about:blank");
+  await page.goBack();
+  await expect.poll(() => both.innerText(), { timeout: 60_000 }).toBe(said);
+});
+
 test("the card of a city's centre has the city's own scores, and the chat's card leads to it", async ({ page }) => {
   // Leeds was a neighbourhood from the search box and the council in the chat (#653)
   await open(page);

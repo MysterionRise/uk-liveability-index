@@ -170,7 +170,8 @@ export function SearchBox() {
         // must not stay beside it (#353). Nor must an outline: a county has no code that the
         // map could outline instead
         selected: card,
-        selected_for: around && place.code ? { code: around, place: place.code } : null,
+        // (a city in Northern Ireland has no neighbourhood larger than the small area at its centre)
+        selected_for: card && place.code && (around || place.place_type === "City") ? { code: card, place: place.code } : null,
         highlighted: !card && place.code ? [place.code] : [],
       },
     }));

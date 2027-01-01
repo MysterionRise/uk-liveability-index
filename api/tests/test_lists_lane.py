@@ -1992,6 +1992,34 @@ class TestWhatFollowsACard:
         again = fn(ctx, area="The Calders, Edinburgh").return_value
         assert again["already_there"] and "note" not in again
 
+    def test_the_centre_of_a_city_lies_in_an_area_and_the_city_does_not(self, cities):
+        """ "London lies in the area that was saved as Strand, St James & Mayfair"."""
+        ctx = self.after(says="Save it")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        for name, what in (
+            ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
+            ("Brighton", "Brighton"),
+        ):  # fmt: skip
+            ctx.deps.state.shortlist = []
+            fn(ctx, area=name)
+            ctx.deps.state.shortlist[0].name = "Elsewhere"
+            said = fn(ctx, area=name).return_value["note"]
+            assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
+        # A council is the one that was saved, by whatever name
+        ctx.deps.state.shortlist = []
+        fn(ctx, area="Cardiff")
+        ctx.deps.state.shortlist[0].name = "Dinas Caerdydd"
+        again = fn(ctx, area="Cardiff").return_value
+        assert again["already_there"] and "note" not in again
+
+    def test_a_place_that_was_saved_in_english_is_the_same_in_welsh(self, cities):
+        ctx = self.after(says="Save it")
+        fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        fn(ctx, area="Llandaff")
+        ctx.deps.state.shortlist[0].name = "Llandaff, Cardiff"
+        got = fn(ctx, area="Llandâf").return_value
+        assert got["area"] == "Llandâf" and got["already_there"] and "note" not in got
+
     def test_a_council_is_saved_as_the_small_area_on_its_card(self, cities):
         ctx = self.after(("get_area_profile", {"area": "Leeds"}))
         small = ctx.deps.state.map.selected

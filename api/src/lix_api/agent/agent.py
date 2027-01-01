@@ -1081,9 +1081,13 @@ def add_to_shortlist(ctx: RunContext[Deps], area: str, note: str | None = None) 
     # Say what happened, so the reply does not call a fresh addition "already there". Heptonstall
     # was, after Hebden Bridge had been saved: the two are in one neighbourhood (#653)
     other = {}
-    if saved and not _is_called(place, saved.name):
+    # (a council is saved as itself, whatever it was called then)
+    if saved and place.kind != "lad" and not _is_called(place, saved.name):
+        # London is not in Strand, St James & Mayfair, and its centre is
+        larger = place.place_type in ("City", "Town")
+        what = f"The centre of {place.name}" if larger else place.name
         other["note"] = (
-            f"{place.name} lies in the area that was saved as {saved.name}. Say that, and not that "
+            f"{what} lies in the area that was saved as {saved.name}. Say that, and not that "
             f"{place.name} itself was there already"
         )
     return _with_state(
