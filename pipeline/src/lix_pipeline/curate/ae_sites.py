@@ -231,12 +231,17 @@ def merge(rows: list[dict], scotland: list[dict]) -> list[dict]:
     coordinates that were found for it, with their source."""
     ours = [i for i, r in enumerate(rows) if r["source"].startswith(PHS_SOURCE)]
     at = ours[0] if ours else len(rows)
+
+    def site(row: dict) -> tuple[str, ...]:
+        # Half of the list's postcodes are written without the space
+        return *_codes(row), row["postcode"].replace(" ", "")
+
     by_hand = {
-        (*_codes(rows[i]), rows[i]["postcode"]): {k: rows[i][k] for k in ("lat", "lon", "source")}
+        site(rows[i]): {k: rows[i][k] for k in ("lat", "lon", "source")}
         for i in ours
         if rows[i]["lat"]
     }
-    scotland = [{**r, **by_hand.get((*_codes(r), r["postcode"]), {})} for r in scotland]
+    scotland = [{**r, **by_hand.get(site(r), {})} for r in scotland]
     kept = [r for r in rows if not r["source"].startswith(PHS_SOURCE)]
     return kept[:at] + sorted(scotland, key=lambda r: r["name"]) + kept[at:]
 

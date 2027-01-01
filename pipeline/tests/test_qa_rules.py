@@ -2,6 +2,7 @@
 Irish sub-district with no crime at all."""
 
 import polars as pl
+import pytest
 
 from lix_pipeline.qa.report import constant_warnings, tail_warnings, zero_crime_warnings
 
@@ -147,6 +148,8 @@ def test_a_hospital_far_from_the_stops_of_its_name_is_named():
             ("UTC - King’s College Hospital", "E", "other", 532_600.0, 179_000.0),
             ("St Mary's Hospital", "E", "type1", 526_700.0, 181_400.0),
             ("New Victoria Hospital", "S", "other", 257_900.0, 661_500.0),  # a known one
+            ("Uist & Barra Hospital", "S", "other", 78_112.0, 855_076.0),
+            ("Bryn Beryl Hospital, Pwllheli", "W", "other", 550.0, 0.0),  # near enough
             ("Skelmersdale WIC", "E", "other", 0.0, 0.0),  # no hospital by its name
             ("Shut Hospital", "E", "none", 0.0, 0.0),
             ("Mater Hospital", "N", "type1", 0.0, 0.0),  # no stops of Northern Ireland
@@ -162,6 +165,8 @@ def test_a_hospital_far_from_the_stops_of_its_name_is_named():
             ("St Marys Hospital", "Newport", 449_500.0, 90_400.0),
             ("Saint Mary's Hosp.", "Paddington", 526_600.0, 181_400.0),
             ("New Victoria Hospital", "Coombe", 520_800.0, 170_300.0),
+            ("Uist and Barra Hospital", "Balivanich", 77_250.0, 855_399.0),
+            ("Ysbyty Bryn Beryl", "Y Ffor", 0.0, 0.0),
             ("Skelmersdale Hospital", "Skelmersdale", 9_000.0, 0.0),
             ("Shut Hospital", "Shut", 9_000.0, 0.0),
             ("Mater Hospital", "Mater", 9_000.0, 0.0),
@@ -170,16 +175,41 @@ def test_a_hospital_far_from_the_stops_of_its_name_is_named():
         schema=["name", "locality", "x", "y"],
         orient="row",
     )
-    asks = "is its position in ae_sites.csv another place's?"
+    asks = (
+        "correct its position in config/data/ae_sites.csv or, if the stop belongs to another "
+        "place, add the hospital to AE_NAMESAKES in qa/validate.py with the reason"
+    )
     assert ae_stop_problems(sites, stops) == [
         "Ninewells Hospital is 3.0 km from the nearest stop named after it "
         f"(Ninewells Hospital, Ninewells): {asks}",
         "UTC - King’s College Hospital is 3.0 km from the nearest stop named after it "
         f"(Kings College Hosp / A&E, Camberwell): {asks}",
+        "Uist & Barra Hospital is 0.9 km from the nearest stop named after it "
+        f"(Uist and Barra Hospital, Balivanich): {asks}",
     ]
 
 
-def test_a_bulk_mail_postcode_does_not_say_where_a_hospital_is(tmp_path, monkeypatch):
+def test_a_second_stop_of_the_name_further_off_does_not_matter():
+    """A park and ride named after the hospital is no reason to stop a build."""
+    from lix_pipeline.qa.validate import ae_stop_problems
+
+    sites = pl.DataFrame(
+        {"name": ["Royal Berkshire Hospital"], "nation": ["E"], "type": ["type1"]}
+    ).with_columns(x=pl.lit(0.0), y=pl.lit(0.0))
+    stops = pl.DataFrame({
+        "name": ["Royal Berkshire Hospital Park & Ride", "Royal Berkshire Hospital"],
+        "locality": ["Mereoak", "Reading"],
+        "x": [6_000.0, 100.0],
+        "y": [0.0, 0.0],
+    })  # fmt: skip
+    assert ae_stop_problems(sites, stops) == []
+    assert ae_stop_problems(sites, stops.reverse()) == []
+    (problem,) = ae_stop_problems(sites, stops.head(1))
+    assert "6.0 km" in problem and "AE_NAMESAKES" in problem
+
+
+@pytest.mark.parametrize("postcode", ["DD1 9SY", "DD19SY"])
+def test_a_bulk_mail_postcode_does_not_say_where_a_hospital_is(tmp_path, monkeypatch, postcode):
     """Ninewells at its hospital is 3 km from its postcode, which the check of a row against
     its own postcode would refuse."""
     from lix_pipeline.qa import validate
@@ -195,7 +225,7 @@ def test_a_bulk_mail_postcode_does_not_say_where_a_hospital_is(tmp_path, monkeyp
     sites = pl.DataFrame({
         "name": ["Ninewells Hospital", "Perth Road Clinic"],
         "source": ["PHS (T101H); position: OpenStreetMap way 26794119", "PHS (T102H)"],
-        "postcode": ["DD1 9SY", "DD1 4HN"],
+        "postcode": [postcode, "DD1 4HN"],
     })  # fmt: skip
     own = validate._ae_own_places(sites)
     assert own.select("name", "x").rows() == [

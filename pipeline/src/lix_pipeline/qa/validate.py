@@ -470,12 +470,14 @@ AE_COUNCIL_EXCEPTIONS = {
 # A site further than this from its own postcode, or from the map object its row names, has
 # another place's position. The South West Acute Hospital is 1.6 km from its postcode's
 AE_POSITION_METRES = 2_500
-# Postcodes that are not where their site is, so that they say nothing of its position
+# Postcodes that are not where their site is, so that they say nothing of its position. Without
+# the space, which half of the Scottish list's lack
 AE_POSTCODES_ELSEWHERE = {
-    "DD1 9SY": "Ninewells Hospital's is for bulk mail: near Perth Road, 3 km away (#692)",
+    "DD19SY": "Ninewells Hospital's is for bulk mail: near Perth Road, 3 km away (#692)",
 }
-# A hospital further than this from every stop named after it is placed somewhere else
-AE_STOP_METRES = 1_000
+# A hospital further than this from every stop named after it is placed somewhere else. Bryn
+# Beryl is 550 m from its own, the furthest of those that are right
+AE_STOP_METRES = 600
 # The words of a name that do not tell one hospital from another
 AE_PLAIN_WORDS = (
     "hospital hospitals infirmary ysbyty university general district community memorial nhs "
@@ -601,7 +603,8 @@ def ae_stop_problems(sites: pl.DataFrame, stops: pl.DataFrame) -> list[str]:
     )
     return [
         f"{name} is {far / 1000:.1f} km from the nearest stop named after it ({stop}, "
-        f"{locality}): is its position in ae_sites.csv another place's?"
+        f"{locality}): correct its position in config/data/ae_sites.csv or, if the stop belongs "
+        "to another place, add the hospital to AE_NAMESAKES in qa/validate.py with the reason"
         for name, far, stop, locality in away.select(
             "name", "metres", "name_stop", "locality"
         ).rows()
@@ -613,7 +616,8 @@ def _ae_own_places(sites: pl.DataFrame) -> pl.DataFrame:
     from lix_pipeline.stage.health import geocode_postcodes
 
     key = ["name", "source"]
-    placed = sites.filter(~pl.col("postcode").is_in(list(AE_POSTCODES_ELSEWHERE)))
+    postcode = pl.col("postcode").str.replace_all(" ", "", literal=True)
+    placed = sites.filter(~postcode.is_in(list(AE_POSTCODES_ELSEWHERE)))
     by_postcode = geocode_postcodes(placed.select(*key, "postcode").drop_nulls("postcode"))
     pois = pl.read_parquet(
         data_dir("staged") / "osm_pois.parquet", columns=["osm_type", "osm_id", "x", "y"]

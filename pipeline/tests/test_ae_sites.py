@@ -351,13 +351,20 @@ def test_every_site_lies_in_its_nation(sites):
     assert _placed_wrongly([swapped]) == ["Royal Bolton Hospital"]
 
 
-def test_ninewells_is_at_the_hospital(sites):
-    """Its postcode is for bulk mail and lies 3 km away, near Perth Road: areas there read
-    450 m to an A&E, and those beside the hospital kilometres (#692)."""
-    (row,) = (r for r in sites if r["name"] == "Ninewells Hospital")
-    # The hospital's four bus stops are at 56.465, -3.040 (NaPTAN)
-    assert abs(float(row["lat"]) - 56.465) < 0.005 and abs(float(row["lon"]) + 3.040) < 0.005
-    assert "position: OpenStreetMap way 26794119" in row["source"]
+@pytest.mark.parametrize(
+    ("name", "lat", "lon", "way"),
+    [
+        ("Ninewells Hospital", 56.465, -3.040, 26794119),
+        ("Uist & Barra Hospital", 57.474, -7.386, 352403371),
+    ],
+)
+def test_a_hospital_away_from_its_postcode_is_at_its_bus_stop(sites, name, lat, lon, way):
+    """Ninewells has a postcode for bulk mail, 3 km away near Perth Road: areas there read
+    450 m to an A&E, and those beside the hospital kilometres (#692). That of Uist & Barra is
+    900 m off. ``lat`` and ``lon`` are their stops' (NaPTAN)."""
+    (row,) = (r for r in sites if r["name"] == name)
+    assert abs(float(row["lat"]) - lat) < 0.003 and abs(float(row["lon"]) - lon) < 0.003
+    assert row["source"].endswith(f"; position: OpenStreetMap way {way}")
 
 
 def _row(name, nation, source, lat="", lon="", kind="type1"):
@@ -430,6 +437,8 @@ def test_a_new_scottish_list_keeps_a_position_found_by_hand():
     plain = row("X101H", "DD1 1AA", day="2027-01-01")
     new = [row("T101H", "DD1 9SY"), row("X101H", "DD1 1AA")]
     assert merge([old, plain], new) == [row("T101H", "DD1 9SY", *place), new[1]]
+    # Half of the list's postcodes have no space, and not the same ones for good
+    assert merge([old], [row("T101H", "DD19SY")]) == [row("T101H", "DD19SY", *place)]
     # A site that has moved is placed by its new postcode
     assert merge([old], [row("T101H", "DD2 1SG")]) == [row("T101H", "DD2 1SG")]
 
