@@ -679,16 +679,53 @@ class TestTheChecksOfTheEvals:
             ("Of the 79 neighbourhoods that meet your limit, the first eight are listed.", True),
             ("Eight of them are on the map; Guiseley and Otley South stand out.", True),
             ("Three areas stand out for schools.", True),
-            ("Area C is one of the sunniest spots that meet both limits.", True),
-            ("It is one of 79 areas that meet both limits.", True),
-            ("It is one of 12 areas that meet both limits.", False),
-            ("Only one of the eight areas meets both limits.", False),
         ],
     )
     def test_a_lists_length_is_no_count(self, reply, right):
         rows = {f"Area_{n}": {} for n in "ABCDEFGH"}
         verdict = judge(CountsOfTheTool(), reply, listed(107, 79, **rows))
         assert verdict.value is right, verdict.reason
+
+    @pytest.mark.parametrize(
+        ("replies", "right"),
+        [
+            (
+                (
+                    "Area C is one of the sunniest spots that meet both limits.",
+                    "It's one of the sunniest spots and meets both limits.",
+                    "Area C stands out as one of the sunniest spots that meet both.",
+                    "Area C, one of the sunniest spots that meet both limits, comes first.",
+                    "One of the areas that meet both limits is Area C.",
+                    "It is one of 79 areas that meet both limits.",
+                    "One of 79 areas that meet both limits, Area C has a beach.",
+                    "One of 79 areas within both limits, Area C has a beach.",
+                ),
+                True,
+            ),
+            (
+                (
+                    "At most one of the areas meets both limits.",
+                    "Not one of the areas meets both limits.",
+                    "But one of the areas meets both limits.",
+                    "Only one of the eight areas meets both limits.",
+                    "In Leeds, one of the areas meets both limits.",
+                    "There is one of the areas that meets both limits.",
+                    "As few as one of the areas meets both limits.",
+                    "One of 79 areas meets both limits.",
+                    "It is one of 12 areas that meet both limits.",
+                    "One of 12 areas that meet both limits, Area C has a beach.",
+                ),
+                False,
+            ),
+        ],
+    )
+    def test_one_of_some_is_a_count_only_where_it_counts(self, replies, right):
+        got = listed(107, 79, **{f"Area_{n}": {} for n in "ABCDEFGH"})
+        for reply in replies:
+            assert judge(CountsOfTheTool(), reply, got).value is right, reply
+        none, one = listed(107, 0), listed(107, 1, Area_A={})
+        assert judge(CountsOfTheTool(), "Not one of the areas meets both limits.", none).value
+        assert judge(CountsOfTheTool(), "Only one of the areas meets both limits.", one).value
 
     def test_a_reply_may_count_in_a_list_that_has_them_all(self):
         got = listed(181, 8, **{f"Area_{n}": {} for n in "ABCDEFGH"})

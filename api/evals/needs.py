@@ -392,10 +392,21 @@ _LIMIT_IN_WORDS = re.compile(rf"(\bat (?:least|most) )({_ANY_NUMBER})\b", re.I)
 _AREAS = r"(?:areas?|neighbourhoods?|places?|towns?|spots?|parts?|options?|matches)"
 # "These eight" are the ones listed
 _THESE = re.compile(r"\bthese $", re.I)
-# "One of the sunniest spots" counts nothing; "only one of the eight areas" does
 _COUNT = re.compile(
-    rf"\b(?!(?<!\bonly )(?<!\bjust )one of\b)(\d[\d,]*|{_ANY_NUMBER})\b"
-    rf"((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
+    rf"\b(\d[\d,]*|{_ANY_NUMBER})\b((?: [\w'’-]+){{0,3}}? {_AREAS}\b[^.;!?]*)",
+    re.I,
+)
+# "At most one of the areas meets both" counts one. "Hove is one of the sunniest spots" counts
+# nothing, and nor does one of some, as a sentence begins or after a comma: "one of the areas that
+# meet both is Hove", "One of 79 areas that meet both, Hove …", which says 79
+_IS_ONE = re.compile(
+    r"(?:(?<!\bthere )\bis|(?<!\bthere)['’]s|(?<!\bfew )\bas)(?: also| still| easily)? $", re.I
+)
+_BEGINS = re.compile(r"(?:^|[.;:!?,]\s+|\n)[*_\s-]*$")
+_ONE_OF_SOME = re.compile(
+    r"^ of [^,]*?\b(?:that|which) (?:all |both |also )?(?:meets?|match|pass|fit|have|are)\b"
+    rf"|^ of (?:the |these |only |just )?(?:\d[\d,]*|{_ANY_NUMBER})\b"
+    r"(?![^,]*\b(?:meets|matches|passes|fits|qualifies|satisfies|ticks|clears|has|is|comes)\b)",
     re.I,
 )
 # What an area does that is on a list for it; "three areas stand out" is an opinion
@@ -403,6 +414,19 @@ _MEETS = re.compile(
     r"\b(?:meets?|met|match(?:es)?|pass(?:es)?|fits?|qualif\w+|satisf\w+|tick|clear|within"
     r"|(?:at or )?(?:under|below)|(?:has|have|with) (?:a|both|all|every))\b", re.I
 )  # fmt: skip
+
+
+def _counts(reply: str) -> Iterator[tuple[str, str, str]]:
+    """Each number of areas in a reply, with what stands before it and what is said of them."""
+    for m in _COUNT.finditer(reply):
+        before, number, said = reply[: m.start()], m[1].lower(), m[2]
+        if number == "one" and said.startswith(" of "):
+            if _IS_ONE.search(before) or (_BEGINS.search(before) and _ONE_OF_SOME.search(said)):
+                yield from _counts(said)
+                continue
+            if re.search(r"\bnot $", before, re.I):
+                number = "0"
+        yield before, number, said
 
 
 @dataclass
@@ -415,19 +439,16 @@ class CountsOfTheTool(Evaluator):
         ranked = rankings(ctx.output)
         known = {n for r in ranked for n in (r.total, r.candidates, *r.met)}
         whole = max((r.candidates for r in ranked if len(r.figures) >= r.candidates), default=0)
-        for m in _COUNT.finditer(ctx.output.reply):
-            word = m[1].lower()
+        for before, word, said in _counts(ctx.output.reply):
             n = _IN_WORDS[word] if word in _IN_WORDS else int(_number(word))
             # "Eight areas come out on top, and I took near to mean within 1 km"
-            theirs = re.split(r",? (?:and|but|so) (?:i|we|you)\b", m[2].lower())[0]
-            if _THESE.search(ctx.output.reply[: m.start()]) and n in {
-                len(r.figures) for r in ranked
-            }:
+            theirs = re.split(r",? (?:and|but|so) (?:i|we|you)\b", said.lower())[0]
+            if _THESE.search(before) and n in {len(r.figures) for r in ranked}:
                 continue
-            if _MEETS.search(theirs) and n not in known and n > whole:
+            if _MEETS.search(theirs) and n not in known and (n > whole or not whole):
                 counted = sorted(r.candidates for r in ranked)
                 return EvaluationReason(
-                    False, f"{m[0].strip()[:120]!r}: the tool counted {counted}"
+                    False, f"{f'{word}{said}'.strip()[:120]!r}: the tool counted {counted}"
                 )
         return EvaluationReason(True)
 

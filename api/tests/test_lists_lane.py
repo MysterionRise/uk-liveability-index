@@ -1262,6 +1262,10 @@ class TestTheEvals:
         ("reply", "right"),
         [
             ("12,865 neighbourhoods, made of 62,833 small areas, in five nations (2021).", True),
+            ("**12,865** scored neighbourhoods, and the **62,833 smaller areas** in them.", True),
+            ("- Neighbourhoods: 12,865\n- Small areas: 62,833", True),
+            ("62,833 neighbourhoods, made of 12,865 small areas.", False),
+            ("12,865 and 62,833.", False),
             ("It covers 12,865 neighbourhoods.", False),
             ("It covers 62,833 small areas.", False),
             ("12,865 neighbourhoods and 62,833 small areas, 6,856 of them in England.", False),
