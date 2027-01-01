@@ -70,6 +70,10 @@ class Ranking:
                 out.limits[_full(key)] = limits
                 if met := re.search(r"([\d,]+) of [\d,]+ areas meet it", words):
                     out.met.add(int(_number(met[1])))
+        # Our own limit that the list is not held to, for it is in that order (`best_of`)
+        usual = r"([\d,]+|None) of these [\d,]+ areas (?:is|are) within our usual limit"
+        for n in re.findall(usual, data.get("note") or ""):
+            out.met.add(0 if n == "None" else int(_number(n)))
         for row in data["results"]:
             out.councils.add(row.get("local_authority") or "")
             figures = {
@@ -400,9 +404,16 @@ _COUNT = re.compile(
 # nothing, and nor does one of some, as a sentence begins or after a comma: "one of the areas that
 # meet both is Hove", "One of 79 areas that meet both, Hove …", which says 79
 _IS_ONE = re.compile(
-    r"(?:(?<!\bthere )\bis|(?<!\bthere)['’]s|(?<!\bfew )\bas)(?: also| still| easily)? $", re.I
+    r"(?:(?<!\bthere )\b(?:is|was|(?:would|could|might|may|must|to) be|remains|stays"
+    r"|(?:looks|seems|feels) like)|(?<!\bthere)['’]s|(?<!\bfew )\bas)(?: also| still| easily)? $",
+    re.I,
 )
-_BEGINS = re.compile(r"(?:^|[.;:!?,]\s+|\n)[*_\s-]*$")
+# "It looks like one of the areas meets both"
+_ONE_DOES = re.compile(
+    rf"^ of (?:[\w'’-]+ )*?{_AREAS} (?:meets|matches|passes|fits|qualifies|satisfies|has|is)\b",
+    re.I,
+)
+_BEGINS = re.compile(r"(?:^|[.;:!?,]\s+|\n)[\s-]*$")
 _ONE_OF_SOME = re.compile(
     r"^ of [^,]*?\b(?:that|which) (?:all |both |also )?(?:meets?|match|pass|fit|have|are)\b"
     rf"|^ of (?:the |these |only |just )?(?:\d[\d,]*|{_ANY_NUMBER})\b"
@@ -417,11 +428,14 @@ _MEETS = re.compile(
 
 
 def _counts(reply: str) -> Iterator[tuple[str, str, str]]:
-    """Each number of areas in a reply, with what stands before it and what is said of them."""
+    """Each number of areas in a reply, with what stands before it and what is said of them. Bold
+    is read as plain: "only **one** of the areas" was no count."""
+    reply = re.sub(r"[*_]{1,3}", "", reply)
     for m in _COUNT.finditer(reply):
         before, number, said = reply[: m.start()], m[1].lower(), m[2]
         if number == "one" and said.startswith(" of "):
-            if _IS_ONE.search(before) or (_BEGINS.search(before) and _ONE_OF_SOME.search(said)):
+            its = _IS_ONE.search(before) and not _ONE_DOES.search(said)
+            if its or (_BEGINS.search(before) and _ONE_OF_SOME.search(said)):
                 yield from _counts(said)
                 continue
             if re.search(r"\bnot $", before, re.I):
@@ -433,7 +447,7 @@ def _counts(reply: str) -> Iterator[tuple[str, str, str]]:
 class CountsOfTheTool(Evaluator):
     """A number of areas that meet the conditions is one that a ranking gave: how many meet all,
     or one, or how many there are. Where the list has all that meet them, a reply may count some
-    of them itself ("five in Kildare")."""
+    of them itself ("five in Kildare", "not one of the areas in Meath")."""
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         ranked = rankings(ctx.output)
@@ -445,7 +459,8 @@ class CountsOfTheTool(Evaluator):
             theirs = re.split(r",? (?:and|but|so) (?:i|we|you)\b", said.lower())[0]
             if _THESE.search(before) and n in {len(r.figures) for r in ranked}:
                 continue
-            if _MEETS.search(theirs) and n not in known and (n > whole or not whole):
+            some = whole >= max(n, 1) and (n or re.search(r" in (?!the\b)[A-Z]", said))
+            if _MEETS.search(theirs) and n not in known and not some:
                 counted = sorted(r.candidates for r in ranked)
                 return EvaluationReason(
                     False, f"{f'{word}{said}'.strip()[:120]!r}: the tool counted {counted}"

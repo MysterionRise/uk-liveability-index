@@ -699,6 +699,10 @@ class TestTheChecksOfTheEvals:
                     "It is one of 79 areas that meet both limits.",
                     "One of 79 areas that meet both limits, Area C has a beach.",
                     "One of 79 areas within both limits, Area C has a beach.",
+                    "Area C was one of the best areas that meet both limits.",
+                    "Area C remains one of the best areas that meet both limits.",
+                    "It looks like one of the best areas that meet both limits.",
+                    "**Area C** is **one** of the best areas that meet both limits.",
                 ),
                 True,
             ),
@@ -714,6 +718,11 @@ class TestTheChecksOfTheEvals:
                     "One of 79 areas meets both limits.",
                     "It is one of 12 areas that meet both limits.",
                     "One of 12 areas that meet both limits, Area C has a beach.",
+                    "Only **one** of the areas meets both limits.",
+                    "**One** of the areas meets both limits.",
+                    "It looks like one of the areas meets both limits.",
+                    "Not one of the areas in Leeds meets both limits.",
+                    "There was one of the areas that met both limits.",
                 ),
                 False,
             ),
@@ -732,6 +741,28 @@ class TestTheChecksOfTheEvals:
         five = "Kildare has five neighbourhoods with a station within 1 km."
         assert judge(CountsOfTheTool(), five, got).value
         assert not judge(CountsOfTheTool(), five.replace("five", "nine"), got).value
+        # None is a count of some of them where it is said of which
+        for said, right in (
+            ("Not one of the areas in Meath has a station within 1 km.", True),
+            ("Not one of the areas meets both limits.", False),
+            ("Not **one** of the areas meets both limits.", False),
+        ):
+            assert judge(CountsOfTheTool(), said, got).value is right, said
+
+    def test_how_many_are_within_our_limit_is_a_count_of_the_tool(self, cities):
+        """That of the list's own order, which holds nobody where it would cut the list short."""
+        by = "indicator:coast_distance"
+        r = rank(cities, "coast_distance", within="Leeds", sort_by=by, limit=5)
+        assert not r.filters and len(r.results) == 5 and "None of these" in r.note
+        none = "None of the 107 areas is within 5 km of the sea. Not one of the areas has both."
+        for got in (r.model_dump_json(), read(cities, r)):
+            assert judge(CountsOfTheTool(), none, got).value
+            assert not judge(CountsOfTheTool(), "Two areas are within 5 km.", got).value
+        two = listed(983, 983, Area_A={}) | {
+            "note": "2 of these 1,002 areas are within our usual limit for X, at most £250,000"
+        }
+        for said, right in (("Two areas are within it.", True), ("Three areas are within.", False)):
+            assert judge(CountsOfTheTool(), said, two).value is right, said
 
     @pytest.mark.parametrize(
         ("reply", "right"),
