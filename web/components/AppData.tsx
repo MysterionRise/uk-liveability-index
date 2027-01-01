@@ -153,6 +153,13 @@ function push(agent: { setState: (state: LiveabilityState) => void; state?: unkn
   if (agent.state && typeof agent.state === "object") pushedByPage.add(agent.state);
 }
 
+/** A link that came while the page was being made: after its first look at the address, and
+ * before it listens. Next.js writes the address that it began with over such a one, so only the
+ * browser's event still has it (#674). */
+let missed: string | null = null;
+const keepMissed = (e: HashChangeEvent) => void (missed = new URL(e.newURL).hash);
+if (typeof window !== "undefined") window.addEventListener("hashchange", keepMissed);
+
 /**
  * The page owns the view state (preset, weights, map, shortlist) and mirrors it into the
  * assistant's shared AG-UI state:
@@ -364,6 +371,16 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const codes = new Set(s.shortlist.map((i) => i.code));
     commit({ ...s, shortlist: [...saved.filter((i) => !codes.has(i.code)), ...s.shortlist] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // After the effects above, like the saved list, and for the same reason. The address has the
+  // link again before Next.js's own first effect, which goes to what it finds there
+  useEffect(() => {
+    window.removeEventListener("hashchange", keepMissed);
+    if (!missed) return;
+    writeHash(missed.slice(1));
+    missed = null;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
   }, []);
 
   const update = useCallback(

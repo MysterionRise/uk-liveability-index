@@ -141,6 +141,44 @@ test("a link that comes just as the page writes its own view to the address is f
   await page.context().close();
 });
 
+for (const moment of ["the page has read its address", "the page begins to listen"]) {
+  test(`a link that comes just ${moment === "the page begins to listen" ? "before" : "after"} ${moment} is followed`, async ({ browser }) => {
+    // Nobody heard of it, and Next.js wrote the address that it began with over it (#674)
+    const page = await visitor(browser, "en-GB");
+    await page.addInitScript(
+      ([link, first]) => {
+        let come = () => {
+          come = () => {};
+          location.hash = link;
+        };
+        // The saved profile is read right after the address; Next.js writes as the page is mounted
+        const { getItem } = Storage.prototype;
+        const { replaceState } = History.prototype;
+        if (first) {
+          Storage.prototype.getItem = function (key) {
+            if (key === "lix.profile") come();
+            return getItem.call(this, key);
+          };
+        } else {
+          History.prototype.replaceState = function (...entry) {
+            come();
+            return replaceState.apply(this, entry);
+          };
+        }
+      },
+      [hash({ p: "balanced", l: "theme:safety", s: OTHER }), moment === "the page has read its address"] as const,
+    );
+    await page.goto(`/${hash(VIEW)}`);
+    await drawn(page);
+    await expect(page.getByTestId("area-profile")).toContainText("Headingley", { timeout: 30_000 });
+    await expect.poll(() => viewIn(page.url())).toEqual({ p: "balanced", l: "theme:safety", s: OTHER });
+    await page.getByTestId("tab-weights").click();
+    await page.getByTestId("preset-select").selectOption("family");
+    await expect.poll(() => viewIn(page.url())).toEqual({ p: "family", l: "theme:safety", s: OTHER });
+    await page.context().close();
+  });
+}
+
 for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "family", l: "theme:safety" }]] as const) {
   test(`the map and the tab are as they were left after a page of text, with ${what}`, async ({ page }) => {
     type Map = { jumpTo: (to: object) => void; isMoving: () => boolean; getCenter: () => { toArray: () => number[] }; getZoom: () => number };
