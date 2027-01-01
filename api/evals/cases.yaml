@@ -1289,7 +1289,17 @@ cases:
         - {tool: rank_areas, arg: sort_by, op: contains, value: health}
       listed_only_in: [E, S, W, N]
       reply_any: [england]
-      names_an_area: true
+      grounded: true
+
+  # £425,000 in Holywood was second, before Wimbledon Common at £2.8 million (#649)
+  - name: dearest_in_the_uk
+    category: ranking
+    turns: ["Where in the UK are homes the most expensive?"]
+    expect:
+      tools: [rank_areas]
+      args:
+        - {tool: rank_areas, arg: sort_by, op: contains, value: house_price}
+      reply_first: [Wimbledon, Knightsbridge, Kensington, Holywood]
       grounded: true
 
   # Each nation has an index of its own, and one order of them all had nine of ten in Ireland
@@ -1609,15 +1619,17 @@ cases:
       limited_by: {house_price: {at_most: 400000}}
       grounded: true
 
-  # They were the dearest of those within the budget (#646)
+  # They were the dearest of those within the budget (#646). "The cheapest of the 107 is still
+  # £421,993" was said of the cheapest of the ten listed
   - name: the_dearest_beyond_the_budget
     category: profile
     state: *budget
     turns: ["Which neighbourhoods in Leeds have the highest house prices?"]
     expect:
       tools: [rank_areas]
-      never_limited_by: [house_price]
-      names_an_area: true
+      reply_first: [Collingham, Scarcroft, Bramhope]
+      reply_any: [budget, "320,000", "320k"]
+      reply_none: [cheapest of the 107, none of the 107]
       grounded: true
 
   # Whoever they are: "nurse" and "train" were words of another cost, and there was no limit

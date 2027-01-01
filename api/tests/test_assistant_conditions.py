@@ -1139,21 +1139,21 @@ class TestTheRepliesOf1January:
             ("most_deprived_in_the_uk", "Each nation makes its own index, so which one shall I "
              "look at?", True),
             ("most_deprived_in_the_uk", "Nine of the ten most deprived are in Belfast.", False),
+            ("the_dearest_beyond_the_budget", "The dearest are Collingham, Rigton & Harewood "
+             "(£636,057) and Scarcroft. I left your £320,000 budget out of this list.", True),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest. I "
+             "lifted your budget, and the cheapest of the 107 is still £421,993.", False),
+            ("the_dearest_beyond_the_budget", "Collingham, Rigton & Harewood is the dearest, at "
+             "£636,057.", False),
+            ("the_dearest_beyond_the_budget", "Lady Wood & Oakwood is the dearest within your "
+             "budget, at £317,679.", False),
+            ("dearest_in_the_uk", "Wimbledon Common is first at £2.8 million, then Knightsbridge.",
+             True),
+            ("dearest_in_the_uk", "Knightsbridge comes first, before Holywood.", False),
         ],
     )  # fmt: skip
-    def test_what_the_nations_have_apart_is_said(self, case, reply, right):
+    def test_the_replies_of_lists_by_one_measure(self, case, reply, right):
         assert self.told(case, "ReplyCheck", reply=reply) == [right]
-
-    @pytest.mark.parametrize("budget", [(), ({"measure": "house_price", "at_most": 320_000},)])
-    @pytest.mark.parametrize("repeated", [False, True])
-    def test_the_dearest_have_no_limit_of_the_budget(self, cities, budget, repeated):
-        r = ranking.rank_areas(
-            cities, "Leeds", level="msoa", sort_by="indicator:house_price", direction="worst",
-            budget=budget, conditions=budget if repeated else (),
-        )  # fmt: skip
-        [judged] = self.told("the_dearest_beyond_the_budget", "LimitedBy",
-                             returns=[json.dumps(read(cities, r))])  # fmt: skip
-        assert judged is not (repeated and bool(budget))
 
     HEADINGLEY = {"house_price": 261_763, "theme:safety": 45.2}
     CHAPEL = {"house_price": 329_161, "theme:safety": 74}
