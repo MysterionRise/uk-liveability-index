@@ -1130,6 +1130,31 @@ class TestTheRepliesOf1January:
     def test_every_home_is_good_broadband(self, reply, right):
         assert self.told("broadband_above_most", "ReplyCheck", reply=reply) == [right]
 
+    @pytest.mark.parametrize(
+        ("case", "reply", "right"),
+        [
+            ("best_in_the_uk_for_health", "398 neighbourhoods share the top score, and none "
+             "of them is in England, whose score also counts patients per GP.", True),
+            ("best_in_the_uk_for_health", "Ten in Belfast lead the UK for health services.", False),
+            ("most_deprived_in_the_uk", "Each nation makes its own index, so which one shall I "
+             "look at?", True),
+            ("most_deprived_in_the_uk", "Nine of the ten most deprived are in Belfast.", False),
+        ],
+    )  # fmt: skip
+    def test_what_the_nations_have_apart_is_said(self, case, reply, right):
+        assert self.told(case, "ReplyCheck", reply=reply) == [right]
+
+    @pytest.mark.parametrize("budget", [(), ({"measure": "house_price", "at_most": 320_000},)])
+    @pytest.mark.parametrize("repeated", [False, True])
+    def test_the_dearest_have_no_limit_of_the_budget(self, cities, budget, repeated):
+        r = ranking.rank_areas(
+            cities, "Leeds", level="msoa", sort_by="indicator:house_price", direction="worst",
+            budget=budget, conditions=budget if repeated else (),
+        )  # fmt: skip
+        [judged] = self.told("the_dearest_beyond_the_budget", "LimitedBy",
+                             returns=[json.dumps(read(cities, r))])  # fmt: skip
+        assert judged is not (repeated and bool(budget))
+
     HEADINGLEY = {"house_price": 261_763, "theme:safety": 45.2}
     CHAPEL = {"house_price": 329_161, "theme:safety": 74}
     LEEDS = {"Headingley": HEADINGLEY, "Chapel Allerton North": CHAPEL}
