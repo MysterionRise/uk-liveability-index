@@ -307,7 +307,7 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area · budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places and no price is both
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area · budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places · budget_not_asked: the same, where it asks about something else: about the rent alone, of a budget to buy or to rent
  */
 export type Reason =
   | "not_in_nation"
@@ -316,7 +316,8 @@ export type Reason =
   | "no_shared_scale"
   | "no_figure"
   | "under_every_council"
-  | "budget_set_aside";
+  | "budget_set_aside"
+  | "budget_not_asked";
 /**
  * What was asked about and has no row: no area here has a figure for it, or no measure has that name
  */

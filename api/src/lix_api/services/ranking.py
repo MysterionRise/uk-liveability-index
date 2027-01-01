@@ -589,9 +589,11 @@ def rank_areas(
         given = conds.worst_of_all(given, sort_measure(store, sort_by).sort_by)
     call, no_budget = conds.the_dearest(store, given, sort_by, direction)
     asked, in_order = conds.with_the_order(store, call, () if no_budget else budget, sort_by)
-    set_aside = conds.not_held(store, asked, budget, sort_by) if direction == "worst" else ()
+    dear = conds.asks_for_dear(store, given, sort_by, direction)
     if not in_order:
         sort_by, direction = "overall", "best"
+    elif conds.NOT_CONDITIONS.get(conds.match_measure(store, sort_by)) == "about_people":
+        budget = ()  # no part in "where do most students live?", and no word of it
     measure = sort_measure(store, sort_by)
     cut_off = _cut_off(store, measure, multipliers)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
@@ -680,7 +682,7 @@ def rank_areas(
     if df["nation"].n_unique() > 1:
         cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
     small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
-    checked = conds.check(store, asked, df, set_aside)
+    checked = conds.check(store, asked, df)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
@@ -925,6 +927,7 @@ def rank_areas(
     # measure, the overall only stands beside the rows listed
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
+    numbers = conds.account(store, checked, given, budget, dear)
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
         of_one,
@@ -934,10 +937,8 @@ def rank_areas(
             None if measure.sort_by == "overall" or measure.sort_by in held else measure.label,
         ),
         usual, conds.either_note(checked, total, level),
-        conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
+        conds.idle_note(checked, total), *numbers, *left_out,
         conds.dearest_within_note(checked, call, measure.sort_by) if direction == "worst" else None,
-        conds.over_the_budget_note(store, checked, budget, measure.sort_by)
-        if direction == "worst" else None,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_alike_note(store, measure.label, counted_in, own_in_each),
