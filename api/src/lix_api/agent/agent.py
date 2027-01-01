@@ -876,6 +876,16 @@ def _on_the_sliders(weights: dict[str, float]) -> tuple[dict[str, float], list[s
     return kept, [f"{n} is {kept[n]:g}, not {w:g}" for n, w in weights.items() if w != kept[n]]
 
 
+def _before_and_now(was: dict[str, float], now: dict[str, float]) -> dict[str, str]:
+    """Each weight that a call changed, with what it was. The page says only what it is, and from
+    that the model took its own right answer back: "safety was already at 3" (#632)."""
+    return {
+        k: f"{was.get(k, 1):g} before this call, {now.get(k, 1):g} now"
+        for k in {**was, **now}
+        if was.get(k, 1) != now.get(k, 1)
+    }
+
+
 # Changes the shared state: tools called after it in the same turn see the change
 @agent.tool(sequential=True)
 @_recoverable
@@ -908,11 +918,12 @@ def set_weights(
     # run, so a name left in it by a refused call failed the corrected call and every
     # ranking after it (#337)
     base, themes, multipliers = s.preset, s.theme_weights, s.indicator_weights
+    _, themes_before, multipliers_before = resolve_weights(store, base, themes, multipliers)
     if preset:
         base, themes, multipliers = match_preset(store, preset), {}, {}
-    given, changed = _on_the_sliders(match_themes(store, theme_weights))
+    given, cut = _on_the_sliders(match_themes(store, theme_weights))
     # Lenient keys ("broadband"); an unknown one is kept for resolve_weights to refuse
-    given_multipliers, changed_multipliers = _on_the_sliders(
+    given_multipliers, cut_multipliers = _on_the_sliders(
         {match_indicator(store, k) or k: v for k, v in (indicator_weights or {}).items()}
     )
     themes, multipliers = themes | given, multipliers | given_multipliers
@@ -923,8 +934,11 @@ def set_weights(
         # over weights that are no longer its own (#378)
         s.profile = None
     result = {"preset": name, "theme_weights": all_themes, "indicator_weights": all_multipliers}
-    if changed := changed + changed_multipliers:
-        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(changed)}."
+    changed = _before_and_now(themes_before, all_themes)
+    if changed := changed | _before_and_now(multipliers_before, all_multipliers):
+        result["changed"] = changed
+    if cut := cut + cut_multipliers:
+        result["note"] = f"Weights run from 0 to {MAX_WEIGHT}, so {'; '.join(cut)}."
     return _with_state(ctx, result)
 
 
