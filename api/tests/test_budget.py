@@ -753,10 +753,21 @@ class TestThePriceOrTheRent:
             ([{"measure": PRICE, "at_most": 800_000}], "worst", 800_000),
             ([sham, rent], "worst", 10_000_000),
             ([sham], "best", 10_000_000),
+            # A range is one, and so is a word: "expensive, and the dearest first"
+            ([{**sham, "at_least": 300_000}], "worst", 10_000_000),
         ):
             r = ranked(ctx, sort_by=PRICE, direction=direction, conditions=conditions)
             assert limits(r)[PRICE] == (most, False, False) and len(r.filters) == len(conditions)
             assert not r.not_checked and "was left out" not in r.note
+
+    def test_a_word_beside_the_dearest_is_a_limit(self, cities, on_the_page):
+        conditions = [{"measure": "expensive"}]
+        for told in ("£250,000 to buy", "I love trees"):
+            r = ranked(on_the_page(told), sort_by=PRICE, direction="worst", conditions=conditions)
+            [f] = r.filters
+            assert (
+                f.measure == PRICE and f.at_least and "was left out of the conditions" not in r.note
+            )
 
     def test_the_assistant_is_told_that_the_dearest_need_no_limit(self, on_the_page):
         said = " ".join(said_of(on_the_page()).split())

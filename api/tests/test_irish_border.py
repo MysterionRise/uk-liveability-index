@@ -3,6 +3,7 @@
 "Safe places within 30 km of Newry" took one limit, 20 violent offences per 1,000 residents: 83 of
 119 areas in Northern Ireland met it and all 34 in Ireland, whose middle is 4."""
 
+import polars as pl
 import pytest
 
 from lix_api.agent.brief import as_read
@@ -192,6 +193,14 @@ class TestANumberThatIsGiven:
         # With nothing on the other side it is said as before
         with pytest.raises(ValueError, match="Typical house price is not available in Ireland"):
             rank(cities, "Dublin", given, sort_by="indicator:house_price", radius_km=10)
+
+    def test_a_figure_that_neither_side_has_turns_no_list(self):
+        side = conds.OneSide(of="ireland", why="crime")
+        for its, other, turned in ((None, None, False), (None, 1.0, True), (1.0, 1.0, False)):
+            df = pl.DataFrame(
+                {"nation": ["I", "N"], "x": [its, other]}, schema_overrides={"x": float}
+            )
+            assert conds.side_with(side, df, "x")[1] is turned
 
     def test_near_misses_are_of_the_same_side(self, cities):
         r = rank(cities, BOTH, {"measure": "crime_violence", "at_most": 0.01})
