@@ -63,7 +63,7 @@ from lix_api.models import (
     ResolvedFrom,
 )
 from lix_api.services import areas, catalogue, compare, explain, pois, profiles, ranking, search
-from lix_api.services.budget import budget_in, not_held_to
+from lix_api.services.budget import budget_in
 from lix_api.services.conditions import limits_in_words, not_to_pick_by
 from lix_api.services.names import council_name, localised
 from lix_api.services.scoring import match_indicator, match_preset, match_themes, resolve_weights
@@ -158,10 +158,10 @@ How to work:
   the weights alone. `rail_service` counts how many people use the stations around, not how near
   they are.
 - Whether one measure is good or poor in an area, strong or weak, goes by its `percentile`
-  (better than that % of areas: of the area's nation where `benchmark` or `percentile_within`
-  is "nation"), never by its score or its figure. The scales differ: a score of 20 is good for
-  rail service, for most areas have less, and 90 is poor for gigabit broadband, for most have
-  more. Give the percentile when you judge a measure.
+  (better than that % of the areas that `percentile_within` names, or of the area's nation
+  where `benchmark` is "nation"), never by its score or its figure. The scales differ: a score
+  of 20 is good for rail service, for most areas have less, and 90 is poor for gigabit
+  broadband, for most have more. Give the percentile when you judge a measure.
 - An indicator a nation lacks has a substitute where one exists (the tools say what
   stands in for what); rank by the substitute there.
 - Besides the scored indicators, the index carries context measures (role "context"):
@@ -430,7 +430,6 @@ class Told(NamedTuple):
     budget: list[Condition]  # what every ranking is held to
     in_words: str  # that budget; "" without one
     taken_off: str  # what they wrote that they can pay, and took off the page since; ""
-    not_held: str  # the rent of somebody who would buy or rent; ""
 
 
 def _told_profile(s: LiveabilityState) -> Told | None:
@@ -441,18 +440,8 @@ def _told_profile(s: LiveabilityState) -> Told | None:
         return None
     kept = p.conditions or []
     off = [c for c in budget_in(p.description) if all(c.measure != k.measure for k in kept)]
-    held = {c.measure for c in kept}
-    other = [c for c in not_held_to(p.description) if held and c.measure not in held]
-    words = [" and ".join(limits_in_words(get_store(), some)) for some in (kept, off, other)]
+    words = [" or ".join(limits_in_words(get_store(), some)) for some in (kept, off)]
     return Told(p.name, kept, *words)
-
-
-def _or_the_other(told: Told) -> str:
-    """That a list goes by one of the two things that somebody wrote they can pay."""
-    return (
-        f"They also wrote {told.not_held}, and that was not used: they would buy or rent, and a "
-        "list goes by the price alone. Say so in one sentence, unless you have already"
-    )
 
 
 def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
@@ -490,8 +479,6 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
                     "itself, unless a condition has another figure or the list is only sorted by "
                     "who lives there; a place asked for by name is answered whatever it costs"
                 )
-            if told.not_held:
-                lines.append(f"  {_or_the_other(told)}")
             if told.taken_off:
                 lines.append(
                     f"  they took this limit off the page: {told.taken_off}. It holds for no "
@@ -519,10 +506,10 @@ def _state_lines(s: LiveabilityState, card: Card | None = None) -> str:
 # "Compare against", where the user has chosen something else than every area. The percentiles
 # that the page then shows are the first of a profile (`brief.on_the_pages_base`, #417)
 BASES = {
-    "nation": "each area's own nation: a profile's `overall_percentile` and its themes' "
-    "`percentile` are within it. Give those, and name the nation",
-    "urban_rural": "areas of one urban/rural type: a profile's `overall_percentile` and its "
-    "themes' `percentile` are within it. Give those, and name the type",
+    "nation": "each area's own nation: a profile's `overall_percentile` and the `percentile` of "
+    "its themes and measures are within it. Give those, and name the nation",
+    "urban_rural": "areas of one urban/rural type: a profile's `overall_percentile` and the "
+    "`percentile` of its themes and measures are within it. Give those, and name the type",
 }
 
 
@@ -772,8 +759,6 @@ def rank_areas(
         # place. By the overall score there is a list, and what it is not sorted by is said as
         # any need is that the data lacks
         result = rank(also_show=[*shown, err.measure])
-    if told and told.not_held and any(f.from_profile for f in result.filters):
-        result.note = ". ".join(filter(None, [result.note, _or_the_other(told)]))
     _show_areas(ctx, [r.code for r in result.results], result.bbox)
     ctx.deps.state.map.layer = result.sort_by
     return _with_state(ctx, result)
@@ -971,8 +956,6 @@ async def set_profile(ctx: RunContext[Deps], description: str) -> ToolReturn:
     made = profile.model_dump(mode="json", exclude={"conditions"})
     if (told := _told_profile(s)) and told.in_words:
         made["budget"] = f"every ranking is held to it from now on: {told.in_words}"
-        if told.not_held:
-            made["budget"] += f". {_or_the_other(told)}"
     return _with_state(ctx, made)
 
 

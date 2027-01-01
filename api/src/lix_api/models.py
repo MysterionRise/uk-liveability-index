@@ -126,6 +126,14 @@ class IndicatorValue(BaseModel):
         "nation where `benchmark` is nation or the nation compares its areas among themselves "
         "(`percentile_within`). A strength and a weak spot go by it, not by the score",
     )
+    percentile_nation: float | None = Field(
+        None, description="The same among the areas of its nation"
+    )
+    percentile_urban_rural: float | None = Field(
+        None,
+        description="The same among the areas of its urban/rural class; among those of its nation "
+        "where `benchmark` is nation and several nations have the measure",
+    )
     quality: str = "ok"
     role: str = "scored"
     benchmark: Literal["uk", "nation"] = Field(
@@ -181,6 +189,13 @@ class ResolvedFrom(BaseModel):
         description="Its own typical house price, which those two give for it as well: the "
         "small area's is among the profile's `key_facts`",
     )
+
+
+class StrongAndWeak(BaseModel):
+    """What an area does best and worst in, as on AreaProfile, among other areas than there."""
+
+    strengths: list[IndicatorValue]
+    weaknesses: list[IndicatorValue]
 
 
 class AreaProfile(BaseModel):
@@ -244,6 +259,11 @@ class AreaProfile(BaseModel):
     )
     weaknesses: list[IndicatorValue] = Field(
         description="Up to three in which it is furthest below the middle, the worst first"
+    )
+    compared_within: dict[Literal["nation", "urban_rural"], StrongAndWeak] = Field(
+        default_factory=dict,
+        description="`strengths` and `weaknesses` among the areas of its nation, and among those "
+        "of its urban/rural class (by `percentile_nation` and `percentile_urban_rural`)",
     )
     key_facts: list[IndicatorValue]
     flags: list[str] = Field(default_factory=list, description="Caveats that apply to this area")
@@ -311,6 +331,11 @@ class RankedArea(BaseModel):
     measures: dict[str, AreaFigure] = Field(
         default_factory=dict,
         description="Its figure for every measure in the result's `shown`, by the measure",
+    )
+    meets: list[str] = Field(
+        default_factory=list,
+        description="Of two filters that will do in place of each other (`or_else`), the "
+        "measures of those that this area meets: one or both. Empty where there are no such two",
     )
     estimated: list[str] = Field(
         default_factory=list,
@@ -417,10 +442,22 @@ class RankFilter(Measured):
     )
     by_default: bool = Field(
         False,
-        description="Nobody gave the limit, or one of the two: it is the measure's own default",
+        description="Nobody gave the limit: it is the measure's own default, at both ends if it "
+        "has two",
+    )
+    default_end: Literal["at_most", "at_least"] | None = Field(
+        None,
+        description="Of a range with one end that somebody gave, the other one, which is the "
+        'measure\'s own default: `at_least` for "hills, but at most 15%"',
     )
     from_profile: bool = Field(
         False, description="The limit is the budget of the user's profile, not of the question"
+    )
+    or_else: str | None = Field(
+        None,
+        description="The measure of the one other filter that will do in place of this one. Each "
+        "of the two names the other, and a listed area meets at least one of them: who would pay "
+        "£320,000 to buy or £1,000 a month to rent needs no area that has both",
     )
     met: int | None = Field(
         None, description="How many of the `total` areas meet this one, whatever the others do"
@@ -428,12 +465,18 @@ class RankFilter(Measured):
     missing: int = Field(
         description="Of the `total` areas, how many have no figure for the measure: they are "
         "left out too, whatever their figure would have been. Each filter counts them over "
-        "the whole scope, so the same area can be missing from two",
+        "the whole scope, so the same area can be missing from two. Of two that have `or_else`, "
+        "those without a figure for either",
     )
 
 
 NotCheckedReason = Literal[
-    "not_in_nation", "unknown_measure", "about_people", "no_shared_scale", "no_figure"
+    "not_in_nation",
+    "unknown_measure",
+    "about_people",
+    "no_shared_scale",
+    "no_figure",
+    "under_every_council",
 ]
 
 
@@ -452,7 +495,9 @@ class NotChecked(BaseModel):
         "makes this score its own way, or Ireland counts this crime another way, so no limit "
         "holds in two · no_figure: the measure "
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
-        "stands here too, and the list is by the overall score)"
+        "stands here too, and the list is by the overall score) · under_every_council: the rent "
+        "in the user's profile is under the average of every council in the scope, and would "
+        "have left no area"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
@@ -523,7 +568,7 @@ class RankResult(BaseModel):
     filters: list[RankFilter] = Field(
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
-        "Every listed area meets all of them",
+        "Every listed area meets all of them, and of two that have `or_else` at least one",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,
@@ -556,7 +601,14 @@ class RankResult(BaseModel):
     )
     hardest: str | None = Field(
         None,
-        description="Where no area passes: the measure of the filter that the fewest meet",
+        description="Where no area passes: the measure of the filter that the fewest meet; null "
+        "where two limits contradict each other",
+    )
+    contradictory: list[str] = Field(
+        default_factory=list,
+        description="The measures of which two limits were asked for that no area can meet at once "
+        '("flat" and "hilly"): their filter has `at_least` above `at_most`. No area passes then, '
+        "and there are no `near_misses`",
     )
     tied_with_last: int | None = Field(
         None,
@@ -743,6 +795,8 @@ class Explanation(BaseModel):
     percentile_within: Literal["all", "nation"] | None = Field(
         None, description="What overall_percentile compares against (see AreaProfile)"
     )
+    overall_percentile_nation: float | None = Field(None, description="As on AreaProfile")
+    overall_percentile_urban_rural: float | None = Field(None, description="As on AreaProfile")
     contributions: list[Contribution]
     caveats: list[str]
     sources: list[SourceRef]
@@ -821,7 +875,7 @@ class WeightProfile(BaseModel):
     conditions: list[Condition] = Field(
         default_factory=list,
         description="The budget that the description gives, as limits that the assistant holds "
-        "every ranking to: a home's price, a month's rent",
+        "every ranking to: a home's price, a month's rent, or one of the two where it has both",
     )
     name: str = Field(max_length=40)
     rationale: str = Field(max_length=200)

@@ -7,7 +7,7 @@ import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
 import { Chevron } from "@/components/ui";
 import { withCouncil } from "@/lib/cards";
 import type { Measured, NearMiss, RankFilter, RankedArea } from "@/lib/contracts.gen";
-import { heldTo, useMeasureWords } from "@/lib/measures";
+import { heldTo, isOurs, useMeasureWords } from "@/lib/measures";
 
 /** Whether a list takes more than a third of the height of the panel that it is in, which on a
  * small phone leaves no room for the first row after it. It is measured where it lies, also
@@ -31,6 +31,11 @@ function useTooTall() {
   return { list, tall };
 }
 
+/** A price and a rent that will do in place of each other are one: whether this is the second of
+ * the two, which stands behind an "or". */
+export const isOther = (f: RankFilter, filters: RankFilter[]): boolean =>
+  filters.slice(0, filters.indexOf(f)).some(({ measure }) => measure === f.or_else);
+
 /** What every area of a ranking meets: a line for each condition with its limit, whether that
  * limit is ours or the budget of the reader's profile, and how many areas meet it whatever the
  * others do (#489). The model leaves one out in about one reply in ten, so they are all here. */
@@ -41,8 +46,8 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
   const { list, tall } = useTooTall();
   const [opened, setOpened] = useState(false);
   const folded = tall && !opened;
-  const ours = filters.filter((f) => f.by_default).length;
-  const count = `${t("conditions", { count: filters.length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
+  const ours = filters.filter(isOurs).length;
+  const count = `${t("conditions", { count: filters.filter((f) => !isOther(f, filters)).length })}${ours ? ` · ${t("ourChoice")}: ${ours}` : ""}`;
   return (
     <div className="mb-2 text-xs text-[var(--text-secondary)]" data-testid="conditions">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] pb-1 text-[var(--text-muted)]">
@@ -67,8 +72,15 @@ export function Conditions({ filters, total }: { filters: RankFilter[]; total: n
           {filters.map((f) => (
             <li key={f.measure} className="flex items-baseline justify-between gap-3 pt-1">
               <span className="min-w-0 wrap-anywhere">
+                {isOther(f, filters) && <span className="text-[var(--text-muted)]">{t("or")} </span>}
                 {words.condition(f)}
-                {f.by_default && <span className="text-[var(--text-muted)]"> · {t("ourChoice")}</span>}
+                {/* Of a range with one end that was asked for, the other one: "8% – 15% · our choice: 8%" */}
+                {isOurs(f) && (
+                  <span className="text-[var(--text-muted)]">
+                    {" · "}
+                    {[t("ourChoice"), words.ourEnd(f)].filter(Boolean).join(": ")}
+                  </span>
+                )}
                 {f.from_profile && <span className="text-[var(--text-muted)]"> · {t("yourBudget")}</span>}
               </span>
               {f.met != null && (
@@ -91,10 +103,18 @@ export const inPart = (measure: string, r: Pick<RankedArea, "measures">): boolea
   return met != null && parts != null && met < parts;
 };
 
+/** Of a price and a rent of which one is enough, whether this is the one that the area is over */
+export const isOver = (f: RankFilter | undefined, r: Pick<RankedArea, "meets">): boolean =>
+  !!f?.or_else && !r.meets?.includes(f.measure);
+
 /** What a row says of an area under its name. The score and the measure that the list is ranked
- * by stand at its right already: they are only here where they hold for a part of the area. */
-export const figuresOf = (shown: Measured[], sortBy: string, area: RankedArea): Measured[] =>
-  shown.filter(({ measure }) => (measure !== sortBy && measure !== "overall") || inPart(measure, area));
+ * by stand at its right already: they are only here where they hold for a part of the area, or
+ * where it is on the list for another reason. */
+export const figuresOf = (shown: Measured[], sortBy: string, area: RankedArea, filters: RankFilter[] = []): Measured[] =>
+  shown.filter(
+    ({ measure }) =>
+      (measure !== sortBy && measure !== "overall") || inPart(measure, area) || isOver(filters.find((f) => f.measure === measure), area),
+  );
 
 /** A listed area's figures for what was asked of it: in one column where the card is narrow. A
  * figure that leaves its name no room goes under it, and no word is broken that fits on a line. */
@@ -117,17 +137,19 @@ export function Figures({ id, figures, filters, area }: {
         const { value, parts, parts_met: met } = area.measures?.[m.measure] ?? {};
         const condition = filters.find((f) => f.measure === m.measure);
         const limits = condition && heldTo(condition, area.code);
+        const over = isOver(limits, area);
         // The unit of a condition is in its line above
         const unit = limits ? "" : words.unit(m);
         const marks = [
           area.estimated?.includes(m.measure) && tq("imputed"),
           inPart(m.measure, area) && t("parts", { met: met!, parts: parts! }),
+          limits && value != null && over && words.missed(limits, value),
         ].filter(Boolean);
         return (
           <div key={m.measure} className="flex flex-wrap items-baseline gap-x-2">
             <dt className="max-w-full grow basis-24 wrap-break-word">{words.name(m.measure, m.label)}</dt>
             <dd className="ml-auto max-w-full text-right tabular-nums">
-              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits)}</span>
+              <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits, over)}</span>
               {value != null && unit && ` ${unit}`}
               {marks.length > 0 && <span className="block text-[10px]">{marks.join(" · ")}</span>}
             </dd>

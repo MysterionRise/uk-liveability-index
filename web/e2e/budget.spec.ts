@@ -61,6 +61,27 @@ test("a budget in the description limits every list until it is taken off", asyn
   await expect(list).not.toContainText("320,000");
 });
 
+test("who would buy or rent has one line for each, and a list needs one of them", async ({ page }) => {
+  const [BUY, RENT] = ["Typical house price £200,000 or less", "Private rent (council average) £1,200 a month or less"];
+  await open(page);
+  await describeYourself(page, "£200,000 to buy or £1,200 a month to rent");
+  const budget = page.getByTestId("budget");
+  await expect(budget).toHaveCount(2);
+  await expect(budget.first()).toContainText(en.Weights.budget.replace("{limit}", BUY));
+  await expect(budget.last()).toContainText(`${en.Ranked.or} ${RENT}`);
+
+  const list = await ask(page, "What are the best areas in Leeds?", 1);
+  await expect(list.getByTestId("conditions")).toContainText(`${en.Ranked.or} ${RENT}`);
+  // The council's rent is within it, so the dearest places are there too, with the price's limit
+  await expect(list.getByTestId("figures").filter({ hasText: "limit £200,000" })).not.toHaveCount(0);
+  await expect(list.getByTestId("figures").filter({ hasText: "limit £1,200" })).toHaveCount(0);
+
+  await page.getByTestId("tab-weights").click();
+  await page.getByRole("button", { name: `${en.Shortlist.remove}: ${BUY}` }).click();
+  await expect(budget).toHaveCount(1);
+  await expect(budget).toContainText(en.Weights.budget.replace("{limit}", RENT));
+});
+
 test("a shared link does not carry a budget", async ({ page, browser }) => {
   await open(page);
   await describeYourself(page);

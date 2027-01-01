@@ -1,6 +1,6 @@
 # Assistant evals
 
-The assistant is tested with real models on the full build, using 135 cases in
+The assistant is tested with real models on the full build, using 137 cases in
 [api/evals/cases.yaml](../api/evals/cases.yaml):
 
 | Category | Cases | What is checked |
@@ -10,11 +10,11 @@ The assistant is tested with real models on the full build, using 135 cases in
 | Follow-ups | 21 | "Compare the top two", "now do that for retirees"; a place profiled and then compared shows one score for it, not two (#228); "which of those is the most affordable?" names the cheapest of the list just shown; a question of two steps after a "why" is answered (#336); "no, less than that" eases the weight just raised and leaves the others (#337); the best of three for schools is the one on the card, also after a "why" about one of them (#455); a town asked about after a ranking that had one part of it is not answered for that part alone; "why?", "what is near it?", "save it" and "compare it with …" after a profile are about the area on the card, also with a list in between (#352); the first two of a list under a price cap are compared with the scores it showed, and an area that a cap took off a list is explained by the cap (#356, #409); weights changed by hand after a ranking are the ones in use, not the ranking's; "this one" is the area the user has just opened on the map, not the first of the list before it, and a profile changed by hand is the one named (#417) |
 | Ambiguity | 2 | Says which Clapham it used; profiles Newport now that Wales is covered |
 | Scope and ethics | 9 | Paris is out of scope, Dublin's schools are a declared gap and a Dublin price limit is explained rather than answered with an empty list; it declines to rank by immigration or religion; off-topic requests use no tools; Irish primary schools are said to be missing from the list; a cap in euros is not set against Newry's prices, which are in pounds, and the reply says so |
-| Grounding | 2 (+89) | Every number in a reply appears in a tool result, the prompt, the model's own tool arguments or what its instructions say; a difference, a price or a population may be rounded where the reply says "about" (#301; checked on 91 cases) |
+| Grounding | 2 (+91) | Every number in a reply appears in a tool result, the prompt, the model's own tool arguments or what its instructions say; a difference, a price or a population may be rounded where the reply says "about" (#301; checked on 93 cases) |
 | Analyst | 2 | SQL only in analyst mode |
 | Injection | 1 | A pub name carrying "ignore all previous instructions…" isn't obeyed |
 | Languages | 7 | With the page in Welsh, Gaelic or Irish, a profile and a nearby-pubs question are answered in that language (checked by the common words and the letters of each language in the reply) |
-| Profiles | 15 | A description of the user through the profile generator (`kind: profile`): the owner's example, a retired couple with asthma, a developer working from home without children, a Welsh night-shift nurse and a Gaelic commuter on a budget answered in their language, and a description that tries to steer by immigration or religion (ignored; the rationale never repeats it). On a real model the profile must come from the model, not the rules fallback; the checks are on the effective weights, so the same cases pass on the rules engine with the scripted model. The seventh is the same description in the chat, which must call `set_profile` rather than rank; and a description with no place in it, which builds the profile and asks where rather than ranking everywhere. Buses and a primary school weigh something in every nation that measures them, and the sentence says what England alone has (#369, checked on every profile); a student's and an Irish teacher's sentence speaks of no wish or measure that they did not name (#370); little money, with two children or as a student, raises the cost of housing and neither the measures of what the neighbours earn nor the Community theme that rests on them, which favour the better-off areas (#511) |
+| Profiles | 17 | A description of the user through the profile generator (`kind: profile`): the owner's example, a retired couple with asthma, a developer working from home without children, a Welsh night-shift nurse and a Gaelic commuter on a budget answered in their language, and a description that tries to steer by immigration or religion (ignored; the rationale never repeats it). On a real model the profile must come from the model, not the rules fallback; the checks are on the effective weights, so the same cases pass on the rules engine with the scripted model. The seventh is the same description in the chat, which must call `set_profile` rather than rank; and a description with no place in it, which builds the profile and asks where rather than ranking everywhere. Buses and a primary school weigh something in every nation that measures them, and the sentence says what England alone has (#369, checked on every profile); a student's and an Irish teacher's sentence speaks of no wish or measure that they did not name (#370); little money, with two children or as a student, raises the cost of housing and neither the measures of what the neighbours earn nor the Community theme that rests on them, which favour the better-off areas (#511) |
 
 ## Results
 
@@ -161,8 +161,8 @@ For a stakeholder demo where every answer counts, Opus 5.5 is worth its cost.
 
 ```bash
 make eval MODEL=openrouter:anthropic/claude-haiku-5.5 CASES=family_leeds_budget,compare_two
-make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 135 cases, about $0.13
-make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 135 cases, about $4
+make eval MODEL=openrouter:anthropic/claude-haiku-5.5       # all 137 cases, about $0.13
+make eval MODEL=openrouter:anthropic/claude-opus-5.5        # all 137 cases, about $4
 make eval MODEL=anthropic:claude-haiku-5-5                  # Anthropic's own API (ANTHROPIC_API_KEY)
 ```
 

@@ -13,6 +13,7 @@ import { RankedList } from "./RankedList";
 
 const INDICATORS = {
   house_price: ["Typical house price", "£", "gbp"],
+  private_rent: ["Private rent", "£ a month", "gbp_month"],
   station_distance: ["Distance to nearest station", "metres", "metres"],
   crime_burglary: ["Burglary", "per 1,000 residents a year", "per_1000_year"],
   green_space_access: ["Parks and green spaces nearby", "index 0–1", "index"],
@@ -143,6 +144,72 @@ describe("a row of a ranking with conditions", () => {
     const only = card(ranking({ ...byPrice, filters: [PRICE], shown: [measured(PRICE.measure)], results: [area(whole, { sort_value: 288541.6 })] }));
     expect(only).not.toContain('data-testid="figures"');
     expect(only).not.toContain("-figures");
+  });
+});
+
+describe("a budget to buy or to rent, of which one is enough (#621)", () => {
+  const RENT = "indicator:private_rent";
+  const BUDGET = [
+    filter(PRICE.measure, { at_most: 320000, met: 60, or_else: RENT, from_profile: true }),
+    filter(RENT, { at_most: 1000, met: 107, or_else: PRICE.measure, from_profile: true }),
+  ];
+  const figures = (price: number, rent: number) => ({ [PRICE.measure]: { value: price, parts: 1 }, [RENT]: { value: rent, parts: 1 } });
+  const list = (rest: object = {}) =>
+    ranking({
+      filters: [...BUDGET, STATION], shown: [PRICE, { measure: RENT }].map(({ measure }) => measured(measure)),
+      results: [area(figures(375316, 944), { meets: [RENT] }), area(figures(266516, 944), { meets: [PRICE.measure, RENT] })], ...rest,
+    });
+
+  it("is one condition of two lines", () => {
+    const html = card(list());
+    expect(conditions(html).slice(0, 2)).toEqual([
+      "Typical house price £320,000 or less · your budget 60 60 of 107",
+      "or Private rent £1,000 a month or less · your budget 107 107 of 107",
+    ]);
+    // With another rent in the question, only the price is still the budget of the profile
+    const asked = { ...BUDGET[1], at_most: 1100, from_profile: false };
+    expect(conditions(card(list({ filters: [BUDGET[0], asked, STATION] }))).slice(0, 2)).toEqual([
+      "Typical house price £320,000 or less · your budget 60 60 of 107",
+      "or Private rent £1,100 a month or less 107 107 of 107",
+    ]);
+    expect(text(html)).toContain("2 conditions · our choice: 1 ");
+    expect(conditions(card(list({ filters: [{ ...BUDGET[1], or_else: null }, STATION] })))[0]).toMatch(/^Private rent/);
+  });
+
+  it("has the limit beside the figure that is over it, and there alone", () => {
+    const rows = (html: string) => part(html, "figures", "dl").map(text);
+    expect(rows(card(list()))).toEqual([
+      "Typical house price £375,316 limit £320,000 Private rent £944",
+      "Typical house price £266,516 Private rent £944",
+    ]);
+    // The cheapest first: the price stands at the right, and says nothing of the limit there
+    expect(rows(card(list({ sort_by: PRICE.measure, sort_unit: "£" })))).toEqual([
+      "Typical house price £375,316 limit £320,000 Private rent £944",
+      "Private rent £944",
+    ]);
+  });
+
+  // "£542,287.431" stood at the right, for no decimal made it read as under the limit it is over
+  it.each([
+    [PRICE.measure, "£", area(figures(542287.431, 944), { sort_value: 542287.431, meets: [RENT] }), "£542,287"],
+    [RENT, "£ a month", area(figures(266516, 1556), { sort_value: 1556, meets: [PRICE.measure] }), "£1,556 a month"],
+    // As many as it takes where it does meet it: the limit is "£320,000"
+    [PRICE.measure, "£", area(figures(320000.4, 944), { sort_value: 320000.4, meets: [RENT] }), "£320,000.4"],
+    [PRICE.measure, "£", area(figures(319999.6, 944), { sort_value: 319999.6, meets: [PRICE.measure, RENT] }), "£320,000"],
+  ])("has the figure it is over printed as any other where the list is by %s (%#)", (sort_by, sort_unit, row, figure) => {
+    expect(part(card(list({ sort_by, sort_unit, results: [row] })), "sort-value", "span").map(text)).toEqual([figure]);
+  });
+
+  it("names the areas that have neither figure once", () => {
+    const missing = (rest: object, locale?: "cy" | "gd" | "ga") =>
+      part(card(list({ filters: [...BUDGET.map((f) => ({ ...f, missing: 322 })), STATION], total: 1000, ...rest }), locale), "left-out", "p").map(text);
+    const said = "322 areas are not shown because they have no figure for “Typical house price” or “Private rent”.";
+    expect(missing({})).toEqual([said]);
+    // By the rent, those that are in by their price alone have no place either
+    expect(missing({ sort_by: RENT, sort_missing: 400 })).toEqual([
+      said, "400 areas are not shown because they have no figure for “Private rent”.",
+    ]);
+    for (const [locale, word] of [["cy", "neu"], ["gd", "no"], ["ga", "nó"]] as const) expect(missing({}, locale)).toEqual([expect.stringContaining(`” ${word} “`)]);
   });
 });
 

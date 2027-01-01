@@ -119,6 +119,8 @@ class Store:
     known_places: dict = field(default_factory=dict, repr=False)
     # The rules engine's phrase table per locale (services.profiles), built on first use
     profile_tables: dict = field(default_factory=dict, repr=False)
+    # How far a measure's figures lie apart, by its column (services.conditions.spread_of)
+    spreads: dict = field(default_factory=dict, repr=False)
 
     @cached_property
     def manifest(self) -> dict:
@@ -389,11 +391,12 @@ class Store:
 
     @cached_property
     def ranked(self) -> pl.DataFrame:
-        """Each area's nation and its scores with the digits that count in the pack's ranks:
-        areas with the same wet days but for the last digits of a sum got 70 on their card
-        where the map says 85 (#608). Rounded once: a card compares an area in every measure."""
+        """Each area's nation, its urban/rural class, and its scores with the digits that count in
+        the pack's ranks: areas with the same wet days but for the last digits of a sum got 70 on
+        their card where the map says 85 (#608). Rounded once: a card compares an area in every
+        measure."""
         scores = (pl.col(f"n__{spec.id}").round_sig_figs(RANKED_DIGITS) for spec in self.scored)
-        return self.features.select("nation", *scores)
+        return self.features.select("nation", "ruc_class", *scores)
 
     @cached_property
     def base_features(self) -> pl.DataFrame:

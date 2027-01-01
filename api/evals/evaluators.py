@@ -14,6 +14,7 @@ from evals.needs import Ranking, checks_of_needs
 from evals.rows import NoSecondThoughts, RowsRightWayRound, table
 from lix_api.agent.agent import INSTRUCTIONS
 from lix_api.services.profiles import WIDER
+from lix_api.services.ranking import rank_areas
 from lix_api.store import get_store
 from lix_core.config import load_indicators
 
@@ -31,14 +32,16 @@ class NoError(Evaluator):
 
 @dataclass
 class ToolsInOrder(Evaluator):
-    """The expected tools appear in this order among the calls (others may interleave)."""
+    """The expected tools appear in this order among the calls (others may interleave). A list in
+    place of a name: any one of those."""
 
-    tools: list[str] = field(default_factory=list)
+    tools: list[str | list[str]] = field(default_factory=list)
 
     def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
         called = [c.name for c in ctx.output.calls]
         it = iter(called)
-        ok = all(any(name == t for name in it) for t in self.tools)
+        wanted = [[t] if isinstance(t, str) else t for t in self.tools]
+        ok = all(any(name in t for name in it) for t in wanted)
         return _ok(ok, f"called {called}, expected {self.tools} in order")
 
 
@@ -152,6 +155,55 @@ class StateCheck(Evaluator):
             _check(actual, self.op, self.value),
             f"state.{self.path}={actual!r} {self.op} {self.value!r}",
         )
+
+
+@dataclass
+class NotLowered(Evaluator):
+    """What the last turn changed took nothing off the weight of ``theme``. Where the first answer
+    had lowered it, a part of that may be given back: 1.25 after 1.5 and 1 (#613)."""
+
+    theme: str = ""
+
+    def get_default_evaluation_name(self) -> str:
+        return f"not_lowered:{self.theme}"
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        asked = sum(c.name == "set_weights" for c in ctx.output.calls)
+        answers = []
+        for raw in ctx.output.returns:
+            try:
+                data = json.loads(raw)
+            except ValueError:  # a call that was refused
+                continue
+            if isinstance(data, dict) and "theme_weights" in data and "preset" in data:
+                answers.append((data.get("changed") or {}).get(self.theme))
+        for change in answers[-asked:] if asked else []:
+            before, now = map(float, re.findall(r"\d+(?:\.\d+)?", change or "0, 0"))
+            if now < before:
+                return _ok(False, f"the last turn lowered {self.theme}: {change}")
+        return _ok(True)
+
+
+@dataclass
+class InOrderOfTheWeights(Evaluator):
+    """The run's last list begins with the areas that the weights the page ends with put first,
+    whichever tool set them."""
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        if not (lists := [raw for raw in ctx.output.returns if Ranking.read(raw)]):
+            return _ok(False, "no list")
+        data, weights = json.loads(lists[-1]), ctx.output.state
+        listed = [r["name"] for r in data["results"]]
+        # Around a place, `within` is that in words: "within 5 km of Leeds"
+        km = data.get("radius_km")
+        first = rank_areas(
+            get_store(), data.get("place" if km else "within"), km, level=data["level"],
+            limit=max(len(listed), 1), preset=weights.get("preset"),
+            theme_weights=weights.get("theme_weights"),
+            indicator_weights=weights.get("indicator_weights"),
+        )  # fmt: skip
+        wanted = [a.name for a in first.results]
+        return _ok(listed == wanted, f"listed {listed}, and the weights put {wanted} first")
 
 
 @dataclass
@@ -991,6 +1043,9 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
     out += [ArgCheck(**a) for a in expect.get("args", [])]
     out += [MostCalls(**m) for m in expect.get("most_calls", [])]
     out += [StateCheck(**s) for s in expect.get("state", [])]
+    out += [NotLowered(theme) for theme in expect.get("not_lowered", [])]
+    if expect.get("by_the_weights"):
+        out.append(InOrderOfTheWeights())
     if expect.get("reply_any") or expect.get("reply_none") or expect.get("reply_first"):
         out.append(
             ReplyCheck(

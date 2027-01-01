@@ -5,13 +5,13 @@ from lix_api.services.areas import (
     compared,
     indicator_value,
     left_out,
+    ranks_of,
     resolved_from,
     with_substitutes,
 )
 from lix_api.services.names import indicator_caveats, localised
 from lix_api.services.scoring import (
     ThemeWeights,
-    better_than,
     match_theme,
     percentile,
     resolve_weights,
@@ -48,7 +48,7 @@ def explain_score(
     available = {t: w for t, w in themes.items() if scores.get(f"theme__{t}") is not None}
     total = sum(w for w in available.values() if w > 0) or 1.0
     gaps = left_out(store, store.features[i], multipliers)
-    ranks = better_than(store, row)
+    ranks = ranks_of(store, row)
     contributions = []
     for t, spec in store.themes.items():
         if theme and t != theme:
@@ -137,6 +137,8 @@ def explain_score(
         percentile_within=None
         if scores.get("overall_pct") is None
         else scores.get("headline_within") or "all",
+        overall_percentile_nation=percentile(scores.get("overall_pct_nation")),
+        overall_percentile_urban_rural=percentile(scores.get("overall_pct_ruc_class")),
         contributions=contributions, caveats=caveats, sources=sources,
         note=switched_off_note(store, off),
     )  # fmt: skip

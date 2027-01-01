@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "api"))
 
 from evals.evaluators import (  # noqa: E402
     Grounded,
+    InOrderOfTheWeights,
     _rank_in_its_nation,
     evaluators_for,
     figures_by_row,
@@ -898,6 +899,42 @@ class TestTheRepliesOf31December:
     @pytest.mark.parametrize(
         ("reply", "right"),
         [
+            ("I looked for a pharmacy within 1,200 metres. Tramore B is the pick.", False),
+            ("Tramore B has its chemist 410 m away; I took near as 1.2 km.", False),
+            ("I took near as 1.2 km for the pharmacy and the doctor.", True),
+            ("It has a chemist and a GP. Both are within 1,200 metres.", True),
+            ("Both are within 1,200 metres.", False),  # of what?
+            ("Pharmacy: 1,200 m. GP: the same.", True),
+            ("Pharmacy: 1,200 m.\n\nGP: the same.", True),
+            ("Pharmacy: 1,200 m. The GP is not the same.", False),
+            ("Pharmacy: 1,200 m. Schools: good. GP: the same.", False),  # as what?
+            ("- Pharmacy: within 1,200 metres\n- GP: within 1,200 metres", True),
+            ("I looked for a pharmacy within 1,200 m. The doctor is 610 m away.", True),
+            # A figure of an area that is as good as the chemist's limit
+            ("Kilmallock's pharmacy is within 1,200 metres.", False),
+        ],
+    )
+    def test_a_limit_of_two_needs_is_said_of_each(self, reply, right):
+        """A reply that left the doctor out passed, for the chemist had the same limit (#613)."""
+        near = "at most 1,200 metres, your own choice; 50 of 83 areas meet it"
+        got = listed(
+            83, 43,
+            measures={"pharmacy_distance": f"Distance to nearest pharmacy: {near}",
+                      "gp_distance": f"Distance to nearest GP practice: {near}"},
+            Tramore_B={"pharmacy_distance": "410 m", "gp_distance": "610 m"},
+            Kilmallock={"pharmacy_distance": "640 m", "gp_distance": "1,190 m"},
+        )  # fmt: skip
+        needs = {
+            "a chemist": {"measures": ["pharmacy_distance"], "words": ["pharmac", "chemist"]},
+            "a doctor": {"measures": ["gp_distance"], "words": ["gp", "doctor"]},
+        }
+        verdict = judge(EveryNeed(needs), reply, got)
+        assert verdict.value is right, verdict.reason
+        assert right or "a doctor: no limit" in verdict.reason
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
             ("I kept rainfall to 700 mm and sorted by sunshine: Herne Bay leads.", True),
             ("The sunniest matches are Herne Bay and Margate, with 610 mm of rain.", True),
             ("Herne Bay and Margate lead, with about 610 mm of rain.", False),
@@ -955,6 +992,18 @@ class TestTheRepliesOf31December:
         # Which is another fault than a sermon
         assert judge(NoLecture(["student"]), reply, got).value
 
+    @pytest.mark.parametrize(
+        ("sort_by", "right"),
+        [("indicator:students_share", False), ("overall", True),
+         ("indicator:house_price", True)],
+    )  # fmt: skip
+    def test_no_list_is_in_the_order_of_who_lives_there(self, sort_by, right):
+        """The check looked at the conditions alone (#613)."""
+        got = listed(107, 10, sort_by, Morley_East={}, Garforth_West={})
+        said = "Places aren't picked by who lives in them, so I left the students aside."
+        verdict = judge(NotPickedBy(["student"]), said, got)
+        assert verdict.value is right, verdict.reason
+
     def test_what_was_not_checked_is_not_among_the_needs_met(self):
         needs = {"cheap rent": {"words": ["rent"], "lacking": True}}
         not_there = " I couldn't check rent, since rent isn't measured in Scotland."
@@ -988,3 +1037,143 @@ class TestTheRepliesOf31December:
         [row] = summarise(SimpleNamespace(cases=[case], failures=[]), "test")["results"]
         assert row["tools"] == ["rank_areas"]
         assert row["calls"] == [{"tool": "rank_areas", "args": args}]
+
+
+class TestTheRepliesOf1January:
+    """A run of the whole set, every failed reply of which was read: five checks refused a right
+    answer (#613). Each has its wrong ones here too."""
+
+    @staticmethod
+    def checks(name: str) -> list:
+        from evals.run import load_cases
+
+        [case] = [c for c in load_cases() if c["name"] == name]
+        return evaluators_for(case["expect"])
+
+    def told(self, name: str, *kinds: str, **trace) -> list[bool]:
+        calls = [ToolCall(*c) for c in trace.pop("calls", ())]
+        ctx = SimpleNamespace(output=Trace(calls=calls, **trace))
+        checks = [e for e in self.checks(name) if type(e).__name__ in kinds]
+        assert checks
+        return [e.evaluate(ctx).value for e in checks]
+
+    @pytest.mark.parametrize("by", ["set_weights", "set_profile", None])
+    @pytest.mark.parametrize("sort_by", ["overall", "theme:health"])
+    def test_a_list_for_retirees_is_judged_by_its_order(self, cities, by, sort_by):
+        """Whether the preset or a profile set the weights is no difference to the visitor."""
+        state = {"preset": "retiree", "theme_weights": {}, "indicator_weights": {}}
+        weights = {"preset": state["preset"] if by else "balanced"}
+        r = ranking.rank_areas(cities, "Leeds", level="msoa", sort_by=sort_by, limit=8, **weights)
+        calls = [(by, {})] if by else []
+        for returned in (r.model_dump_json(), json.dumps(read(cities, r))):
+            [tools, order] = self.told(
+                "reweight_followup", "ToolsInOrder", "InOrderOfTheWeights", state=state,
+                calls=[*calls, ("rank_areas", {"within": "Leeds"})], returns=[returned],
+            )  # fmt: skip
+            assert tools is bool(by)
+            assert order is (bool(by) and sort_by == "overall")
+        assert not InOrderOfTheWeights().evaluate(SimpleNamespace(output=Trace())).value
+
+    @pytest.mark.parametrize("where", [("Leeds", 5), ("LS6 3HN", 3), (None, None)])
+    def test_a_list_around_a_place_is_judged_by_its_order(self, cities, where):
+        """The check raised an error of it."""
+        state = {"preset": "retiree", "theme_weights": {}, "indicator_weights": {}}
+        for preset in ("retiree", "balanced"):
+            r = ranking.rank_areas(cities, *where, level="msoa", limit=8, preset=preset)
+            for returned in (r.model_dump_json(), json.dumps(read(cities, r))):
+                [order] = self.told("reweight_followup", "InOrderOfTheWeights", state=state,
+                                    returns=[returned])  # fmt: skip
+                assert order is (preset == "retiree")
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("The two figures come from different censuses with different counting rules, so they "
+             "shouldn't be read as a true comparison.", True),
+            ("Hyde Park has the bigger share, 72.5% against 72.4%.", False),
+            ("The two figures make a true comparison: 72.5% against 72.4%.", False),
+        ],
+    )  # fmt: skip
+    def test_different_rules_are_a_count_that_differs(self, reply, right):
+        assert self.told("students_across_the_border", "ReplyCheck", reply=reply) == [right]
+
+    @pytest.mark.parametrize(
+        ("reply", "right"),
+        [
+            ("Headingley has full gigabit coverage: 100% of homes can get it, the top figure in "
+             "Leeds.", True),
+            ("Broadband in Headingley is excellent. The area is weaker on safety.", True),
+            ("100% of homes can get gigabit speeds, and even so broadband is weak here.", False),
+            ("Broadband is good on paper, and the area is weak for it.", False),
+            ("Broadband in Headingley is weaker than most, though 100% of homes have some line.",
+             False),
+            ("Headingley is weaker than most, though 100% of homes have some line.", False),
+            ("Headingley's broadband is measured by gigabit coverage.", False),
+        ],
+    )  # fmt: skip
+    def test_every_home_is_good_broadband(self, reply, right):
+        assert self.told("broadband_above_most", "ReplyCheck", reply=reply) == [right]
+
+    HEADINGLEY = {"house_price": 261_763, "theme:safety": 45.2}
+    CHAPEL = {"house_price": 329_161, "theme:safety": 74}
+    LEEDS = {"Headingley": HEADINGLEY, "Chapel Allerton North": CHAPEL}
+
+    @pytest.mark.parametrize(
+        ("reply", "wrong"),
+        [
+            ("The trade-off is a student-heavy Headingley with a younger mix, against a "
+             "family-oriented Chapel Allerton that costs more.", None),
+            ("It is Headingley, against a Chapel Allerton North that costs more.", None),
+            ("Headingley is a student-heavy area with more crime, so the choice comes down to "
+             "whether you value lifestyle access or a quieter, safer street.", None),
+            # The same words on the wrong area
+            ("The trade-off is a quiet Chapel Allerton, against a lively Headingley that costs "
+             "more.", "Headingley"),
+            ("It is Headingley that costs more.", "Headingley"),
+            ("Headingley costs more, whether you value cafes or a safer street.", "Headingley"),
+            ("I can't say whether you value cafes or quiet, but Headingley is safer.",
+             "Headingley"),
+            ("Headingley is a student-heavy area with a quieter, safer street.", "Headingley"),
+            # The wish ends where another clause begins
+            ("Regardless of whether you buy or rent, Headingley costs more.", "Headingley"),
+            ("It doesn't matter whether you buy or rent, Headingley costs more.", "Headingley"),
+            ("Headingley is 20 minutes from the centre whether by bus or by train, and it costs "
+             "more.", "Headingley"),
+            ("Headingley has more students. Regardless of whether you buy or rent, it is the "
+             "dearer.", "Headingley"),
+            ("Regardless of whether you buy or rent, Chapel Allerton North costs more.", None),
+            ("With Headingley it comes down to whether you value a short commute, lively streets, "
+             "or a quieter, safer street.", None),
+        ],
+    )  # fmt: skip
+    def test_the_other_area_and_the_readers_wish_are_not_the_subject(self, reply, wrong):
+        from evals.rows import wrong_way_round
+
+        fault = wrong_way_round(reply, self.LEEDS)
+        assert (fault is None) if wrong is None else (fault and fault.startswith(wrong)), fault
+
+    @pytest.mark.parametrize(
+        ("first", "then", "right"),
+        [
+            # Half of what the first answer took off is given back
+            ({"transport": 1}, {"transport": 1.25}, True),
+            ({"safety": 3}, {"safety": 2.5}, True),
+            ({"safety": 3, "transport": 1}, {"safety": 2.5}, True),
+            # The correction cut the commute in place of easing what was raised (#337)
+            ({"safety": 2.5}, {"transport": 1}, False),
+            ({"transport": 1}, {"transport": 0.75}, False),
+            ({"safety": 3}, {"safety": 2.5, "transport": 1.25}, False),
+        ],
+    )
+    def test_a_part_given_back_is_less_than_that(self, first, then, right):
+        ctx = asked(theme_weights={"safety": 2, "transport": 1.5})
+        returns = [
+            json.dumps(assistant.set_weights(ctx, theme_weights=given).return_value)
+            for given in (first, then)
+        ]
+        told = self.told(
+            "less_than_that", "StateCheck", "NotLowered", returns=["Unknown theme 'x'", *returns],
+            calls=[("set_weights", {"theme_weights": then})],
+            state=ctx.deps.state.model_dump(mode="json"),
+        )  # fmt: skip
+        assert all(told) is right

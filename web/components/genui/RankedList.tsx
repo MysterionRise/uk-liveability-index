@@ -5,7 +5,7 @@ import { useId } from "react";
 
 import { useLiveability } from "@/components/AppData";
 import { AreaActions, AreaActionsRoom, useOpenArea } from "@/components/genui/AreaActions";
-import { Conditions, Figures, NearMisses, figuresOf, inPart } from "@/components/genui/Conditions";
+import { Conditions, Figures, NearMisses, figuresOf, inPart, isOther, isOver } from "@/components/genui/Conditions";
 import { NotChecked } from "@/components/genui/NotChecked";
 import { OverallExcludes } from "@/components/genui/OverallExcludes";
 import { Card, EstimateMark, Muted, ValueWithUnit, formatValue } from "@/components/ui";
@@ -14,7 +14,7 @@ import type { RankResult, RankedArea } from "@/lib/contracts.gen";
 import { useCoverageIn, useListJoiner } from "@/lib/copy";
 import { useLabels, usePresetLabel } from "@/lib/labels";
 import { nationOf, useLevelWords } from "@/lib/levels";
-import { useMeasureWords } from "@/lib/measures";
+import { isOurs, useMeasureWords } from "@/lib/measures";
 import { useNumbers } from "@/lib/rankings";
 import type { Bbox } from "@/lib/state";
 
@@ -76,15 +76,28 @@ export function RankedList({ result }: { result: RankResult }) {
   const conditions = filters.some((f) => f.met != null) ? filters : [];
   const shown = result.shown ?? [];
   const priced = shown.some((m) => m.measure === "indicator:house_price");
-  // Under a limit that is finer than the print, a figure has the decimals to read as meeting it
-  const more = (of: string, value: number | null | undefined, unit = "") =>
-    value == null ? 0 : words.more({ measure: of, unit }, value, conditions.find((f) => f.measure === of));
-  const overall = (r: RankedArea) => r.overall?.toFixed(more("overall", r.overall)) ?? "–";
-  const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r) }));
+  // Under a limit that is finer than the print, a figure has the decimals to read as meeting it,
+  // or as over it where the area is on the list for another reason
+  const more = (r: RankedArea, of: string, value: number | null | undefined, unit = "") => {
+    const limits = conditions.find((f) => f.measure === of);
+    return value == null ? 0 : words.more({ measure: of, unit }, value, limits, isOver(limits, r));
+  };
+  const overall = (r: RankedArea) => r.overall?.toFixed(more(r, "overall", r.overall)) ?? "–";
+  const rows = result.results.map((r) => ({ r, figures: figuresOf(shown, result.sort_by ?? "overall", r, filters) }));
   const hardest = filters.find((f) => f.measure === result.hardest);
-  // The areas that have no figure for a filter, or for the measure the list is ranked by
+  // "Flat" and "hilly": each limit as a condition of its own (#614)
+  const apart = filters.filter((f) => result.contradictory?.includes(f.measure)).map((f) =>
+    t("contradict", {
+      one: words.condition({ ...f, at_most: null }),
+      other: words.condition({ ...f, at_least: null }),
+    }));
+  // The areas that have no figure for a filter, or for the measure the list is ranked by. Of a
+  // price and a rent of which one is enough, those that have neither, once
   const leftOut = [
-    ...filters.map((f): [string, number] => [words.name(f.measure, f.label), f.missing]),
+    ...filters.filter((f) => !isOther(f, filters)).map((f): [string, number] => {
+      const other = filters.find(({ measure }) => measure === f.or_else);
+      return [[f, other].flatMap((of) => (of ? [words.name(of.measure, of.label)] : [])).join(`” ${t("or")} “`), f.missing];
+    }),
     ...(measureLabel ? [[measureLabel, result.sort_missing ?? 0] as [string, number]] : []),
   ].filter(([, missing]) => missing > 0);
   // The measures that the scores of listed areas are without
@@ -128,7 +141,7 @@ export function RankedList({ result }: { result: RankResult }) {
       {conditions.length > 0 && <Conditions filters={conditions} total={result.total} />}
       {count === 0 && filters.length > 0 && (
         <p className="mb-1 text-xs text-[var(--text-secondary)]">
-          {t("none")}
+          {apart.length > 0 ? apart.join(" ") : t("none")}
           {hardest?.met != null &&
             ` ${t("hardest", { label: words.name(hardest.measure, hardest.label), count: hardest.met, total: result.total })}`}
         </p>
@@ -183,9 +196,9 @@ export function RankedList({ result }: { result: RankResult }) {
                       data-testid="sort-value"
                     >
                       {measureKind === "theme"
-                        ? (r.sort_value?.toFixed(more(measure, r.sort_value)) ?? "–")
+                        ? (r.sort_value?.toFixed(more(r, measure, r.sort_value)) ?? "–")
                         : r.sort_value != null && measureId
-                          ? <ValueWithUnit small value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(measure, r.sort_value, result.sort_unit ?? "")} />
+                          ? <ValueWithUnit small value={r.sort_value} id={measureId} unit={result.sort_unit ?? ""} more={more(r, measure, r.sort_value, result.sort_unit ?? "")} />
                           : "–"}
                       {r.estimated?.includes(measure) && <EstimateMark />}
                     </span>
@@ -271,10 +284,10 @@ export function RankedList({ result }: { result: RankResult }) {
           {t("tie", tie)}
         </p>
       )}
-      {(count > 0 || filters.some((f) => f.by_default)) && <Muted>
+      {(count > 0 || filters.some(isOurs)) && <Muted>
         {[
           count > 0 && t("note"),
-          filters.some((f) => f.by_default) && t("ourChoiceNote"),
+          filters.some(isOurs) && t("ourChoiceNote"),
           filters.some((f) => result.results.some((r) => inPart(f.measure, r))) && t("partsNote"),
         ].filter(Boolean).join(" ")}
         {result.results.some(

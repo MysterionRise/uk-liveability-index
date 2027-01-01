@@ -135,9 +135,10 @@ export function WeightPanel() {
         )}
       </label>
 
-      {budget.map(({ measure, limit }) => (
+      {budget.map(({ measure, limit }, i) => (
         <p key={measure} className="text-xs text-[var(--text-secondary)]" data-testid="budget">
-          {t("budget", { limit })}{" "}
+          {/* Who would buy or rent: one of the two is enough */}
+          {i ? `${tr("or")} ${limit}` : t("budget", { limit })}{" "}
           <button className="underline" data-testid="budget-remove" aria-label={`${ts("remove")}: ${limit}`} onClick={() => takeOff(measure)}>
             {ts("remove")}
           </button>
