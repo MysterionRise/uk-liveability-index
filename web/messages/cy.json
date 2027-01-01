@@ -460,6 +460,11 @@
       "overall": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid yw ei sgôr gyffredinol yn cynnwys {themes}.",
       "score": "Dim ond ardaloedd yn y DU sydd ar y rhestr. Mae Iwerddon yn cael ei threfnu ar ei phen ei hun: nid o'r un ffigurau ag ym mhob gwlad o'r DU y daw ei sgôr."
     },
+    "oneNation": "Dim ond ardaloedd {nationIn} sydd ar y rhestr: mae gan bob gwlad ei “{label}” ei hun, felly ni ellir cymharu ffigurau dwy wlad.",
+    "notAlike": "Nid o'r un mesurau y daw'r sgôr hon ym mhob gwlad.",
+    "onlyIn": "{nations} yn unig: {measures}.",
+    "oneAtATime": "I gael trefn deg, gofynnwch am restr o fewn un wlad.",
+    "otherSources": "Daw'r ffigurau hyn o wahanol ffynonellau: {list}.",
     "notChecked": {
       "not_in_nation": "Heb ei wirio: nid yw “{label}” ar gael {where}.",
       "no_figure": "Heb ei wirio: nid oes gan yr un ardal yma ffigur ar gyfer “{label}”.",

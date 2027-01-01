@@ -460,6 +460,11 @@
       "overall": "Only areas in the UK are listed. Ireland is ranked by itself: its overall score leaves out {themes}.",
       "score": "Only areas in the UK are listed. Ireland is ranked by itself: its score is not made from the same figures as in every nation of the UK."
     },
+    "oneNation": "Only areas {nationIn} are listed: each nation makes its own “{label}”, so the figures of two do not compare.",
+    "notAlike": "This score is not made from the same measures in every nation.",
+    "onlyIn": "{nations} only: {measures}.",
+    "oneAtATime": "For a fair order, ask for a list within one nation.",
+    "otherSources": "These figures come from different sources: {list}.",
     "notChecked": {
       "not_in_nation": "Not checked: “{label}” is not available {where}.",
       "no_figure": "Not checked: no area here has a figure for “{label}”.",

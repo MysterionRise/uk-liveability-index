@@ -198,3 +198,18 @@ describe("a list of whole countries", () => {
     expect(country([], "Leeds", "en")).toContain("in Leeds\n");
   });
 });
+
+describe("a list of several nations by one measure", () => {
+  it("has what its order rests on, above its rows", () => {
+    const html = card(
+      ranking({
+        sort_by: "indicator:house_price", sort_label: "Typical house price", sort_unit: "£",
+        published_by: { price_paid: ["E", "W"], ros_house_prices: ["S"] },
+      }),
+    );
+    const line = html.indexOf("These figures come from different sources: England and Wales and Scotland.");
+    expect(line).toBeGreaterThan(0);
+    expect(line).toBeLessThan(html.indexOf("<ol"));
+    expect(card(ranking({}))).not.toContain("one-order");
+  });
+});
