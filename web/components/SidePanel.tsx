@@ -112,6 +112,11 @@ export function SidePanel() {
     <aside
       className="flex h-full min-h-28 flex-col border-l border-[var(--border)] bg-[var(--surface-1)] md:min-h-0"
       data-testid="side-panel"
+      // A button that takes something away gives the focus to another one, and a key that is held
+      // down pressed that too: one Enter took off both limits of a budget (#625)
+      onKeyDown={(e) => {
+        if (e.repeat && e.key === "Enter" && (e.target as Element).matches("button, select")) e.preventDefault();
+      }}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2">
         {/* No box of its own, or the analyst switch had a row to itself under two rows of tabs */}

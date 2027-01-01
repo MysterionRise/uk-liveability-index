@@ -155,6 +155,21 @@ test("a budget that is read late does not come back once it was taken off", asyn
   await expect(page.getByTestId("budget")).toHaveCount(0);
 });
 
+test("a key that is held down takes off one of two limits", async ({ page }) => {
+  await open(page);
+  await describeYourself(page, "£200,000 to buy or £1,200 a month to rent");
+  const remove = page.getByTestId("budget-remove");
+  await expect(remove).toHaveCount(2);
+  await remove.first().focus();
+  for (let held = 0; held < 4; held++) await page.keyboard.down("Enter");
+  await expect(remove).toHaveCount(1);
+  await expect(remove).toBeFocused();
+  // Pressed again it does its work
+  await page.keyboard.up("Enter");
+  await page.keyboard.press("Enter");
+  await expect(remove).toHaveCount(0);
+});
+
 test("who takes the budget off or clears the profile with a key keeps a place on the page", async ({ page }) => {
   await open(page);
   await describeYourself(page, "£200,000 to buy or £1,200 a month to rent");

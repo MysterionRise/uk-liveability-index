@@ -138,6 +138,17 @@ test("Undo does not push out what was saved since", async ({ page }) => {
   expect(await stored(page)).toHaveLength(100);
 });
 
+test("a key that is held down on Remove does not open the next area", async ({ page }) => {
+  await open(page, [...saved(1), { code: HEADINGLEY, name: "Headingley, Leeds", centre: { lat: 53.82, lon: -1.57 } }]);
+  await page.getByTestId("tab-shortlist").click();
+  await line(page, "Place 1,").getByRole("button", { name: en.Shortlist.remove }).focus();
+  for (let held = 0; held < 4; held++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(line(page, "Headingley").getByRole("button").first()).toBeFocused();
+  await expect(page.getByTestId("tab-shortlist")).toHaveAttribute("aria-selected", "true");
+  expect(await stored(page)).toEqual([HEADINGLEY]);
+});
+
 test("a removed area can be put back for eight seconds, whatever tab is open", async ({ page }) => {
   await open(page, saved(3));
   await page.getByTestId("tab-shortlist").click();
