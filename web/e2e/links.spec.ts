@@ -80,7 +80,7 @@ test("the address holds the view again after a page of text, and a copied link i
   await expect(card).toBeVisible({ timeout: 30_000 });
   for (const back of ["link", "browser"]) {
     await page.getByRole("link", { name: en.Header.howScoresWork }).click();
-    await expect(page).toHaveURL(/\/methodology$/);
+    await page.waitForURL(/\/methodology$/);
     if (back === "link") await page.getByRole("link", { name: en.Docs.backToMap }).click();
     else await page.goBack();
     await drawn(page);
@@ -112,7 +112,7 @@ for (const [what, view] of [["an area selected", VIEW], ["none selected", { p: "
     const before = await place();
     for (const back of ["link", "browser"]) {
       await page.getByRole("link", { name: en.Header.howScoresWork }).click();
-      await expect(page).toHaveURL(/\/methodology$/);
+      await page.waitForURL(/\/methodology$/);
       await page.evaluate(() => delete (window as unknown as { __map?: unknown }).__map);
       if (back === "link") await page.getByRole("link", { name: en.Docs.backToMap }).click();
       else await page.goBack();
@@ -145,7 +145,7 @@ for (const [path, link] of [["methodology", en.Header.howScoresWork], ["about", 
       await expect.poll(() => viewIn(page.url())).toEqual(view);
       await page.getByRole("link", { name: link }).click();
       for (const _again of [1, 2]) {
-        await expect(page).toHaveURL(new RegExp(`/${path}$`));
+        await page.waitForURL(new RegExp(`/${path}$`));
         await expect(text).toBeVisible({ timeout: 15_000 });
         await expect(map).toHaveCount(0);
         await page.goBack();
