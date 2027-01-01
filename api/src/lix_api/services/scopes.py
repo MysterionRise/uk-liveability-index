@@ -45,6 +45,7 @@ from lix_api.services.search import (
     named_counties,
     names_of,
     not_found,
+    refuse_shared,
     scope_councils,
     search_place,
     town_of,
@@ -1067,7 +1068,8 @@ def _all_of_the_name(store: Store, words: str, place: Place) -> tuple[str, list[
 def _found_by(store: Store, name: str, place: Place) -> str | None:
     """The words that a ranking within finds ``place`` by: its name and council, as a list prints
     them. None where another comes first: "Charminster, Dorset" is the suburb of Bournemouth,
-    which is in the county, and not the village in the council."""
+    which is in the county, and not the village in the council; and where two there are called
+    the same, as the Cill Bhríde of Brittas and the one of Tiknock in Wicklow."""
     if place.kind == "lad":
         return place.name
     words = f"{name}, {place.detail}"
@@ -1075,6 +1077,10 @@ def _found_by(store: Store, name: str, place: Place) -> str | None:
         words = place.detail.split(" (")[1].rstrip(")")
     found = [printed(store, words) or next(iter(search_place(store, words, limit=1)), None)]
     if not found[0] or councils_of(store, found[0]) != councils_of(store, place):
+        return None
+    try:
+        refuse_shared(store, words, found[0])
+    except LookupError:
         return None
     return words
 
@@ -1102,12 +1108,11 @@ def shared_name(store: Store, words: str, place: Place) -> str | None:
         return None
     first, *more = others
     shown = listed([f"in {w}" for w in [first, *more][:3]] + ["elsewhere"] * (len(more) > 2))
-    again = next((w for p in others.values() if (w := _found_by(store, name, p))), None)
-    how = (
-        f'rank again with "{again}"{" or the like" * bool(more)}'
-        if again
-        else "ask for a postcode there"
-    )
+    words_for = [_found_by(store, name, p) for p in [*others.values()][:3]]
+    how = "ask for a postcode there"
+    if again := next(filter(None, words_for), None):
+        or_else = f", or {how}" * (None in words_for)
+        how = f'rank again with "{again}"{" or the like" * bool(more)}{or_else}'
     this = f"the {name} in {place.detail}" if place.detail else f"the council {place.name}"
     return (
         f"This is {this}. {'Others are' if more else 'Another is'} {shown}: if the user means "

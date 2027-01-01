@@ -115,6 +115,36 @@ def test_words_that_lead_back_are_not_offered(places, monkeypatch):  # noqa: F81
     assert "rank again" not in note
 
 
+def test_a_council_with_two_of_the_name_is_asked_a_postcode(gazetteer_dir, tmp_path):  # noqa: F811
+    """ "Cill Bhríde, Wicklow", which the note offered, is the name of two neighbourhoods there,
+    and the ranking refused it. Here two Cliftons in North Somerset."""
+    folder = shutil.copytree(gazetteer_dir, tmp_path / "pack")
+    there, second = pl.col("lad_nm") == "North Somerset", pl.lit("E02999999")
+    parts = pl.read_parquet(folder / "lsoa_features.parquet")
+    nth = pl.int_range(pl.len()).over("lad_nm")
+    parts.with_columns(
+        msoa_name=pl.when(there).then(pl.lit("Clifton")).otherwise("msoa_name"),
+        msoa21cd=pl.when(there & (nth % 2 == 1)).then(second).otherwise("msoa21cd"),
+    ).write_parquet(folder / "lsoa_features.parquet")
+    areas = pl.read_parquet(folder / "areas.parquet")
+    called = pl.when(there & (pl.col("level") == "msoa")).then(pl.lit("Clifton")).otherwise("name")
+    areas = areas.with_columns(name=called)
+    other = areas.filter(there, level="msoa").with_columns(code=second)
+    pl.concat([areas, other]).write_parquet(folder / "areas.parquet")
+    # A village gives way to a neighbourhood of its name, as Cill Bhríde does
+    towns = pl.read_parquet(folder / "places.parquet")
+    village = pl.when(name="Clifton", local_authority="North Somerset").then(pl.lit("Village"))
+    towns.with_columns(place_type=village.otherwise("place_type")).write_parquet(
+        folder / "places.parquet"
+    )
+    store = Store(serve_dir=folder)
+    with pytest.raises(LookupError, match="is the name of 2 areas"):
+        ranking._within(store, "Clifton, North Somerset", None)
+    note = said(store, "Clifton")
+    assert note.startswith("This is the Clifton in Bristol, City of. Another is in North Somerset")
+    assert "if the user means that one, ask for a postcode there. " in note
+
+
 def test_the_assistant_gets_it_first_and_is_told_to_say_where():
     set_store(Store(serve_dir=get_project_root() / "fixtures" / "demo" / "serve"))
     try:
