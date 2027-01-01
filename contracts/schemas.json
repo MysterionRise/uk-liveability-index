@@ -1592,14 +1592,15 @@
           "type": "array"
         },
         "reason": {
-          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area",
+          "description": "not_in_nation: the nations in `nations` have no open data for it \u00b7 unknown_measure: the index has no measure of that name \u00b7 about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) \u00b7 no_shared_scale: each nation makes this score its own way, so no limit holds in two \u00b7 no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) \u00b7 under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area \u00b7 budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places and no price is both",
           "enum": [
             "not_in_nation",
             "unknown_measure",
             "about_people",
             "no_shared_scale",
             "no_figure",
-            "under_every_council"
+            "under_every_council",
+            "budget_set_aside"
           ],
           "title": "Reason",
           "type": "string"
@@ -1611,6 +1612,41 @@
         "reason"
       ],
       "title": "NotChecked",
+      "type": "object"
+    },
+    "OneSide": {
+      "properties": {
+        "leaves_out": {
+          "description": "Of a list by the overall score: the themes that Ireland's leaves out, for want of open data",
+          "items": {
+            "type": "string"
+          },
+          "title": "Leaves Out",
+          "type": "array"
+        },
+        "of": {
+          "enum": [
+            "uk",
+            "ireland"
+          ],
+          "title": "Of",
+          "type": "string"
+        },
+        "why": {
+          "description": "crime: each side counts crime its own way, and the list is sorted by it, or somebody gave a number for one. The number is of one count: that of the place a circle is drawn around, else the UK's \u00b7 score: no place was given, and the list is in the order of a score that Ireland does not make from the same figures as every nation of the UK. Ireland is ranked by itself, with `within` \"Ireland\"",
+          "enum": [
+            "crime",
+            "score"
+          ],
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "why"
+      ],
+      "title": "OneSide",
       "type": "object"
     },
     "Place": {
@@ -2181,6 +2217,14 @@
           "title": "Level",
           "type": "string"
         },
+        "nations": {
+          "description": "Where the list is of whole countries (no `within`, or \"the UK\", \"Great Britain\"): the codes of the nations that it covers",
+          "items": {
+            "type": "string"
+          },
+          "title": "Nations",
+          "type": "array"
+        },
         "near_misses": {
           "description": "Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0\u2013100 score",
           "items": {
@@ -2279,6 +2323,18 @@
           "title": "Shown",
           "type": "array"
         },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OneSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway"
+        },
         "sort_by": {
           "default": "overall",
           "description": "\"overall\", \"theme:<id>\" or \"indicator:<id>\": what the list is ranked by",
@@ -2365,7 +2421,7 @@
             }
           ],
           "default": null,
-          "description": "The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it",
+          "description": "The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it; \"the UK\" and \"Great Britain\" with their nations",
           "title": "Within"
         }
       },

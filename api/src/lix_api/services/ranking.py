@@ -77,6 +77,15 @@ CONDITIONS_DOC = (
 )
 ALSO_SHOW_DOC = "Further measures whose figure to give beside each area, named as in `conditions`"
 
+WITHIN_DOC = (
+    'A council, county, region, neighbourhood, place, nation or several of them. "The UK" is '
+    'England, Scotland, Wales and Northern Ireland, and "Great Britain" the first three. '
+    '"The island of Ireland" is Ireland and Northern Ireland. Without it, a list by a score that '
+    "Ireland does not make from the same figures as every nation of the UK (the overall score, and "
+    'a theme\'s as a rule) is of the UK, and `side` says why: ask for "Ireland" by itself. A '
+    "list by one measure that is counted alike everywhere, such as the rain, has every nation"
+)
+
 # A list of the councils of two nations is no help to a reader
 MAX_COVERED = 100
 
@@ -118,19 +127,35 @@ def _whole(store: Store, area: scopes.Area, lang: str) -> tuple:
     )  # fmt: skip
     few = len(area.councils) <= MAX_COVERED
     covers = _covered(store, area.inside, area.councils, lang) if few else None
-    return area.inside, area.label, bbox, area.label, None, covers, area.note
+    return area.inside, area.label, bbox, area.label, None, covers, None, area.note
+
+
+def _plainly(store: Store, within: str | None) -> str | None:
+    """``within`` without the words that only say that all of a place is meant, wherever there is
+    such a place: "the whole UK" was ten kilometres around a hamlet called Hole, and "all of
+    Scotland" was not found (#639)."""
+    if not within or not (name := scopes.all_of(store, within)):
+        return within
+    try:
+        *_, note = _within(store, name, None)
+    except (LookupError, ValueError):
+        return within
+    # A near spelling of what is left is a guess on top of a guess: "All Hallows" was Hallow
+    return within if (note or "").startswith(scopes.GUESSED) else name
 
 
 def _within(store: Store, within: str | None, radius_km: float | None, lang: str = "en"):
-    """Filter expression and label for "within" (an area or a place + radius), with a note where
-    a part of the words has no answer; the label names an area in the locale asked for where
-    the pack has that form."""
+    """Filter expression and label for "within" (an area or a place + radius), with the nation of
+    a place that a circle is drawn around, and a note where a part of the words has no answer; the
+    label names an area in the locale asked for where the pack has that form."""
     if not within:
-        return pl.lit(True), None, None, None, None, None, None
+        return pl.lit(True), None, None, None, None, None, None, None
     asked, itself, area = within, scopes.printed(store, within), None
     if not itself:
         within = bare_scope(store, within)
-        if wide := county_scope(store, within):
+        if area := scopes.country(store, asked, lang):
+            pass
+        elif wide := county_scope(store, within):
             # Every small area of the county (or counties) the words name, not the one
             # district that search puts first
             inside = pl.col(wide.column).is_in(list(wide.values))
@@ -203,7 +228,7 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
                     label = row[f"name_{lang}"][0]
         note = None if itself else scopes.note(store, asked, within, left, place, label)
         note = note or scopes.shared_name(store, within, place)
-        return pl.col(column) == place.code, label, place.bbox, label, None, None, note
+        return pl.col(column) == place.code, label, place.bbox, label, None, None, None, note
     centre = place.centre
     km = radius_km or DEFAULT_RADIUS_KM
     dlat = km / 111.0
@@ -216,7 +241,8 @@ def _within(store: Store, within: str | None, radius_km: float | None, lang: str
     label = f"within {km:g} km of {place.name}"
     note = None if itself else scopes.note(store, asked, within, left, place, label)
     note = note or scopes.shared_name(store, within, place)
-    return dist_km <= km, label, bbox, place.name, km, None, note
+    nation = (place.lsoa21cd or place.code or "")[:1] or None
+    return dist_km <= km, label, bbox, place.name, km, None, nation, note
 
 
 @lru_cache(maxsize=256)
@@ -467,8 +493,10 @@ def rank_areas(
     beside it. Areas without the measure are left out rather than sorted first.
 
     Every listed area meets all of ``conditions``, and has its figure for each of them and of
-    ``also_show`` beside it (``services.conditions``). ``budget``: what the user's profile says
-    that they can pay, a condition of every list that has no figure of its own for it and is not
+    ``also_show`` beside it (``services.conditions``). Without a place, a list by a score that
+    Ireland does not make from the figures of every nation of the UK, the overall one too, is of
+    the UK alone (``side`` in the result). ``budget``: what the user's profile says that they can
+    pay, a condition of every list that has no figure of its own for it and is not
     in the order of a figure about residents.
     """
     if level not in RANK_LEVELS:
@@ -526,7 +554,8 @@ def rank_areas(
         [store.features.select(columns), scores.drop("lsoa21cd")],
         how="horizontal",
     )
-    where, label, bbox, place_name, radius, covers, unanswered = _within(
+    within = _plainly(store, within)
+    where, label, bbox, place_name, radius, covers, nation, unanswered = _within(
         store, within, radius_km, lang
     )
     if level in AGGREGATE_LEVELS:
@@ -538,6 +567,17 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    here = set(df["nation"].unique())
+    side = None
+    if not within:
+        side = conds.side_of_the_order(store, measure.sort_by, here, themes, multipliers)
+    if side := side or conds.one_side(store, asked, here, nation):
+        df = df.filter(conds.on_side(side))
+    countries = []
+    called = scopes.nations_called(store, within) if within else []
+    if not within or (called and "I" not in called):  # the island's label names both of its own
+        listed_of = set(df["nation"].unique())
+        countries = [n for n in store.nation_names if n in listed_of]
     small_areas = df = df.with_columns(conds.URBAN_COLUMN)
     checked = conds.check(store, asked, df)
 
@@ -757,11 +797,11 @@ def rank_areas(
     among = df if measure.sort_by == "overall" else top
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
-        unanswered, COVERS_NOTE if covers else None,
+        unanswered, conds.side_note(store, checked, side), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,
-        conds.pounds_note(checked),
+        conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
@@ -779,7 +819,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
-        contradictory=apart,
+        contradictory=apart, side=side, nations=countries,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

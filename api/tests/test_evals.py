@@ -152,6 +152,26 @@ def test_a_county_ranking_reports_the_county_as_its_scope():
     assert not _judge(RankedWithin("Devon"), returns=other, reply="").value
 
 
+def test_the_last_list_of_a_run_is_of_the_nations_asked_for():
+    """The ten best in the UK were all in Ireland (#639)."""
+    from evals.evaluators import ListedOnlyIn
+
+    def ranking(*codes: str) -> str:
+        return json.dumps({"within": None, "results": [{"code": code} for code in codes]})
+
+    irish, mixed, british = (
+        ranking("I0001", "I0002"), ranking("E0201", "I0001"), ranking("E0201", "N2101"),
+    )  # fmt: skip
+    for returns, good in [
+        ([british], True), ([irish, british, "not json"], True),
+        ([irish], False), ([mixed], False), ([british, irish], False), ([ranking()], False),
+        ([], False),
+    ]:  # fmt: skip
+        got = _judge(ListedOnlyIn(["E", "S", "W", "N"]), returns=returns, reply="")
+        assert got.value is good, returns
+    assert not _judge(ListedOnlyIn(["E", "S", "W"]), returns=[british], reply="").value
+
+
 def test_the_cheapest_of_a_ranking_is_the_one_named():
     from evals.evaluators import CheapestNamed
 

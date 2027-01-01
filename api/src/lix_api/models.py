@@ -470,6 +470,7 @@ class RankFilter(Measured):
     )
 
 
+Side = Literal["uk", "ireland"]
 NotCheckedReason = Literal[
     "not_in_nation",
     "unknown_measure",
@@ -477,6 +478,7 @@ NotCheckedReason = Literal[
     "no_shared_scale",
     "no_figure",
     "under_every_council",
+    "budget_set_aside",
 ]
 
 
@@ -492,12 +494,13 @@ class NotChecked(BaseModel):
         "unknown_measure: the index has no measure of that name · about_people: it describes "
         "who lives there, which is no condition for a place, and where there is any condition no "
         "order of the list either (it is by the overall score) · no_shared_scale: each nation "
-        "makes this score its own way, or Ireland counts this crime another way, so no limit "
+        "makes this score its own way, so no limit "
         "holds in two · no_figure: the measure "
         "exists, but no area listed has a figure for it (one that the list was to be sorted by "
         "stands here too, and the list is by the overall score) · under_every_council: the rent "
         "in the user's profile is under the average of every council in the scope, and would "
-        "have left no area"
+        "have left no area · budget_set_aside: what the user's profile says that they can pay, "
+        "where the question asks for expensive places and no price is both"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
@@ -529,12 +532,29 @@ class NearMiss(BaseModel):
     )
 
 
+class OneSide(BaseModel):
+    of: Side
+    why: Literal["crime", "score"] = Field(
+        description="crime: each side counts crime its own way, and the list is sorted by it, or "
+        "somebody gave a number for one. The number is of one count: that of the place a circle "
+        "is drawn around, else the UK's · score: no place was given, and the list is in the "
+        "order of a score that Ireland does not make from the same figures as every nation of "
+        'the UK. Ireland is ranked by itself, with `within` "Ireland"'
+    )
+    leaves_out: list[str] = Field(
+        default_factory=list,
+        description="Of a list by the overall score: the themes that Ireland's leaves out, for "
+        "want of open data",
+    )
+
+
 class RankResult(BaseModel):
     level: Level
     within: str | None = Field(
         None,
         description="The area or place the ranking was limited to; a county's name (or "
-        "several) when the scope was a county, which covers every council in it",
+        'several) when the scope was a county, which covers every council in it; "the UK" and '
+        '"Great Britain" with their nations',
     )
     preset: str
     theme_weights: dict[str, float]
@@ -578,6 +598,17 @@ class RankResult(BaseModel):
         default_factory=list,
         description="The measures whose figures stand beside each area (its `measures`): the "
         "filters', then the others asked for",
+    )
+    side: OneSide | None = Field(
+        None,
+        description="Where the scope has areas on both sides of the Irish border and the list is "
+        "of one: which, and why. Areas on the other side are neither listed nor in `total`. "
+        "None for a list of both, and where the scope is on one side anyway",
+    )
+    nations: list[str] = Field(
+        default_factory=list,
+        description='Where the list is of whole countries (no `within`, or "the UK", "Great '
+        'Britain"): the codes of the nations that it covers',
     )
     total: int = Field(description="Areas in the scope before any filter, at this level")
     candidates: int = Field(

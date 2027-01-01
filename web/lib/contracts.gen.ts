@@ -278,10 +278,16 @@ export type Measure2 = string | null;
  */
 export type Nations = string[];
 /**
- * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, or Ireland counts this crime another way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area
+ * not_in_nation: the nations in `nations` have no open data for it · unknown_measure: the index has no measure of that name · about_people: it describes who lives there, which is no condition for a place, and where there is any condition no order of the list either (it is by the overall score) · no_shared_scale: each nation makes this score its own way, so no limit holds in two · no_figure: the measure exists, but no area listed has a figure for it (one that the list was to be sorted by stands here too, and the list is by the overall score) · under_every_council: the rent in the user's profile is under the average of every council in the scope, and would have left no area · budget_set_aside: what the user's profile says that they can pay, where the question asks for expensive places and no price is both
  */
 export type Reason =
-  "not_in_nation" | "unknown_measure" | "about_people" | "no_shared_scale" | "no_figure" | "under_every_council";
+  | "not_in_nation"
+  | "unknown_measure"
+  | "about_people"
+  | "no_shared_scale"
+  | "no_figure"
+  | "under_every_council"
+  | "budget_set_aside";
 /**
  * What was asked about and has no row: no area here has a figure for it, or no measure has that name
  */
@@ -485,6 +491,15 @@ export type Name7 = string;
  */
 export type NameEn = string | null;
 /**
+ * Of a list by the overall score: the themes that Ireland's leaves out, for want of open data
+ */
+export type LeavesOut = string[];
+export type Of = "uk" | "ireland";
+/**
+ * crime: each side counts crime its own way, and the list is sorted by it, or somebody gave a number for one. The number is of one count: that of the place a circle is drawn around, else the UK's · score: no place was given, and the list is in the order of a score that Ireland does not make from the same figures as every nation of the UK. Ireland is ranked by itself, with `within` "Ireland"
+ */
+export type Why = "crime" | "score";
+/**
  * From /search, for a neighbourhood or a small area whose council has another of its name: the named place nearest to it (English)
  */
 export type Around = string | null;
@@ -619,6 +634,10 @@ export type Filters = RankFilter[];
 export type Hardest = string | null;
 export type Level1 = "lsoa" | "msoa" | "lad" | "region" | "nation";
 /**
+ * Where the list is of whole countries (no `within`, or "the UK", "Great Britain"): the codes of the nations that it covers
+ */
+export type Nations1 = string[];
+/**
  * Where fewer than three areas pass the filters: up to three that miss by the least, the closest first. By how many filters they miss, then by how far on each measure's 0–100 score
  */
 export type NearMisses = NearMiss[];
@@ -720,7 +739,7 @@ export type TiedWithLast = number | null;
  */
 export type Total = number;
 /**
- * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it
+ * The area or place the ranking was limited to; a county's name (or several) when the scope was a county, which covers every council in it; "the UK" and "Great Britain" with their nations
  */
 export type Within1 = string | null;
 /**
@@ -1269,6 +1288,15 @@ export interface NearMiss {
   name_en?: NameEn;
 }
 /**
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "OneSide".
+ */
+export interface OneSide {
+  leaves_out?: LeavesOut;
+  of: Of;
+  why: Why;
+}
+/**
  * A search result: something a user might mean by a name, postcode or code.
  *
  * This interface was referenced by `Schemas`'s JSON-Schema
@@ -1343,6 +1371,7 @@ export interface RankResult {
   filters?: Filters;
   hardest?: Hardest;
   level: Level1;
+  nations?: Nations1;
   near_misses?: NearMisses;
   not_checked?: NotChecked1;
   note?: Note4;
@@ -1353,6 +1382,10 @@ export interface RankResult {
   radius_km?: RadiusKm;
   results: Results;
   shown?: Shown;
+  /**
+   * Where the scope has areas on both sides of the Irish border and the list is of one: which, and why. Areas on the other side are neither listed nor in `total`. None for a list of both, and where the scope is on one side anyway
+   */
+  side?: OneSide | null;
   sort_by?: SortBy;
   sort_label?: SortLabel;
   sort_missing?: SortMissing;

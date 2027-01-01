@@ -409,6 +409,7 @@
     "areas": "sgìrean",
     "inPlace": "ann an {place}",
     "inCoverage": "{coverageIn}",
+    "inGreatBritain": "ann am Breatainn Mhòr",
     "matched": "{count, number} a' maidseadh",
     "matchedOf": "{count, number} à {total, number}",
     "subtitle": "{matched} · cuideam: {preset}",
@@ -453,6 +454,12 @@
     "limitIs": "crìoch {value}",
     "ourChoiceNote": "“Ar roghainn-ne”: cha deach crìoch a thoirt seachad, agus mar sin seo an tè àbhaisteach. Iarr tè eile mura freagair i ort.",
     "partsNote": "'S e “pàirtean” na sgìrean beaga ann an sgìre: 's e an cuibheas aca am figear, agus chan eil a h-uile tè dhiubh a' coileanadh na crìche.",
+    "side": {
+      "uk": "Chan eil air an liosta ach sgìrean san RA: tha Èirinn a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
+      "ireland": "Chan eil air an liosta ach sgìrean ann an Èirinn: tha an RA a' cunntadh eucoirean ann an dòigh eile, agus mar sin cha ghabh na figearan coimeas ri chèile.",
+      "overall": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan eil an sgòr iomlan aice a' gabhail a-steach {themes}.",
+      "score": "Chan eil air an liosta ach sgìrean san RA. Tha Èirinn air a rangachadh leatha fhèin: chan ann às na h-aon fhigearan 's a tha anns gach dùthaich san RA a tha an sgòr aice air a dhèanamh."
+    },
     "notChecked": {
       "not_in_nation": "Cha deach a sgrùdadh: chan eil “{label}” ri fhaighinn {where}.",
       "no_figure": "Cha deach a sgrùdadh: chan eil figear aig sgìre sam bith an seo airson “{label}”.",
@@ -460,6 +467,7 @@
       "about_people": "Cha tèid àiteachan a thaghadh a rèir cò tha a' fuireach annta, agus mar sin chaidh “{label}” fhàgail an dàrna taobh.",
       "no_shared_scale": "Cha deach a sgrùdadh: tha gach nàisean a' toirt sgòr do “{label}” na dhòigh fhèin, agus mar sin chan eil aon chrìoch a fhreagras orra uile.",
       "under_every_council": "Tha am buidseat agad airson “{label}” nas ìsle na cuibheas gach comhairle an seo, agus mar sin chan eil an liosta ga cuingealachadh leis.",
+      "budget_set_aside": "Cha deach am buidseat agad airson “{label}” a chleachdadh airson na liosta seo, oir dh’iarr thu àiteachan daora.",
       "closest": "An tomhas as fhaisge an seo: “{label}”."
     }
   },

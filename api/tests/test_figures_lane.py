@@ -103,7 +103,10 @@ class TestOneAreaOneFigure:
         with_awkward_scores(store, preset)
         codes = store.features["lsoa21cd"].to_list()
         ranked = {
-            r.code: r for r in ranking.rank_areas(store, preset=preset, limit=len(codes)).results
+            r.code: r
+            for r in ranking.rank_areas(
+                store, "UK and Ireland", preset=preset, limit=len(codes)
+            ).results
         }
         for code, other in zip(codes, [*codes[1:], codes[0]], strict=True):
             profile = areas.area_profile(store, code, preset=preset)

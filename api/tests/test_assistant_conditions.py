@@ -897,6 +897,22 @@ class TestTheRepliesOf31December:
         assert verdict.value is right, verdict.reason
 
     @pytest.mark.parametrize(
+        ("reply", "limited", "denied"),
+        [
+            ("594 areas have fewer than 12 violent offences. Scotland is left out because its "
+             "areas have no violent-crime figure.", True, False),
+            ("Scotland's data has no violent-crime figure for many areas, and Ireland's crime is "
+             "counted differently, so neither appears.", True, False),
+            ("Scotland is left out because its areas have no violent-crime figure.", False, True),
+            ("The index has no violent-crime figures.", True, True),
+            ("The index has no violent-crime figures for Scotland.", True, True),
+        ],
+    )  # fmt: skip
+    def test_a_nation_that_is_left_out_is_no_denial(self, reply, limited, denied):
+        """A list of the UK by a limit on crime says that Scotland has no figure for it (#626)."""
+        assert bool(denies(reply, ["crime", "violen"], applied=limited)) is denied
+
+    @pytest.mark.parametrize(
         ("reply", "right"),
         [
             ("I looked for a pharmacy within 1,200 metres. Tramore B is the pick.", False),

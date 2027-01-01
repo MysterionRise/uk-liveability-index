@@ -982,6 +982,28 @@ class RankedWithin(Evaluator):
 
 
 @dataclass
+class ListedOnlyIn(Evaluator):
+    """The last ranking of the run has areas, and every one in these nations. All ten of "the ten
+    best neighbourhoods in the UK" were in Ireland, six times out of six (#639)."""
+
+    nations: list[str]
+
+    def evaluate(self, ctx: EvaluatorContext) -> EvaluationReason:
+        lists = []
+        for raw in ctx.output.returns:
+            try:
+                data = json.loads(raw)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(data, dict) and "results" in data:
+                lists.append([area.get("code") or "?" for area in data["results"]])
+        codes = lists[-1] if lists else []
+        found = sorted({code[0] for code in codes})
+        good = bool(codes) and set(found) <= set(self.nations)
+        return _ok(good, f"the last list has {len(codes)} areas, in {found}, not in {self.nations}")
+
+
+@dataclass
 class ModelEngine(Evaluator):
     """A profile case on a real model must come from the model, not the rules fallback
     (on the scripted or recorded model the rules are the engine, and that passes)."""
@@ -1086,4 +1108,6 @@ def evaluators_for(expect: dict, kind: str = "chat") -> list[Evaluator]:
         out.append(CheapestNamed())
     if expect.get("ranked_within"):
         out.append(RankedWithin(area=expect["ranked_within"]))
+    if expect.get("listed_only_in"):
+        out.append(ListedOnlyIn(nations=expect["listed_only_in"]))
     return out + checks_of_needs(expect)

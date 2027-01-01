@@ -280,6 +280,14 @@ the build-wide ranking (in the first Irish pack, 622 of the 628 areas in the top
 Ireland"; `overall_pct_all` keeps the build-wide figure for every area, and the QA
 report warns when a nation that has not opted in holds more than 60% of either 1% tail.
 
+For the same reason a list without a place is of the UK alone when it is in the order of the
+overall score, or of a theme's score that Ireland does not make from the same figures as every
+nation of the UK: in one list all of the ten best neighbourhoods were Irish. The list says so, and
+"Ireland" is ranked by itself. A list by crime, which Ireland counts another way, is of the UK
+too. One by a measure that is counted alike everywhere, such as rainfall or the distance to the
+coast, has every nation. "The UK" as a place is its four nations, "Great Britain" is England,
+Scotland and Wales, and "the island of Ireland" is Ireland and Northern Ireland.
+
 Nations are offset from one another where they do not measure the same things. A theme
 built from fewer indicators is not a lower one, but it is a different one: Scotland's
 health theme rests on the distance indicators alone (England's GP capacity and ratings

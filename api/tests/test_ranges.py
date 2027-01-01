@@ -118,10 +118,10 @@ class TestLimitsThatContradictEachOther:
         assert "each other: only urban areas and only rural ones. Say that first" in r.note
 
     def test_a_budget_and_a_word_that_is_over_it(self, cities):
+        """The word holds for that list, and the budget is said to be left out of it (#641)."""
         r = rank(cities, "expensive", budget=[{"measure": "house_price", "at_most": 200_000}])
-        assert r.contradictory == ["indicator:house_price"]
-        said = "at least £300,000 (your own choice) and at most £200,000 (the user's budget)"
-        assert said in r.note and "all the rest" not in r.note
+        assert r.contradictory == [] and [n.reason for n in r.not_checked] == ["budget_set_aside"]
+        assert r.filters[0].at_most is None and r.results
 
     def test_a_range_with_something_in_it_is_none(self, cities):
         for asked in (HILLS, [{"measure": "hilliness", "at_least": 5, "at_most": 5}], ["flat"]):

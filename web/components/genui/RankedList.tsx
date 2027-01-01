@@ -28,14 +28,20 @@ export function RankedList({ result }: { result: RankResult }) {
   const t = useTranslations("Ranked");
   const tw = useTranslations("Weights");
   const locale = useLocale();
-  const coverageIn = useCoverageIn();
+  // A list of whole countries: without a place, or by the name of one, which has its nations after it
+  const countries = result.nations ?? [];
+  const coverageIn = useCoverageIn(countries.length ? countries : undefined);
+  const nationName = useTranslations("Nations");
+  const inCountry = countries.join() === "E,W,S" ? t("inGreatBritain") : coverageIn;
   // A radius around a place, a named area, or the whole coverage, in the interface language
   const where =
     result.place && result.radius_km != null
       ? t("withinKm", { km: result.radius_km, place: result.place })
-      : result.place || result.within
-        ? t("inPlace", { place: result.place ?? result.within ?? "" })
-        : t("inCoverage", { coverageIn });
+      : result.within && countries.length > 1
+        ? `${inCountry} (${countries.map((n) => nationName(n as "E")).join(", ")})`
+        : result.place || result.within
+          ? t("inPlace", { place: result.place ?? result.within ?? "" })
+          : t("inCoverage", { coverageIn });
   const count = result.results.length;
   const labels = useLabels();
   const presetName = usePresetLabel();
@@ -67,6 +73,7 @@ export function RankedList({ result }: { result: RankResult }) {
   // "Yorkshire" is sixteen councils, and one of them only in part
   const join = useListJoiner();
   const covers = coversWords(result, t, join);
+  const side = result.side;
   // "5 of 74 · Schools & childcare 60 or more": what the list was limited by, and how much of
   // the place is left; "5 matched" said neither (#356)
   const filters = result.filters ?? [];
@@ -144,6 +151,15 @@ export function RankedList({ result }: { result: RankResult }) {
           {apart.length > 0 ? apart.join(" ") : t("none")}
           {hardest?.met != null &&
             ` ${t("hardest", { label: words.name(hardest.measure, hardest.label), count: hardest.met, total: result.total })}`}
+        </p>
+      )}
+      {side && (
+        <p className="mb-1 text-xs text-[var(--text-secondary)]">
+          {side.why === "crime"
+            ? t(`side.${side.of}`)
+            : side.leaves_out?.length
+              ? t("side.overall", { themes: join(side.leaves_out.map(labels.theme)) })
+              : t("side.score")}
         </p>
       )}
       <NotChecked entries={result.not_checked} />
