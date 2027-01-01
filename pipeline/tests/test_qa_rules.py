@@ -135,6 +135,74 @@ def test_an_ae_placed_elsewhere_than_its_row_says_is_named():
     ]
 
 
+def test_a_hospital_far_from_the_stops_of_its_name_is_named():
+    """Ninewells was placed by a bulk-mail postcode, 3 km from the hospital (#692). Its own
+    postcode is where the directory says, so only another source can tell."""
+    from lix_pipeline.qa.validate import ae_stop_problems
+
+    sites = pl.DataFrame(
+        [
+            ("Ninewells Hospital", "S", "type1", 339_005.0, 730_390.0),
+            ("King's College Hospital", "E", "type1", 532_600.0, 176_100.0),
+            ("UTC - King’s College Hospital", "E", "other", 532_600.0, 179_000.0),
+            ("St Mary's Hospital", "E", "type1", 526_700.0, 181_400.0),
+            ("New Victoria Hospital", "S", "other", 257_900.0, 661_500.0),  # a known one
+            ("Skelmersdale WIC", "E", "other", 0.0, 0.0),  # no hospital by its name
+            ("Shut Hospital", "E", "none", 0.0, 0.0),
+            ("Mater Hospital", "N", "type1", 0.0, 0.0),  # no stops of Northern Ireland
+        ],
+        schema=["name", "nation", "type", "x", "y"],
+        orient="row",
+    )
+    stops = pl.DataFrame(
+        [
+            ("Ninewells Hospital", "Ninewells", 336_009.0, 730_788.0),
+            ("Ninewells Mains Farm", "Chirnsidebridge", 339_005.0, 730_390.0),
+            ("Kings College Hosp / A&E", "Camberwell", 532_500.0, 176_000.0),
+            ("St Marys Hospital", "Newport", 449_500.0, 90_400.0),
+            ("Saint Mary's Hosp.", "Paddington", 526_600.0, 181_400.0),
+            ("New Victoria Hospital", "Coombe", 520_800.0, 170_300.0),
+            ("Skelmersdale Hospital", "Skelmersdale", 9_000.0, 0.0),
+            ("Shut Hospital", "Shut", 9_000.0, 0.0),
+            ("Mater Hospital", "Mater", 9_000.0, 0.0),
+            (None, "Nowhere", 0.0, 0.0),
+        ],
+        schema=["name", "locality", "x", "y"],
+        orient="row",
+    )
+    asks = "is its position in ae_sites.csv another place's?"
+    assert ae_stop_problems(sites, stops) == [
+        "Ninewells Hospital is 3.0 km from the nearest stop named after it "
+        f"(Ninewells Hospital, Ninewells): {asks}",
+        "UTC - King’s College Hospital is 3.0 km from the nearest stop named after it "
+        f"(Kings College Hosp / A&E, Camberwell): {asks}",
+    ]
+
+
+def test_a_bulk_mail_postcode_does_not_say_where_a_hospital_is(tmp_path, monkeypatch):
+    """Ninewells at its hospital is 3 km from its postcode, which the check of a row against
+    its own postcode would refuse."""
+    from lix_pipeline.qa import validate
+    from lix_pipeline.stage import health
+
+    (tmp_path / "staged").mkdir()
+    pl.DataFrame({"osm_type": ["w"], "osm_id": [26794119], "x": [336_137.0], "y": [730_645.0]})\
+        .write_parquet(tmp_path / "staged" / "osm_pois.parquet")  # fmt: skip
+    monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
+    monkeypatch.setattr(
+        health, "geocode_postcodes", lambda df: df.with_columns(x=pl.lit(339_005.0), y=pl.lit(0.0))
+    )
+    sites = pl.DataFrame({
+        "name": ["Ninewells Hospital", "Perth Road Clinic"],
+        "source": ["PHS (T101H); position: OpenStreetMap way 26794119", "PHS (T102H)"],
+        "postcode": ["DD1 9SY", "DD1 4HN"],
+    })  # fmt: skip
+    own = validate._ae_own_places(sites)
+    assert own.select("name", "x").rows() == [
+        ("Perth Road Clinic", 339_005.0), ("Ninewells Hospital", 336_137.0)
+    ]  # fmt: skip
+
+
 def test_a_sliver_of_a_council_in_a_second_county_fails():
     """#467: a street of North Somerset in the county of Bristol."""
     from lix_pipeline.qa.validate import county_sliver_problems
@@ -225,6 +293,7 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         "indicators/long": ["indicator_id", "lsoa21cd", "value", "quality"],
         "staged/geo_lsoa": ["lsoa21cd", "lad_cd", "lad_nm", "nation", "population"],
         "staged/ae_sites": ["name", "source", "postcode"],
+        "staged/naptan": ["name", "locality", "x", "y"],
         "staged/ods_gp": ["lsoa21cd", "x"],
         "staged/pharmacies": ["lsoa21cd", "x"],
     }
@@ -235,7 +304,8 @@ def test_a_build_is_held_to_every_rule_of_the_indicator_table(tmp_path, monkeypa
         )
     rules = {
         "flag_problems", "unmeasured_crime_problems", "ae_reach_problems",
-        "ae_position_problems", "short_list_problems", "county_sliver_problems",
+        "ae_position_problems", "ae_stop_problems", "short_list_problems",
+        "county_sliver_problems",
     }  # fmt: skip
     monkeypatch.setattr(validate, "data_dir", lambda name: tmp_path / name)
     monkeypatch.setattr(validate, "_ae_own_places", lambda sites: None)

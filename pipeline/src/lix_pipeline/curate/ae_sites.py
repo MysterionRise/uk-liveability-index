@@ -16,7 +16,9 @@ it gives positions only (#342). ``postcode`` is the NHS directory's, or the trus
 row is placed by it where it has no coordinates, and a build checks the coordinates by it.
 
 A run replaces the rows that came from Public Health Scotland's site list with the list as
-it is now and keeps every other row as it stands. With NHS England's monthly return it also
+it is now and keeps every other row as it stands. A Scottish row whose postcode is not at
+the hospital has coordinates found by hand; they stay until the list gives another postcode
+(Ninewells has one for bulk mail, 3 km away: #692). With NHS England's monthly return it also
 replaces the rows compiled from an earlier one: the sites with attendances of type 3, which
 is any urgent treatment centre, minor injury unit or walk-in centre, each at the postcode
 the NHS directory has for its code (#491). A row whose code the new month lacks goes, and
@@ -225,9 +227,16 @@ def unlisted(rows: list[dict], hospitals: list[dict]) -> list[dict]:
 
 def merge(rows: list[dict], scotland: list[dict]) -> list[dict]:
     """The list with its Public Health Scotland rows replaced by ``scotland``, where they
-    stood, and every other row as it was."""
+    stood, and every other row as it was. A site that is still at its postcode keeps the
+    coordinates that were found for it, with their source."""
     ours = [i for i, r in enumerate(rows) if r["source"].startswith(PHS_SOURCE)]
     at = ours[0] if ours else len(rows)
+    by_hand = {
+        (*_codes(rows[i]), rows[i]["postcode"]): {k: rows[i][k] for k in ("lat", "lon", "source")}
+        for i in ours
+        if rows[i]["lat"]
+    }
+    scotland = [{**r, **by_hand.get((*_codes(r), r["postcode"]), {})} for r in scotland]
     kept = [r for r in rows if not r["source"].startswith(PHS_SOURCE)]
     return kept[:at] + sorted(scotland, key=lambda r: r["name"]) + kept[at:]
 

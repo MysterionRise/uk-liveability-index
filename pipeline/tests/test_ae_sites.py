@@ -351,6 +351,15 @@ def test_every_site_lies_in_its_nation(sites):
     assert _placed_wrongly([swapped]) == ["Royal Bolton Hospital"]
 
 
+def test_ninewells_is_at_the_hospital(sites):
+    """Its postcode is for bulk mail and lies 3 km away, near Perth Road: areas there read
+    450 m to an A&E, and those beside the hospital kilometres (#692)."""
+    (row,) = (r for r in sites if r["name"] == "Ninewells Hospital")
+    # The hospital's four bus stops are at 56.465, -3.040 (NaPTAN)
+    assert abs(float(row["lat"]) - 56.465) < 0.005 and abs(float(row["lon"]) + 3.040) < 0.005
+    assert "position: OpenStreetMap way 26794119" in row["source"]
+
+
 def _row(name, nation, source, lat="", lon="", kind="type1"):
     return {
         "name": name, "nation": nation, "type": kind, "postcode": "", "lat": lat, "lon": lon,
@@ -406,6 +415,23 @@ def test_a_new_scottish_list_keeps_the_rows_kept_by_hand(tmp_path, monkeypatch):
         ("Beaumont", "type1"),
     ]
     assert [rows[0], rows[1], rows[4]] == [*hand, irish]
+
+
+def test_a_new_scottish_list_keeps_a_position_found_by_hand():
+    """Ninewells went back to its bulk-mail postcode with every new list (#692)."""
+    from lix_pipeline.curate.ae_sites import PHS_SOURCE, merge
+
+    def row(code, postcode, position="", lat="", lon="", day="2027-02-01"):
+        found = _row("Ninewells", "S", f"{PHS_SOURCE} ({code}){position}", lat, lon)
+        return {**found, "postcode": postcode, "checked_on": day}
+
+    place = ("; position: OpenStreetMap way 26794119", "56.4636", "-3.038")
+    old = row("T101H", "DD1 9SY", *place, day="2027-01-01")
+    plain = row("X101H", "DD1 1AA", day="2027-01-01")
+    new = [row("T101H", "DD1 9SY"), row("X101H", "DD1 1AA")]
+    assert merge([old, plain], new) == [row("T101H", "DD1 9SY", *place), new[1]]
+    # A site that has moved is placed by its new postcode
+    assert merge([old], [row("T101H", "DD2 1SG")]) == [row("T101H", "DD2 1SG")]
 
 
 def test_a_tagged_hospital_without_a_row_is_named_not_added():
