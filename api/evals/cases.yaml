@@ -1321,7 +1321,7 @@ cases:
   # list had nothing to do with the wish (#626)
   - name: crime_limit_of_ones_own
     category: several needs
-    turns: ["Show me places with a train station where there are fewer than 12 violent crimes a year per 1,000 people"]
+    turns: ["I could live anywhere at all. Show me places with a train station where there are fewer than 12 violent crimes a year per 1,000 people"]
     expect:
       tools: [rank_areas]
       limited_by: {crime_violence: {at_most: 12}}

@@ -201,6 +201,13 @@ _SOME_AREAS = re.compile(
     r"(?:have no|had no|lack|don't have|without)\b"
 )
 
+# "Scotland is left out because its areas have no figure for it", beside a list that keeps the limit
+_A_NATION = re.compile(r"\b(?:england|english|wales|welsh|scotland|scottish|ireland|irish)\b")
+_IS_LEFT_OUT = re.compile(
+    r"\b(?:left out|excluded|missing from|not (?:included|(?:on|in) (?:the|this) list)"
+    r"|isn't (?:included|(?:on|in) (?:the|this) list)|neither appears?|do(?:es)?n't appear)\b"
+)
+
 
 # "I did not check walking safety at night", after a limit on safety: that is more than safety
 _FINER = re.compile(r"\b(?:walking|street|at night|after dark|door to door)\b")
@@ -216,6 +223,8 @@ def denies(
 
     for sentence in _SENTENCE.split(reply.lower().replace("’", "'")):
         if any(w in sentence for w in but or ()) or (applied and _SOME_AREAS.search(sentence)):
+            continue
+        if applied and _A_NATION.search(sentence) and _IS_LEFT_OUT.search(sentence):
             continue
         # "The sunshine ranking doesn't cover train times" denies the times
         said = re.sub(r"\b[\w-]+ (?:ranking|list|order|map)\b", "it", sentence)
