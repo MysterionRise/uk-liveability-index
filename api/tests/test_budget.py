@@ -270,6 +270,14 @@ class TestARanking:
             assert limits(r) == {PRICE: (320_000, True, False)}
             assert r.results and all(a.measures[PRICE].value <= 320_000 for a in r.results)
 
+    def test_it_is_named_where_the_list_is_empty_for_it_alone(self, on_the_page):
+        """Fewer areas are quiet than affordable, and yet it is the budget that leaves none."""
+        r = ranked(on_the_page("about £200,000 to buy"), conditions=[{"measure": "crime_violence"}])
+        met = {f.measure: f.met for f in r.filters}
+        assert not r.results and 0 < met["indicator:crime_violence"] < met[PRICE]
+        assert r.hardest == PRICE
+        assert f"{met['indicator:crime_violence']} meet all the rest" in r.note
+
     def test_it_is_said_to_be_theirs(self, cities, on_the_page):
         ctx = on_the_page()
         r = ranked(ctx, conditions=[{"measure": "station_distance"}])
@@ -373,6 +381,25 @@ class TestBuildingAProfile:
                 profiles.profile_run(cities, FAMILY, model=TestModel(custom_output_args=draft))
             )
             assert made.conditions == rules.conditions
+
+    @pytest.mark.parametrize(
+        ("name", "kept"),
+        [
+            ("Family of 4 on £320,000", False), ("Budget 320k family", False),
+            ("First home, 320 000 pounds", False), ("Half a million by the sea", False),
+            ("Teulu, 320 mil", False), ("Family of 4", True), ("Quiet life in 2027", True),
+            ("Under-30s on a budget", True), ("Milton family", True),
+        ],
+    )  # fmt: skip
+    def test_its_name_has_no_amount(self, cities, name, kept):
+        """A shared link does not carry a budget."""
+        draft = {"preset": "family", "theme_weights": {"education": 2}, "indicator_weights": {},
+                 "name": name, "rationale": "Schools count more."}  # fmt: skip
+        made, _run = asyncio.run(
+            profiles.profile_run(cities, FAMILY, model=TestModel(custom_output_args=draft))
+        )
+        rules = asyncio.run(profiles.profile_from_description(cities, FAMILY))
+        assert made.name == (name if kept else rules.name) and "320" not in rules.name
 
     def test_the_page_gets_it_from_the_api(self, cities, monkeypatch):
         from lix_api import main
