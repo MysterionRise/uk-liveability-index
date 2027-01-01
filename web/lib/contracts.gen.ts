@@ -940,6 +940,7 @@ export interface Comparison {
   areas: Areas;
   estimated?: Estimated;
   indicator_labels: IndicatorLabels;
+  indicator_weights?: IndicatorWeights;
   measures?: Measures;
   not_checked?: NotCompared;
   note?: Note;
@@ -948,6 +949,7 @@ export interface Comparison {
   rows?: Rows;
   stand_ins?: StandIns;
   theme_labels: ThemeLabels;
+  theme_weights?: ThemeWeights;
 }
 /**
  * Set when the areas are in different nations: the rows, of those with a figure in both, that the nations measure from different sources (indicator id → why, in English)
@@ -963,6 +965,12 @@ export interface Estimated {
 }
 export interface IndicatorLabels {
   [k: string]: string;
+}
+/**
+ * Multipliers on single indicators' weights in these scores; 1 where not named
+ */
+export interface IndicatorWeights {
+  [k: string]: number;
 }
 /**
  * A condition, or a measure to show, that a ranking could not apply (the areas listed may
@@ -1009,6 +1017,12 @@ export interface StandIns {
 }
 export interface ThemeLabels {
   [k: string]: string;
+}
+/**
+ * The weight of each theme in these scores
+ */
+export interface ThemeWeights {
+  [k: string]: number;
 }
 /**
  * What every area of a ranking has to meet, in the measure's own unit. With neither limit
@@ -1159,7 +1173,7 @@ export interface IndicatorInfo {
 export interface LiveabilityState {
   compare_within?: CompareWithin;
   compare_within_urban_rural?: CompareWithinUrbanRural;
-  indicator_weights?: IndicatorWeights;
+  indicator_weights?: IndicatorWeights1;
   locale?: Locale;
   map?: MapView;
   mode?: Mode;
@@ -1169,12 +1183,12 @@ export interface LiveabilityState {
    */
   profile?: ProfileRef | null;
   shortlist?: Shortlist;
-  theme_weights?: ThemeWeights;
+  theme_weights?: ThemeWeights1;
 }
 /**
  * Multipliers on individual indicators
  */
-export interface IndicatorWeights {
+export interface IndicatorWeights1 {
   [k: string]: number;
 }
 /**
@@ -1229,7 +1243,7 @@ export interface ShortlistItem {
 /**
  * Overrides on top of the preset's theme weights
  */
-export interface ThemeWeights {
+export interface ThemeWeights1 {
   [k: string]: number;
 }
 /**
@@ -1343,7 +1357,7 @@ export interface RankResult {
   sort_label?: SortLabel;
   sort_missing?: SortMissing;
   sort_unit?: SortUnit;
-  theme_weights: ThemeWeights1;
+  theme_weights: ThemeWeights2;
   tied_listed?: TiedListed;
   tied_with_last?: TiedWithLast;
   total: Total;
@@ -1396,7 +1410,7 @@ export interface Measures1 {
 export interface Themes3 {
   [k: string]: number | null;
 }
-export interface ThemeWeights1 {
+export interface ThemeWeights2 {
   [k: string]: number;
 }
 /**
@@ -1410,22 +1424,22 @@ export interface WeightProfile {
   conditions?: Conditions1;
   engine: Engine;
   engine_reason?: EngineReason;
-  indicator_weights?: IndicatorWeights1;
+  indicator_weights?: IndicatorWeights2;
   locale?: Locale1;
   name: Name10;
   preset: Preset5;
   rationale: Rationale1;
-  theme_weights?: ThemeWeights2;
+  theme_weights?: ThemeWeights3;
 }
 /**
  * Multipliers on scored indicators
  */
-export interface IndicatorWeights1 {
+export interface IndicatorWeights2 {
   [k: string]: number;
 }
 /**
  * Overrides on the preset's theme weights
  */
-export interface ThemeWeights2 {
+export interface ThemeWeights3 {
   [k: string]: number;
 }

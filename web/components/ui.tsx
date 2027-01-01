@@ -220,18 +220,20 @@ export function parseResult<T>(result: unknown): T | null {
 }
 
 /** A raw value with its unit in the interface language ("1,419 hours a year", "16.6 µg/m³");
- * `more`: decimals beyond the usual. */
-export function ValueWithUnit({ value, id, unit, more }: { value: number | null | undefined; id: string; unit: string; more?: number }) {
+ * `more`: decimals beyond the usual. `small`: the unit is small print, beside a large figure. */
+export function ValueWithUnit({ value, id, unit, more, small }: { value: number | null | undefined; id: string; unit: string; more?: number; small?: boolean }) {
   const locale = useLocale();
   const labels = useLabels();
   const classes = useTranslations("Classes");
   const code = unitCode(unit);
+  // The space before it is in the text: a margin is nothing to a screen reader, or in a copy
+  const muted = `text-[var(--text-muted)] ${small ? "text-xs font-normal" : ""}`;
   if ((code === "class4" || code === "class5") && value != null && !Number.isNaN(value)) {
     // "Good (3.4)": the class the homes' mean rounds to, with the mean beside it
     return (
       <>
-        {classes(`${code}.${classOf(value, code)}` as "class4.1")}
-        <span className="ml-1 text-[var(--text-muted)]">({formatValue(value, unit, locale, more)})</span>
+        {classes(`${code}.${classOf(value, code)}` as "class4.1")}{" "}
+        <span className={muted}>({formatValue(value, unit, locale, more)})</span>
       </>
     );
   }
@@ -239,7 +241,7 @@ export function ValueWithUnit({ value, id, unit, more }: { value: number | null 
   return (
     <>
       {formatValue(value, unit, locale, more)}
-      {suffix && <span className="ml-1 text-[var(--text-muted)]">{suffix}</span>}
+      {suffix && <> <span className={muted}>{suffix}</span></>}
     </>
   );
 }

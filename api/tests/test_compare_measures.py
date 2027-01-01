@@ -419,3 +419,19 @@ def test_many_at_the_same_moment_are_all_answered():
         [sys.executable, "-c", AT_ONCE], env=env, capture_output=True, text=True, timeout=90
     )
     assert run.stdout.strip() == "answered", run.stderr[-1500:]
+
+
+def test_a_comparison_says_the_weights_it_was_made_with(cities):
+    """The page orders its rows by them, whatever its own weights are by then (#405)."""
+    of = cities.presets["balanced"].themes
+    plain = compare.compare_areas(cities, list(TWO), "balanced")
+    assert (plain.theme_weights, plain.indicator_weights) == (of, {})
+    own = compare.compare_areas(
+        cities, list(TWO), "family", {"safety": 0, "climate": 3}, indicator_weights={"sunshine": 2}
+    )
+    family = cities.presets["family"]
+    assert own.theme_weights == {**family.themes, "safety": 0, "climate": 3}
+    assert own.indicator_weights == {**family.indicators, "sunshine": 2}
+    # The assistant reads the rest as before
+    without = own.model_copy(update={"theme_weights": {}, "indicator_weights": {}})
+    assert as_read("compare_areas", own, cities) == as_read("compare_areas", without, cities)

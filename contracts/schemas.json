@@ -586,6 +586,14 @@
           "title": "Indicator Labels",
           "type": "object"
         },
+        "indicator_weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "Multipliers on single indicators' weights in these scores; 1 where not named",
+          "title": "Indicator Weights",
+          "type": "object"
+        },
         "measures": {
           "description": "The rows that were asked about, in that order, as `rows` has them (\"theme:safety\", \"indicator:coast_distance\"). A measure that the areas' nation has under another name is given by that one (`stand_ins`)",
           "items": {
@@ -651,6 +659,14 @@
             "type": "string"
           },
           "title": "Theme Labels",
+          "type": "object"
+        },
+        "theme_weights": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "description": "The weight of each theme in these scores",
+          "title": "Theme Weights",
           "type": "object"
         }
       },

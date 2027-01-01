@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { AreaActions, useOpenArea } from "@/components/genui/AreaActions";
-import { Chevron, EstimateMark } from "@/components/ui";
+import { Chevron } from "@/components/ui";
 import { withCouncil } from "@/lib/cards";
 import type { Measured, NearMiss, RankFilter, RankedArea } from "@/lib/contracts.gen";
 import { heldTo, isOurs, useMeasureWords } from "@/lib/measures";
@@ -116,7 +116,8 @@ export const figuresOf = (shown: Measured[], sortBy: string, area: RankedArea, f
       (measure !== sortBy && measure !== "overall") || inPart(measure, area) || isOver(filters.find((f) => f.measure === measure), area),
   );
 
-/** A listed area's figures for what was asked of it. */
+/** A listed area's figures for what was asked of it: in one column where the card is narrow. A
+ * figure that leaves its name no room goes under it, and no word is broken that fits on a line. */
 export function Figures({ id, figures, filters, area }: {
   id: string;
   figures: Measured[];
@@ -124,12 +125,13 @@ export function Figures({ id, figures, filters, area }: {
   area: RankedArea;
 }) {
   const t = useTranslations("Ranked");
+  const tq = useTranslations("Quality");
   const words = useMeasureWords();
   return (
     <dl
       id={id}
       data-testid="figures"
-      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-x-3 gap-y-0.5 pb-1 pl-8 text-xs text-[var(--text-secondary)]"
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-x-3 gap-y-0.5 pb-1 pl-8 text-xs text-[var(--text-secondary)]"
     >
       {figures.map((m) => {
         const { value, parts, parts_met: met } = area.measures?.[m.measure] ?? {};
@@ -138,15 +140,23 @@ export function Figures({ id, figures, filters, area }: {
         const over = isOver(limits, area);
         // The unit of a condition is in its line above
         const unit = limits ? "" : words.unit(m);
+        const marks = [
+          area.estimated?.includes(m.measure) && tq("imputed"),
+          inPart(m.measure, area) && t("parts", { met: met!, parts: parts! }),
+          limits && value != null && over && words.missed(limits, value),
+        ].filter(Boolean);
         return (
-          <div key={m.measure} className="flex items-baseline justify-between gap-2">
-            <dt className="min-w-0 wrap-anywhere">{words.name(m.measure, m.label)}</dt>
-            <dd className="max-w-[60%] shrink-0 text-right tabular-nums">
+          <div key={m.measure} className="flex flex-wrap items-baseline gap-x-2">
+            <dt className="max-w-full grow basis-24">{words.name(m.measure, m.label)}</dt>
+            <dd className="ml-auto max-w-full text-right tabular-nums">
               <span className="font-medium text-[var(--text-primary)]">{value == null ? "–" : words.figure(m, value, limits, over)}</span>
               {value != null && unit && ` ${unit}`}
-              {area.estimated?.includes(m.measure) && <EstimateMark />}
-              {inPart(m.measure, area) && <span className="block text-[10px]">{t("parts", { met: met!, parts: parts! })}</span>}
-              {limits && value != null && over && <span className="block text-[10px]">{words.missed(limits, value)}</span>}
+              {marks.length > 0 && (
+                <span className="block text-[10px]">
+                  {/* A line ends between two of them, and not between a limit and its amount */}
+                  {marks.map((mark, i) => <Fragment key={i}>{i > 0 && " · "}<span className="inline-block">{mark}</span></Fragment>)}
+                </span>
+              )}
             </dd>
           </div>
         );

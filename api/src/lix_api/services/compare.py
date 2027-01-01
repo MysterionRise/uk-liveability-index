@@ -362,6 +362,8 @@ def compare_areas(
         notes = [f"{n.removesuffix('.')}." for n in [*notes, *said] if n]
     comparison = Comparison(
         preset=name,
+        theme_weights=themes,
+        indicator_weights=multipliers,
         areas=areas,
         indicator_labels=labels,
         theme_labels=theme_labels,

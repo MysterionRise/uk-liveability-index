@@ -1,4 +1,4 @@
-import { type Page, expect, test } from "@playwright/test";
+import { type Locator, type Page, expect, test } from "@playwright/test";
 import en from "../messages/en.json" with { type: "json" };
 import gd from "../messages/gd.json" with { type: "json" };
 import { replay, say, toolCall } from "./replay";
@@ -33,7 +33,7 @@ const ranking = (rest: object = {}) => ({
   results: [0, 1, 2].map((i) => ({ ...area(i), sort_value: 300 + i })), ...rest,
 });
 
-async function ask(page: Page, result: object, locale: "en" | "gd" = "en") {
+async function ask(page: Page, result: object, locale: "en" | "cy" | "gd" | "ga" = "en") {
   await page.addInitScript((l) => {
     localStorage.setItem("lix.welcomed", "1");
     localStorage.setItem("lix.locale", l);
@@ -99,6 +99,18 @@ test("an area that only just misses can be saved and opened, and the map goes th
   await expect.poll(zoom, { timeout: 15_000 }).toBeGreaterThan(before + 2);
 });
 
+/** The words of a text that stand on more than one line. A hyphen may end one. */
+const broken = (text: Locator) =>
+  text.evaluate((el) => {
+    const node = el.firstChild!;
+    return [...node.textContent!.matchAll(/[^\s-]+/g)].filter((word) => {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+    }).map(([word]) => word);
+  });
+
 for (const [width, locale, id, unit] of [
   [1400, "en", "crime_burglary", "per 1,000 residents a year"],
   [320, "gd", "crime_burglary", "per 1,000 residents a year"],
@@ -113,18 +125,84 @@ for (const [width, locale, id, unit] of [
       results: names.map((name, i) => ({ ...area(i), name, sort_value: 2239.4 })),
     }), locale);
     for (const name of names) {
-      const words = await card.getByText(name, { exact: true }).evaluate((span) => {
-        const text = span.firstChild!;
-        // The lines that each word of the name is on: a hyphen may end one
-        return [...text.textContent!.matchAll(/[^\s-]+/g)].map((word) => {
-          const range = document.createRange();
-          range.setStart(text, word.index);
-          range.setEnd(text, word.index + word[0].length);
-          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
-        });
-      });
-      expect(words, name).toEqual(words.map(() => 1));
+      expect(await broken(card.getByText(name, { exact: true })), name).toEqual([]);
     }
     expect(await card.evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
   });
 }
+
+const CRIMES = [
+  condition("indicator:crime_violence", "Violent and sexual offences", "per 1,000 residents a year", {}),
+  condition("indicator:crime_burglary", "Burglary", "per 1,000 residents a year", {}),
+  condition("indicator:crime_asb", "Antisocial behaviour", "per 1,000 residents a year", {}),
+];
+const crimes = (rest: object = {}) =>
+  ranking({
+    sort_by: "indicator:crime_theft", sort_label: "Robbery, theft and vehicle crime", sort_unit: "per 1,000 residents a year", filters: [], shown: CRIMES,
+    results: [{
+      ...area(0), sort_value: 12.4, estimated: ["indicator:crime_violence"],
+      measures: Object.fromEntries(CRIMES.map(({ measure }, i) => [measure, { value: [15.2, 2.2, 20.2][i], parts_met: 5, parts: 7 }])),
+    }], ...rest,
+  });
+
+for (const [width, locale] of [[390, "cy"], [320, "cy"], [320, "gd"], [1400, "cy"]] as const) {
+  test(`the facts of a row keep their words whole, one under the other, at ${width} px (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const card = await ask(page, crimes(), locale);
+    const facts = card.getByTestId("figures").locator("dt");
+    await expect(facts).toHaveCount(3);
+    for (const fact of await facts.all()) expect(await broken(fact)).toEqual([]);
+    const lefts = await facts.evaluateAll((all) => all.map((dt) => Math.round(dt.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBe(1);
+    expect(await card.evaluate((c) => c.scrollWidth - c.clientWidth)).toBe(0);
+  });
+}
+
+test("a figure with a long unit goes under its name, and does not squeeze it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const patients = "indicator:patients_per_gp";
+  const card = await ask(page, crimes({
+    shown: [condition(patients, "Patients per GP (practices nearby)", "patients per FTE GP", {})],
+    results: [{ ...area(0), sort_value: 12.4, measures: { [patients]: { value: 25719 } } }],
+  }), "ga");
+  const name = card.getByTestId("figures").locator("dt");
+  await expect(name).toContainText("Othair");
+  // Beside the figure it would have eight lines, of a word each
+  expect(await name.evaluate((dt) => dt.getBoundingClientRect().height / parseFloat(getComputedStyle(dt).lineHeight))).toBeLessThan(4);
+});
+
+test("where the card is wide the facts of a row stand in two columns", async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 900 });
+  const card = await ask(page, crimes());
+  const lefts = await card.getByTestId("figures").locator("dt").evaluateAll((all) => all.map((dt) => Math.round(dt.getBoundingClientRect().left)));
+  expect(new Set(lefts).size).toBe(2);
+});
+
+test("the unit beside a row's figure is small print", async ({ page }) => {
+  const card = await ask(page, crimes());
+  const figure = card.getByTestId("sort-value");
+  await expect(figure).toContainText("12.4 per 1,000 residents a year");
+  const size = (at: Locator) => at.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(await size(figure.getByText("per 1,000 residents a year"))).toBeLessThan(await size(figure));
+});
+
+test("the limit that a rent is over keeps its amount beside it, in Welsh on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const [price, rent] = ["indicator:house_price", "indicator:private_rent"];
+  const either = [
+    condition(price, "Typical house price", "£", { at_most: 200000, by_default: false, from_profile: true, or_else: rent }),
+    condition(rent, "Private rent (council average)", "£ a month", { at_most: 900, by_default: false, or_else: price }),
+  ];
+  const figures = { [price]: { value: 189000, parts_met: 3, parts: 5 }, [rent]: { value: 1154, parts_met: 3, parts: 5 } };
+  const card = await ask(page, ranking({ filters: either, shown: either, results: [{ ...area(0), sort_value: 300, measures: figures, estimated: [price, rent], meets: [price] }] }), "cy");
+  const limit = card.getByTestId("figures").getByText("terfyn £900 y mis");
+  await expect(limit).toHaveCount(1);
+  const lines = await limit.evaluate((el) => {
+    const range = document.createRange();
+    const node = [...el.childNodes].find((n) => n.textContent!.includes("terfyn"))!;
+    range.setStart(node, node.textContent!.indexOf("terfyn"));
+    range.setEnd(node, node.textContent!.length);
+    return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+  });
+  expect(lines).toBe(1);
+});
