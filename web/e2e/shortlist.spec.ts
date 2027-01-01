@@ -47,7 +47,7 @@ test("a row's Save says that the Shortlist is full, and leads to it", async ({ p
   const save = button(page, en.Actions.saveNamed, "Headingley");
   await save.click({ timeout: 15_000 });
   await expect(full(page)).toContainText(FULL);
-  await expect(full(page)).toHaveRole("status");
+  await expect(page.getByTestId("shortlist-full-told")).toHaveRole("status");
   await expect(full(page)).toBeInViewport();
   await expect(save).toBeVisible();
   expect(await stored(page)).toHaveLength(100);
@@ -62,6 +62,31 @@ test("a row's Save says that the Shortlist is full, and leads to it", async ({ p
   await expect(button(page, en.Actions.savedNamed, "Headingley")).toBeVisible();
   await expect(full(page)).toBeEmpty();
   expect((await stored(page)).at(-1)).toBe(HEADINGLEY);
+});
+
+test("every refused Save is said to a screen reader, and the line on the page stays as it is", async ({ page }) => {
+  await open(page, saved(100));
+  await search(page, "Headingley");
+  await page.evaluate(() => {
+    const said = ((window as any).__said = { told: [] as string[], line: [] as string[] });
+    const watch = (el: Element, texts: string[]) =>
+      new MutationObserver(() => texts.push(el.textContent!)).observe(el, { subtree: true, childList: true, characterData: true });
+    watch(document.querySelector('[role="status"][data-testid^="shortlist-full"]')!, said.told);
+    watch(document.querySelector('[data-testid="shortlist-full"]')!, said.line);
+  });
+  const said = () => page.evaluate(() => (window as any).__said);
+  const expected = [FULL];
+  for (let press = 1; press <= 3; press++) {
+    if (press > 1) expected.push("", FULL);
+    await button(page, en.Actions.saveNamed, "Headingley").click();
+    await expect.poll(async () => (await said()).told).toEqual(expected);
+  }
+  expect((await said()).line).toHaveLength(1);
+  // And nothing is left to be found by a screen reader once there is no such line
+  await page.keyboard.press("Escape");
+  await page.getByTestId("tab-weights").click();
+  await expect(full(page)).toBeEmpty();
+  await expect(page.getByTestId("shortlist-full-told")).toBeEmpty();
 });
 
 test("so does the star of a card", async ({ page }) => {

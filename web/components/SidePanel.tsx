@@ -10,7 +10,7 @@ import { useLocaleChoice } from "@/components/LocaleProvider";
 import { MapFoldButton, useMapFold } from "@/components/MapFold";
 import { type Tab, usePanel } from "@/components/PanelContext";
 import { PartBoundary } from "@/components/PartFailure";
-import { ShortlistFull } from "@/components/SavedAreas";
+import { ShortlistFull, ShortlistFullTold } from "@/components/SavedAreas";
 import { SuggestionList, useSuggestions } from "@/components/Suggestions";
 import { FoldedCards } from "@/components/genui/Foldable";
 import { AnalystPanel } from "@/components/panels/AnalystPanel";
@@ -168,9 +168,12 @@ export function SidePanel() {
           <span className={state.mode === "analyst" ? "sr-only" : ""}>{t("tabs.analyst")}</span>
         </label>
       </div>
-      {/* There before its words are: a screen reader is told of a change */}
-      <div role="status" data-testid="shortlist-full" className="shrink-0">
-        <ShortlistFull />
+      <div className="shrink-0">
+        {/* There before its words are: a screen reader is told of a change */}
+        <ShortlistFullTold />
+        <div data-testid="shortlist-full">
+          <ShortlistFull />
+        </div>
       </div>
       {/* Under a map that is brought back to a conversation it asks for the height of the chat's row
           and its whole box: on a small phone in large text the box had ten pixels (#638). On a
