@@ -145,7 +145,7 @@ class IndicatorValue(BaseModel):
     )
     level_with: float | None = Field(
         None,
-        description="This % of the same areas have the same figure, where more than a tenth do: "
+        description="This % of the same areas have the same score, where more than a tenth do: "
         "the area is better than `percentile`% and level with this %, and the rest are ahead",
     )
     percentile_nation: float | None = Field(

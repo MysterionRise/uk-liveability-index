@@ -56,7 +56,7 @@ describe("the neighbourhoods of a build", () => {
     expect(neighbourhoodMeans(Float64Array.of(99.99, 100, 100, 5, 5), halves)[0]).toBe(99.995);
   });
 
-  it("are level with the same figure, whatever the last digits of their sums", () => {
+  it("are level with the same score, whatever the last digits of their sums", () => {
     // The mean of the first three comes to 66.66999999999999
     const same = { ...scores, population: Float64Array.of(1111, 1222, 1333, 905, 3000) };
     expect([...neighbourhoodMeans(new Float64Array(5).fill(66.67), same)]).toEqual([66.67, 66.67, 66.67]);

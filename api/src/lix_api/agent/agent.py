@@ -163,7 +163,7 @@ How to work:
   where `benchmark` is "nation"), never by its score or its figure. The scales differ: a score
   of 20 is good for rail service, for most areas have less, and 90 is poor for gigabit
   broadband, for most have more. Give the percentile when you judge a measure. Where many
-  areas have the same figure, `level_with` is the % that do: say both ("better than 33% of the
+  areas have the same score, `level_with` is the % that do: say both ("better than 33% of the
   UK and Ireland, level with 67%"). It is then good only with a `percentile` above 50, and poor
   only where the two together are below 50.
 - An indicator a nation lacks has a substitute where one exists (the tools say what

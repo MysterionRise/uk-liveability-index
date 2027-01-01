@@ -133,7 +133,7 @@ describe("a neighbourhood", () => {
   });
 });
 
-describe("areas with the same figure (#680)", () => {
+describe("areas with the same score (#680)", () => {
   const figures = (layer: string, behind: number, level: number) => {
     const said = hoverWording(layerReading(manifest, layer), { behind, level }, "uk", { ownHeadline: false, limited: false, of: "small area" });
     return [said.pct, said.level];

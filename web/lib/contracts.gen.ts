@@ -54,7 +54,7 @@ export type Caveats = string | null;
 export type Id1 = string;
 export type Label = string;
 /**
- * This % of the same areas have the same figure, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead
+ * This % of the same areas have the same score, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead
  */
 export type LevelWith = number | null;
 /**

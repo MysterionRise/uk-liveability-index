@@ -1523,7 +1523,7 @@
             }
           ],
           "default": null,
-          "description": "This % of the same areas have the same figure, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead",
+          "description": "This % of the same areas have the same score, where more than a tenth do: the area is better than `percentile`% and level with this %, and the rest are ahead",
           "title": "Level With"
         },
         "level_with_nation": {

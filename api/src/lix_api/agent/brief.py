@@ -76,7 +76,7 @@ class BriefIndicator(BaseModel):
     score: float | None = None
     percentile: float | None = Field(None, description="Better than this % of areas")
     level_with: float | None = Field(
-        None, description="And level with this %, where more than a tenth have the same figure"
+        None, description="And level with this %, where more than a tenth have the same score"
     )
     percentile_nation: float | None = None
     level_with_nation: float | None = None

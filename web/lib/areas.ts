@@ -60,7 +60,7 @@ export function neighbourhoodsIn(scores: ScoreData): Neighbourhoods {
 
 /** A score of each neighbourhood, the mean of its small areas' by residents: what the API ranks
  * for a card (`services/whole.py`). To seven decimals, as it does too: the last digits of a sum
- * put areas with the same figure one behind the other. In whole `hundredths` for a single measure,
+ * put areas with the same score one behind the other. In whole `hundredths` for a single measure,
  * as its small areas are: 99.99 for one of them in a hundred is no place behind the two thirds of
  * all neighbourhoods that have 100 (#668). NaN where none has one. */
 export function neighbourhoodMeans(values: Float64Array, scores: ScoreData, { hundredths = false } = {}): Float64Array {

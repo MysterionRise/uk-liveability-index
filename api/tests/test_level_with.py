@@ -1,4 +1,4 @@
-"""Areas with the same figure share the middle of their places, and the map has one colour for
+"""Areas with the same score share the middle of their places, and the map has one colour for
 them. That is no "better than" (#680): for nitrogen dioxide two neighbourhoods in three have the
 full score, and each was "better than 66%" of them with 33% behind it. What is counted here is
 counted from the page's own file, and not by the functions of the API."""
@@ -204,7 +204,7 @@ def test_the_words_are_whole_figures(behind, level, said):
     assert Standing(behind, level).told() == said
 
 
-def test_a_figure_that_nobody_has_is_level_with_none():
+def test_a_score_that_nobody_has_is_level_with_none():
     """It had one fewer than none for its equals, which a count without a sign cannot hold."""
     kept = SimpleNamespace(
         ranked=pl.DataFrame({"nation": ["E"] * 3, "ruc_class": "urban", "n__no2": [1.0, 2.0, 3.0]}),
