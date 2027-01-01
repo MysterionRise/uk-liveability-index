@@ -238,18 +238,28 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
   // map goes to the area it names and the side panel opens its profile. What cannot be read
   // makes way for the view that is on show, and the page says so
   const address = useRef<string | null>(null);
+  // What the page last read there or wrote itself, while it is on the map. Another one, in an
+  // entry without Next.js's notes, is a link that the browser will tell of in a moment (the event
+  // follows the address by some milliseconds): written over in between, it was lost (#674)
+  const known = useRef<string | null>(null);
+  const write = useCallback((encoded: string) => {
+    writeHash(encoded);
+    known.current = window.location.hash;
+  }, []);
   useEffect(() => {
     const onHash = () => {
       // A heading of a page of text; or Back from one, which brings the view the page has.
       // The HTML standard has this event there, and browsers have so far left it out
-      if (!MAP_ROUTE.test(window.location.pathname) || window.location.hash === `#${address.current}`) return;
+      if (!MAP_ROUTE.test(window.location.pathname)) return;
+      known.current = window.location.hash;
+      if (window.location.hash === `#${address.current}`) return;
       const hash = readHash();
       if (!Object.keys(hash).length) {
         if (window.location.hash) {
           setUnreadOver(viewOf(latest.current));
           window.dispatchEvent(new CustomEvent(LINK_ARRIVED, { detail: null }));
         }
-        if (address.current !== null) writeHash(address.current);
+        if (address.current !== null) write(address.current);
         return;
       }
       const s = latest.current;
@@ -272,7 +282,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [commit, flyToSelected]);
+  }, [commit, flyToSelected, write]);
 
   // Snapshots from the assistant replace the page state (adjusted during render, not in an
   // effect). The page's own pushes coming back are not snapshots: see pushedByPage
@@ -301,7 +311,9 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     const saved = readSavedProfile();
     const own = asKept(state, saved, link, manifest);
     address.current = encodeHash(own);
-    if (onMap) writeHash(address.current);
+    const arriving = !window.history.state && window.location.hash !== "" && window.location.hash !== known.current;
+    if (!onMap) known.current = null;
+    else if (!arriving) write(address.current);
     // Never write the empty first frame over a saved list: persist once it has been read
     if (restored.current || state.shortlist.length) {
       restored.current = true;
@@ -309,7 +321,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     }
     const next = savedFromState(own, saved, link);
     if (next) saveProfile(next);
-  }, [state, held, link, manifest, onMap]);
+  }, [state, held, link, manifest, onMap, write]);
 
   // A new agent instance starts empty: hand it the current view
   useEffect(() => {

@@ -7,6 +7,8 @@ import en from "../messages/en.json" with { type: "json" };
 
 // Leeds 034A, in both
 const LSOA = "E01011350";
+// Headingley, in both
+const OTHER = "E02002373";
 const hash = (view: object) => `#${encodeURIComponent(JSON.stringify(view))}`;
 const VIEW = { p: "family", w: { safety: 3 }, l: "theme:safety", s: LSOA, c: "nation" };
 
@@ -113,6 +115,29 @@ test("a copied link is of the place that the neighbourhood was opened for", asyn
   await reader.goto(link);
   await expect(reader.locator("#panel-area").getByTestId("other-level")).toHaveText(said, { timeout: 60_000 });
   await reader.context().close();
+  await page.context().close();
+});
+
+test("a link that comes just as the page writes its own view to the address is followed", async ({ browser }) => {
+  // The browser tells the page of a link some milliseconds after the address has it. The page wrote
+  // the view before over it in between, and stayed where it was (#674)
+  const page = await visitor(browser, "en-GB");
+  await page.goto(`/${hash(VIEW)}`);
+  await drawn(page);
+  const star = page.getByTestId("area-profile").getByRole("button", { name: en.Profile.addToShortlist });
+  await expect(star).toBeVisible({ timeout: 30_000 });
+  // Both in one task, so the page has written before the event can come
+  await star.evaluate((button: HTMLElement, link) => {
+    location.hash = link;
+    button.click();
+  }, hash({ p: "balanced", l: "theme:safety", s: OTHER }));
+  await expect.poll(() => viewIn(page.url())).toEqual({ p: "balanced", l: "theme:safety", s: OTHER });
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("lix.shortlist"))).toContain(LSOA);
+  // And what the visitor does next is in the address again
+  await page.getByTestId("tab-weights").click();
+  await expect(page.getByTestId("preset-select")).toHaveValue("balanced");
+  await page.getByTestId("preset-select").selectOption("family");
+  await expect.poll(() => viewIn(page.url())).toEqual({ p: "family", l: "theme:safety", s: OTHER });
   await page.context().close();
 });
 
