@@ -52,8 +52,13 @@ export function formatPeriod(period: Period, locale = "en-GB", months?: MonthNam
   switch (period.kind) {
     case "year":
       return end ? w.year(end) : period.label;
-    case "month":
-      return end ? w.month(end) : period.label;
+    case "month": {
+      if (!end) return period.label;
+      // "12 months to October 2026" has the dates of its last month alone
+      const months = Number(/^(\d+) months to /.exec(period.label)?.[1] ?? 1);
+      const first = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - months + 1, 1));
+      return months > 1 ? `${w.month(first)} – ${w.month(end)}` : w.month(end);
+    }
     case "day":
       return end ? w.day(end) : period.label;
     case "range":

@@ -16,7 +16,7 @@ const LABELS = {
   recorded_crime: "Recorded crime (SIMD)", crime_violence: "Violent and sexual offences", flood_risk: "Homes at risk of flooding",
 };
 const PERIODS = {
-  price_paid: { label: "12 months to October 2026", start: "2025-11-01", end: "2026-10-31", kind: "range" },
+  price_paid: { label: "12 months to October 2026", start: "2026-10-01", end: "2026-10-31", kind: "month" },
   ros_house_prices: { label: "calendar year 2023", start: "2023-01-01", end: "2023-12-31", kind: "year" },
   lps_house_prices_ward: { label: "2024", start: "2024-01-01", end: "2024-12-31", kind: "year" },
 };
