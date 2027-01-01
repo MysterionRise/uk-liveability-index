@@ -544,6 +544,7 @@ NotCheckedReason = Literal[
     "no_figure",
     "under_every_council",
     "budget_set_aside",
+    "budget_not_asked",
 ]
 
 
@@ -565,7 +566,9 @@ class NotChecked(BaseModel):
         "stands here too, and the list is by the overall score) · under_every_council: the rent "
         "in the user's profile is under the average of every council in the scope, and would "
         "have left no area · budget_set_aside: what the user's profile says that they can pay, "
-        "where the question asks for expensive places and no price is both"
+        "where the question asks for expensive places · budget_not_asked: the same, where it asks "
+        "about something else, such as a rent above theirs or where most students live. Neither "
+        "where the list is within one part of a budget to buy or to rent"
     )
     nations: list[str] = Field(
         default_factory=list, description="The nations (E, W, S, N, I) here that lack it"
@@ -654,7 +657,9 @@ class RankResult(BaseModel):
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
         "Every listed area meets all of them, and of two that have `or_else` at least one. With "
-        "the worst first, a condition without a number on the measure of the order is none",
+        "the worst first, a condition without a number on the measure of the order is none; with "
+        "the best first, none where too few areas meet it to fill the list (the `note` has how "
+        "many do)",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,

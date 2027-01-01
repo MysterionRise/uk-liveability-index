@@ -360,12 +360,16 @@ class TestWhoLivesThereOrdersNoList:
 
     @pytest.mark.parametrize("direction", ["best", "worst"])
     def test_the_budget_of_the_profile_bends_no_question_about_a_figure(self, cities, direction):
-        """ "Where do most students live?", from somebody who can pay £250,000."""
+        """ "Where do most students live?", from somebody who can pay £250,000: the areas are those
+        of anybody, and one line says that the budget was left out (#678)."""
         how = {"within": "Leeds", "sort_by": "indicator:students_share", "direction": direction}
         r = assistant.rank_areas(self.with_a_budget(), **how).return_value
-        assert r == asked(**how) and r.sort_by == "indicator:students_share" and r.results
-        assert not r.filters and not r.not_checked
-        assert not re.search("budget|condition|250,000", json.dumps(brief_ranking(r, cities)))
+        plain = asked(**how)
+        assert [a.code for a in r.results] == [a.code for a in plain.results] != []
+        assert (r.sort_by, r.direction) == ("indicator:students_share", direction)
+        assert not r.filters and r.candidates == plain.candidates and not plain.not_checked
+        assert [n.reason for n in r.not_checked] == ["budget_not_asked"]
+        assert "was left out of this list, for they ask for" in brief_ranking(r, cities)["note"]
         with pytest.raises(ModelRetry, match="who lives there"):
             assistant.rank_areas(self.with_a_budget(), **how | {"sort_by": "students"})
 

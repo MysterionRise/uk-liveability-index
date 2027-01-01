@@ -5,6 +5,7 @@ ranked and the others were dropped."""
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 
@@ -142,7 +143,9 @@ class TestEveryMeasureInEveryNation:
     def test_a_condition_lists_the_areas_whose_figure_is_inside_it(self, cities, figures, nation):
         rows = figures[nation]
         for measure in conds.DEFAULTS:
-            r = rank(cities, measure, within=NATIONS[nation], limit=5_000)
+            # In the order of the overall score our own limit on that would hold nobody
+            by = "indicator:rainfall" if measure == "overall" else "overall"
+            r = rank(cities, measure, within=NATIONS[nation], sort_by=by, limit=5_000)
             has = [v for v in (a.get(measure) for a in rows.values()) if v is not None]
             if not has:
                 [left] = r.not_checked
@@ -656,19 +659,24 @@ class TestTheWorstOfAllNeedNoLimit:
 
     def test_what_somebody_said_holds(self, worst):
         """A number, and a word for one end: "the dearest of the cheap". With the best first our own
-        limit says how many areas are near enough."""
+        limit says how many areas are near enough. ``also_show`` is no limit."""
         gp, price, slope = (f"indicator:{i}" for i in ("gp_distance", "house_price", "hilliness"))
         for by, condition, limit in (
             (gp, {"measure": "gp_distance", "at_most": 2_000}, (2_000, None)),
             (price, "cheap", (250_000, None)),
             (slope, "flat", (5, None)),
             (slope, "hilly", (None, 8)),
+            ("indicator:private_rent", "cheap rent", (1_000, None)),
         ):
             [f] = worst(by, condition).filters
             assert (f.at_most, f.at_least) == limit, condition
         both = worst(gp, "gp_distance", {"measure": "gp_distance", "at_least": 1_500})
         assert [(f.at_most, f.at_least) for f in both.filters] == [(None, 1_500)]
         assert worst(gp, "gp_distance", direction="best").filters[0].at_most == 1_200
+        for shown in (["gp_distance"], ["gp_distance", "no2"]):
+            assert [m.label for m in worst(gp, also_show=shown).shown] == [
+                m.label for m in worst(slope, also_show=shown).shown
+            ] and len(worst(gp, also_show=shown).shown) == len(shown)
 
     def test_another_measure_than_the_orders_is_still_a_condition(self, worst):
         """To sort by "gp" is to sort by the health services' score."""
@@ -684,6 +692,76 @@ class TestTheWorstOfAllNeedNoLimit:
         # "Wealthy" is no measure's name, and with a condition the list is by the overall score
         r = worst("wealthy", "station")
         assert r.sort_by == "overall" and [n.reason for n in r.not_checked] == ["about_people"]
+
+
+class TestOurOwnLimitNeverCutsTheOrderShort:
+    """ "The cleanest air in London" had no area at all: the order came as a condition too, and none
+    there has the figure that we would call clean (#678)."""
+
+    PLACES = ("Leeds", "Edinburgh", "Cardiff", "Belfast", "Dublin", "Brighton")
+
+    def test_the_list_is_the_one_without_the_condition(self, cities):
+        whole = said = 0
+        for place in self.PLACES:
+            for by in conds.DEFAULTS.keys() - {conds.URBAN}:
+                how = {"within": place, "sort_by": by}
+                try:
+                    plain = rank(cities, **how)
+                except ValueError:  # no order of this place
+                    continue
+                r = rank(cities, by, **how)
+                assert [a.code for a in r.results] == [a.code for a in plain.results], (place, by)
+                if r.filters:
+                    whole += 1
+                    assert r.filters[0].met == r.candidates and "usual limit for" not in r.note
+                else:
+                    said += 1
+                    [n] = re.findall(r"(\d+|None) of these", r.note)
+                    limit = conds.DEFAULTS[by]
+                    met = [
+                        (v <= limit.at_most if limit.at_most is not None else v >= limit.at_least)
+                        for a in r.results
+                        if (v := a.sort_value if a.sort_value is not None else a.sort_score)
+                        is not None
+                    ]
+                    if not limit.by_nation:
+                        assert sum(met) == (0 if n == "None" else int(n)) < 10, (place, by)
+        assert whole > 200 and said > 30
+
+    def test_beside_another_need_it_gives_way_only_where_it_leaves_none(self, cities):
+        """Four places that are near the sea and dry are the answer, and none is no answer."""
+        gave_way = stood = 0
+        for by in conds.DEFAULTS.keys() - {conds.URBAN, "indicator:station_distance"}:
+            how = {"within": "Edinburgh", "sort_by": by}
+            try:
+                near = rank(cities, "station", **how)
+            except ValueError:
+                continue
+            r = rank(cities, by, "station", **how)
+            if gone := len(r.filters) == 1:
+                assert [a.code for a in r.results] == [a.code for a in near.results], by
+                assert f"None of these {near.candidates} areas is within our usual" in r.note
+            assert r.results and {f.measure for f in r.filters} >= {"indicator:station_distance"}
+            gave_way, stood = gave_way + gone, stood + (not gone)
+        assert gave_way > 3 and stood > 30
+
+    def test_a_limit_that_somebody_gave_and_the_other_end_hold(self, cities):
+        price, slope = "indicator:house_price", "indicator:hilliness"
+        cap = {"measure": "house_price", "at_most": 90_000}
+        r = rank(cities, cap, within="Brighton", sort_by=price)
+        assert r.filters[0].at_most == 90_000 and not r.results and r.near_misses
+        # The flattest of the hills: without the limit they would be no hills
+        r = rank(cities, "hilly", within="Belfast", sort_by=slope, limit=50)
+        assert [f.at_least for f in r.filters] == [8] and len(r.results) < 50
+        # It stands where every area meets it, and where another limit leaves none by itself
+        [f] = rank(cities, "rain", within="Leeds", sort_by="indicator:rainfall", limit=500).filters
+        assert f.met == 107
+        no_station = {"measure": "station", "at_most": 1}
+        r = rank(cities, "pm25", no_station, within="Leeds", sort_by="indicator:pm25")
+        assert len(r.filters) == 2 and not r.results and r.near_misses
+        # Few are cheap in Brighton, and the cheapest are listed all the same
+        r = rank(cities, "cheap", within="Brighton", sort_by=price)
+        assert len(r.results) == 10 and "usual limit for Typical house price, at most" in r.note
 
 
 class TestTheThreeDoors:

@@ -484,6 +484,7 @@
       "no_shared_scale": "Not checked: each nation scores “{label}” in its own way, so no one limit fits them all.",
       "under_every_council": "Your budget for “{label}” is under the average of every council here, so the list is not held to it.",
       "budget_set_aside": "Your budget for “{label}” was left out of this list, because you asked for expensive places.",
+      "budget_not_asked": "Your budget for “{label}” was left out of this list, because you asked about something else.",
       "closest": "The closest measure here: “{label}”."
     }
   },
