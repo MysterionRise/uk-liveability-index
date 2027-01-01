@@ -488,19 +488,19 @@ test("the text of a neighbourhood and its card say the same of it", async ({ pag
   }
 });
 
-for (const [what, code, zoom] of [["a small area", "E01011309", 11], ["a neighbourhood", "E02002338", 9]] as const) {
+// Each of these cards names a measure with many equals, on the demo and on a full build. Ireland
+// compares its areas among themselves
+for (const [what, code, zoom] of [["a small area", "E01011273", 11], ["a small area of Ireland", "I01016883", 11], ["a neighbourhood", "E02002347", 9]] as const) {
   test(`the text of ${what} and its card say how many are level with it`, async ({ page }) => {
     // Nitrogen dioxide was "better than 66%" where 33% are behind and the rest are level (#680)
     const tier = zoom > 10 ? "lsoa" : "msoa";
-    const card = page.waitForRequest(`**/api/v1/areas/${code}*`);
-    await open(page, hash({ p: "balanced", s: code, l: "indicator:no2" }));
-    const api = (await card).url().split("/areas/")[0];
-    const why = await (await page.request.get(`${api}/explain/${code}`)).json();
-    const air = why.contributions.flatMap((c: { indicators: { id: string }[] }) => c.indicators).find((v: { id: string }) => v.id === "no2");
-    expect(air.level_with).toBeGreaterThan(10);
-    const named = page.locator("#panel-area").getByTestId("area-profile").locator("[title*='NO₂):']");
+    const request = page.waitForRequest(`**/api/v1/areas/${code}*`);
+    await open(page, hash({ p: "balanced", s: code }));
+    const { centre, strengths, weaknesses } = await (await page.request.get((await request).url())).json();
+    const measure = [...strengths, ...weaknesses].find((v) => v.level_with);
+    expect(measure.better_than).toBeLessThan(measure.percentile);
+    const named = page.locator("#panel-area").getByTestId("area-profile").locator(`[title^="${measure.label}: "]`);
     await expect(named).toBeVisible({ timeout: 30_000 });
-    const { centre } = await (await page.request.get(`${api}/areas/${code}`)).json();
     // The flight to the area is over before the map is moved
     await expect.poll(() => page.evaluate(() => (window as any).__map.getZoom()), { timeout: 20_000 }).toBeGreaterThan(9.6);
     await settled(page);
@@ -517,28 +517,30 @@ for (const [what, code, zoom] of [["a small area", "E01011309", 11], ["a neighbo
     const box = (await page.getByTestId("map").boundingBox())!;
     const hover = page.getByTestId("map-hover");
     await page.getByTestId("tab-weights").click();
+    await page.getByTestId("layer-select").selectOption(`indicator:${measure.id}`);
     for (const [base, of] of [["nation", "_nation"], ["urban_rural", "_urban_rural"], ["uk", ""]]) {
       await page.getByTestId("compare-within").selectOption(base);
       await page.mouse.move(box.x + at![0] - 1, box.y + at![1]);
       await page.mouse.move(box.x + at![0], box.y + at![1]);
-      const equal = air[`level_with${of}`];
-      const said = air[equal ? `better_than${of}` : `percentile${of}`];
-      await expect(hover).toHaveText(new RegExp(`better than ${said}% of [^,]*${equal ? `, level with ${equal}%` : ""}$`));
+      const equal = measure[`level_with${of}`];
+      const said = measure[equal ? `better_than${of}` : `percentile${of}`];
+      await expect(hover).toHaveText(new RegExp(`better than ${said}% of ((?!, level with).)*${equal ? `, level with ${equal}%` : ""}$`));
     }
-    const text = (await hover.textContent())!.split("NO₂")[1];
+    const text = (await hover.textContent())!.split(" · ")[1];
     await page.getByTestId("tab-area").click();
-    expect((await named.getAttribute("title"))!.split("NO₂")[1]).toBe(text);
+    expect(await named.getAttribute("title")).toBe(text);
   });
 }
 
 test("the text of a council says how many are level with its small areas on average", async ({ page }) => {
-  await open(page, hash({ p: "balanced", l: "indicator:pharmacy_distance" }));
+  await open(page, hash({ p: "balanced", l: "indicator:rail_service" }));
   await look(page, LEEDS, 6.5);
   const { x, y } = await pointAtCentre(page);
   const hover = page.getByTestId("map-hover");
   await expect(hover).toHaveText(/its small areas average better than \d+% of .*, level with \d+%$/);
   const [, behind, level] = (await hover.textContent())!.match(/better than (\d+)%.* level with (\d+)%$/)!;
-  // Its colour is the middle of the two
+  // Its colour is the middle of the two, and weighs the small areas by their residents: without
+  // these it is more than a point away
   const colour = await page.evaluate((at) => {
     const map = (window as any).__map;
     const { id } = map.queryRenderedFeatures(at, { layers: ["lad-fill"] })[0];
