@@ -399,7 +399,9 @@ for (const [width, height, percent] of [[568, 320], [640, 360], [667, 375], [740
     if (percent) await largeText(page, percent);
     await open(page);
     const [toggle, legend] = [page.getByTestId("legend-toggle"), page.getByTestId("legend")];
-    if (await toggle.isVisible()) await toggle.tap();
+    // Folded below 640 pixels, and only once the page knows its width: so wait for the button
+    if (width < 640) await toggle.tap();
+    else await expect(toggle).toHaveCount(0);
     await expect(page.getByTestId("legend-body")).toBeVisible();
     const header = page.locator("main header");
     for (const link of await header.getByRole("link").all()) await expectReachable(link);

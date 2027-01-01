@@ -649,6 +649,7 @@ test("on the smallest phone both messages keep to the map's part, and the tabs a
     await page.getByTestId(`tab-${tab}`).click();
   }
   const again = map.getByRole("button", { name: en.Failure.retry });
+  await expect(again).toBeEnabled();
   await again.scrollIntoViewIfNeeded();
   const [button, column] = [(await again.boundingBox())!, (await page.getByTestId("map-column").boundingBox())!];
   expect(button.y + button.height).toBeLessThanOrEqual(column.y + column.height);
