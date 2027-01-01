@@ -582,6 +582,9 @@ def rank_areas(
     limit = max(1, int(limit))
     name, themes, multipliers = resolve_weights(store, preset, theme_weights, indicator_weights)
     given = conds.read(store, conditions, also_show, max_median_price, min_theme_scores, urban)
+    # What is no condition is still named, and is at times no order either (``with_the_order``)
+    if direction == "worst" and conds.match_measure(store, sort_by) not in conds.NOT_CONDITIONS:
+        given = conds.worst_of_all(given, sort_measure(store, sort_by).sort_by)
     call, no_budget = conds.the_dearest(store, given, sort_by, direction)
     asked, in_order = conds.with_the_order(store, call, budget, sort_by)
     if not in_order:

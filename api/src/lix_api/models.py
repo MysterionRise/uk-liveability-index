@@ -653,7 +653,8 @@ class RankResult(BaseModel):
     filters: list[RankFilter] = Field(
         default_factory=list,
         description="What the list was limited by, beside its scope: empty when by nothing. "
-        "Every listed area meets all of them, and of two that have `or_else` at least one",
+        "Every listed area meets all of them, and of two that have `or_else` at least one. With "
+        "the worst first, a condition without a number on the measure of the order is none",
     )
     not_checked: list[NotChecked] = Field(
         default_factory=list,

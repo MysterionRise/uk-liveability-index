@@ -511,6 +511,12 @@ def match_measure(store: Store, asked: str) -> str | None:
     return None
 
 
+def _names_an_end(asked: str) -> bool:
+    """Whether a condition is a word for one end of a measure, "cheap" or "hilly", and not a
+    name of the measure."""
+    return _fold(_kind_and_name(asked)[1]) in _ENDED
+
+
 def _means_the_other_end(asked: str, measure: str | None) -> bool:
     """Whether a condition without a limit names the end that the usual limit is not for:
     "hills" and "flat" are both about the slope."""
@@ -1142,6 +1148,18 @@ def check(
     first = {f.measure: Measured(**f.model_dump(include=set(Measured.model_fields)))
              for f in filters}  # fmt: skip
     return Checked(filters, list((first | shown).values()), list(left.values()), nations)
+
+
+def worst_of_all(given: list[Asked], by: str) -> list[Asked]:
+    """``given`` for a list with the worst first ``by`` a measure: without a condition on that one
+    that has no limit. "The furthest from a GP" came with one, and was the furthest of those that
+    have a GP within our own usual 1,200 m (#671). A word is one that they said: "the dearest of
+    the cheap"."""
+
+    def empty(a: Asked) -> bool:
+        return a.limited and a.at_most is None and a.at_least is None
+
+    return [a for a in given if a.measure != by or not empty(a) or _names_an_end(a.asked)]
 
 
 def the_dearest(
