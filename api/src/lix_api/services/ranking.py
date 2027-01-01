@@ -594,7 +594,8 @@ def rank_areas(
         sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
     cut_off = _cut_off(store, measure, multipliers)
-    named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
+    told = conds.read(store, budget, None)  # its figures, for what of it there is none here
+    named = [m for a in (*asked, *told) if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
     # Every scope column _within() may filter on (ctry_cd for a nation), the names in
@@ -680,7 +681,7 @@ def rank_areas(
     if df["nation"].n_unique() > 1:
         cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
     small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
-    checked = conds.check(store, asked, df)
+    checked = conds.check(store, asked, df, told)
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(

@@ -50,8 +50,9 @@ CONDITIONS = [
 ORDERS = list(product(
     ("overall", PRICE, RENT, "theme:safety", "indicator:no2", STUDENTS), ("best", "worst")
 ))  # fmt: skip
-# Two councils with a rent each, one of them alone, no prices, no rents, and all of it
-SCOPES = ["England", "Brighton", "Dublin", "Edinburgh", None]
+# Two councils with a rent each, either of them alone, no prices, no rents, and all of it
+SCOPES = ["England", "Brighton", "Dublin", "Edinburgh", "Belfast", "Leeds", None]
+NO_FIGURE = {"Dublin": {PRICE: "I", RENT: "I"}, "Edinburgh": {RENT: "S"}, "Belfast": {RENT: "N"}}
 OF_THE_BUDGET = ("budget_set_aside", "budget_not_asked", "under_every_council")
 
 
@@ -141,9 +142,17 @@ def test_each_number_is_held_or_left_out_or_replaced(every_call):
 
 def test_no_reason_is_given_that_is_untrue(every_call):
     """ "Because you asked for expensive places" was said of the dearest areas under £200,000, to
-    somebody who can pay £250,000."""
-    given = 0
+    somebody who can pay £250,000. And the rent was left out in Belfast "because you asked about
+    something else", where no rent is measured: that comes before any other reason (#685)."""
+    given, blank = 0, 0
     for r, budget, conditions, call in every_call:
+        parts = {measure for measure, *_ in numbers(budget)}
+        none = NO_FIGURE.get(call[0], {})
+        for n in r.not_checked:
+            if n.measure in parts:
+                assert (n.reason == "not_in_nation") is (n.measure in none), (call, n)
+                assert n.nations == ([none[n.measure]] if n.measure in none else []), (call, n)
+                blank += n.measure in none
         reasons = {n.reason for n in r.not_checked} & {"budget_set_aside", "budget_not_asked"}
         if not reasons:
             continue
@@ -152,7 +161,7 @@ def test_no_reason_is_given_that_is_untrue(every_call):
         dear = (by in (PRICE, RENT) and direction == "worst") or c("expensive") in conditions
         assert reasons == {"budget_set_aside" if dear else "budget_not_asked"}, call
         assert not is_within(r, budget), call
-    assert given > 200
+    assert given > 100 and blank > 200
 
 
 def test_where_nothing_is_said_of_the_budget_each_area_is_within_it(every_call):
@@ -200,3 +209,25 @@ def test_and_says_it_in_these_words(cities, budget, conditions, order, left, sai
     note = r.note or ""
     assert said in note if said else "the user's budget of" not in note
     assert "that could be checked" not in note  # the conditions were
+
+
+@pytest.mark.parametrize(
+    ("place", "conditions", "order", "left"),
+    [
+        ("Belfast", [c(PRICE, at_most=400_000)], ("overall", "best"), {RENT: "not_in_nation"}),
+        ("Belfast", [], (PRICE, "worst"), {PRICE: "budget_set_aside", RENT: "not_in_nation"}),
+        ("Dublin", [], (STUDENTS, "best"), dict.fromkeys((PRICE, RENT), "not_in_nation")),
+    ],
+)
+def test_that_there_is_no_figure_is_the_first_reason(cities, place, conditions, order, left):
+    """And the question is not told that a part of it was not checked, for it has no such part."""
+    by, direction = order
+    r = ranking.rank_areas(
+        cities, place, level="msoa", sort_by=by, direction=direction, conditions=conditions,
+        budget=[Condition.model_validate(b) for b in BUDGETS[2]],
+    )  # fmt: skip
+    assert {n.measure: n.reason for n in r.not_checked} == left and r.results
+    where = {"Belfast": "Northern Ireland", "Dublin": "Ireland"}[place]
+    assert f"Private rent (council average) is not measured in {where}" in r.note
+    assert "something else" not in r.note and "not all that was asked" not in r.note
+    assert not any(n.instead for n in r.not_checked)  # nobody asked for what would stand in
