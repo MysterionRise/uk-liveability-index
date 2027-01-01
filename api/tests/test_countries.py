@@ -288,7 +288,7 @@ class TestWithoutAPlace:
         assert nations(r) == UK and r.side.leaves_out == []
         assert "its score is not made from the same figures as in every nation of the UK" in r.note
 
-    @pytest.mark.parametrize("theme", ["transport", "amenities", "climate", "community", "health"])
+    @pytest.mark.parametrize("theme", ["transport", "amenities", "climate", "health"])
     def test_a_theme_that_ireland_makes_from_other_figures_too(self, cities, theme):
         r = rank(cities, sort_by=f"theme:{theme}")
         assert nations(r) == UK and (r.side.why, r.side.leaves_out) == ("score", [])
@@ -343,3 +343,113 @@ def test_a_pack_of_one_country_has_no_side(cities):
     _, weights, multipliers = ranking.resolve_weights(cities)
     for here in ({"I"}, {"E", "N"}, {"S"}):
         assert conds.side_of_the_order(cities, "overall", here, weights, multipliers) is None
+
+
+def measured_by(store, theme: str, nation: str) -> set[str]:
+    return {
+        f"indicator:{i.id}"
+        for i in store.scored
+        if i.theme == theme and nation in store.applicable[i.id]
+    }
+
+
+class TestTheNationsOfTheUK:
+    """All ten of "the best in the UK for health services" were in Northern Ireland: 398 had the
+    same score, and were listed by their codes (#644)."""
+
+    def test_equals_across_nations_are_listed_by_name(self, cities):
+        ten = rank(cities, "UK", sort_by="theme:health", limit=10)
+        first = rank(cities, "UK", sort_by="theme:health").results[: ten.tied_with_last]
+        names = [a.name_en or a.name for a in first]
+        assert {a.sort_score for a in first} == {100} and names == sorted(names)
+        assert len({a.code[0] for a in first}) > 2 and len(nations(ten)) > 1
+        assert "10 of them are on this list, by their names" in ten.note
+
+    def test_within_a_nation_the_nearest_come_first(self, cities):
+        """Edinburgh's neighbourhoods are of one size, and how near the doctor is tells them
+        apart, though each is near enough for the score."""
+        of = ["gp_distance", "pharmacy_distance", "dentist_distance", "hospital_ae_distance"]
+        r = rank(cities, "Edinburgh", sort_by="theme:health", also_show=of)
+        few = rank(cities, "Edinburgh", sort_by="theme:health", limit=5)
+        same = r.results[: few.tied_with_last]
+        total = [sum(a.measures[f"indicator:{m}"].value for m in of) for a in same]
+        half = len(same) // 2
+        assert half > 5 and sum(total[:half]) < 0.9 * sum(total[half : 2 * half])
+        worst = rank(cities, "Edinburgh", sort_by="theme:health", direction="worst")
+        assert [a.code for a in worst.results[-len(same) :]] == [a.code for a in reversed(same)]
+        assert "the furthest past what the score counts as good enough first" in few.note
+
+    @pytest.mark.parametrize("theme", ["health", "safety", "transport", "environment"])
+    def test_a_score_that_is_not_made_alike_says_so(self, cities, theme):
+        r = rank(cities, "UK", sort_by=f"theme:{theme}", limit=5)
+        made = {n: measured_by(cities, theme, n) for n in UK}
+        every = set.intersection(*made.values())
+        assert r.counted_in and set(r.counted_in) == set.union(*made.values()) - every
+        for measure, its in r.counted_in.items():
+            assert set(its) == {n for n in UK if measure in made[n]}
+        assert "is not made from the same measures in every nation here: only in " in r.note
+        read = as_read("rank_areas", r, cities)
+        assert "offer the list within one nation" in read["note"] and "counted_in" not in read
+
+    def test_health_names_what_england_has_more(self, cities):
+        r = rank(cities, "UK", sort_by="theme:health", limit=5)
+        assert "only in England does it count Patients per GP and GP practice ratings" in r.note
+
+    def test_one_that_is_made_alike_says_nothing(self, cities):
+        for how in (
+            {"within": "UK", "sort_by": "theme:amenities"},
+            {"within": "Scotland and Wales", "sort_by": "theme:health"},
+            {"within": "England", "sort_by": "theme:health"},
+            {"within": "UK", "sort_by": "gp_distance"},
+            {"within": "UK"},
+        ):
+            r = rank(cities, **how)
+            assert r.counted_in == {} and "the same measures" not in (r.note or ""), how
+
+    def test_a_measure_that_has_no_weight_is_none_of_it(self, cities):
+        no_doctors = {"patients_per_gp": 0, "gp_quality": 0}
+        r = rank(cities, "UK", sort_by="theme:health", indicator_weights=no_doctors)
+        assert not r.counted_in
+
+
+class TestAnIndexOfEachNation:
+    """Six of the ten most deprived places "anywhere" were in Ireland, by an index of its own, and
+    the others by four more (#644)."""
+
+    @pytest.mark.parametrize("measure", sorted(conds.OWN_INDEXES))
+    def test_no_list_puts_two_into_one_order(self, cities, measure):
+        for within in (None, "UK", "Leeds and Cardiff", "Belfast and Edinburgh"):
+            try:
+                r = rank(cities, within, sort_by=measure, direction="worst")
+            except ValueError as e:
+                said = str(e)
+                assert "each nation makes its own" in said or "not available in" in said, said
+            else:
+                assert len(nations(r)) == 1, within
+
+    def test_the_refusal_says_what_to_ask_for(self, cities):
+        with pytest.raises(
+            ValueError, match="of England, Wales, Scotland and Northern Ireland.*one"
+        ):
+            rank(cities, "UK", sort_by="imd")
+        for nation in ("England", "Wales", "Scotland", "Northern Ireland", "Ireland"):
+            assert rank(cities, nation, sort_by="imd", limit=3).results
+
+    def test_around_a_place_near_the_border_it_is_of_the_places_nation(self, cities):
+        for place, nation, name in (
+            ("Belfast", "N", "Northern Ireland"),
+            ("Dublin", "I", "Ireland"),
+        ):
+            r = rank(cities, place, sort_by="imd", direction="worst", radius_km=200)
+            assert nations(r) == {nation} and r.one_nation == nation
+            assert f"Only areas in {name} are on this list: each nation makes its own" in r.note
+        assert rank(cities, "Belfast", sort_by="imd", radius_km=10).one_nation is None
+        assert rank(cities, "Belfast", sort_by="no2", radius_km=200).one_nation is None
+
+    def test_the_list_has_every_index_of_the_catalogue(self, cities):
+        """A measure that two nations' own indexes are sources of is one of them."""
+        publishers = ("iod_", "wimd_", "simd_20", "nimdm_", "pobal_")
+        for spec in cities.indicators.values():
+            own = {p for p in publishers for s in spec.sources if s.startswith(p)}
+            if spec.benchmark == "nation" and len(own) > 1:
+                assert f"indicator:{spec.id}" in {*conds.OWN_INDEXES, *conds.COUNTED_APART}, spec.id

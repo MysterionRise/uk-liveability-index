@@ -2159,6 +2159,17 @@
           "title": "Contradictory",
           "type": "array"
         },
+        "counted_in": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Of a list of several nations by a theme's score: each measure that not all of them have in it \u2192 the nations that do. Who is measured by fewer can come first for that",
+          "title": "Counted In",
+          "type": "object"
+        },
         "covers": {
           "anyOf": [
             {
@@ -2253,6 +2264,19 @@
           "default": null,
           "description": "How to speak of the councils in `covers`, of what is in `not_checked`, of the areas a filter found no figure for, of a council's one figure in all of its areas, of overalls that rest on different themes, of themes the weights switch off and of a list that leaves tied areas off (English)",
           "title": "Note"
+        },
+        "one_nation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The nation that the list is of, where it is in the order of an index that each nation makes for itself and the circle around `place` takes in more than one",
+          "title": "One Nation"
         },
         "order": {
           "anyOf": [

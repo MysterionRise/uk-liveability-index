@@ -770,7 +770,9 @@ class TestThePriceOrTheRent:
                 return min((price - 60_000) / spread_of(cities, PRICE),
                            (rents - rent) / spread_of(cities, RENT))  # fmt: skip
 
-            closest = sorted(every, key=lambda a: (round(off(a), 9), a.code))[:3]
+            closest = sorted(every, key=lambda a: (round(off(a), 9), a.name_en or a.name, a.code))[
+                :3
+            ]
             assert [n.code for n in r.near_misses] == [a.code for a in closest]
             cheapest = sorted(every, key=lambda a: a.measures[PRICE].value)[:3]
             assert ({a.code for a in closest} == {a.code for a in cheapest}) is by_price

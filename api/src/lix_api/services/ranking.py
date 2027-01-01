@@ -50,6 +50,7 @@ from lix_api.services.search import (
 )
 from lix_api.services.text import fold
 from lix_api.store import Store, names_in
+from lix_core.config import IndicatorSpec
 from lix_core.uncertainty import top_share
 
 DEFAULT_RADIUS_KM = 10.0
@@ -334,12 +335,15 @@ def _tied_at_the_end(measure: Measure, df: pl.DataFrame, limit: int) -> dict:
     tied, listed = int(same.sum()), int(same[:limit].sum())
     if tied == listed:
         return {}
+    how = "by their names"
+    if BEYOND in df.columns:
+        how = "the furthest past what the score counts as good enough first, then by their names"
     return {
         "tied_with_last": tied,
         "tied_listed": listed,
         "note": f"Before rounding, {tied} of the {df.height} areas have exactly the same figure "
         f"as the last one listed; {listed} of them {'is' if listed == 1 else 'are'} on this "
-        "list. Say so, and do not present the ones listed as the only ones",
+        f"list, {how}. Say so, and do not present the ones listed as the only ones",
     }
 
 
@@ -385,6 +389,42 @@ def sort_measure(store: Store, sort_by: str | None) -> Measure:
         f'Unknown sort_by {sort_by!r}: use "overall", one of {themes}, or "indicator:<id>" '
         "with an id from list_indicators"
     )
+
+
+# The theme's score as it would be if none of its measures stopped counting at "good enough"
+BEYOND = "beyond_enough"
+
+
+def _cut_off(store: Store, measure: Measure, multipliers: dict[str, float]) -> list[IndicatorSpec]:
+    """The measures of the theme that a list is in the order of, where one of them has full marks
+    from "good enough" on. 189 neighbourhoods of Scotland have a GP, a pharmacy, a dentist and a
+    hospital near enough for 100 in health, and were listed by their codes (#644)."""
+    kind, _, theme = measure.sort_by.partition(":")
+    of = [
+        i for i in store.scored
+        if kind == "theme" and i.theme == theme and multipliers.get(i.id, 1) > 0
+    ]  # fmt: skip
+    return of if any(i.normalise == "threshold" for i in of) else []
+
+
+def _beyond_enough(of: list[IndicatorSpec], multipliers: dict[str, float]) -> list[pl.Expr]:
+    """That score, which tells those with an equal one apart: the nearer doctor comes first."""
+    if not of:
+        return []
+
+    def uncut(i: IndicatorSpec) -> pl.Expr:
+        score = pl.col(f"n__{i.id}").cast(pl.Float64)
+        if i.normalise != "threshold":
+            return score
+        value, good, bad = pl.col(f"raw__{i.id}").cast(pl.Float64), i.good, i.bad
+        if i.log1p:
+            value, good, bad = value.log1p(), math.log1p(good), math.log1p(bad)
+        return pl.when(score.is_not_null()).then((value - bad) / (good - bad) * 100)
+
+    weighed = [(uncut(i), i.weight * multipliers.get(i.id, 1)) for i in of]
+    there = pl.sum_horizontal(v.is_not_null() * w for v, w in weighed)
+    whole = pl.sum_horizontal(v * w for v, w in weighed)
+    return [pl.when(there > 0).then(whole / there).alias(BEYOND)]
 
 
 def _nations_in(store: Store, df: pl.DataFrame) -> str:
@@ -510,6 +550,7 @@ def rank_areas(
     if not in_order:
         sort_by, direction = "overall", "best"
     measure = sort_measure(store, sort_by)
+    cut_off = _cut_off(store, measure, multipliers)
     named = [m for a in asked if (m := a.measure) and m.startswith("indicator:")]
     scores = scores_for(store, themes, multipliers)
     lang = base_locale(locale)
@@ -536,6 +577,7 @@ def rank_areas(
                 "urban",
                 "raw__house_price",
                 *measure.feature_columns,
+                *(f"{form}__{i.id}" for i in cut_off for form in ("raw", "n")),
                 *(conds.column_of(m) for m in named),
                 *(
                     f"q__{m.partition(':')[2]}"
@@ -567,6 +609,11 @@ def rank_areas(
         df = df.join(touched, on=AGGREGATE_LEVELS[level][0], how="semi")
     else:
         df = df.filter(where)
+    own = conds.of_one_nation(
+        store, df, measure.sort_by, measure.label, measure.score_column, nation
+    )
+    if own:
+        df = df.filter(pl.col("nation") == own)
     here = set(df["nation"].unique())
     side = None
     if not within:
@@ -580,13 +627,20 @@ def rank_areas(
     if not within or (called and "I" not in called):  # the island's label names both of its own
         listed_of = set(df["nation"].unique())
         countries = [n for n in store.nation_names if n in listed_of]
-    small_areas = df = df.with_columns(conds.URBAN_COLUMN)
+    counted_in = conds.not_in_every_nation(
+        store, measure.sort_by,
+        [n for n in store.nation_names if n in set(df["nation"].unique())], multipliers,
+    )  # fmt: skip
+    if df["nation"].n_unique() > 1:
+        cut_off = []  # a neighbourhood of 2,000 in Belfast is nearer to all than one of 8,000
+    small_areas = df = df.with_columns(conds.URBAN_COLUMN, *_beyond_enough(cut_off, multipliers))
     checked = conds.check(store, asked, df, conds.dearest(call, measure.sort_by, direction))
 
     theme_cols = [f"theme__{t}" for t in store.themes]
     numeric = list(
         dict.fromkeys(
             ["overall", *theme_cols, "raw__house_price", "urban_share", *measure.feature_columns,
+             *([BEYOND] if cut_off else []),
              *(conds.column_of(m.measure) for m in checked.shown)]
         )
     )  # fmt: skip
@@ -723,12 +777,17 @@ def rank_areas(
         if measure.raw_column:
             by.append(measure.raw_column)
             descending.append(raw_desc)
-    # Areas that tie are listed by code: without it the group-by's order decided which
-    # eight of Edinburgh's greenest were shown, and changed from call to call (#334)
+    if cut_off:
+        by, descending = [*by, BEYOND], [*descending, best]
+    # Areas that tie still are listed by name: by their codes, 182 of Northern Ireland came before
+    # those of Scotland and Wales in "the best in the UK for health" (#644). Without an order of
+    # their own the group-by's decided which eight of Edinburgh's greenest were shown, and changed
+    # from call to call (#334)
     df = df.sort(
         *(_key(c) for c in by),
+        "name_en",
         "code",
-        descending=[*descending, False],
+        descending=[*descending, False, False],
         nulls_last=True,
     )
     # How robust the top results are to the exact weights (lix_core.uncertainty); a list
@@ -800,12 +859,13 @@ def rank_areas(
     excludes = overall_excludes(store, themes, multipliers, among["nation"].to_list())
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
-        COVERS_NOTE if covers else None,
+        conds.own_index_note(store, measure.label, own), COVERS_NOTE if covers else None,
         conds.matches_note(checked, total, meeting, candidates, len(results), spared),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), *left_out,
         conds.pounds_note(checked, side),
         conds.council_note(store, checked, small_areas, level),
+        conds.not_alike_note(store, measure.label, counted_in),
         conds.not_the_same_note(checked), conds.crime_note(store, checked, measure.sort_by),
         excludes_note(store, excludes),
         conds.estimates_note(checked, measure.label, measure.sort_by, results or near),
@@ -822,7 +882,7 @@ def rank_areas(
         direction=direction, place=place_name, radius_km=radius,
         filters=checked.filters, not_checked=checked.not_checked, shown=checked.shown,
         total=total, candidates=candidates, near_misses=near, hardest=hardest,
-        contradictory=apart, side=side, nations=countries,
+        contradictory=apart, side=side, one_nation=own, nations=countries, counted_in=counted_in,
         order=_order(measure, direction, by_figure, checked.shown),
         results=results, overall_excludes=excludes, **tie,
         note=". ".join(n for n in notes if n) or None,

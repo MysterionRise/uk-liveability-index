@@ -258,6 +258,19 @@ NOT_CONDITIONS: dict[str, NotCheckedReason] = {
     for m in measures
 }
 
+# The nations' deprivation indexes and their parts: each ranks or scores its own areas, and a place
+# in one says nothing about a place in another (#644). The community score is made of them
+OWN_INDEXES = frozenset(
+    {"theme:community"}
+    | {
+        f"indicator:{of}"
+        for of in (
+            "imd", "income_deprivation", "employment_deprivation", "health_deprivation",
+            "access_deprivation", *_NO_SHARED_SCALE,
+        )
+    }
+)  # fmt: skip
+
 # Where a nation lacks a measure, what is closest to it, in this order. What the catalogue
 # calls a substitute comes after these
 INSTEAD: dict[str, tuple[str, ...]] = {
@@ -803,22 +816,93 @@ def side_of_the_order(
     return None
 
 
+def _made_of(store: Store, theme: str, nation: str, multipliers: dict[str, float]) -> list[str]:
+    """The measures that a nation's score for a theme is made of under these weights."""
+    if theme in store.theme_gaps.get(nation, []):
+        return []
+    return [
+        i.id
+        for i in store.scored
+        if i.theme == theme
+        and nation in store.applicable.get(i.id, [])
+        and multipliers.get(i.id, 1) > 0
+    ]
+
+
 def _made_apart(store: Store, theme: str, uk: set[str], multipliers: dict[str, float]) -> bool:
     """Whether Ireland makes a theme's score, if it has one, from other figures than any of the
     nations ``uk``. Its health score is made of four distances, as Wales's is, and England's of
     those and of two figures about the doctors: the ten best were all in Ireland."""
+    here = _made_of(store, theme, "I", multipliers)
+    return bool(here) and any(here != _made_of(store, theme, n, multipliers) for n in uk)
 
-    def made_of(nation: str) -> set[str]:
-        return {
-            i.id
-            for i in store.scored
-            if i.theme == theme
-            and nation in store.applicable.get(i.id, [])
-            and multipliers.get(i.id, 1) > 0
-        }
 
-    here = set() if theme in store.theme_gaps.get("I", []) else made_of("I")
-    return bool(here) and any(here != made_of(nation) for nation in uk)
+def not_in_every_nation(
+    store: Store, sort_by: str, nations: Iterable[str], multipliers: dict[str, float]
+) -> dict[str, list[str]]:
+    """Of a list by a theme's score that is of several nations: the measures that not every one of
+    them has in it, with the nations that do. The ten best in the UK for health were all in
+    Northern Ireland, whose score has no figure about the doctors, and England's has two (#644)."""
+    kind, _, theme = sort_by.partition(":")
+    if kind != "theme":
+        return {}
+    made = {n: of for n in nations if (of := _made_of(store, theme, n, multipliers))}
+    counted: dict[str, list[str]] = {}
+    for nation, of in made.items():
+        for measure in of:
+            counted.setdefault(measure, []).append(nation)
+    ids = [i.id for i in store.scored if i.id in counted]
+    return {f"indicator:{i}": counted[i] for i in ids if len(counted[i]) < len(made)}
+
+
+def not_alike_note(store: Store, label: str | None, counted: dict[str, list[str]]) -> str | None:
+    """``not_in_every_nation`` in a sentence."""
+    if not counted:
+        return None
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for measure, its in counted.items():
+        groups.setdefault(tuple(its), []).append(_facts(store, measure)["label"])
+    said = [
+        f"only in {_and([store.nation_names[n] for n in its])} does it count {_and(labels)}"
+        for its, labels in groups.items()
+    ]
+    return (
+        f"The {label} score is not made from the same measures in every nation here: "
+        f"{'; '.join(said)}. A nation that is measured by fewer can come first for that: say so in "
+        "one line, and offer the list within one nation"
+    )
+
+
+def of_one_nation(
+    store: Store, df: pl.DataFrame, sort_by: str, label: str | None, column: str, home: str | None
+) -> str | None:
+    """The nation that a list by one of ``OWN_INDEXES`` is of, where its scope takes in several that
+    have one: that of the place which a circle is drawn around (``home``). Without a place, nine
+    of the first ten by employment deprivation were in Ireland, by an index of its own (#644)."""
+    if sort_by not in OWN_INDEXES:
+        return None
+    its = df.filter(pl.col(column).is_not_null())["nation"].unique().to_list()
+    if len(its) < 2:
+        return None
+    if home in its:
+        return home
+    names = [store.nation_names[n] for n in store.nation_names if n in its]
+    raise ValueError(
+        f"{label} is not one scale: each nation makes its own, and a place in one says nothing "
+        f"about a place in another. This list would be of {_and(names)}. Rank within one of them "
+        "at a time, and keep the lists apart"
+    )
+
+
+def own_index_note(store: Store, label: str | None, nation: str | None) -> str | None:
+    """That a circle's list is of one nation."""
+    if not nation:
+        return None
+    return (
+        f"Only areas in {store.nation_names[nation]} are on this list: each nation makes its own "
+        f"{label}, and a place in one says nothing about a place in another. Say so in one line. "
+        "For the other side of the border, rank again within that nation"
+    )
 
 
 def on_side(side: OneSide) -> pl.Expr:
@@ -1201,7 +1285,7 @@ def near_misses(
         pl.sum_horizontal(missed).alias("missed"),
         pl.sum_horizontal(gaps).round(9).alias("gap"),
     ).filter(pl.col("missed") > 0)
-    closest = areas.sort("missed", "gap", "code").head(FEW)
+    closest = areas.sort("missed", "gap", "name_en", "code").head(FEW)
     out = []
     for r in closest.iter_rows(named=True):
         beyond = {f.measure for f in filters if _is_beyond(f, r[f.measure], r["nation"])}
@@ -1526,7 +1610,7 @@ def not_checked_note(
             "under_every_council": f"the user's budget for rent ({n.asked}) is under the average "
             "rent of every council here, so the list is not held to it. Single homes can cost less",
             "no_shared_scale": f"{n.label} is a score that each nation makes its own way, so no "
-            "limit holds (a list can be sorted by it, or show it)",
+            "limit holds (a list within one nation can be sorted by it, or show it)",
             "unknown_measure": f'no measure is called "{n.label}": give one by its id{limits} '
             "(look in list_indicators before you say that there is none)",
         }[n.reason]
