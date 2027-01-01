@@ -911,15 +911,16 @@ _OF_THE_AIR = frozenset({"no2", "pm25"})
 
 
 def smaller_in(
-    store: Store, sort_by: str, level: str, df: pl.DataFrame, ranked: pl.Series, codes: list[str]
+    store: Store, sort_by: str, level: str, df: pl.DataFrame, ranked: pl.DataFrame, codes: list[str]
 ) -> list[str]:
     """The nations whose areas have far fewer residents than another's in the scope, where most of
     a list by one measure is of them. Eight of the UK's ten neighbourhoods nearest to a GP were in
     Scotland and Northern Ireland, and with neighbourhoods of England's size none would be (#654).
-    Empty for the weather and the air, and for a figure that the areas share; and where half of the
-    areas that the list is chosen from are of those nations: within 60 km of Berwick 33 of 40 are
-    Scottish, in whatever order. ``df``: the small areas of the scope; ``ranked``: the nation of
-    each area in the running."""
+    Empty for the weather and the air, and for a figure that the areas share; and where half of
+    those who live in the areas to choose from live in those nations: two in three within 60 km of
+    Berwick are in Scotland, whatever the order. One in three are within 50 km of Gretna, in 32 of
+    the 61 neighbourhoods (#654). ``df``: the small areas of the scope; ``ranked``: the areas in
+    the running."""
     kind, _, ident = sort_by.partition(":")
     column = {"msoa": "msoa21cd", "lsoa": "lsoa21cd"}.get(level)
     if kind != "indicator" or not column or ident in _OF_THE_AIR:
@@ -937,7 +938,8 @@ def smaller_in(
     if 2 * listed[column].n_unique() <= len(codes):
         return []
     its = [n for n in store.nation_names if n in set(listed["nation"].unique())]
-    return its if 2 * ranked.is_in(its).sum() < ranked.len() else []
+    theirs = ranked.filter(pl.col("nation").is_in(its))["population"].sum()
+    return its if 2 * theirs < ranked["population"].sum() else []
 
 
 def smaller_note(store: Store, level: str, nations: list[str]) -> str | None:

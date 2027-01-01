@@ -3114,12 +3114,27 @@ class TestExtremesWhereFewLive:
 
         def of(n: int, share: int = 40) -> list[str]:
             mixed = small[:n] + [a.code for a in english][: 10 - n]
-            ranked = pl.Series(["S"] * (share // 2) + ["N"] * (share // 2) + ["E"] * (100 - share))
+            lived_in = {"S": share / 2, "N": share / 2, "E": 100 - share}
+            ranked = pl.DataFrame({"nation": [*lived_in], "population": [*lived_in.values()]})
             return conditions.smaller_in(cities, *by, ranked, mixed)
 
         assert of(5) == [] and of(6) == ["S", "N"]
         assert of(6, share=48) == ["S", "N"] and of(6, share=50) == [] == of(10, share=80)
-        assert conditions.smaller_in(cities, *by, pl.Series(["E"]), []) == []
+        assert conditions.smaller_in(cities, *by, cities.features.head(1), []) == []
+
+    def test_it_goes_by_how_many_live_there_and_not_by_the_number_of_areas(self, cities):
+        """Within 50 km of Gretna 32 of the 61 neighbourhoods are Scottish, with one resident in
+        three, and the line was gone from the lists that it explains. So it is here: more of the
+        neighbourhoods are Edinburgh's, and more of the people live in Leeds."""
+        both = cities.neighbourhoods.filter(pl.col("lad_nm").is_in(["Leeds", "City of Edinburgh"]))
+        scottish = both.filter(pl.col("nation") == "S")
+        assert 2 * scottish.height > both.height
+        assert 2 * scottish["population"].sum() < both["population"].sum()
+        here = ("indicator:gp_distance", "Leeds and Edinburgh")
+        assert self.listed(cities, *here).smaller_in == ["S"]
+        # Of the areas that meet the conditions: by the sea there are Edinburgh's alone
+        by_the_sea = self.listed(cities, *here, conditions=[{"measure": "coast_distance"}])
+        assert by_the_sea.results and by_the_sea.smaller_in == []
 
 
 class TestASectorSpeltLikeADistrict:
