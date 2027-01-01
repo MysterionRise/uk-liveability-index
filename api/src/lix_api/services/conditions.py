@@ -1448,12 +1448,19 @@ def _off_the_scale(checked: Checked) -> str | None:
 
 
 def matches_note(
-    checked: Checked, total: int, meeting: int, candidates: int, listed: int, spared: int = 0
+    checked: Checked,
+    total: int,
+    meeting: int,
+    candidates: int,
+    listed: int,
+    spared: int = 0,
+    order: str | None = None,
 ) -> str | None:
     """How many areas meet every condition, apart from how many are listed: "only eight" was
     said of a list of eight, and 79 met them. ``meeting``: those that do; ``candidates``: the
     ones of them that have a figure for what the list is sorted by; ``spared``: where none meets
-    them all, those that would without the budget of the user's profile."""
+    them all, those that would without the budget of the user's profile; ``order``: the label of
+    what the list is sorted by, where that has no limit."""
     if not checked.filters:
         return None
     if not meeting and (apart := contradictory(checked)):
@@ -1491,7 +1498,14 @@ def matches_note(
     if candidates < meeting:
         said += f", and {candidates:,} of those have a figure for what the list is sorted by"
     if listed < candidates:
-        return f"{said}. Only the first {listed} of the {candidates:,} are listed"
+        said += f". Only the first {listed} of the {candidates:,} are listed"
+        if order:
+            # "594 areas have both a station and fewer than 12 crimes", of a limit on crime alone
+            said += (
+                f", in the order of {order}. That is no condition: the {candidates:,} were not "
+                "chosen by it"
+            )
+        return said
     if candidates < meeting:
         return said
     return f"{said}, and {'it is' if meeting == 1 else 'all are'} listed"

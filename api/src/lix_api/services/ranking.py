@@ -905,7 +905,10 @@ def rank_areas(
     notes = [
         unanswered, conds.side_note(store, checked, side, measure.label if turned else None),
         conds.own_index_note(store, measure.label, own), COVERS_NOTE if covers else None,
-        conds.matches_note(checked, total, meeting, candidates, len(results), spared),
+        conds.matches_note(
+            checked, total, meeting, candidates, len(results), spared,
+            None if measure.sort_by == "overall" or measure.sort_by in held else measure.label,
+        ),
         conds.either_note(checked, total, level),
         conds.idle_note(checked, total), conds.no_limit_note(given, call), *left_out,
         conds.pounds_note(checked, side),
