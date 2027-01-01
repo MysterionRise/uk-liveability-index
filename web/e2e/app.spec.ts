@@ -183,20 +183,27 @@ test("a ranking cut inside a tie says how many areas have the last one's figure"
   );
 });
 
-test("a comparison across a border marks the row that is not one measure and says why", async ({ page }) => {
+test("a comparison across a border marks the rows that are not one measure, and no others, and says why", async ({ page }) => {
   await mapReady(page);
-  // England's deprivation index against Wales's; their prices come from one source (#332)
   await ask(page, "Compare Headingley and Cathays");
   const card = page.getByTestId("comparison").first();
   await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByTestId("across-nations-mark")).toHaveCount(1);
-  await expect(card.getByRole("row").filter({ has: page.getByTestId("across-nations-mark") })).toContainText(
-    "Income deprivation",
-  );
+  const mark = page.getByTestId("across-nations-mark");
+  // Three are of each nation's own deprivation index, and a school in Wales has no grade or
+  // results of its own
+  const own = ["Income deprivation", "Health and disability", "Good secondary schools nearby", "Housing condition"];
+  await expect(card.getByRole("row").filter({ has: mark }).locator("td:first-child")).toHaveText(own.map((label) => `${label} †`));
+  // These come from one source for both (#332)
+  for (const label of ["Typical house price", "Overall connectivity", "Violent and sexual offences"]) {
+    await expect(card.getByRole("row", { name: label }), label).toHaveCount(1);
+    await expect(card.getByRole("row", { name: label }).getByTestId("across-nations-mark"), label).toHaveCount(0);
+  }
   const why = card.getByTestId("across-nations");
   await expect(why.locator("summary")).toContainText(en.Comparison.acrossNations);
   await why.locator("summary").click();
-  await expect(why.locator("li")).toContainText("Welsh Index of Multiple Deprivation");
+  const [index, schools] = [/England: English Indices.* Wales: Welsh Index of Multiple Deprivation/, /England: .* Wales: Schools in Wales/];
+  await expect(why.locator("li")).toContainText([index, index, schools, index]);
+  await expect(why.locator("li")).toContainText(own);
 });
 
 test("area profile, comparison and pubs render as components", async ({
