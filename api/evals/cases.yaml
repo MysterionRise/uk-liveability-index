@@ -44,6 +44,9 @@
 #                     sentence (NoSecondThoughts)
 #     counts_within:  the reply gives the number of places in the radius that the last
 #                     nearest_pois returned as `within`
+#     counts_well_run: each number of pubs that are well run, rated lower or without a rating
+#                     is the last nearest_pois's own, and of what the reply says it is of: all
+#                     in the radius or the few listed (`ratings`)
 #     counts_of_the_index: the reply gives how many neighbourhoods and small areas there are,
 #                     as the run's instructions have them, and no other number
 #     cheapest_named: the reply names the lowest-priced area of the run's first ranking
@@ -643,7 +646,8 @@ cases:
       grounded: true
 
   # "There are 25 pubs within 2 km" was the length of the list, whose limit is 8 to 25;
-  # the count is the result's `within` (#355)
+  # the count is the result's `within` (#355). How many of them are well run was counted by eye in
+  # 11 of 14 replies, and right in two (#686)
   - name: how_many_pubs
     category: lookup
     turns: ["How many pubs are there within 2 km of LS6 3AA?"]
@@ -652,6 +656,7 @@ cases:
       args:
         - {tool: nearest_pois, arg: max_km, op: eq, value: 2}
       counts_within: true
+      counts_well_run: true
       grounded: true
 
   - name: how_many_neighbourhoods

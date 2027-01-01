@@ -1373,6 +1373,33 @@
       "title": "FoundPlace",
       "type": "object"
     },
+    "HygieneCounts": {
+      "description": "How many pubs are of each kind, by the last food hygiene result that is known.",
+      "properties": {
+        "no_rating": {
+          "description": "No result is known, which says nothing of the pub",
+          "title": "No Rating",
+          "type": "integer"
+        },
+        "rated_lower": {
+          "description": "Rated 0 to 3, or in Scotland not passed",
+          "title": "Rated Lower",
+          "type": "integer"
+        },
+        "well_run": {
+          "description": "Rated 4 or 5, or in Scotland passed: no number there",
+          "title": "Well Run",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "well_run",
+        "rated_lower",
+        "no_rating"
+      ],
+      "title": "HygieneCounts",
+      "type": "object"
+    },
     "IndicatorInfo": {
       "properties": {
         "benchmark": {
@@ -2270,7 +2297,7 @@
             }
           ],
           "default": null,
-          "description": "How to speak of not_covered (English)",
+          "description": "How to speak of not_covered, or of pubs none of which has a rating (English)",
           "title": "Note"
         },
         "origin": {
@@ -2286,6 +2313,18 @@
           },
           "title": "Pois",
           "type": "array"
+        },
+        "ratings": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PubRatings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Of the category `pub`: how many are well run, rated lower or without a rating. Give these, each with what it is of, and count nothing in `pois`"
         },
         "within": {
           "description": "How many there are within max_km. `pois` has only the nearest of them, up to the limit asked for: its length is not a count of what is there",
@@ -2364,6 +2403,24 @@
         "name"
       ],
       "title": "ProfileRef",
+      "type": "object"
+    },
+    "PubRatings": {
+      "properties": {
+        "all_within": {
+          "$ref": "#/$defs/HygieneCounts",
+          "description": "Of all that `within` counts"
+        },
+        "listed": {
+          "$ref": "#/$defs/HygieneCounts",
+          "description": "Of those in `pois` alone"
+        }
+      },
+      "required": [
+        "all_within",
+        "listed"
+      ],
+      "title": "PubRatings",
       "type": "object"
     },
     "RankFilter": {

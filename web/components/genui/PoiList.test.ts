@@ -47,6 +47,44 @@ describe("how many places there are", () => {
   });
 });
 
+describe("how many of the pubs are well run", () => {
+  const of = (well_run: number, rated_lower: number, no_rating: number) => ({ well_run, rated_lower, no_rating });
+  const headingley = { within: 40, ratings: { all_within: of(26, 1, 13), listed: of(12, 0, 8) } };
+
+  it("says it of all in the radius and of those listed, which the reply told from the rows", () => {
+    const said = card(places(20, headingley));
+    expect(said).toContain("Food hygiene, all 40: 26 well run, 1 rated lower, 13 without a rating.");
+    expect(said).toContain("The 20 listed: 12 well run, 0 rated lower, 8 without a rating.");
+    expect(said).not.toContain("no food hygiene rating for any");
+  });
+
+  it("says it once where the list has them all", () => {
+    const said = card(places(6, { ratings: { all_within: of(3, 1, 2), listed: of(3, 1, 2) } }));
+    expect(said).toContain("Food hygiene, all 6: 3 well run, 1 rated lower, 2 without a rating.");
+    expect(said).not.toContain("listed:");
+  });
+
+  it("doesn't say that none is well run where no rating is known", () => {
+    const said = card(places(20, { within: 291, ratings: { all_within: of(0, 0, 291), listed: of(0, 0, 20) } }));
+    expect(said).toContain("The index has no food hygiene rating for any of these pubs");
+    expect(said).not.toMatch(/\b0 well run|291 without/);
+  });
+
+  it("has no such line for other places, or in an older answer", () => {
+    for (const rest of [{ category: "gp", ratings: null }, {}]) expect(card(places(8, rest))).not.toContain("ood hygiene");
+  });
+
+  it.each([
+    ["cy", cy, "Hylendid bwyd, pob un (40): 26 yn dda, 1 â sgôr is, 13 heb sgôr.", "Ar y rhestr (20): 12 yn dda"],
+    ["gd", gd, "Slàinteachas bìdh, a h-uile gin (40): 26 air an deagh ruith, 1 le rangachadh nas ìsle, 13 gun rangachadh.", "Air an liosta (20): 12"],
+    ["ga", ga, "Sláinteachas bia, iad go léir (40): 26 dea-reáchtáilte, 1 le rátáil níos ísle, 13 gan rátáil.", "Ar an liosta (20): 12"],
+  ])("in %s as well", (locale, messages, all, listed) => {
+    const said = card(places(20, headingley), locale, messages);
+    expect(said).toContain(all);
+    expect(said).toContain(listed);
+  });
+});
+
 describe("a nation the index has no such places for", () => {
   const schools = { category: "primary_school", origin_label: "Ranelagh (Dublin City)", not_covered: ["I"] };
 

@@ -868,6 +868,19 @@ class Poi(BaseModel):
     detail: dict = Field(default_factory=dict)
 
 
+class HygieneCounts(BaseModel):
+    """How many pubs are of each kind, by the last food hygiene result that is known."""
+
+    well_run: int = Field(description="Rated 4 or 5, or in Scotland passed: no number there")
+    rated_lower: int = Field(description="Rated 0 to 3, or in Scotland not passed")
+    no_rating: int = Field(description="No result is known, which says nothing of the pub")
+
+
+class PubRatings(BaseModel):
+    all_within: HygieneCounts = Field(description="Of all that `within` counts")
+    listed: HygieneCounts = Field(description="Of those in `pois` alone")
+
+
 class PoiResult(BaseModel):
     category: str
     origin: Point
@@ -877,12 +890,20 @@ class PoiResult(BaseModel):
         description="How many there are within max_km. `pois` has only the nearest of them, up "
         "to the limit asked for: its length is not a count of what is there"
     )
+    ratings: PubRatings | None = Field(
+        None,
+        description="Of the category `pub`: how many are well run, rated lower or without a "
+        "rating. Give these, each with what it is of, and count nothing in `pois`",
+    )
     not_covered: list[str] = Field(
         default_factory=list,
         description="The nations (E, W, S, N, I) that the radius takes in and the index holds "
         "no places of this category for: neither `pois` nor `within` counts any there",
     )
-    note: str | None = Field(None, description="How to speak of not_covered (English)")
+    note: str | None = Field(
+        None,
+        description="How to speak of not_covered, or of pubs none of which has a rating (English)",
+    )
     pois: list[Poi]
 
 

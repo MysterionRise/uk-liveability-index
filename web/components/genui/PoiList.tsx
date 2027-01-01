@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useLiveability } from "@/components/AppData";
 import { Card, Muted, formatValue } from "@/components/ui";
-import type { PoiResult } from "@/lib/contracts.gen";
+import type { HygieneCounts, PoiResult } from "@/lib/contracts.gen";
 import { useCoverageIn } from "@/lib/copy";
 
 // The widest search the API makes (pois.MAX_KM): from here "a larger radius" is no advice
@@ -32,6 +32,13 @@ export function PoiList({ result }: { result: PoiResult }) {
   const said = lacking.length
     ? t(kind, { where })
     : shown === 0 && (result.max_km < WIDEST_KM ? t("none") : t("noneAtAll", { km: result.max_km }));
+  // How many of the pubs are well run, of all in the radius and of the few listed: the reply gives
+  // these numbers, and the rows show only the second (#686)
+  const { all_within: all, listed } = result.ratings ?? {};
+  const counts = (c: HygieneCounts) => t("hygieneCounts", { well: c.well_run, lower: c.rated_lower, none: c.no_rating });
+  const ofListed = listed && result.within > shown ? ` ${t("hygieneListed", { count: shown, counts: counts(listed) })}` : "";
+  const ofAll = all && t("hygieneAll", { total: result.within, counts: counts(all) });
+  const rated = all?.no_rating === result.within ? t("noneRated") : ofAll && ofAll + ofListed;
   const sources = [...new Set(result.pois.map((p) => `${p.source} (${p.licence})`))];
 
   // A school's phase is an English key in the data; the catalogue words it
@@ -56,6 +63,7 @@ export function PoiList({ result }: { result: PoiResult }) {
   return (
     <Card testId="poi-list" title={t("near", { title, place: result.origin_label })} subtitle={subtitle}>
       {said && <p className="text-xs text-[var(--text-secondary)]">{said}</p>}
+      {rated && <p className="text-xs text-[var(--text-secondary)]" data-testid="poi-ratings">{rated}</p>}
       <ul className="divide-y divide-[var(--border)]">
         {result.pois.map((p, i) => (
           <li key={`${p.name}-${i}`}>

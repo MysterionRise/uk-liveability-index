@@ -821,7 +821,9 @@ def nearest_pois(
 ) -> ToolReturn:
     """Find the nearest places of a category and show them on the map.
 
-    Give `within` as the number there are in the radius: `pois` has only the nearest few.
+    The result's `within` is how many there are in the radius; `pois` has only the nearest few.
+    Of pubs, `ratings` is how many are well run, rated lower or without a rating, of all within
+    and of those listed: give these, each with what it is of, and never count `pois` yourself.
 
     Args:
         category: well_run_pub (a hygiene rating of 4–5; in Scotland a pass, which has no

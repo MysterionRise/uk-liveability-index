@@ -359,7 +359,8 @@ class TestHowManyPlacesThereAre:
 
     def test_the_model_is_told_which_number_is_the_count(self):
         tool = assistant.agent._function_toolset.tools["nearest_pois"].tool_def
-        assert "Give `within` as the number" in " ".join(tool.description.split())
+        # "Give `within`" was read as an argument of the tool: 5 of 14 calls had one (#686)
+        assert "The result's `within` is how many there are" in " ".join(tool.description.split())
         radius = tool.parameters_json_schema["properties"]["max_km"]["description"]
         assert f"at most {pois.MAX_KM}" in radius
 

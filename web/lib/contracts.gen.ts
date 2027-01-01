@@ -483,6 +483,18 @@ export type NextDoor = boolean;
  * A place's settlement type as the gazetteer words it (City, Town, Village…)
  */
 export type PlaceType = string | null;
+/**
+ * No result is known, which says nothing of the pub
+ */
+export type NoRating = number;
+/**
+ * Rated 0 to 3, or in Scotland not passed
+ */
+export type RatedLower = number;
+/**
+ * Rated 4 or 5, or in Scotland passed: no number there
+ */
+export type WellRun = number;
 export type Benchmark1 = "uk" | "nation";
 export type Caveats2 = string | null;
 /**
@@ -644,7 +656,7 @@ export type MaxKm = number;
  */
 export type NotCovered = string[];
 /**
- * How to speak of not_covered (English)
+ * How to speak of not_covered, or of pubs none of which has a rating (English)
  */
 export type Note3 = string | null;
 export type OriginLabel = string;
@@ -1358,6 +1370,17 @@ export interface FoundPlace {
   place_type?: PlaceType;
 }
 /**
+ * How many pubs are of each kind, by the last food hygiene result that is known.
+ *
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "HygieneCounts".
+ */
+export interface HygieneCounts {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
+}
+/**
  * This interface was referenced by `Schemas`'s JSON-Schema
  * via the `definition` "IndicatorInfo".
  */
@@ -1539,7 +1562,35 @@ export interface PoiResult {
   origin: Point;
   origin_label: OriginLabel;
   pois: Pois1;
+  /**
+   * Of the category `pub`: how many are well run, rated lower or without a rating. Give these, each with what it is of, and count nothing in `pois`
+   */
+  ratings?: PubRatings | null;
   within: Within;
+}
+/**
+ * This interface was referenced by `Schemas`'s JSON-Schema
+ * via the `definition` "PubRatings".
+ */
+export interface PubRatings {
+  all_within: HygieneCounts1;
+  listed: HygieneCounts2;
+}
+/**
+ * Of all that `within` counts
+ */
+export interface HygieneCounts1 {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
+}
+/**
+ * Of those in `pois` alone
+ */
+export interface HygieneCounts2 {
+  no_rating: NoRating;
+  rated_lower: RatedLower;
+  well_run: WellRun;
 }
 /**
  * One condition a ranking was limited by, as it was applied: a measure and the figure
