@@ -348,6 +348,17 @@ class TestTheWayToTheSmallerArea:
             assert areas.area_profile(cities, code, place=place) == plain
             assert plain.resolved_from is None
 
+    def test_a_city_that_is_one_neighbourhood_is_not_set_beside_itself(self, cities):
+        """The City of London: one council, one neighbourhood."""
+        [leeds] = [p for p in search.search_place(cities, "Leeds") if p.place_type == "City"]
+        centre = search.as_found(cities, leeds).neighbourhood
+        assert areas.area_profile(cities, centre, place=leeds.code).resolved_from.name == "Leeds"
+        store = Store(serve_dir=cities.serve_dir)
+        gone = (pl.col("lad_nm") == "Leeds") & (pl.col("msoa21cd") != centre)
+        store.__dict__["features"] = cities.features.filter(~gone)
+        card = areas.area_profile(store, centre, place=leeds.code)
+        assert card.level == "msoa" and card.resolved_from is None
+
     def test_its_own_name_in_another_language_is_no_other_name(self, cities):
         """Yr Eglwys Newydd is Whitchurch, also to a page that is in Welsh."""
         card = areas.area_profile(cities, "Whitchurch, Cardiff")

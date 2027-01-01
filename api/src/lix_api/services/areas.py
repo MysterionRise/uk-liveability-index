@@ -398,8 +398,11 @@ def resolved_from(
         council = area[1]
     inside = store.features["lad_cd"] == council
     members, scores = store.features.filter(inside), card.small.filter(inside)
-    # "One small area of X" is said only of a small area that is in X
+    # "One small area of X" is said only of a small area that is in X; and the City of London is one
+    # neighbourhood, which has nothing larger to be set beside
     if code not in set(members["lsoa21cd"]):
+        return None
+    if card.level == "msoa" and members.height == card.parts.height:
         return None
 
     def whole(column: str) -> float | None:

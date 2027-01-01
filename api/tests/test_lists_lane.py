@@ -1992,10 +1992,97 @@ class TestWhatFollowsACard:
         again = fn(ctx, area="The Calders, Edinburgh").return_value
         assert again["already_there"] and "note" not in again
 
-    def test_the_centre_of_a_city_lies_in_an_area_and_the_city_does_not(self, cities):
+    @pytest.mark.parametrize(
+        ("name", "code", "called"),
+        [
+            ("Edinburgh", "S12000036", "City of Edinburgh"),
+            ("Dublin", "I06000007", "Dublin City"),
+            ("Belfast", "N09000003", "Belfast"),
+            ("Brighton and Hove", "E06000043", "Brighton and Hove"),
+            ("Cardiff", "W06000015", "Cardiff"),
+            ("Leeds", "E08000035", "Leeds"),
+        ],
+    )
+    def test_a_city_is_saved_as_its_council(self, cities, name, code, called):
+        """ "Save Edinburgh" put one small area of 1,500 residents on the Shortlist, and York was
+        the council (#662)."""
+        ctx = self.after(says=f"Save {name}")
+        got = self.call(ctx, "add_to_shortlist", area=name)
+        [saved] = ctx.deps.state.shortlist
+        assert (saved.code, saved.name, got["area"]) == (code, called, called) and saved.centre
+        assert got["note"] == f"What is on the shortlist is the whole council, {called}"
+        assert compare.compare_areas(cities, [name, "Otley"]).areas[0].code == code
+        again = self.call(ctx, "add_to_shortlist", area=called)
+        assert again["already_there"] and len(ctx.deps.state.shortlist) == 1
+        # Its centre, asked for as that, is the neighbourhood there, under the name of that
+        centre = self.call(ctx, "add_to_shortlist", area=f"{name} city centre")
+        row = ctx.deps.state.shortlist[1]
+        assert centre["added"] and row.code[:3] != code[:3]
+        assert row.name not in (name, called) and called in row.name
+
+    @pytest.mark.parametrize(
+        ("name", "saved_as", "no_council"),
+        [
+            ("Otley", "Otley South, Leeds", False),
+            ("Edinburgh", "Old Town, Princes Street and Leith Street, City of Edinburgh", True),
+        ],
+    )
+    def test_a_town_without_an_area_of_its_own_is_saved_under_the_name_of_what_it_is(
+        self, cities, monkeypatch, name, saved_as, no_council
+    ):
+        """ "Save London" put "London" on the Shortlist, and the score beside it was of Strand, St
+        James & Mayfair (#662). Nobody's council is London's."""
+        if no_council:
+            monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
+        ctx = self.after(says=f"Save {name}")
+        got = self.call(ctx, "add_to_shortlist", area=name)
+        [saved] = ctx.deps.state.shortlist
+        assert saved.name == got["area"] == saved_as and saved.code[1:3] == "02"
+        assert got["note"] == (
+            f"{name} has no area of its own in the data, so it cannot be saved as a whole. What is "
+            f"on the shortlist is the area that its centre is in, {saved_as}. Say so"
+        )
+        # What the search keeps for the next who asks is as it was
+        assert search.one_area(cities, name).name == name
+        again = self.call(ctx, "add_to_shortlist", area=name)
+        assert again["already_there"] and again["note"].startswith(
+            f"The centre of {name} lies in the area that was saved as {saved_as}. "
+        )
+
+    def test_a_town_that_its_neighbourhood_is_called_after_keeps_its_name(self, cities):
+        """St Davids is in St Davids & Letterston, and Brynmawr in Bryn-mawr."""
+        store = Store(serve_dir=cities.serve_dir)
+        town = Place(kind="place", name="Otley", place_type="Town", lsoa21cd="E01011569")
+        for own, other in (
+            ("Otley & Pool", False), ("Pool, Ot-ley and Arthington", False),
+            ("Otley South", True), ("Wharfe Valley", True),
+        ):  # fmt: skip
+            here = pl.col("msoa21cd") == "E02002333"
+            store.__dict__["features"] = cities.features.with_columns(
+                pl.when(here).then(pl.lit(own)).otherwise("msoa_name").alias("msoa_name")
+            )
+            assert assistant._no_such_area(store, town, "en") == other, own
+            # A suburb or a village in a larger neighbourhood has its own name in the list
+            suburb = town.model_copy(update={"place_type": "Suburban Area"})
+            assert not assistant._no_such_area(store, suburb, "en")
+        # Nor is anything said of a town that lies in no area of the pack
+        for where in (None, "E01999999"):
+            nowhere = town.model_copy(update={"lsoa21cd": where})
+            assert not assistant._no_such_area(store, nowhere, "en")
+
+    def test_the_council_of_a_city_has_its_name_in_the_language_of_the_page(self, cities):
+        ctx = self.after(says="Sàbhail Dùn Èideann")
+        ctx.deps.state.locale = "gd"
+        self.call(ctx, "add_to_shortlist", area="Dùn Èideann")
+        [saved] = ctx.deps.state.shortlist
+        assert (saved.code, saved.name) == ("S12000036", "Baile Dhùn Èideann")
+
+    def test_the_centre_of_a_city_lies_in_an_area_and_the_city_does_not(self, cities, monkeypatch):
         """ "London lies in the area that was saved as Strand, St James & Mayfair"."""
         ctx = self.after(says="Save it")
         fn = assistant.agent._function_toolset.tools["add_to_shortlist"].function
+        # (no council is London's)
+        monkeypatch.setattr(search, "council_of_city", lambda store, place: None)
         for name, what in (
             ("Edinburgh", "The centre of Edinburgh"), ("Otley", "The centre of Otley"),
             ("Brighton", "Brighton"),
@@ -2005,12 +2092,13 @@ class TestWhatFollowsACard:
             ctx.deps.state.shortlist[0].name = "Elsewhere"
             said = fn(ctx, area=name).return_value["note"]
             assert said.startswith(f"{what} lies in the area that was saved as Elsewhere. ")
+        monkeypatch.undo()
         # A council is the one that was saved, by whatever name
         ctx.deps.state.shortlist = []
         fn(ctx, area="Cardiff")
         ctx.deps.state.shortlist[0].name = "Dinas Caerdydd"
         again = fn(ctx, area="Cardiff").return_value
-        assert again["already_there"] and "note" not in again
+        assert again["already_there"] and again["note"].endswith("is the whole council, Cardiff")
 
     def test_a_place_that_was_saved_in_english_is_the_same_in_welsh(self, cities):
         ctx = self.after(says="Save it")
@@ -2030,6 +2118,14 @@ class TestWhatFollowsACard:
         ctx = self.after(("get_area_profile", {"area": "Leeds"}), says="Save Leeds for me")
         self.call(ctx, "add_to_shortlist", area="Leeds")
         assert [i.code for i in ctx.deps.state.shortlist] == ["E08000035"]
+        # So with a city whose council has another name: its card's small area was "Edinburgh"
+        for says, level in (("Save it", "lsoa"), ("Save Edinburgh for me", "lad")):
+            ctx = self.after(("get_area_profile", {"area": "Edinburgh"}), says=says)
+            small = ctx.deps.state.map.selected
+            self.call(ctx, "add_to_shortlist", area="Edinburgh")
+            [saved] = ctx.deps.state.shortlist
+            assert saved.code == (small if level == "lsoa" else "S12000036")
+            assert saved.name.endswith("City of Edinburgh")
 
     def test_a_comparison_is_of_the_area_asked_for(self, card, council):
         found = self.call(card, "compare_areas", areas=[self.LARGER, "Leith"]).areas
@@ -2383,7 +2479,13 @@ class TestACityIsItsCouncil:
 
     @pytest.mark.parametrize(
         "name, kind, whole",
-        [("Edinburgh", "City", True), ("Bath", "City", False), ("Edinburgh", "Town", False)],
+        [
+            ("Edinburgh", "City", True),
+            ("Bath", "City", False),
+            ("Edinburgh", "Town", False),
+            # As the City of Westminster is, whose council is Westminster
+            ("City of Edinburgh", "City", True),
+        ],
     )
     def test_a_city_in_a_wider_council_and_a_town_are_not(self, cities, name, kind, whole):
         """Bath and North East Somerset, County Durham: a circle is right for their cities."""

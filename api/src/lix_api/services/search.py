@@ -1924,13 +1924,15 @@ def small_area_of(store: Store, place: Place) -> str | None:
 
 def council_of_city(store: Store, place: Place) -> str | None:
     """The code of the council that is the city a result names, under a longer name:
-    Edinburgh's is City of Edinburgh. None for a city inside a council that is named for more
-    (Bath, Durham) and for anything but a city."""
+    Edinburgh's is City of Edinburgh, and the City of Westminster's is Westminster. None for a city
+    inside a council that is named for more (Bath, Durham) and for anything but a city."""
     if place.place_type != "City" or place.lsoa21cd not in store.lsoa_index:
         return None
     row = store.lsoa_index[place.lsoa21cd]
     named_for = town_of(store.features["lad_nm"][row])
-    return store.features["lad_cd"][row] if _is_whole(place, named_for) else None
+    its = place.model_copy(update={"name": town_of(place.name)})
+    its_name = _is_whole(place, named_for) or _is_whole(its, named_for)
+    return store.features["lad_cd"][row] if its_name else None
 
 
 def named_area(store: Store, place: Place, by_name: bool = True) -> tuple[str, str] | None:
