@@ -483,6 +483,7 @@
     "anotherMeasure": "Beart eile",
     "add": "Cuir leis",
     "byWeight": "Is iad na bearta is tábhachtaí san ualú seo a thagann ar dtús, trí cinn ar a mhéad ón téama céanna.",
+    "byWeightAfterAsked": "I ndiaidh an méid ar fhiafraigh tú faoi, is iad na bearta is tábhachtaí san ualú seo a thagann ar dtús, trí cinn ar a mhéad ón téama céanna.",
     "note": "Marcálann cló trom an scór is fearr i ngach sraith. Is meáin ualaithe de réir daonra iad ceantair níos mó agus comhairlí."
   },
   "Explainer": {

@@ -213,7 +213,7 @@ export function ComparisonTable({ comparison: given }: { comparison: Comparison 
           </ul>
         </details>
       )}
-      <Muted>{t("byWeight")} {t("note")}</Muted>
+      <Muted>{t(asked.length ? "byWeightAfterAsked" : "byWeight")} {t("note")}</Muted>
     </Card>
   );
 }

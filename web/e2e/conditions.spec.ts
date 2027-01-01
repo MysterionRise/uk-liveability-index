@@ -171,6 +171,19 @@ test("a figure with a long unit goes under its name, and does not squeeze it", a
   expect(await name.evaluate((dt) => dt.getBoundingClientRect().height / parseFloat(getComputedStyle(dt).lineHeight))).toBeLessThan(4);
 });
 
+test("a short figure stays beside a name of two lines", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const rent = "indicator:private_rent";
+  const card = await ask(page, crimes({
+    shown: [condition(rent, "Private rent (council average)", "£ a month", {})],
+    results: [{ ...area(0), sort_value: 12.4, estimated: [rent], measures: { [rent]: { value: 758, parts_met: 3, parts: 5 } } }],
+  }), "cy");
+  const fact = card.getByTestId("figures");
+  await expect(fact).toContainText("amcangyfrif · 3 allan o 5 rhan");
+  const tops = await fact.locator("dt, dd").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(Math.abs(tops[0] - tops[1])).toBeLessThan(4);
+});
+
 test("where the card is wide the facts of a row stand in two columns", async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 900 });
   const card = await ask(page, crimes());
