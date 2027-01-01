@@ -16,6 +16,9 @@ export interface LayerReading {
   /** What the areas at the top of the ramp are: better, or for a measure nobody judges the
    * ones where the figure is higher or lower (a lower figure can be the higher score) */
   top: "better" | "higher" | "lower";
+  /** Areas with the full score have different figures: a station at 40 m, or at 800. So they are
+   * not level in a text that speaks of the figure, as that of a measure nobody judges does (#680) */
+  figuresDiffer: boolean;
 }
 
 export function layerReading(manifest: Manifest | null | undefined, layer: string | undefined): LayerReading {
@@ -25,12 +28,14 @@ export function layerReading(manifest: Manifest | null | undefined, layer: strin
   const drawn = manifest?.indicators.find(
     (i) => i.id === id && (manifest.scored_indicators.includes(i.id) || manifest.context_indicators?.includes(i.id)),
   );
-  if (!manifest || !drawn) return { eachNation: false, top: "better" };
+  if (!manifest || !drawn) return { eachNation: false, top: "better", figuresDiffer: false };
   // A measure of one nation compares there by its coverage already ("in Northern Ireland")
   const covered = (manifest.geography?.active ?? []).filter((n) => drawn.coverage?.includes(n));
   return {
     eachNation: drawn.benchmark === "nation" && covered.length > 1,
     top: drawn.role !== "context" ? "better" : drawn.direction === "lower_better" ? "lower" : "higher",
+    // (With a `good` of 0 the full score is for none at all, which is one figure)
+    figuresDiffer: drawn.role === "context" && drawn.normalise === "threshold" && drawn.good !== 0,
   };
 }
 
@@ -105,7 +110,7 @@ function told({ behind, level }: Standing): { pct: number; level: number } {
  * `useOfNeighbourhoods` with its nation, or else with the nations of the layer.
  */
 export function hoverWording(
-  { eachNation, top }: LayerReading,
+  { eachNation, top, figuresDiffer }: LayerReading,
   place: Standing,
   compare: CompareWithin,
   { ownHeadline, limited, of }: { ownHeadline: boolean; limited: boolean; of: "small area" | "neighbourhood" | "council" },
@@ -113,12 +118,10 @@ export function hoverWording(
   const named = of === "neighbourhood";
   const ownNation = eachNation || (compare === "uk" && ownHeadline) || (compare === "nation" && named);
   const against = ownNation ? "of" : compare !== "uk" ? compare : limited && !named ? "in" : "of";
-  const middle = place.behind + place.level / 2;
+  const { behind, level } = figuresDiffer ? { behind: place.behind + place.level / 2, level: 0 } : place;
   return {
     key: HOVER[`${top === "better" ? "better" : "figure"}${of === "council" ? "Average" : ""}`][against],
-    // A measure that counts toward no score is told by its figure, and areas are level by the
-    // score, which is not on show: those with the full one have a station at 40 m, or at 800 (#680)
-    ...(top === "better" ? told(place) : { pct: pctRank(top === "lower" ? 100 - middle : middle), level: 0 }),
+    ...told(top === "lower" ? { behind: 100 - behind - level, level } : { behind, level }),
     ownNation,
   };
 }

@@ -150,11 +150,19 @@ describe("areas with the same score (#680)", () => {
     }
   });
 
-  it("are not told of for a measure that counts toward no score", () => {
-    // Its text speaks of the figure, and areas with one score have different ones
-    const layers = Object.fromEntries(mapped.filter((i) => i.role === "context").map((i) => [layerReading(manifest, `indicator:${i.id}`).top, `indicator:${i.id}`]));
-    expect(figures(layers.higher, 10, 60)).toEqual([40, 0]);
-    expect(figures(layers.lower, 10, 60)).toEqual([60, 0]);
+  it("are as many where the other end is named", () => {
+    // Leeds 055I has no aircraft noise, as nearly every area: it read "higher than 50%"
+    expect(figures("indicator:aircraft_noise", 0.7, 99.3)).toEqual([0, 99]);
+    // 7,149 of 62,833 small areas have no play space near
+    expect(figures("indicator:play_spaces", 0, 11.4)).toEqual([0, 11]);
+  });
+
+  it("are not told of where those with the full score have different figures", () => {
+    // A station within 800 m, and 12 buses an hour or more: the text speaks of the figure. That
+    // of a measure that is scored goes by the score
+    expect(mapped.filter((i) => layerReading(manifest, `indicator:${i.id}`).figuresDiffer).map((i) => i.id)).toEqual(["station_distance", "bus_frequency"]);
+    expect(figures("indicator:station_distance", 77.4, 22.6)).toEqual([11, 0]);
+    expect(figures("indicator:bus_frequency", 85.3, 14.7)).toEqual([93, 0]);
   });
 });
 

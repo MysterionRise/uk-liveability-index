@@ -292,7 +292,7 @@ export function LiveabilityStateProvider({ children }: { children: React.ReactNo
     // Back or Forward to a view of the page's own, which has the notes: followed as the address
     // changes. What the page wrote before `hashchange` came went over the step (#681)
     const onStep = () => {
-      if (window.history.state && known.current !== null) onHash();
+      if (window.history.state) onHash();
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("popstate", onStep);

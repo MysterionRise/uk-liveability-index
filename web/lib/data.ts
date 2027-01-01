@@ -26,6 +26,10 @@ export interface IndicatorMeta extends ScoredIndicator {
   unit_code: string;
   /** uk: ranked against the whole country · nation: percentiles within the nation */
   benchmark: "uk" | "nation";
+  /** How the score is made of the figure, and where a `threshold` gives the full one: at `good`
+   * and all that is better */
+  normalise: "rank" | "scale" | "threshold";
+  good: number | null;
   /** Nation codes (E, W, S, N) the indicator is built for */
   coverage: string[];
   /** The measures it stands in for, in the nations that lack them */
